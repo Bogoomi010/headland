@@ -133,7 +133,7 @@ yarn tauri dev
 
 ## 배포와 자동 업데이트
 - 소스는 비공개 `Bogoomi010/bonsai`, 설치 파일은 공개 `Bogoomi010/bonsai-releases` 의 Releases
-- 내보내기: `tauri.conf.json` 과 `package.json` 의 version 을 올리고 커밋, 같은 버전의 태그(`v0.1.1`)를 push 하면 `.github/workflows/release.yml` 이 빌드해서 bonsai-releases 에 릴리스와 `latest.json` 을 올림
+- 내보내기: `tauri.conf.json`, `package.json`, `Cargo.toml` 의 version 을 올리고 패치 노트 `release-notes/v버전.md`(개선, 버그 수정만 짧게)를 써서 커밋, 같은 버전의 태그(`v0.1.1`)를 push 하면 `.github/workflows/release.yml` 이 빌드해서 bonsai-releases 에 릴리스와 `latest.json` 을 올림
 - 앱은 켤 때와 창에 다시 들어올 때(5분에 한 번까지) `releases/latest/download/latest.json` 을 보고, 새 버전이면 뒤에서 받아 둔 뒤 제목줄에 녹색 다운로드 버튼을 띄움. 누르면 설치하고 다시 켬 (`TitleBar.tsx`, 개발 빌드는 확인 안 함)
 - 설치 위치는 사용자 폴더(`currentUser`)라 업데이트에 관리자 권한 창이 뜨지 않음. 업데이트로 설치될 때(`/UPDATE`)는 화면 설정을 초기화하지 않음
 - 업데이트 서명 개인키를 잃으면 이미 깔린 앱은 다음 업데이트를 받지 못함

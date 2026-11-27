@@ -22,6 +22,12 @@ jobs:
         with:
           workspaces: src-tauri
       - run: yarn install --immutable
+      # 패치 노트: release-notes/<태그>.md (개선, 버그 수정만 짧게). 없으면 기본 문구
+      - id: notes
+        shell: bash
+        run: |
+          f="release-notes/${GITHUB_REF_NAME}.md"
+          { echo 'body<<NOTES_EOF'; if [ -f "$f" ]; then cat "$f"; else echo "Bonsai ${GITHUB_REF_NAME}"; fi; echo 'NOTES_EOF'; } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
@@ -32,7 +38,7 @@ jobs:
           releaseCommitish: main
           tagName: ${{ github.ref_name }}
           releaseName: Bonsai ${{ github.ref_name }}
-          releaseBody: 설치 파일은 Bonsai_*_x64-setup.exe 를 받으세요. 설치된 앱은 켤 때 새 버전을 알려 줍니다.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true
