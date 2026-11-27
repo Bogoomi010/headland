@@ -1,0 +1,1090 @@
+use std::path::{Path, PathBuf};
+use std::io::Write;
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
+use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
+use tauri::{Emitter, Manager};
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+const ALLOWED: &[&str] = &[
+    "status", "diff", "log", "show", "branch", "tag", "switch", "checkout", "add", "restore",
+    "reset", "commit", "fetch", "pull", "push", "merge", "cherry-pick", "revert", "stash", "rev-parse",
+    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore",
+];
+
+/// 지정한 파일에만 쓰는 `<명령> <옵션> -- <경로...>` 형태만 허용.
+/// rm --cached: 파일은 남기고 추적만 끊음 (작업 폴더 파일 삭제 금지). clean -f: 지정한 파일만 지움 (폴더·무시 파일 일괄 삭제 금지).
+fn validate_files_only(args: &[String], flag: &str) -> Result<(), String> {
+    match args {
+        [_, f, dd, paths @ ..] if f == flag && dd == "--" && !paths.is_empty() => Ok(()),
+        _ => Err(format!("{0} 은 `{0} {flag} -- <파일>` 형태만 허용됩니다", args[0])),
+    }
+}
+
+/// remote: 목록(`remote`, `remote -v`), `add <이름> <주소>`, `set-url <이름> <주소>`, `remove <이름>` 만 허용. 주소는 클론과 같은 검사.
+fn validate_remote(args: &[String]) -> Result<(), String> {
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    let name_ok = |n: &str| !n.is_empty() && !n.starts_with('-');
+    match a.as_slice() {
+        ["remote"] | ["remote", "-v"] => Ok(()),
+        ["remote", "add" | "set-url", name, url] if name_ok(name) => validate_clone_url(url),
+        ["remote", "remove", name] if name_ok(name) => Ok(()),
+        _ => Err("허용되지 않은 remote 사용".into()),
+    }
+}
+
+/// rebase: 편집기를 띄우는 대화형(-i)·명령 실행(-x) 금지.
+fn validate_rebase(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|a| a == "-i" || a == "--interactive" || a == "-x" || a.starts_with("--exec") || (a.starts_with('-') && !a.starts_with("--") && a.contains(['i', 'x']))) {
+        return Err("대화형 rebase 는 허용되지 않습니다".into());
+    }
+    Ok(())
+}
+
+fn validate(args: &[String]) -> Result<(), String> {
+    let first = args.first().ok_or("명령이 비어 있습니다")?;
+    if !ALLOWED.contains(&first.as_str()) {
+        return Err(format!("허용되지 않은 git 명령: {first}"));
+    }
+    for a in args {
+        if a == "-c"
+            || a.starts_with("--upload-pack")
+            || a.starts_with("--exec")
+            || a.starts_with("--receive-pack")
+            || a.starts_with("--config")
+        {
+            return Err(format!("허용되지 않은 옵션: {a}"));
+        }
+    }
+    if first == "reset" && args.iter().any(|a| a == "--hard") {
+        return Err("reset --hard 는 허용되지 않습니다".into());
+    }
+    match first.as_str() {
+        "remote" => validate_remote(args),
+        "clean" => validate_files_only(args, "-f"),
+        "rebase" => validate_rebase(args),
+        "rm" => validate_files_only(args, "--cached"),
+        _ => Ok(()),
+    }
+}
+
+/// 저장소 폴더 확인 (탐색기·터미널 열기 공통).
+fn existing_dir(path: &str) -> Result<&Path, String> {
+    let p = Path::new(path);
+    if path.trim().is_empty() || !p.is_dir() {
+        return Err(format!("폴더가 없습니다: {path}"));
+    }
+    Ok(p)
+}
+
+/// 저장소 폴더를 Windows 탐색기로 열기.
+#[tauri::command]
+fn open_folder(path: String) -> Result<(), String> {
+    let p = existing_dir(&path)?;
+    Command::new("explorer.exe").arg(p).spawn().map_err(|e| format!("탐색기 실행 실패: {e}"))?;
+    Ok(())
+}
+
+/// 저장소 폴더에서 터미널 열기: Windows Terminal(wt), 없으면 cmd.
+#[tauri::command]
+fn open_terminal(path: String) -> Result<(), String> {
+    let p = existing_dir(&path)?;
+    if Command::new("wt.exe").arg("-d").arg(p).spawn().is_ok() {
+        return Ok(());
+    }
+    Command::new("cmd.exe").args(["/c", "start", "", "cmd.exe"]).current_dir(p).spawn().map_err(|e| format!("터미널 실행 실패: {e}"))?;
+    Ok(())
+}
+
+/// 저장소 안 상대 경로 → 절대 경로 (상위 경로·절대 경로 거부).
+fn repo_file(repo: &str, rel: &str) -> Result<PathBuf, String> {
+    let r = Path::new(rel);
+    if repo.trim().is_empty() || rel.is_empty() || rel.contains("..") || r.is_absolute() || rel.starts_with('/') || rel.starts_with('\\') {
+        return Err("허용되지 않은 경로".into());
+    }
+    Ok(Path::new(repo).join(r))
+}
+
+/// 바로 실행되는 형식은 '열기'로 실행하지 않음 (탐색기에서 보기로 대신).
+const RUNNABLE: &[&str] = &["exe", "com", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "msi", "msp", "scr", "lnk", "hta", "cpl", "reg", "pif"];
+
+/// 저장소 파일을 기본 프로그램으로 열기.
+#[tauri::command]
+fn open_path(repo: String, rel: String) -> Result<(), String> {
+    let p = repo_file(&repo, &rel)?;
+    if !p.is_file() {
+        return Err(format!("파일이 없습니다: {rel}"));
+    }
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if RUNNABLE.contains(&ext.as_str()) {
+        return Err(format!("실행 파일(.{ext})은 열지 않습니다. '탐색기에서 보기'를 쓰세요."));
+    }
+    Command::new("explorer.exe").arg(&p).spawn().map_err(|e| format!("열기 실패: {e}"))?;
+    Ok(())
+}
+
+/// 탐색기를 열어 그 파일을 선택한 상태로 보여 줌 (파일이 없으면 상위 폴더).
+#[tauri::command]
+fn reveal_path(repo: String, rel: String) -> Result<(), String> {
+    let p = repo_file(&repo, &rel)?;
+    let mut cmd = Command::new("explorer.exe");
+    if p.exists() {
+        let s = p.to_string_lossy().replace('/', "\\");
+        #[cfg(windows)]
+        cmd.raw_arg(format!("/select,\"{s}\"")); // 탐색기는 /select, 뒤 경로만 따옴표로 받아야 함
+        #[cfg(not(windows))]
+        cmd.arg(&s);
+    } else {
+        cmd.arg(p.parent().unwrap_or(Path::new(&repo)));
+    }
+    cmd.spawn().map_err(|e| format!("탐색기 실행 실패: {e}"))?;
+    Ok(())
+}
+
+/// 저장소 최상위 .gitignore 끝에 패턴 한 줄 추가 (없으면 만듦, 이미 있으면 그대로).
+#[tauri::command]
+fn add_gitignore(repo: String, pattern: String) -> Result<(), String> {
+    let pat = pattern.trim();
+    if pat.is_empty() || pat.len() > 300 || pat.contains(['\n', '\r']) || pat.contains("..") {
+        return Err("허용되지 않은 무시 패턴".into());
+    }
+    let file = repo_file(&repo, ".gitignore")?;
+    let raw = load_gitignore(&file)?;
+    let old = shown(&raw);
+    if old.lines().any(|l| l.trim() == pat) {
+        return Ok(());
+    }
+    let sep = if old.is_empty() || old.ends_with('\n') { "" } else { "\n" };
+    save_gitignore(&file, &raw, &format!("{old}{sep}{pat}\n"))
+}
+
+/// .gitignore 를 UTF-8 글로 읽음 (없으면 빈 글). UTF-8 이 아니면 거부: 읽지 못한 채 덮어쓰면 내용이 사라지거나 인코딩이 바뀜.
+fn load_gitignore(file: &Path) -> Result<String, String> {
+    match std::fs::read(file) {
+        Ok(b) => String::from_utf8(b).map_err(|_| ".gitignore 가 UTF-8 이 아니라서 앱에서 고치지 않습니다. 편집기로 여세요.".to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(format!(".gitignore 읽기 실패: {e}")),
+    }
+}
+
+/// 화면용 글: BOM 떼고 줄 끝을 \n 으로.
+fn shown(raw: &str) -> String {
+    raw.strip_prefix('\u{feff}').unwrap_or(raw).replace("\r\n", "\n")
+}
+
+/// 화면에서 고친 글을 원래 파일(raw)의 줄 끝(CRLF)과 BOM 그대로 씀. 마지막 줄은 줄바꿈으로 끝냄.
+fn save_gitignore(file: &Path, raw: &str, text: &str) -> Result<(), String> {
+    let mut s = text.replace("\r\n", "\n");
+    if !s.is_empty() && !s.ends_with('\n') {
+        s.push('\n');
+    }
+    if raw.contains("\r\n") {
+        s = s.replace('\n', "\r\n");
+    }
+    if raw.starts_with('\u{feff}') {
+        s.insert(0, '\u{feff}');
+    }
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir); // .git/info 가 없는 저장소
+    }
+    std::fs::write(file, s).map_err(|e| format!(".gitignore 쓰기 실패: {e}"))
+}
+
+/// 무시 목록 창이 고칠 수 있는 파일: 저장소 안의 .gitignore 들(맨 위, 하위 폴더)과 커밋되지 않는 .git/info/exclude.
+fn ignore_file(repo: &str, rel: &str) -> Result<PathBuf, String> {
+    if rel == ".git/info/exclude" {
+        // 워크트리에서는 .git 이 파일이라 git 에게 실제 위치를 물음
+        let p = PathBuf::from(finish(git_in(repo, ["rev-parse", "--git-path", "info/exclude"]))?.trim());
+        return Ok(if p.is_absolute() { p } else { Path::new(repo).join(p) });
+    }
+    if rel.starts_with(".git/") || (rel != ".gitignore" && !rel.ends_with("/.gitignore")) {
+        return Err("허용되지 않은 경로".into());
+    }
+    repo_file(repo, rel)
+}
+
+/// 무시 목록 창: 무시 파일 내용 (없으면 빈 글).
+#[tauri::command]
+fn read_gitignore(repo: String, rel: String) -> Result<String, String> {
+    Ok(shown(&load_gitignore(&ignore_file(&repo, &rel)?)?))
+}
+
+/// 무시 목록 창 저장. base 는 창이 불러온 내용: 그 뒤 파일이 바깥에서 바뀌었으면 덮어쓰지 않음.
+#[tauri::command]
+fn write_gitignore(repo: String, rel: String, base: String, text: String) -> Result<(), String> {
+    if text.len() > 1024 * 1024 {
+        return Err(".gitignore 가 너무 큽니다".into());
+    }
+    let file = ignore_file(&repo, &rel)?;
+    let raw = load_gitignore(&file)?;
+    if shown(&raw) != base {
+        return Err(".gitignore 가 바깥에서 바뀌었습니다. 다시 불러온 뒤 고치세요.".into());
+    }
+    save_gitignore(&file, &raw, &text)
+}
+
+/// 무시 목록 창: 지금 무시 패턴에 걸리는 항목마다 [패턴이 적힌 파일, 줄 번호, 걸린 경로].
+/// 대상은 추적 안 된 무시 항목(폴더째 걸리면 폴더 하나로)과 추적 중인데 패턴에 걸리는 파일.
+#[tauri::command]
+async fn ignore_hits(repo: String) -> Result<Vec<(String, u32, String)>, String> {
+    blocking(move || {
+        existing_dir(&repo)?;
+        let list = |args: &[&str]| git_in(&repo, args).output().map(|o| o.stdout).map_err(|e| format!("git 실행 실패: {e}"));
+        let mut paths = list(&["ls-files", "-z", "-oi", "--exclude-standard", "--directory"])?;
+        paths.extend(list(&["ls-files", "-z", "-ci", "--exclude-standard"])?);
+        // 경로가 많으면 명령줄 길이를 넘으므로 표준 입력으로 넘김. 쓰기는 다른 스레드에서: 출력 파이프가 차면 서로 기다리다 멈춤
+        let mut child = git_in(&repo, ["check-ignore", "-z", "-v", "--no-index", "--stdin"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("git 실행 실패: {e}"))?;
+        let mut stdin = child.stdin.take().ok_or("git 실행 실패: stdin")?;
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(&paths);
+        });
+        let out = child.wait_with_output().map_err(|e| format!("git 실행 실패: {e}"))?.stdout;
+        // -z -v 출력: <패턴 파일> NUL <줄 번호> NUL <패턴> NUL <경로> NUL
+        let f: Vec<String> = out.split(|&b| b == 0).map(decode).collect();
+        Ok(f.chunks_exact(4).map(|c| (c[0].replace('\\', "/"), c[1].parse().unwrap_or(0), c[3].clone())).collect())
+    })
+    .await
+}
+
+/// `git config <범위> --get <키>` 값 (없으면 빈 글).
+fn config_get(repo: &str, scope: &[&str], key: &str) -> String {
+    finish(git_in(repo, ["config"].iter().chain(scope).chain(&["--get", key]))).map(|s| s.trim().to_string()).unwrap_or_default()
+}
+
+/// 커밋 작성자 정보: [이 저장소 이름, 이 저장소 이메일, 전역 이름, 전역 이메일] (없으면 빈 글).
+#[tauri::command]
+async fn repo_identity(repo: String) -> Result<Vec<String>, String> {
+    blocking(move || {
+        existing_dir(&repo)?;
+        let global = ["--global", "--includes"]; // includeIf 로 폴더마다 나눈 전역 설정도 따라감
+        Ok(vec![
+            config_get(&repo, &["--local"], "user.name"),
+            config_get(&repo, &["--local"], "user.email"),
+            config_get(&repo, &global, "user.name"),
+            config_get(&repo, &global, "user.email"),
+        ])
+    })
+    .await
+}
+
+/// 이 저장소만의 커밋 작성자 저장. 둘 다 비우면 저장소 설정을 지워 전역 설정을 따름.
+/// config 는 일반 git 명령으로 열지 않음 (core.sshCommand 같은 키로 프로그램을 실행시킬 수 있음). 여기서는 user.name, user.email 만 다룸.
+#[tauri::command]
+async fn set_repo_identity(repo: String, name: String, email: String) -> Result<(), String> {
+    blocking(move || {
+        existing_dir(&repo)?;
+        let (name, email) = (name.trim(), email.trim());
+        let bad = |v: &str| v.starts_with('-') || v.contains(['\n', '\r']) || v.len() > 200;
+        if name.is_empty() != email.is_empty() || bad(name) || bad(email) {
+            return Err("이름과 이메일을 모두 입력하세요".into());
+        }
+        for (key, v) in [("user.name", name), ("user.email", email)] {
+            if v.is_empty() {
+                let _ = finish(git_in(&repo, ["config", "--local", "--unset-all", key])); // 원래 없으면 실패(종료 코드 5)해도 됨
+            } else {
+                finish(git_in(&repo, ["config", "--local", key, v]))?;
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// 백그라운드 자동 fetch: 사용자가 누른 것이 아니므로 로그인 창을 띄우지 않고 조용히 실패.
+#[tauri::command]
+async fn auto_fetch(repo: String) -> Result<(), String> {
+    blocking(move || {
+        existing_dir(&repo)?;
+        let mut cmd = git_in(&repo, ["fetch", "--prune"]);
+        cmd.env("GCM_INTERACTIVE", "never");
+        finish(cmd).map(|_| ())
+    })
+    .await
+}
+
+/// 미리보기(그림, HTML, PDF)용으로 읽는 최대 크기를 넘으면 거부.
+fn preview_size_ok(len: u64) -> Result<(), String> {
+    if len > 50 * 1024 * 1024 {
+        return Err(format!("파일이 너무 커서 미리보기를 하지 않습니다: {mb} MB", mb = len / 1024 / 1024));
+    }
+    Ok(())
+}
+
+/// 막히는 작업(git 실행, 파일 읽기)을 별도 스레드에서 실행.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| format!("작업 실행 실패: {e}"))?
+}
+
+/// 작업 폴더 파일을 바이트 그대로 (ArrayBuffer 로 전달, JSON 배열 변환 없음).
+#[tauri::command]
+async fn read_repo_bytes(repo: String, rel: String) -> Result<tauri::ipc::Response, String> {
+    blocking(move || {
+        let p = repo_file(&repo, &rel)?;
+        preview_size_ok(std::fs::metadata(&p).map_err(|e| e.to_string())?.len())?;
+        std::fs::read(&p).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// git 에 저장된 파일 내용을 바이트 그대로: rev 는 "HEAD"(마지막 커밋) 또는 ""(스테이징된 버전)만.
+#[tauri::command]
+async fn git_blob(repo: String, rev: String, rel: String) -> Result<tauri::ipc::Response, String> {
+    blocking(move || {
+        if rev != "HEAD" && !rev.is_empty() {
+            return Err(format!("허용되지 않은 git 명령: {rev}"));
+        }
+        repo_file(&repo, &rel)?; // 경로 검사만 (상위·절대 경로 거부)
+        let spec = format!("{rev}:{rel}");
+        preview_size_ok(finish(git_in(&repo, ["cat-file", "-s", &spec]))?.trim().parse().unwrap_or(0))?;
+        let out = git_in(&repo, ["cat-file", "blob", &spec]).output().map_err(|e| format!("git 실행 실패: {e}"))?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+        Ok(tauri::ipc::Response::new(out.stdout))
+    })
+    .await
+}
+
+/// 모든 git 호출 공통: 창 숨김, 터미널 입력 대기 금지, 한글 경로 그대로 출력.
+fn git_command() -> Command {
+    let mut cmd = Command::new("git");
+    // GIT_OPTIONAL_LOCKS=0: status 같은 읽기 명령이 .git/index 를 다시 쓰지 않게 해 감시 루프를 막음
+    // GIT_MERGE_AUTOEDIT=no: merge 가 메시지 편집기를 띄우지 않고 기본 메시지 사용
+    cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_OPTIONAL_LOCKS", "0").env("GIT_MERGE_AUTOEDIT", "no").arg("-c").arg("core.quotepath=false");
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+    cmd
+}
+
+/// `git -C <폴더> <인자...>` 명령.
+fn git_in<S: AsRef<std::ffi::OsStr>>(dir: &str, args: impl IntoIterator<Item = S>) -> Command {
+    let mut cmd = git_command();
+    cmd.arg("-C").arg(dir).args(args);
+    cmd
+}
+
+/// 화면 표시용 디코딩 (파일은 건드리지 않음). 줄마다 판별: UTF-8 이면 그대로, 아니면 Windows 시스템 코드 페이지(한국어 Windows 는 CP949).
+/// 줄 단위라서 CP949 → UTF-8 로 바뀐 파일의 diff 처럼 두 인코딩이 섞인 출력도 양쪽 다 읽힘.
+// ponytail: UTF-8 아니면 시스템 코드 페이지 하나로만 해석. 다른 나라 인코딩(Shift_JIS 등)까지 가려야 하면 chardetng + encoding_rs 로 교체
+fn decode(bytes: &[u8]) -> String {
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        return s.to_owned();
+    }
+    bytes
+        .split_inclusive(|&b| b == b'\n')
+        .map(|line| std::str::from_utf8(line).map(str::to_owned).unwrap_or_else(|_| ansi_to_string(line)))
+        .collect()
+}
+
+#[cfg(windows)]
+fn ansi_to_string(b: &[u8]) -> String {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn MultiByteToWideChar(cp: u32, flags: u32, src: *const u8, len: i32, dst: *mut u16, cap: i32) -> i32;
+    }
+    let mut w = vec![0u16; b.len()]; // UTF-16 단위 수는 바이트 수를 넘지 않음
+    // SAFETY: src/dst 는 각각 b.len() 길이의 유효한 버퍼이고, 함수는 cap 을 넘겨 쓰지 않음
+    let n = unsafe { MultiByteToWideChar(0 /* CP_ACP */, 0, b.as_ptr(), b.len() as i32, w.as_mut_ptr(), w.len() as i32) };
+    String::from_utf16_lossy(&w[..n.max(0) as usize])
+}
+
+#[cfg(not(windows))]
+fn ansi_to_string(b: &[u8]) -> String {
+    String::from_utf8_lossy(b).into_owned()
+}
+
+/// 실행 결과를 성공 시 stdout, 실패 시 stderr(없으면 stdout)의 Err로 변환.
+fn finish(mut cmd: Command) -> Result<String, String> {
+    let out = cmd.output().map_err(|e| format!("git 실행 실패: {e}"))?;
+    let stdout = decode(&out.stdout);
+    if out.status.success() {
+        Ok(stdout)
+    } else {
+        let stderr = decode(&out.stderr);
+        Err(if stderr.trim().is_empty() { stdout } else { stderr })
+    }
+}
+
+/// 경로를 표시용으로 정규화 (Windows 에서는 `/` 를 `\` 로).
+fn normalize_path(p: &str) -> String {
+    #[cfg(windows)]
+    return p.replace('/', "\\");
+    #[cfg(not(windows))]
+    p.to_string()
+}
+
+/// 허용 목록 검증 후 git 실행. 성공 시 stdout, 실패 시 stderr(없으면 stdout)를 Err로 반환.
+#[tauri::command]
+async fn git(repo: String, args: Vec<String>) -> Result<String, String> {
+    blocking(move || {
+        if repo.trim().is_empty() {
+            return Err("저장소 경로가 비어 있습니다".to_string());
+        }
+        validate(&args)?;
+        finish(git_in(&repo, &args))
+    })
+    .await
+}
+
+/// 저장소 안의 상대 경로 파일을 읽음 (BOM 제거, 상위 경로/절대 경로 거부).
+#[tauri::command]
+async fn read_repo_file(repo: String, rel: String) -> Result<String, String> {
+    blocking(move || {
+        let s = decode(&std::fs::read(repo_file(&repo, &rel)?).map_err(|e| e.to_string())?);
+        Ok(s.strip_prefix('\u{feff}').unwrap_or(&s).to_string())
+    })
+    .await
+}
+
+/// 파일별 줄 수 (바이너리/읽기 실패/거부된 경로는 None).
+#[tauri::command]
+async fn line_counts(repo: String, files: Vec<String>) -> Result<Vec<Option<u32>>, String> {
+    blocking(move || {
+        Ok(files
+            .iter()
+            .map(|rel| {
+                let b = std::fs::read(repo_file(&repo, rel).ok()?).ok()?;
+                if b[..b.len().min(8000)].contains(&0) {
+                    return None;
+                }
+                let n = b.iter().filter(|&&c| c == b'\n').count() as u32;
+                Some(if b.last().is_some_and(|&c| c != b'\n') { n + 1 } else { n })
+            })
+            .collect())
+    })
+    .await
+}
+
+/// 선택한 폴더가 속한 git 저장소의 루트 경로를 반환 (저장소가 아니면 Err).
+#[tauri::command]
+async fn repo_root(path: String) -> Result<String, String> {
+    blocking(move || {
+        if path.trim().is_empty() {
+            return Err("경로가 비어 있습니다".to_string());
+        }
+        let out = finish(git_in(&path, ["rev-parse", "--show-toplevel"])).map_err(|_| format!("git 저장소가 아닙니다: {path}"))?;
+        Ok(normalize_path(out.trim()))
+    })
+    .await
+}
+
+/// 클론 주소 검증: 빈 값, 옵션처럼 보이는 값, 임의 명령 실행이 가능한 전송(ext::, fd::) 거부.
+fn validate_clone_url(url: &str) -> Result<(), String> {
+    let u = url.trim();
+    let lower = u.to_lowercase();
+    if u.is_empty() || u.starts_with('-') || lower.contains("ext::") || lower.contains("fd::") {
+        return Err("허용되지 않는 저장소 주소입니다".into());
+    }
+    Ok(())
+}
+
+/// 원격 저장소를 dest 폴더로 클론하고 정규화된 dest 경로를 반환.
+#[tauri::command]
+async fn git_clone(url: String, dest: String) -> Result<String, String> {
+    blocking(move || {
+        validate_clone_url(&url)?;
+        let dest = dest.trim().to_string();
+        let dp = Path::new(&dest);
+        if dest.is_empty() || !dp.is_absolute() {
+            return Err(format!("대상 폴더가 올바르지 않습니다: {dest}"));
+        }
+        if dp.exists() {
+            let empty_dir = dp.is_dir() && std::fs::read_dir(dp).map(|mut d| d.next().is_none()).unwrap_or(false);
+            if !empty_dir {
+                return Err(format!("대상 폴더가 이미 있고 비어 있지 않습니다: {dest}"));
+            }
+        } else if let Some(parent) = dp.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let mut cmd = git_command();
+        cmd.args(["clone", "--progress", "--", url.trim()]).arg(&dest);
+        finish(cmd)?;
+        Ok(normalize_path(&dest))
+    })
+    .await
+}
+
+/// 감시 이벤트 종류: 저장소 내부(.git) 변경 / 작업 폴더 변경.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+enum Kind {
+    Git,
+    Worktree,
+}
+
+/// 변경된 경로를 분류. 무시할 경로(objects, logs, hooks, info, *.lock, node_modules)는 None.
+fn classify(git_dir: &Path, work_dir: &Path, p: &Path) -> Option<Kind> {
+    if let Ok(rel) = p.strip_prefix(git_dir) {
+        let first = rel.components().next().and_then(|c| c.as_os_str().to_str()).unwrap_or("");
+        if matches!(first, "objects" | "logs" | "hooks" | "info") {
+            return None;
+        }
+        if p.extension().is_some_and(|e| e == "lock") {
+            return None;
+        }
+        return Some(Kind::Git);
+    }
+    let rel = p.strip_prefix(work_dir).unwrap_or(p);
+    if rel.components().any(|c| matches!(c.as_os_str().to_str(), Some("node_modules" | ".git"))) {
+        return None;
+    }
+    Some(Kind::Worktree)
+}
+
+/// 저장소 감시기 상태 (한 번에 하나의 저장소만 감시).
+struct WatchState(Mutex<Option<Debouncer<RecommendedWatcher>>>);
+
+/// `.git` 이 파일(워크트리/서브모듈)이면 `gitdir:` 가 가리키는 폴더를, 폴더면 그대로 반환.
+fn resolve_git_dir(work: &Path) -> PathBuf {
+    let dot = work.join(".git");
+    if dot.is_file() {
+        if let Ok(s) = std::fs::read_to_string(&dot) {
+            if let Some(rest) = s.lines().find_map(|l| l.strip_prefix("gitdir:")) {
+                let g = PathBuf::from(rest.trim());
+                return if g.is_absolute() { g } else { work.join(g) };
+            }
+        }
+    }
+    dot
+}
+
+/// 저장소(.git 과 작업 폴더) 감시 시작. 이전 감시는 중지. 변경 시 `repo-changed` 이벤트 발생.
+#[tauri::command]
+fn watch_repo(app: tauri::AppHandle, state: tauri::State<WatchState>, path: String) -> Result<(), String> {
+    let mut slot = state.0.lock().map_err(|e| e.to_string())?;
+    *slot = None;
+    let work = PathBuf::from(&path);
+    let git_dir = resolve_git_dir(&work);
+    let (w, g, emitted) = (work.clone(), git_dir.clone(), path.clone());
+    let mut deb = new_debouncer(Duration::from_millis(300), move |res: DebounceEventResult| {
+        let Ok(events) = res else { return };
+        let kinds: Vec<Kind> = events.iter().filter_map(|e| classify(&g, &w, &e.path)).collect();
+        let kind = if kinds.contains(&Kind::Git) {
+            "git"
+        } else if !kinds.is_empty() {
+            "worktree"
+        } else {
+            return;
+        };
+        let _ = app.emit("repo-changed", serde_json::json!({ "path": emitted, "kind": kind }));
+    })
+    .map_err(|e| format!("감시 시작 실패: {e}"))?;
+    deb.watcher().watch(&work, RecursiveMode::Recursive).map_err(|e| format!("감시 시작 실패: {e}"))?;
+    if !git_dir.starts_with(&work) {
+        deb.watcher().watch(&git_dir, RecursiveMode::Recursive).map_err(|e| format!("감시 시작 실패: {e}"))?;
+    }
+    *slot = Some(deb);
+    Ok(())
+}
+
+/// 저장소 감시 중지.
+#[tauri::command]
+fn unwatch_repo(state: tauri::State<WatchState>) -> Result<(), String> {
+    *state.0.lock().map_err(|e| e.to_string())? = None;
+    Ok(())
+}
+
+/// 화면 종류마다의 창 크기 (논리 픽셀). 노멀은 tauri.conf.json 의 처음 크기와 같게.
+const SIMPLE_SIZE: (f64, f64) = (960.0, 515.0);
+const NORMAL_SIZE: (f64, f64) = (1280.0, 820.0);
+
+/// 화면 종류(simple, normal)를 적어 두는 파일: 앱 설정 폴더의 ui-mode.txt.
+/// 웹뷰 저장소(localStorage)가 아니라 파일인 이유: 창이 뜨기 전에 Rust 가 읽어 창 크기를 맞추려고.
+/// 개발 빌드는 파일 이름을 달리해 설치본의 설정을 건드리지 않음.
+fn mode_file(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let name = if cfg!(debug_assertions) { "ui-mode-dev.txt" } else { "ui-mode.txt" };
+    app.path().app_config_dir().ok().map(|d| d.join(name))
+}
+
+/// 고른 적이 없으면 simple.
+fn read_mode(app: &tauri::AppHandle) -> &'static str {
+    let saved = mode_file(app).and_then(|f| std::fs::read_to_string(f).ok());
+    if saved.as_deref().map(str::trim) == Some("normal") { "normal" } else { "simple" }
+}
+
+/// 창 크기를 화면 종류에 맞춤. 최대화된 창은 그대로 둠.
+fn fit_window(w: &tauri::WebviewWindow, mode: &str) {
+    if w.is_maximized().unwrap_or(false) { return; }
+    let (width, height) = if mode == "simple" { SIMPLE_SIZE } else { NORMAL_SIZE };
+    let _ = w.set_size(tauri::LogicalSize::new(width, height));
+    let _ = w.center();
+}
+
+#[tauri::command]
+fn ui_mode(app: tauri::AppHandle) -> String {
+    read_mode(&app).into()
+}
+
+/// 설정 메뉴의 토글: 화면 종류를 저장하고 창 크기를 그 화면에 맞춤.
+#[tauri::command]
+fn set_ui_mode(app: tauri::AppHandle, window: tauri::WebviewWindow, mode: String) -> Result<(), String> {
+    let mode = if mode == "normal" { "normal" } else { "simple" };
+    let file = mode_file(&app).ok_or("설정 폴더를 찾지 못했습니다")?;
+    if let Some(dir) = file.parent() { std::fs::create_dir_all(dir).map_err(|e| format!("화면 설정 저장 실패: {e}"))?; }
+    std::fs::write(&file, mode).map_err(|e| format!("화면 설정 저장 실패: {e}"))?;
+    fit_window(&window, mode);
+    Ok(())
+}
+
+/// 배경 그림 최대 크기. 통째로 읽어 웹뷰에 넘기므로 너무 큰 파일은 받지 않음.
+const BG_MAX: u64 = 20 * 1024 * 1024;
+
+/// 배경 그림을 넣어 두는 자리: 앱 설정 폴더의 background.gif (고른 파일을 여기로 복사해 둠, 원본을 옮기거나 지워도 유지).
+/// 이름은 GIF 만 받던 때 그대로 둠(이미 저장된 배경을 잃지 않으려고). 내용은 PNG, JPEG, GIF, WebP 중 하나이고 웹뷰는 내용으로 해석함.
+/// 개발 빌드는 파일 이름을 달리해 설치본의 설정을 건드리지 않음.
+fn bg_file(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let name = if cfg!(debug_assertions) { "background-dev.gif" } else { "background.gif" };
+    app.path().app_config_dir().ok().map(|d| d.join(name))
+}
+
+/// 받는 그림(PNG, JPEG, GIF, WebP)인지: 파일 머리의 서명으로 판단 (확장자만 믿지 않음).
+fn is_image(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")
+        || bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.starts_with(b"\xFF\xD8\xFF")
+        || (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(&b"WEBP"[..]))
+}
+
+/// 설정 메뉴: 고른 그림을 배경으로 저장. path 가 빈 글이면 배경을 없앰.
+#[tauri::command]
+fn set_background(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let file = bg_file(&app).ok_or("설정 폴더를 찾지 못했습니다")?;
+    if path.is_empty() {
+        return match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("배경 저장 실패: {e}")),
+            _ => Ok(()),
+        };
+    }
+    let size = std::fs::metadata(&path).map_err(|e| format!("배경 저장 실패: {e}"))?.len();
+    if size > BG_MAX { return Err("배경 파일이 너무 큽니다 (최대 20MB)".into()); }
+    let bytes = std::fs::read(&path).map_err(|e| format!("배경 저장 실패: {e}"))?;
+    if !is_image(&bytes) { return Err("이미지 파일이 아닙니다 (PNG, JPEG, GIF, WebP)".into()); }
+    if let Some(dir) = file.parent() { std::fs::create_dir_all(dir).map_err(|e| format!("배경 저장 실패: {e}"))?; }
+    std::fs::write(&file, bytes).map_err(|e| format!("배경 저장 실패: {e}"))
+}
+
+/// 저장된 배경 그림의 바이트 (ArrayBuffer 로 전달). 없으면 빈 것.
+#[tauri::command]
+fn background(app: tauri::AppHandle) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(bg_file(&app).and_then(|f| std::fs::read(f).ok()).unwrap_or_default())
+}
+
+/// 설치 프로그램(windows/hooks.nsh)이 설치할 때마다 남기는 표시 파일이 있으면 지우고 true.
+/// 화면은 true 를 받으면 웹뷰 저장소에 있는 설정(배경 투명도)을 처음 값으로 되돌림. 화면 종류는 설치 프로그램이 ui-mode.txt 를 직접 지움.
+/// 개발 빌드는 파일 이름을 달리해 설치본의 표시를 건드리지 않음.
+#[tauri::command]
+fn take_install_reset(app: tauri::AppHandle) -> bool {
+    let name = if cfg!(debug_assertions) { "install-reset-dev.txt" } else { "install-reset.txt" };
+    app.path().app_config_dir().map(|d| std::fs::remove_file(d.join(name)).is_ok()).unwrap_or(false)
+}
+
+/// 구간 머리 `@@ -a[,b] +c[,d] @@ 뒤` 에서 (a, b, c, d, 뒤). 개수가 없으면 1.
+fn hunk_head(line: &[u8]) -> Option<(i64, i64, i64, i64, &[u8])> {
+    let s = line.strip_prefix(b"@@ -")?;
+    let end = s.windows(3).position(|w| w == b" @@")?;
+    let (old, new) = std::str::from_utf8(&s[..end]).ok()?.split_once(" +")?;
+    let pair = |p: &str| -> Option<(i64, i64)> {
+        let (a, b) = p.split_once(',').unwrap_or((p, "1"));
+        Some((a.parse().ok()?, b.parse().ok()?))
+    };
+    let ((a, b), (c, d)) = (pair(old)?, pair(new)?);
+    Some((a, b, c, d, &s[end + 3..]))
+}
+
+fn push_line(out: &mut Vec<u8>, parts: &[&[u8]]) {
+    for p in parts {
+        out.extend_from_slice(p);
+    }
+    out.push(b'\n');
+}
+
+/// 한 파일의 diff 에서 고른 줄만 남긴 패치 (부분 stage, unstage). 글자를 다시 만들지 않고 git 이 낸 바이트를 그대로 씀 (CP949, CRLF 파일도 맞게).
+/// picked: 첫 @@ 줄을 0 으로 센 줄 번호 (화면의 줄 순서와 같음). 추가(+)나 삭제(-) 줄만 가리켜야 함. total: 화면이 본 줄 수.
+/// reverse = false: 작업 폴더 쪽 diff. 고른 줄을 index 에 넣음. 고르지 않은 삭제 줄은 그대로인 줄로 두고, 고르지 않은 추가 줄은 뺌.
+/// reverse = true: index 쪽 diff. git apply --reverse 로 고른 줄을 index 에서 뺌. 고르지 않은 추가 줄은 그대로인 줄로 두고, 고르지 않은 삭제 줄은 뺌.
+// ponytail: 파일 끝 줄바꿈이 달라진 곳(\ No newline at end of file)을 반만 고르면 git apply 가 거부함 (오류로 알림). 필요해지면 그 줄들을 묶어서만 고르게 할 것
+fn pick_patch(diff: &[u8], picked: &std::collections::HashSet<usize>, total: usize, reverse: bool) -> Result<Vec<u8>, String> {
+    let stale = "변경 내용이 그사이 바뀌었습니다. 다시 고른 뒤 실행하세요.";
+    let mut lines: Vec<&[u8]> = diff.split(|&b| b == b'\n').collect();
+    if lines.last().is_some_and(|l| l.is_empty()) {
+        lines.pop();
+    }
+    let first = lines.iter().position(|l| l.starts_with(b"@@")).ok_or(stale)?;
+    let (head, body) = lines.split_at(first);
+    let is_change = |l: &[u8]| l.starts_with(b"+") || l.starts_with(b"-");
+    if body.len() != total || picked.is_empty() || picked.iter().any(|&i| !body.get(i).is_some_and(|l| is_change(l))) {
+        return Err(stale.into());
+    }
+    let all = picked.len() == body.iter().filter(|l| is_change(l)).count();
+    let mut out: Vec<u8> = Vec::new();
+    // 일부만 고르면 파일 추가, 삭제가 아니라 내용 수정이 됨: 머리말의 추가, 삭제 표시를 빼고 /dev/null 을 반대쪽 경로로 바꿈
+    let path_of = |prefix: &[u8]| head.iter().find_map(|l| l.strip_prefix(prefix)).filter(|p| *p != b"/dev/null");
+    for l in head {
+        if all {
+            push_line(&mut out, &[l]);
+        } else if l.starts_with(b"new file mode") || l.starts_with(b"deleted file mode") || l.starts_with(b"index ") {
+        } else if *l == b"--- /dev/null" {
+            push_line(&mut out, &[b"--- ", path_of(b"+++ ").ok_or(stale)?]);
+        } else if *l == b"+++ /dev/null" {
+            push_line(&mut out, &[b"+++ ", path_of(b"--- ").ok_or(stale)?]);
+        } else {
+            push_line(&mut out, &[l]);
+        }
+    }
+    let mut delta = 0i64; // 앞 구간들에서 늘어난 줄 수 (새 쪽 - 옛 쪽)
+    let mut i = 0;
+    while i < body.len() {
+        let (a, b, c, d, rest) = hunk_head(body[i]).ok_or("변경 구간 머리를 읽지 못했습니다")?;
+        let mut kept: Vec<u8> = Vec::new();
+        let (mut old, mut new, mut any, mut last) = (0i64, 0i64, false, false);
+        let mut j = i + 1;
+        while j < body.len() && !body[j].starts_with(b"@@") {
+            let l = body[j];
+            match l.first() {
+                Some(b'\\') => {
+                    if last {
+                        push_line(&mut kept, &[l]); // 바로 앞 줄을 남겼을 때만 따라감
+                    }
+                }
+                Some(&s) if s == b'+' || s == b'-' => {
+                    let in_index = (s == b'-') != reverse; // 이 줄이 지금 index 에 있는가
+                    last = true;
+                    if picked.contains(&j) {
+                        any = true;
+                        push_line(&mut kept, &[l]);
+                        if s == b'-' { old += 1 } else { new += 1 }
+                    } else if in_index {
+                        push_line(&mut kept, &[b" ", &l[1..]]);
+                        old += 1;
+                        new += 1;
+                    } else {
+                        last = false;
+                    }
+                }
+                _ => {
+                    last = true;
+                    push_line(&mut kept, &[l]);
+                    old += 1;
+                    new += 1;
+                }
+            }
+            j += 1;
+        }
+        if any {
+            // 개수가 0 인 쪽의 시작 번호는 "바로 앞 줄"을 가리키는 것이 diff 의 약속
+            let (os, ns) = if reverse {
+                let at = (if d == 0 { c + 1 } else { c }) - delta;
+                (if old == 0 { at - 1 } else { at }, c)
+            } else {
+                let at = (if b == 0 { a + 1 } else { a }) + delta;
+                (a, if new == 0 { at - 1 } else { at })
+            };
+            push_line(&mut out, &[format!("@@ -{os},{old} +{ns},{new} @@").as_bytes(), rest]);
+            out.extend_from_slice(&kept);
+            delta += new - old;
+        }
+        i = j;
+    }
+    Ok(out)
+}
+
+fn apply_lines(repo: &str, file: &str, staged: bool, picked: Vec<usize>, total: usize) -> Result<(), String> {
+    repo_file(repo, file)?;
+    let run = |e: std::io::Error| format!("git 실행 실패: {e}");
+    let mut args = vec!["diff"];
+    if staged {
+        args.push("--cached");
+    }
+    args.extend(["--", file]);
+    let diff = git_in(repo, &args).output().map_err(run)?.stdout;
+    let patch = pick_patch(&diff, &picked.into_iter().collect(), total, staged)?;
+    let mut cmd = git_in(repo, ["apply", "--cached", "--whitespace=nowarn"]);
+    if staged {
+        cmd.arg("--reverse");
+    }
+    let mut child = cmd.arg("-").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(run)?;
+    child.stdin.take().ok_or("git 실행 실패: stdin")?.write_all(&patch).map_err(run)?;
+    let o = child.wait_with_output().map_err(run)?;
+    if o.status.success() { Ok(()) } else { Err(decode(&o.stderr)) }
+}
+
+/// 코드 뷰에서 고른 줄만 stage(staged = false) 하거나 unstage(staged = true).
+#[tauri::command]
+async fn stage_lines(repo: String, file: String, staged: bool, picked: Vec<usize>, total: usize) -> Result<(), String> {
+    blocking(move || apply_lines(&repo, &file, staged, picked, total)).await
+}
+
+/// 저장소 안의 파일을 디스크에서 지움 (폴더와 .git 안은 지우지 않음, 이미 없는 파일은 넘어감).
+// ponytail: 휴지통을 거치지 않고 바로 지움. 되살릴 길이 필요해지면 trash crate 로 바꿀 것
+fn remove_files(repo: &str, files: &[String]) -> Result<(), String> {
+    for f in files {
+        let low = f.to_ascii_lowercase();
+        if low == ".git" || low.starts_with(".git/") || low.starts_with(".git\\") {
+            return Err("허용되지 않은 경로".into());
+        }
+        match std::fs::remove_file(repo_file(repo, f)?) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{f}: {e}")),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn delete_files(repo: String, files: Vec<String>) -> Result<(), String> {
+    blocking(move || remove_files(&repo, &files)).await
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(WatchState(Mutex::new(None)))
+        .plugin(tauri_plugin_dialog::init())
+        // 심플 화면은 작은 창으로 시작 (노멀은 tauri.conf.json 의 처음 크기 그대로)
+        .setup(|app| {
+            if read_mode(app.handle()) == "simple" {
+                if let Some(w) = app.get_webview_window("main") { fit_window(&w, "simple"); }
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, background, set_background, take_install_reset, delete_files, stage_lines])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[cfg(windows)]
+    fn decode_mixed_encodings() {
+        assert_eq!(decode("한글 utf8\n".as_bytes()), "한글 utf8\n");
+        // CP949 "한글" = C7 D1 B1 DB. 시스템 코드 페이지가 949 일 때만 의미 있는 검사
+        unsafe extern "system" { fn GetACP() -> u32; }
+        if unsafe { GetACP() } != 949 { return; }
+        let mut mixed = b"-// ".to_vec();
+        mixed.extend([0xC7, 0xD1, 0xB1, 0xDB, b'\n']);
+        mixed.extend("+// 한글\n".as_bytes());
+        assert_eq!(decode(&mixed), "-// 한글\n+// 한글\n");
+    }
+
+    #[test]
+    fn stage_lines_with_real_git() {
+        let dir = std::env::temp_dir().join(format!("ga_lines_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        let git = |args: &[&str]| {
+            let o = git_in(&d, args).output().unwrap();
+            assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8(o.stdout).unwrap()
+        };
+        let nums = |skip: &[(u32, &str)]| (1..=20).map(|n| skip.iter().find(|s| s.0 == n).map(|s| s.1.to_string()).unwrap_or(n.to_string()) + "\n").collect::<String>();
+        // 화면이 하는 일: diff 를 받아 고를 줄의 번호(첫 @@ 부터)와 전체 줄 수를 넘김
+        let pick = |file: &str, staged: bool, want: &[&str]| {
+            let out = if staged { git(&["diff", "--cached", "--", file]) } else { git(&["diff", "--", file]) };
+            let body: Vec<&str> = out.lines().skip_while(|l| !l.starts_with("@@")).collect();
+            let picked = want.iter().map(|w| body.iter().position(|l| l == w).unwrap()).collect();
+            apply_lines(&d, file, staged, picked, body.len()).unwrap();
+        };
+        git(&["init", "-q"]);
+        git(&["config", "core.autocrlf", "false"]);
+        std::fs::write(dir.join("f.txt"), nums(&[])).unwrap();
+        std::fs::write(dir.join("d.txt"), "a\nb\nc\n").unwrap();
+        git(&["add", "."]);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"]);
+        // 두 구간이 생기게 2번 줄과 15번 줄을 바꿈
+        std::fs::write(dir.join("f.txt"), nums(&[(2, "two"), (15, "fifteen")])).unwrap();
+        // 둘째 구간만 stage
+        pick("f.txt", false, &["-15", "+fifteen"]);
+        assert_eq!(git(&["show", ":f.txt"]), nums(&[(15, "fifteen")]));
+        // 첫 구간에서 추가 줄만 stage: 지우는 줄은 고르지 않았으니 2 가 남고 그 뒤에 two 가 붙음
+        pick("f.txt", false, &["+two"]);
+        assert_eq!(git(&["show", ":f.txt"]), nums(&[(2, "2\ntwo"), (15, "fifteen")]));
+        // 그 줄만 다시 unstage (앞 구간이 한 줄 늘어난 상태에서 뒤 구간은 그대로)
+        pick("f.txt", true, &["+two"]);
+        assert_eq!(git(&["show", ":f.txt"]), nums(&[(15, "fifteen")]));
+        // 새 파일을 통째로 stage 한 뒤 한 줄만 unstage: 파일은 index 에 남고 그 줄만 빠짐
+        std::fs::write(dir.join("n.txt"), "x\ny\nz\n").unwrap();
+        git(&["add", "n.txt"]);
+        pick("n.txt", true, &["+y"]);
+        assert_eq!(git(&["show", ":n.txt"]), "x\nz\n");
+        // 지운 파일에서 한 줄만 stage: 파일은 index 에 남고 그 줄만 빠짐. 나머지를 모두 고르면 파일 삭제가 stage 됨
+        std::fs::remove_file(dir.join("d.txt")).unwrap();
+        pick("d.txt", false, &["-b"]);
+        assert_eq!(git(&["show", ":d.txt"]), "a\nc\n");
+        pick("d.txt", false, &["-a", "-c"]);
+        assert_eq!(git(&["ls-files", "d.txt"]), "");
+        // 그사이 바뀐 diff (줄 수가 다름), 그대로인 줄을 고른 요청은 거부
+        assert!(apply_lines(&d, "f.txt", false, vec![1], 3).is_err());
+        let total = git(&["diff", "--", "f.txt"]).lines().skip_while(|l| !l.starts_with("@@")).count();
+        assert!(apply_lines(&d, "f.txt", false, vec![1], total).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn remove_files_only_inside_repo() {
+        let dir = std::env::temp_dir().join(format!("ga_rm_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        std::fs::write(dir.join(".git/config"), "c").unwrap();
+        let d = dir.to_string_lossy().to_string();
+        // 있는 파일은 지우고, 이미 없는 파일은 넘어감
+        remove_files(&d, &["a.txt".into(), "gone.txt".into()]).unwrap();
+        assert!(!dir.join("a.txt").exists());
+        // .git 안, 저장소 밖, 폴더는 거부
+        assert!(remove_files(&d, &[".git/config".into()]).is_err());
+        assert!(remove_files(&d, &["../x".into()]).is_err());
+        assert!(remove_files(&d, &["sub".into()]).is_err());
+        assert!(dir.join(".git/config").exists() && dir.join("sub").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn classify_paths() {
+        let w = Path::new("C:\\r");
+        let g = w.join(".git");
+        let c = |p: &str| classify(&g, w, &w.join(p));
+        assert_eq!(c(".git/HEAD"), Some(Kind::Git));
+        assert_eq!(c(".git/refs/heads/main"), Some(Kind::Git));
+        assert_eq!(c(".git/index"), Some(Kind::Git));
+        assert_eq!(c(".git/objects/ab/cd"), None);
+        assert_eq!(c(".git/index.lock"), None);
+        assert_eq!(c(".git/logs/HEAD"), None);
+        assert_eq!(c("src/a.ts"), Some(Kind::Worktree));
+        assert_eq!(c("node_modules/x/y.js"), None);
+    }
+
+    #[test]
+    fn remote_clean_rebase_guards() {
+        let v = |s: &str| validate(&s.split(' ').map(String::from).collect::<Vec<_>>());
+        assert!(v("switch --create feat HEAD").is_ok()); // 새 브랜치 만들기 (-c 는 막혀 있음)
+        assert!(v("switch -c feat").is_err());
+        assert!(v("remote -v").is_ok());
+        assert!(v("remote add up https://x/y.git").is_ok());
+        assert!(v("remote set-url origin git@x:y.git").is_ok());
+        assert!(v("remote remove up").is_ok());
+        assert!(v("remote add up ext::sh").is_err());
+        assert!(v("remote add -x https://x").is_err());
+        assert!(v("remote rename a b").is_err());
+        assert!(v("remote set-url --push origin https://x").is_err());
+        assert!(v("clean -f -- a.txt b.txt").is_ok());
+        assert_eq!(v("clean -fdx").unwrap_err(), "clean 은 `clean -f -- <파일>` 형태만 허용됩니다"); // 프런트 번역 키와 같은 문장
+        assert_eq!(v("rm -- a.txt").unwrap_err(), "rm 은 `rm --cached -- <파일>` 형태만 허용됩니다");
+        assert!(v("clean -f --").is_err());
+        assert!(v("clean -f -x -- a").is_err());
+        assert!(v("rebase main").is_ok());
+        assert!(v("rebase --abort").is_ok());
+        assert!(v("rebase -i main").is_err());
+        assert!(v("rebase -ri main").is_err());
+        assert!(v("rebase --interactive main").is_err());
+        assert!(v("rebase -x ls main").is_err());
+        assert!(v("rm --cached -- a.txt").is_ok());
+        assert!(v("rm -- a.txt").is_err());
+        assert!(v("rm -r --cached -- dir").is_err());
+        assert!(v("rm --cached --").is_err());
+    }
+
+    #[test]
+    fn repo_file_and_gitignore() {
+        assert!(repo_file("C:\\r", "src/a.txt").is_ok());
+        assert!(repo_file("C:\\r", "../x").is_err());
+        assert!(repo_file("C:\\r", "C:\\x").is_err());
+        assert!(repo_file("C:\\r", "/x").is_err());
+        let dir = std::env::temp_dir().join(format!("ga_ignore_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        std::fs::write(dir.join(".gitignore"), "a.log").unwrap(); // 끝 줄바꿈 없음
+        add_gitignore(d.clone(), "*.rej".into()).unwrap();
+        add_gitignore(d.clone(), "*.rej".into()).unwrap(); // 중복은 그대로
+        assert_eq!(std::fs::read_to_string(dir.join(".gitignore")).unwrap(), "a.log\n*.rej\n");
+        assert!(add_gitignore(d.clone(), "a\nb".into()).is_err());
+        assert!(add_gitignore(d.clone(), " ".into()).is_err());
+        // 편집 창 저장: CRLF 와 BOM 은 원래 파일 그대로, 바깥에서 바뀐 파일은 덮어쓰지 않음
+        let file = dir.join(".gitignore");
+        let g = ".gitignore".to_string();
+        std::fs::write(&file, "\u{feff}a.log\r\nb.log\r\n").unwrap();
+        assert_eq!(read_gitignore(d.clone(), g.clone()).unwrap(), "a.log\nb.log\n");
+        write_gitignore(d.clone(), g.clone(), "a.log\nb.log\n".into(), "a.log\nc.log".into()).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "\u{feff}a.log\r\nc.log\r\n");
+        assert!(write_gitignore(d.clone(), g.clone(), "옛 내용\n".into(), "x\n".into()).is_err());
+        add_gitignore(d.clone(), "d.log".into()).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "\u{feff}a.log\r\nc.log\r\nd.log\r\n");
+        // UTF-8 이 아닌 파일(CP949 "한글")은 읽기, 쓰기, 추가 모두 거부하고 내용은 그대로
+        std::fs::write(&file, [b'#', 0xC7, 0xD1, 0xB1, 0xDB, b'\n']).unwrap();
+        assert!(read_gitignore(d.clone(), g.clone()).is_err());
+        assert!(write_gitignore(d.clone(), g.clone(), "".into(), "x\n".into()).is_err());
+        assert!(add_gitignore(d.clone(), "e.log".into()).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), [b'#', 0xC7, 0xD1, 0xB1, 0xDB, b'\n']);
+        // 파일이 없으면 빈 글로 열리고 저장하면 새로 만듦
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(read_gitignore(d.clone(), g.clone()).unwrap(), "");
+        write_gitignore(d.clone(), g.clone(), "".into(), "*.tmp".into()).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "*.tmp\n");
+        // 고칠 수 있는 파일: .gitignore 들과 .git/info/exclude 만
+        assert!(ignore_file(&d, "sub/.gitignore").is_ok());
+        assert!(ignore_file(&d, "src/main.rs").is_err());
+        assert!(ignore_file(&d, ".git/config").is_err());
+        assert!(ignore_file(&d, ".git/.gitignore").is_err());
+        assert!(ignore_file(&d, "../.gitignore").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn ignore_hits_by_line() {
+        let dir = std::env::temp_dir().join(format!("ga_hits_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("build")).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        let run = |args: &[&str]| assert!(git_in(&d, args).output().unwrap().status.success(), "{args:?}");
+        run(&["init", "-q"]);
+        for (f, text) in [("a.log", ""), ("kept.log", ""), ("build/x.o", ""), ("src.txt", ""), (".gitignore", "# 주석\n*.log\n/build/\n*.never\n")] {
+            std::fs::write(dir.join(f), text).unwrap();
+        }
+        run(&["add", "-f", "kept.log"]); // 추적 중인데 패턴에 걸리는 파일
+        let mut hits = tauri::async_runtime::block_on(ignore_hits(d.clone())).unwrap();
+        hits.sort();
+        let want = [(".gitignore", 2, "a.log"), (".gitignore", 2, "kept.log"), (".gitignore", 3, "build/")];
+        assert_eq!(hits, want.map(|(f, n, p)| (f.to_string(), n, p.to_string())));
+        // 나만 무시: .git/info/exclude 를 읽고 씀
+        let ex = ".git/info/exclude".to_string();
+        let base = read_gitignore(d.clone(), ex.clone()).unwrap();
+        write_gitignore(d.clone(), ex.clone(), base.clone(), format!("{base}src.txt\n")).unwrap();
+        let hits = tauri::async_runtime::block_on(ignore_hits(d.clone())).unwrap();
+        assert!(hits.iter().any(|h| h.0 == ".git/info/exclude" && h.2 == "src.txt"), "{hits:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn image_signature() {
+        assert!(is_image(b"GIF89a\x01\x00"));
+        assert!(is_image(b"GIF87a"));
+        assert!(is_image(b"\x89PNG\r\n\x1a\n\x00"));
+        assert!(is_image(b"\xFF\xD8\xFF\xE0"));
+        assert!(is_image(b"RIFF\x10\x00\x00\x00WEBPVP8 "));
+        assert!(!is_image(b"RIFF\x10\x00\x00\x00WAVEfmt ")); // RIFF 이지만 소리 파일
+        assert!(!is_image(b"\x89PNG\r\n")); // 서명이 잘린 것
+        assert!(!is_image(b"GIF"));
+        assert!(!is_image(b"<svg xmlns"));
+    }
+
+    #[test]
+    fn clone_url_validation() {
+        assert!(validate_clone_url("https://github.com/a/b.git").is_ok());
+        assert!(validate_clone_url("git@github.com:a/b.git").is_ok());
+        assert!(validate_clone_url("-uhack").is_err());
+        assert!(validate_clone_url("ext::sh -c x").is_err());
+        assert!(validate_clone_url("FD::3").is_err());
+        assert!(validate_clone_url("  ").is_err());
+    }
+}

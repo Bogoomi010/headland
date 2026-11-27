@@ -1,0 +1,47 @@
+// 변경 내용 패널의 미리보기 (그림, HTML, PDF)
+import type { LocalePart } from '../i18n';
+
+export default {
+  en: {
+    '미리보기': 'Preview',
+    '코드 변경': 'Code changes',
+    '이전 (마지막 commit)': 'Before (last commit)',
+    '지금 (commit에 포함)': 'Now (staged)',
+    '이전 (stage된 버전)': 'Before (staged version)',
+    '지금 (작업 폴더)': 'Now (working folder)',
+    '스크립트는 실행하지 않고, 같은 폴더의 그림이나 CSS 는 불러오지 않습니다': "Scripts don't run, and images or CSS from the same folder aren't loaded",
+    '보기 방식': 'View',
+    '통합': 'Unified',
+    '나란히': 'Split',
+    '한 줄씩 위아래로 보기': 'Show changes line by line, top to bottom',
+    '이전과 이후를 좌우로 나란히 보기': 'Show before and after side by side',
+  },
+  ja: {
+    '미리보기': 'プレビュー',
+    '코드 변경': 'コードの変更',
+    '이전 (마지막 commit)': '変更前 (最新の commit)',
+    '지금 (commit에 포함)': '現在 (stage 済み)',
+    '이전 (stage된 버전)': '変更前 (stage 済みの版)',
+    '지금 (작업 폴더)': '現在 (作業フォルダー)',
+    '스크립트는 실행하지 않고, 같은 폴더의 그림이나 CSS 는 불러오지 않습니다': 'スクリプトは実行せず、同じフォルダーの画像や CSS は読み込みません',
+    '보기 방식': '表示方法',
+    '통합': '統合',
+    '나란히': '左右',
+    '한 줄씩 위아래로 보기': '1 行ずつ上下に表示',
+    '이전과 이후를 좌우로 나란히 보기': '変更前と変更後を左右に並べて表示',
+  },
+  zh: {
+    '미리보기': '预览',
+    '코드 변경': '代码更改',
+    '이전 (마지막 commit)': '之前 (最新 commit)',
+    '지금 (commit에 포함)': '现在 (已 stage)',
+    '이전 (stage된 버전)': '之前 (已 stage 版本)',
+    '지금 (작업 폴더)': '现在 (工作文件夹)',
+    '스크립트는 실행하지 않고, 같은 폴더의 그림이나 CSS 는 불러오지 않습니다': '不运行脚本，也不加载同一文件夹中的图片或 CSS',
+    '보기 방식': '显示方式',
+    '통합': '统一',
+    '나란히': '并排',
+    '한 줄씩 위아래로 보기': '逐行上下显示',
+    '이전과 이후를 좌우로 나란히 보기': '左右并排显示修改前后',
+  },
+} satisfies LocalePart;

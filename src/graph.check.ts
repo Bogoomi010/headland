@@ -1,0 +1,69 @@
+import assert from 'node:assert';
+import { parseLog, layout, reachable, descendants, pickOwnerRef, type Commit } from './graph.ts';
+
+const rec = (h: string, p: string, d: string, s: string) => `${h}\x1f${p}\x1f${d}\x1f${s}\x1f김\x1f1700000000\x1e\n`;
+const parsed = parseLog(rec('c3', 'c2', 'HEAD -> develop, tag: v1, origin/develop', '[A]_셋') + rec('c2', 'c1', '', '둘') + rec('c1', '', 'tag: v0', '하나'));
+assert.equal(parsed.length, 3);
+assert.deepEqual(parsed[0].refs, ['HEAD', 'develop', 'tag: v1', 'origin/develop']);
+assert.deepEqual(parsed[0].parents, ['c2']);
+assert.deepEqual(parsed[1].refs, []);
+assert.deepEqual(parsed[2].parents, []);
+assert.equal(parsed[2].refs[0], 'tag: v0');
+assert.equal(parsed[0].time, 1700000000);
+assert.equal(pickOwnerRef(parsed[0].refs), 'develop');
+
+const mk = (hash: string, parents: string[], subject = hash, refs: string[] = []): Commit => ({ hash, parents, refs, subject, author: 'a', time: 0 });
+
+// (a) 선형
+const lin = layout([mk('c', ['b']), mk('b', ['a']), mk('a', [])]);
+assert.deepEqual(lin.rows.map((r) => r.lane), [0, 0, 0]);
+assert.equal(lin.maxLanes, 1);
+
+// (b) 다이아몬드: M = merge(A, B), A,B 모두 R에서 갈라짐
+const dia = [mk('M', ['A', 'B']), mk('B', ['R']), mk('A', ['R']), mk('R', [])];
+const l = layout(dia);
+assert.deepEqual(l.rows.map((r) => r.lane), [0, 1, 0, 0]);
+assert.equal(l.rows[0].isMerge, true);
+assert.equal(l.rows[1].isMerge, false);
+assert.ok(l.rows[0].edges.some((e) => e.kind === 'merge' && e.fromLane === 0 && e.toLane === 1));
+assert.ok(l.rows[2].edges.some((e) => e.fromLane === 1 && e.toLane === 0 && e.kind === 'fork'));
+assert.equal(l.maxLanes, 2);
+// 끊김 없음: 각 선의 끝 레인이 다음 행의 점 또는 통과 선과 이어짐
+for (let i = 0; i < l.rows.length - 1; i++) {
+  for (const e of l.rows[i].edges) {
+    const next = l.rows[i + 1];
+    const atDot = next.lane === e.toLane && next.commit.hash === e.hash;
+    const through = next.edges.some((n) => n.fromLane === e.toLane);
+    assert.ok(atDot || through, `끊김 row ${i}`);
+  }
+}
+
+// (c) 병합 커밋 제목 -> 2번째 부모 레인 이름
+const subj = "Merge branch 'hotfix/1.2.3_x' into develop";
+const named = layout([mk('M', ['A', 'B'], subj), mk('B', ['R']), mk('A', ['R']), mk('R', [])]);
+assert.equal(named.laneName.get(1), 'hotfix/1.2.3_x');
+
+// (d) 색: 갈라진 두 브랜치는 서로 다른 색, 레인은 첫 부모 사슬을 따라 색 유지
+assert.notEqual(l.rows[0].color, l.rows[1].color);
+const chain = layout([mk('M', ['A2', 'B2']), mk('B2', ['B1']), mk('A2', ['A1']), mk('B1', ['R']), mk('A1', ['R']), mk('R', [])]);
+const byHash = new Map(chain.rows.map((r) => [r.commit.hash, r]));
+assert.equal(byHash.get('A2')!.color, byHash.get('A1')!.color);
+assert.equal(byHash.get('B2')!.color, byHash.get('B1')!.color);
+assert.notEqual(byHash.get('A2')!.color, byHash.get('B2')!.color);
+// 100색: 같은 기록이면 다시 그려도 같은 색(실시간 새로고침에 깜빡이지 않음), 동시에 살아 있는 레인 30개는 모두 다른 색
+const again = layout(chain.rows.map((r) => r.commit));
+assert.deepEqual(again.rows.map((r) => r.color), chain.rows.map((r) => r.color));
+const wide = layout([mk('W', Array.from({ length: 30 }, (_, i) => `p${i}`)), ...Array.from({ length: 30 }, (_, i) => mk(`p${i}`, []))]);
+assert.equal(new Set(wide.rows[0].edges.map((e) => e.color)).size, 30);
+assert.ok(wide.rows.every((r) => r.color >= 0 && r.color < 100));
+// 한 줄기(첫 부모 사슬)에 브랜치 머리가 여럿이어도 브랜치마다 다른 색, 머리 아래 커밋은 그 브랜치 색을 이어받음
+const line = layout([mk('C3', ['C2'], 's', ['develop']), mk('C2', ['C1'], 's', ['feature/a']), mk('C1', ['C0'], 's', ['version/1']), mk('C0', [])]);
+assert.equal(new Set(line.rows.slice(0, 3).map((r) => r.color)).size, 3);
+assert.equal(line.rows[3].color, line.rows[2].color);
+
+// reachable / descendants
+assert.deepEqual([...reachable(dia, 'A')].sort(), ['A', 'R']);
+assert.deepEqual([...reachable(dia, 'M')].sort(), ['A', 'B', 'M', 'R']);
+assert.deepEqual([...descendants(dia, 'B')].sort(), ['B', 'M']);
+assert.deepEqual([...descendants(dia, 'R')].sort(), ['A', 'B', 'M', 'R']);
+console.log('graph.check OK');

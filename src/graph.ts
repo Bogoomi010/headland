@@ -1,0 +1,141 @@
+// 커밋 연결 그래프 계산 (순수 로직, DOM·tauri 의존 없음)
+
+export type Commit = { hash: string; parents: string[]; refs: string[]; subject: string; author: string; time: number };
+// 행 r의 y 중심에서 행 r+1 의 y 중심까지 그려지는 선. hash=선이 향하는 부모, child=그 선을 시작한 커밋
+export type Edge = { fromLane: number; toLane: number; color: number; kind: 'straight' | 'merge' | 'fork'; hash?: string; child?: string; name?: string };
+export type Row = { commit: Commit; lane: number; color: number; edges: Edge[]; isMerge: boolean };
+
+// git log --format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%at%x1e 출력 파싱
+export function parseLog(raw: string): Commit[] {
+  const out: Commit[] = [];
+  for (const rec of raw.split('\x1e')) {
+    const [hash, parents, decor, subject, author, at] = rec.replace(/^\n+/, '').split('\x1f');
+    if (!hash) continue;
+    const refs: string[] = [];
+    for (const r of (decor ?? '').split(', ').filter(Boolean)) {
+      if (r.startsWith('HEAD -> ')) refs.push('HEAD', r.slice(8));
+      else refs.push(r);
+    }
+    out.push({ hash, parents: (parents ?? '').split(' ').filter(Boolean), refs, subject: subject ?? '', author: author ?? '', time: Number(at) || 0 });
+  }
+  return out;
+}
+
+export function pickOwnerRef(refs: string[]): string | null {
+  // TODO(human): 여러 ref가 같은 커밋을 가리킬 때 레인 이름을 정할 우선순위
+  return refs.find((r) => r !== 'HEAD' && !r.startsWith('tag: ')) ?? null;
+}
+
+type Lane = { h: string | null; child: string; color: number; name?: string };
+const MERGE_RE = /Merge (?:remote-tracking )?branch '([^']+)'/;
+
+export const LANE_COLORS = 100;
+
+// 위상 정렬된 커밋 목록 -> 행별 레인/선. 색은 100색 중 해시로 고름(새로고침해도 같은 색):
+// - 새 레인: 시작 커밋 해시로. 첫 부모로 이어지는 동안 유지
+// - 브랜치 머리 커밋: 그 브랜치 이름으로 새 색 → 한 줄기에 브랜치가 여럿 있어도 브랜치마다 다른 색
+// 고른 색이 다른 살아 있는 레인 색이거나 (100색이 남는 동안) 다른 브랜치가 이미 쓴 색이면 다음 색으로 비킴
+export function layout(commits: Commit[]): { rows: Row[]; maxLanes: number; laneName: Map<number, string> } {
+  const lanes: Lane[] = [];
+  const rows: Row[] = [];
+  const laneName = new Map<number, string>();
+  const byName = new Map<string, number>();
+  const pick = (seed: string, self = -1) => {
+    let h = 2166136261; // FNV-1a
+    for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+    let c = (h >>> 0) % LANE_COLORS;
+    const taken = new Set(byName.values());
+    const busy = (x: number) => lanes.some((l, i) => i !== self && l.h !== null && l.color === x) || (taken.size < LANE_COLORS && taken.has(x));
+    for (let n = 0; n < LANE_COLORS && busy(c); n++) c = (c + 1) % LANE_COLORS;
+    return c;
+  };
+  const newColor = (seed: string) => pick(seed);
+  const nameColor = (name: string, self: number) => {
+    let c = byName.get(name);
+    if (c === undefined) { c = pick(name, self); byName.set(name, c); }
+    return c;
+  };
+  const freeSlot = () => {
+    const i = lanes.findIndex((l) => l.h === null);
+    if (i >= 0) return i;
+    lanes.push({ h: null, child: '', color: 0 });
+    return lanes.length - 1;
+  };
+  let maxLanes = 1;
+
+  for (const c of commits) {
+    let lane = lanes.findIndex((l) => l.h === c.hash);
+    if (lane < 0) {
+      lane = freeSlot();
+      lanes[lane] = { h: c.hash, child: '', color: newColor(c.hash) };
+    }
+    // 같은 커밋을 기다리던 다른 레인은 여기로 합류: 직전 행의 선을 이 레인으로 돌려 끝맺음
+    const prev = rows[rows.length - 1];
+    lanes.forEach((l, j) => {
+      if (j === lane || l.h !== c.hash) return;
+      for (const e of prev?.edges ?? []) {
+        if (e.toLane === j && e.hash === c.hash) { e.toLane = lane; if (e.kind === 'straight') e.kind = 'fork'; }
+      }
+      lanes[j] = { h: null, child: '', color: 0 };
+    });
+
+    const owner = pickOwnerRef(c.refs);
+    if (owner) { lanes[lane].name = owner; lanes[lane].color = nameColor(owner, lane); }
+
+    const edges: Edge[] = [];
+    lanes.forEach((l, i) => {
+      if (i !== lane && l.h !== null) edges.push({ fromLane: i, toLane: i, color: l.color, kind: 'straight', hash: l.h, child: l.child, name: l.name });
+    });
+    const color = lanes[lane].color;
+    const name = lanes[lane].name;
+    const p0 = c.parents[0];
+    if (p0) {
+      lanes[lane] = { h: p0, child: c.hash, color, name };
+      edges.push({ fromLane: lane, toLane: lane, color, kind: 'straight', hash: p0, child: c.hash, name });
+    } else {
+      lanes[lane] = { h: null, child: '', color: 0 };
+    }
+    c.parents.slice(1).forEach((p, n) => {
+      const k = lanes.findIndex((l) => l.h === p);
+      if (k >= 0) {
+        edges.push({ fromLane: lane, toLane: k, color: lanes[k].color, kind: 'merge', hash: p, child: c.hash, name: lanes[k].name });
+        return;
+      }
+      const nm = n === 0 ? c.subject.match(MERGE_RE)?.[1] : undefined;
+      const nl = freeSlot();
+      const col = newColor(p);
+      lanes[nl] = { h: p, child: c.hash, color: col, name: nm };
+      if (nm) laneName.set(nl, nm);
+      edges.push({ fromLane: lane, toLane: nl, color: col, kind: 'merge', hash: p, child: c.hash, name: nm });
+    });
+
+    maxLanes = Math.max(maxLanes, lanes.length);
+    rows.push({ commit: c, lane, color, edges, isMerge: c.parents.length > 1 });
+  }
+  return { rows, maxLanes, laneName };
+}
+
+function walk(start: string, next: (h: string) => string[]): Set<string> {
+  const seen = new Set<string>();
+  const stack = [start];
+  while (stack.length) {
+    const h = stack.pop()!;
+    if (seen.has(h)) continue;
+    seen.add(h);
+    stack.push(...next(h));
+  }
+  return seen;
+}
+
+// 조상 (자기 자신 포함, 불러온 범위 안)
+export function reachable(commits: Commit[], fromHash: string): Set<string> {
+  const parents = new Map(commits.map((c) => [c.hash, c.parents]));
+  return walk(fromHash, (h) => (parents.get(h) ?? []).filter((p) => parents.has(p)));
+}
+
+// 자손 (자기 자신 포함)
+export function descendants(commits: Commit[], fromHash: string): Set<string> {
+  const kids = new Map<string, string[]>();
+  for (const c of commits) for (const p of c.parents) kids.set(p, [...(kids.get(p) ?? []), c.hash]);
+  return walk(fromHash, (h) => kids.get(h) ?? []);
+}

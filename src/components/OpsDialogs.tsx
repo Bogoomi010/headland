@@ -1,0 +1,211 @@
+// 툴바 동작 창: 병합 / 태그 / 폐기, 저장소 설정의 원격 탭
+import { useEffect, useState } from 'react';
+import type { Exec, Done } from './BranchDialog';
+import type { Entry } from '../lib/changes';
+import { lines, tryGit } from '../lib/git';
+import { branchNameError } from '../push';
+import Dialog, { Choice, fieldCls } from '../ui/Dialog';
+import Button from '../ui/Button';
+import { t } from '../i18n';
+import StatusIcon from '../ui/StatusIcon';
+import { statusLabel } from './ChangesSheet';
+
+const isConflict = (err: string) => /CONFLICT|conflict|Merge conflict|could not apply/.test(err);
+
+// ---------- 병합 ----------
+export function MergeDialog({ repo, branch, locals, remotes, initial = '', done, exec, onClose }: {
+  repo: string; branch: string; locals: string[]; remotes: string[]; initial?: string; done: Done; exec: Exec; onClose: () => void;
+}) {
+  const [src, setSrc] = useState(initial);
+  const [noFF, setNoFF] = useState(false);
+  const [err, setErr] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!src) return setErr(t('merge할 branch를 고르세요'));
+    setBusy(true);
+    const r = await tryGit(repo, ['merge', ...(noFF ? ['--no-ff'] : []), src]);
+    setBusy(false);
+    if (r.ok) { await done(t('{src} → {branch} merge 완료', { src, branch })); onClose(); return; }
+    setErr(r.err);
+    setConflict(isConflict(r.err));
+    await done('');
+  };
+  return (
+    <Dialog title={t('merge')} width={560} onClose={onClose} onSubmit={conflict ? undefined : submit} submitLabel={t('merge')} busy={busy}>
+      {/* 방향을 눈으로 보이게: 왼쪽(가져올 브랜치) → 오른쪽(받는 브랜치 = 현재 브랜치, 바꿀 수 없음) */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
+        <label className="text-small text-gray">{t('가져올 branch')}
+          <select autoFocus value={src} onChange={(e) => { setSrc(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`}>
+            <option value="">{t('branch 선택…')}</option>
+            <optgroup label={t('로컬')}>{locals.filter((l) => l !== branch).map((l) => <option key={l} value={l}>{l}</option>)}</optgroup>
+            <optgroup label={t('원격')}>{remotes.map((r) => <option key={r} value={r}>{r}</option>)}</optgroup>
+          </select>
+        </label>
+        <span aria-hidden className="pb-1.5 text-title text-brand">→</span>
+        <div className="text-small text-gray">{t('받는 branch (현재 branch)')}
+          <div title={branch} className="mt-1 truncate rounded-btn border border-line bg-fill px-2.5 py-1.5 text-caption font-semibold text-ink">{branch || t('(분리된 HEAD)')}</div>
+        </div>
+      </div>
+      {src && branch && <div className="text-small text-gray">{t('{src} 의 commit이 {branch} 에 들어옵니다. {src} 는 바뀌지 않습니다.', { src, branch })}</div>}
+      <label className="flex items-center gap-2 text-caption text-ink">
+        <input type="checkbox" checked={noFF} onChange={(e) => setNoFF(e.target.checked)} className="accent-(--color-brand)" />{t('빨리 감기여도 merge commit 만들기 (--no-ff)')}
+      </label>
+      {err && <div className="max-h-32 overflow-y-auto text-small whitespace-pre-wrap text-danger">{err}</div>}
+      {conflict && (
+        <div className="rounded-btn bg-warn-subtle px-3 py-2 text-small text-ink">
+          {t('충돌이 생겼습니다. 변경에서 충돌 파일을 고친 뒤 commit하거나, merge를 취소하세요.')}
+          <div className="mt-2"><Button size="xs" onClick={async () => { if (await exec(['merge', '--abort'], t('merge 취소함'))) onClose(); }}>{t('merge 취소 (merge --abort)')}</Button></div>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+// ---------- 태그 ----------
+export function TagDialog({ startHash, locals, exec, onClose }: { startHash: string; locals: string[]; exec: Exec; onClose: () => void }) {
+  const [name, setName] = useState('');
+  const [from, setFrom] = useState<'head' | 'commit'>(startHash ? 'commit' : 'head');
+  const [target, setTarget] = useState(startHash.slice(0, 10));
+  const [msg, setMsg] = useState('');
+  const [push, setPush] = useState(false);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    const e = branchNameError(name); // 태그 이름 규칙은 브랜치와 같음
+    if (e) return setErr(t(e.replace('branch', 'tag'))); // i18n-ok: 한국어 키 안의 단어 바꾸기
+    if (from === 'commit' && !target.trim()) return setErr(t('대상 commit을 입력하세요'));
+    const n = name.trim();
+    setBusy(true);
+    let ok = await exec(['tag', ...(msg.trim() ? ['-a', '-m', msg.trim()] : []), n, ...(from === 'commit' ? [target.trim()] : [])], t('tag {n} 만듦', { n }));
+    if (ok && push) ok = await exec(['push', 'origin', `refs/tags/${n}`], t('tag {n} push 완료', { n }));
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <Dialog title={t('tag')} onClose={onClose} onSubmit={submit} submitLabel={t('tag 만들기')} busy={busy}>
+      <label className="text-small text-gray">{t('tag 이름')}
+        <input autoFocus value={name} spellCheck={false} placeholder="v1.2.0" onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`} />
+      </label>
+      <Choice on={from === 'head'} title={t('작업 사본 부모 (현재 HEAD)')} onPick={() => setFrom('head')} />
+      <Choice on={from === 'commit'} title={t('명시된 commit')} onPick={() => setFrom('commit')}>
+        <input value={target} list="tag-targets" spellCheck={false} placeholder={t('commit 해시 · branch')} onChange={(e) => setTarget(e.target.value)} onFocus={() => setFrom('commit')} className={`${fieldCls} mt-1.5 font-mono`} />
+        <datalist id="tag-targets">{locals.map((l) => <option key={l} value={l} />)}</datalist>
+      </Choice>
+      <label className="text-small text-gray">{t('메시지 (선택, 입력하면 주석 tag)')}
+        <input value={msg} onChange={(e) => setMsg(e.target.value)} className={`${fieldCls} mt-1`} />
+      </label>
+      <label className="flex items-center gap-2 text-caption text-ink">
+        <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} className="accent-(--color-brand)" />{t('만든 뒤 origin 에 push')}
+      </label>
+      {err && <div className="text-small text-danger">{err}</div>}
+    </Dialog>
+  );
+}
+
+// ---------- 폐기 ----------
+// 추적 파일: HEAD 상태로 되돌림(스테이징 포함). 추적 안 된 파일·스테이징된 새 파일(A): 디스크에서 삭제
+const isNew = (e: Entry) => e.untracked || e.code === 'A';
+export function DiscardDialog({ entries, exec, onClose }: { entries: Entry[]; exec: Exec; onClose: () => void }) {
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const all = sel.size === entries.length && entries.length > 0;
+  const toggle = (f: string) => setSel((s) => { const x = new Set(s); if (x.has(f)) x.delete(f); else x.add(f); return x; });
+  const submit = async () => {
+    const pick = entries.filter((e) => sel.has(e.file));
+    if (!pick.length) return;
+    const untracked = pick.filter((e) => e.untracked).map((e) => e.file);
+    const tracked = pick.filter((e) => !e.untracked).map((e) => e.file);
+    const gone = pick.filter(isNew).length;
+    if (!confirm(`${t('변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.', { n: pick.length })}\n\n${gone ? `${t('새 파일 {n}개는 삭제됩니다.', { n: gone })}\n` : ''}${pick.slice(0, 12).map((e) => e.file).join('\n')}${pick.length > 12 ? '\n…' : ''}`)) return;
+    setBusy(true);
+    let ok = true;
+    if (tracked.length) ok = await exec(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...tracked], t('변경 {n}개 폐기', { n: tracked.length }));
+    if (ok && untracked.length) ok = await exec(['clean', '-f', '--', ...untracked], t('새 파일 {n}개 삭제', { n: untracked.length }));
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <Dialog title={t('폐기')} sub={t('작업 중인 변경을 마지막 commit 상태로')} width={560} onClose={onClose} onSubmit={entries.length ? submit : undefined} submitLabel={`${t('선택한 변경 폐기')}${sel.size ? ` (${sel.size})` : ''}`} danger busy={busy}>
+      {entries.length === 0 ? <div className="py-6 text-center text-caption text-gray">{t('폐기할 변경이 없습니다')}</div> : (
+        <>
+          <label className="flex items-center gap-2 px-2.5 text-caption text-gray">
+            <input type="checkbox" checked={all} onChange={() => setSel(all ? new Set() : new Set(entries.map((e) => e.file)))} className="accent-(--color-danger)" />{t('전체 선택')}
+          </label>
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-btn border border-line">
+            {entries.map((e) => (
+              <label key={e.file} title={e.file} className="flex cursor-pointer items-center gap-2 border-b border-line px-2.5 py-1.5 text-caption last:border-b-0 hover:bg-fill">
+                <input type="checkbox" checked={sel.has(e.file)} onChange={() => toggle(e.file)} className="accent-(--color-danger)" />
+                <StatusIcon code={e.untracked ? '?' : e.code} label={statusLabel(e.untracked ? '?' : e.code)} />
+                <span className="min-w-0 flex-1 truncate text-ink">{e.file}</span>
+                {isNew(e) && <span className="flex-none text-small text-danger">{t('파일 삭제')}</span>}
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+// ---------- 원격 관리 (저장소 설정 창의 탭 내용) ----------
+type Remote = { name: string; url: string };
+export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
+  const [list, setList] = useState<Remote[] | null>(null);
+  const [edit, setEdit] = useState<Record<string, string>>({});
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const [err, setErr] = useState('');
+  const load = async () => {
+    const r = await tryGit(repo, ['remote', '-v']);
+    if (!r.ok) return setErr(r.err);
+    const m = new Map<string, string>();
+    for (const l of lines(r.out)) { const [n, u] = l.split(/\s+/); if (n && u && !m.has(n)) m.set(n, u); }
+    setList([...m].map(([n, u]) => ({ name: n, url: u })));
+  };
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 열 때 한 번
+  const stopEdit = (n: string) => setEdit(({ [n]: _, ...rest }) => rest);
+  const run = async (args: string[], msg: string) => { setErr(''); if (await exec(args, msg)) { await load(); return true; } return false; };
+  const add = async () => {
+    if (!/^[\w.-]+$/.test(name.trim()) || name.startsWith('-')) return setErr(t('원격 이름은 영문·숫자·._- 만 쓸 수 있습니다'));
+    if (!url.trim()) return setErr(t('주소를 입력하세요'));
+    if (await run(['remote', 'add', name.trim(), url.trim()], t('원격 {name} 추가', { name: name.trim() }))) { setName(''); setUrl(''); }
+  };
+  return (
+    <>
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-btn border border-line">
+        {list === null ? <div className="p-4 text-center text-caption text-gray">{t('불러오는 중…')}</div>
+          : list.length === 0 ? <div className="p-4 text-center text-caption text-gray">{t('원격 저장소가 없습니다')}</div>
+          : list.map((r) => {
+            const e = edit[r.name];
+            return (
+              <div key={r.name} className="flex items-center gap-2 border-b border-line px-2.5 py-2 last:border-b-0">
+                <span className="w-24 flex-none truncate text-caption font-semibold text-ink" title={r.name}>{r.name}</span>
+                {e === undefined
+                  ? <span className="min-w-0 flex-1 truncate font-mono text-small text-gray" title={r.url}>{r.url}</span>
+                  : <input autoFocus value={e} spellCheck={false} onChange={(ev) => setEdit({ ...edit, [r.name]: ev.target.value })} className={`${fieldCls} flex-1 font-mono`} />}
+                {e === undefined ? (
+                  <>
+                    <Button size="xs" onClick={() => setEdit({ ...edit, [r.name]: r.url })}>{t('주소 변경')}</Button>
+                    <Button size="xs" className="!text-danger" onClick={() => { if (confirm(`${t("원격 '{name}' 을(를) 목록에서 제거할까요?", { name: r.name })}\n\n${r.url}\n\n${t('서버의 저장소는 지워지지 않습니다. 이 원격의 원격 추적 branch는 로컬에서 사라집니다.')}`)) run(['remote', 'remove', r.name], t('원격 {name} 제거', { name: r.name })); }}>{t('제거')}</Button>
+                  </>
+                ) : (
+                  <>
+                    <Button size="xs" variant="primary" onClick={async () => { if (await run(['remote', 'set-url', r.name, e.trim()], t('원격 {name} 주소 변경', { name: r.name }))) { stopEdit(r.name); } }}>{t('저장')}</Button>
+                    <Button size="xs" onClick={() => stopEdit(r.name)}>{t('취소')}</Button>
+                  </>
+                )}
+              </div>
+            );
+          })}
+      </div>
+      <div className="mt-1 text-small font-semibold text-gray">{t('원격 추가')}</div>
+      <div className="flex gap-2">
+        <input value={name} spellCheck={false} placeholder={t('이름 (upstream)')} onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} w-36 flex-none`} />
+        <input value={url} spellCheck={false} placeholder={t('https://… 또는 git@…:…')} onChange={(e) => { setUrl(e.target.value); setErr(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} className={`${fieldCls} flex-1`} />
+        <Button variant="primary" onClick={add}>{t('추가')}</Button>
+      </div>
+      {err && <div className="text-small whitespace-pre-wrap text-danger">{err}</div>}
+    </>
+  );
+}

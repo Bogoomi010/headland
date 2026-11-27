@@ -1,0 +1,204 @@
+// 커스텀 제목 표시줄: 드래그 영역, 창 고정(항상 위), 설정 메뉴(다크 모드), 창 컨트롤
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import appIcon from '../../src-tauri/icons/source/gitassist.svg?url';
+import Switch from '../ui/Switch';
+import { ChevronIcon, ImageIcon, PinIcon, ResetIcon } from '../ui/icons';
+import { applyTheme, getTheme, type Theme } from '../lib/theme';
+import { isSimple, setSimple, subscribeUi } from '../lib/uiMode';
+import { getDim, hasBackground, setBackground, setDim } from '../lib/background';
+import { open as pickFile } from '@tauri-apps/plugin-dialog';
+import { LANGS, getLang, setLang, t, tx } from '../i18n';
+
+const svg = { width: 10, height: 10, viewBox: '0 0 10 10', fill: 'none', stroke: 'currentColor', strokeWidth: 1 } as const;
+
+function CtrlBtn({ title, onClick, danger, children }: { title: string; onClick: () => void; danger?: boolean; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      className={`grid h-9 w-11.5 flex-none place-items-center text-ink transition-colors ${danger ? 'hover:bg-danger hover:text-white' : 'hover:bg-fill'}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+type Win = ReturnType<typeof getCurrentWindow>;
+const win = (): Win | null => { try { return getCurrentWindow(); } catch { return null; } };
+
+export default function TitleBar() {
+  const [maximized, setMaximized] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [theme, setTheme] = useState<Theme>(getTheme);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let dead = false;
+    const sync = async () => { try { setMaximized(await win()!.isMaximized()); } catch { /* 브라우저 미리보기 */ } };
+    sync();
+    try { win()?.onResized(sync).then((u) => { if (dead) u(); else off = u; }).catch(() => {}); } catch { /* 무시 */ }
+    return () => { dead = true; off?.(); };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!menu.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey, true); // 캡처 단계: 앱의 다른 Esc 처리보다 먼저
+    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
+  }, [open]);
+
+  const call = (f: (w: Win) => Promise<unknown>) => () => { try { const w = win(); if (w) f(w).catch(() => {}); } catch { /* 무시 */ } };
+  // 창 고정: 다른 창들 위에 항상 띄움. 켠 상태는 저장하지 않아 앱을 다시 열면 꺼져 있음
+  const [pinned, setPinned] = useState(false);
+  const togglePin = () => { const v = !pinned; try { win()?.setAlwaysOnTop(v).then(() => setPinned(v)).catch(() => {}); } catch { /* 브라우저 미리보기 */ } };
+  const setDark = (dark: boolean) => { const th: Theme = dark ? 'dark' : 'light'; setTheme(th); applyTheme(th); };
+  const lang = getLang();
+  const [langOpen, setLangOpen] = useState(false);
+  const simple = useSyncExternalStore(subscribeUi, isSimple);
+  // 배경: 이미지 파일(PNG, JPEG, GIF, WebP)을 골라 저장하거나('' 이면 없앰), 실패하면 메뉴 안에 이유를 보여 줌
+  const [bg, setBg] = useState(hasBackground);
+  const [bgErr, setBgErr] = useState('');
+  const [dim, setDimV] = useState(getDim);
+  useEffect(() => { if (open) { setBg(hasBackground()); setBgErr(''); } }, [open]);
+  const changeBg = async (path: string) => {
+    try { await setBackground(path); setBgErr(''); } catch (e) { setBgErr(tx(String(e))); }
+    setBg(hasBackground());
+  };
+  const pickBg = async () => {
+    try {
+      const p = await pickFile({ multiple: false, title: t('배경'), filters: [{ name: t('이미지'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }] });
+      if (typeof p === 'string') await changeBg(p);
+    } catch (e) { setBgErr(String(e)); }
+  };
+
+  return (
+    <div data-tauri-drag-region className="flex h-9 min-w-0 select-none items-center border-b border-line bg-surface pl-3">
+      <img src={appIcon} alt="" width={16} height={16} draggable={false} data-tauri-drag-region className="pointer-events-none mr-2 flex-none" />
+      <span data-tauri-drag-region className="font-display text-[12.5px] font-semibold">Bonsai</span>
+      <span data-tauri-drag-region className="flex-1 self-stretch" />
+      <button
+        type="button"
+        title={pinned ? t('창 고정 해제') : t('창 고정 (항상 위)')}
+        aria-label={t('창 고정 (항상 위)')}
+        aria-pressed={pinned}
+        onClick={togglePin}
+        className={`grid h-9 w-11.5 flex-none place-items-center transition-colors hover:bg-fill ${pinned ? 'bg-fill text-brand' : 'text-ink'}`}
+      >
+        <PinIcon size={16} />
+      </button>
+      <div ref={menu} className="relative">
+        <button
+          type="button"
+          title={t('설정')}
+          aria-label={t('설정')}
+          aria-haspopup="true"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className={`grid h-9 w-11.5 place-items-center text-ink transition-colors hover:bg-fill ${open ? 'bg-fill' : ''}`}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+        {open && (
+          <div className="absolute top-full right-0 z-20 w-65 rounded-card border border-line bg-surface p-3.5 shadow-subtle">
+            <div className="mb-2.5 text-small text-gray">{t('설정')}</div>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-body font-medium">{t('다크 모드')}</div>
+                <div className="text-small text-gray">{t('어두운 화면으로 표시')}</div>
+              </div>
+              <Switch label={t('다크 모드')} checked={theme === 'dark'} onChange={setDark} />
+            </div>
+            <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
+              <div>
+                <div className="text-body font-medium">{t('심플 화면')}</div>
+                <div className="text-small text-gray">{t('히스토리를 가운데에, 조작은 위아래에')}</div>
+              </div>
+              <Switch label={t('심플 화면')} checked={simple} onChange={setSimple} />
+            </div>
+            {/* 배경: 이미지 파일을 골라 히스토리 뒤에 깔기 (두 화면 공통). 초기화 아이콘은 배경이 있을 때만 */}
+            <div className="mt-3.5 border-t border-line pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-body font-medium">{t('배경')}</div>
+                <span className="flex gap-1.5">
+                  <button type="button" onClick={pickBg} className="flex h-7 items-center gap-1.5 rounded-btn border border-line px-2.5 text-caption text-ink transition-colors hover:bg-fill"><ImageIcon size={15} className="text-gray" />{t('이미지')}</button>
+                  {bg && <button type="button" title={t('배경 초기화')} aria-label={t('배경 초기화')} onClick={() => changeBg('')} className="grid size-7 place-items-center rounded-btn border border-line text-gray transition-colors hover:bg-fill hover:text-ink"><ResetIcon size={15} /></button>}
+                </span>
+              </div>
+              {bg && (
+                <label className="mt-2 flex items-center gap-2 text-small text-gray">
+                  <span className="flex-none">{t('투명도')}</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={dim}
+                    onChange={(e) => { const n = Number(e.target.value); setDimV(n); setDim(n); }}
+                    className="min-w-0 flex-1 accent-brand"
+                  />
+                  <span className="w-9 flex-none text-right tabular-nums">{dim}%</span>
+                </label>
+              )}
+              {bgErr && <div className="mt-1.5 text-small text-danger">{bgErr}</div>}
+            </div>
+            {/* 언어: 현재 언어 버튼 하나, 누르면 아래로 목록 */}
+            <div className="mt-3.5 border-t border-line pt-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-body font-medium">{t('언어')}</div>
+                <button
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={langOpen}
+                  title={t('언어 변경')}
+                  onClick={() => setLangOpen((v) => !v)}
+                  className={`flex items-center gap-1.5 rounded-btn border border-line px-2.5 py-1 text-caption text-ink transition-colors hover:bg-fill ${langOpen ? 'bg-fill' : ''}`}
+                >
+                  {LANGS.find((l) => l.key === lang)!.label}
+                  <ChevronIcon size={11} className={`text-gray transition-transform ${langOpen ? '-rotate-90' : 'rotate-90'}`} />
+                </button>
+              </div>
+              {langOpen && (
+                <ul role="listbox" aria-label={t('언어')} className="mt-2 overflow-hidden rounded-btn border border-line">
+                  {LANGS.map((l) => (
+                    <li
+                      key={l.key}
+                      role="option"
+                      aria-selected={lang === l.key}
+                      lang={l.html}
+                      onClick={() => { setLangOpen(false); if (l.key !== lang) setLang(l.key); }}
+                      className={`flex cursor-pointer items-center gap-2 border-b border-line px-2.5 py-1.5 text-caption last:border-b-0 ${lang === l.key ? 'bg-brand-subtle font-semibold text-brand' : 'text-ink hover:bg-fill'}`}
+                    >
+                      <span className={`w-3 ${lang === l.key ? '' : 'invisible'}`}>✓</span>
+                      {l.label}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+      <CtrlBtn title={t('최소화')} onClick={call((w) => w.minimize())}>
+        <svg {...svg}><path d="M0 5.5h10" /></svg>
+      </CtrlBtn>
+      <CtrlBtn title={maximized ? t('이전 크기로') : t('최대화')} onClick={call((w) => w.toggleMaximize())}>
+        {maximized ? (
+          <svg {...svg}><rect x="0.5" y="2.5" width="7" height="7" /><path d="M2.5 2.5v-2h7v7h-2" /></svg>
+        ) : (
+          <svg {...svg}><rect x="0.5" y="0.5" width="9" height="9" /></svg>
+        )}
+      </CtrlBtn>
+      <CtrlBtn title={t('닫기')} danger onClick={call((w) => w.close())}>
+        <svg {...svg}><path d="M0 0l10 10M10 0L0 10" /></svg>
+      </CtrlBtn>
+    </div>
+  );
+}

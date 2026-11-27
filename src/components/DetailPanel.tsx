@@ -1,0 +1,140 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { Commit } from '../graph';
+import { fmtDate, lines, type Git, type Report } from '../lib/git';
+import Avatar from '../ui/Avatar';
+import Button from '../ui/Button';
+import PathLabel from '../ui/PathLabel';
+import RefPill from '../ui/RefPill';
+import DiffPanel, { DiffModal, diffData, type DiffData } from './DiffPanel';
+import { t } from '../i18n';
+
+type FileRow = { file: string; a: string; d: string; add: number; del: number };
+
+type Props = {
+  commit: Commit;
+  commits: Commit[];
+  remotes: Set<string>;
+  branch: string;
+  colorOf: (n: string) => string;
+  git: Git;
+  report: Report;
+  onSelect: (hash: string | null, scroll?: boolean) => void;
+  modal?: boolean; // 심플 화면: 코드 뷰를 옆 패널이 아니라 창 전체 모달로
+};
+
+function Relation({ label, hashes, loaded, onSelect }: { label: string; hashes: string[]; loaded: Set<string>; onSelect: (h: string) => void }) {
+  return (
+    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+      <span className="w-8 text-gray">{label}</span>
+      {!hashes.length && <span className="text-gray">{t('없음')}</span>}
+      {hashes.map((h) => (
+        <Button key={h} size="xs" className="font-mono" disabled={!loaded.has(h)} title={loaded.has(h) ? h : t('불러온 범위 밖')} onClick={() => onSelect(h)}>
+          {h.slice(0, 7)}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+// 부모 쪽에서 key={hash} 로 호출하므로 커밋이 바뀌면 상태가 새로 시작된다
+export default function DetailPanel({ commit: c, commits, remotes, branch, colorOf, git, report, onSelect, modal }: Props) {
+  const [msg, setMsg] = useState(c.subject);
+  const [files, setFiles] = useState<FileRow[] | null>(null);
+  const [cur, setCur] = useState<string | null>(null);
+  const [diff, setDiff] = useState<DiffData | null>(null);
+  const want = useRef(''); // 마지막으로 누른 파일 (늦게 온 앞 파일의 결과는 버림)
+
+  useEffect(() => {
+    let live = true;
+    git(['show', '-s', '--format=%B', c.hash]).then((b) => {
+      if (live && b !== null) setMsg(b.replace(/\s+$/, '') || c.subject);
+    });
+    git(['show', '--numstat', '--format=', '--diff-merges=first-parent', c.hash]).then((out) => {
+      if (!live || out === null) return;
+      setFiles(lines(out).map((l) => l.split('\t')).filter((p) => p.length >= 3).map(([a, d, ...rest]) => (
+        { file: rest.join('\t'), a, d, add: Number(a) || 0, del: Number(d) || 0 }
+      )));
+    });
+    return () => { live = false; };
+  }, [c.hash]);
+
+  // 파일을 누르면 변경사항 시트와 같은 변경 내용 패널이 이 패널 왼쪽으로 펼쳐짐. 같은 파일을 다시 누르면 닫힘
+  const openFile = async (file: string) => {
+    if (cur === file) return setCur(null);
+    want.current = file;
+    setCur(file);
+    setDiff(null);
+    const out = await git(['show', '--format=', '--diff-merges=first-parent', c.hash, '--', file]);
+    if (out !== null && want.current === file) setDiff(diffData(`0:${file}`, out));
+  };
+  // Esc: 변경 내용 패널 먼저 닫음 (캡처 단계: 앱의 선택 해제보다 먼저)
+  useEffect(() => {
+    if (!cur) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setCur(null); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [cur]);
+
+  const loaded = new Set(commits.map((x) => x.hash));
+  const children = commits.filter((x) => x.parents.includes(c.hash)).map((x) => x.hash);
+  const refs = c.refs.filter((n) => n !== 'HEAD' && !n.endsWith('/HEAD'));
+
+  return (
+    <>
+      <div className="mb-3 flex items-center gap-1.5">
+        <Button className="font-mono" title={c.hash}>{c.hash.slice(0, 7)}</Button>
+        <Button
+          size="xs"
+          title={t('전체 해시 복사')}
+          onClick={async () => {
+            try { await navigator.clipboard.writeText(c.hash); report(t('해시를 복사했습니다')); } catch { report(t('복사 실패'), true); }
+          }}
+        >
+          {t('복사')}
+        </Button>
+        <span className="flex-1" />
+        <Button size="xs" title={t('닫기 (Esc)')} onClick={() => onSelect(null)}>✕</Button>
+      </div>
+      <div className="mb-3 max-h-55 overflow-y-auto font-display text-body font-semibold break-words whitespace-pre-wrap">{msg}</div>
+      <div className="mb-2.5 flex items-center gap-2">
+        <Avatar name={c.author} />
+        <span className="font-medium">{c.author}</span>
+        <span className="text-gray">{fmtDate(c.time, true)}</span>
+      </div>
+      <div className="mb-2.5 flex flex-wrap gap-1.25">
+        {refs.map((r) => <RefPill key={r} name={r} colorOf={colorOf} remotes={remotes} current={c.refs.includes('HEAD') && r === branch} />)}
+      </div>
+      <Relation label={t('부모')} hashes={c.parents} loaded={loaded} onSelect={(h) => onSelect(h, true)} />
+      <Relation label={t('자식')} hashes={children} loaded={loaded} onSelect={(h) => onSelect(h, true)} />
+      <div>
+        {files && <div className="mt-4 mb-1.5 text-micro font-semibold tracking-wide text-silver">{t('변경 파일 {n}개', { n: files.length })}</div>}
+        {files?.map((f) => (
+          <button
+            key={f.file}
+            type="button"
+            onClick={() => openFile(f.file)}
+            className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur === f.file ? 'bg-fill' : ''}`}
+          >
+            <PathLabel path={f.file} />
+            <span className="flex-none font-mono text-micro text-gray">{f.a === '-' ? 'bin' : `+${f.add} −${f.del}`}</span>
+            <span className="h-1 w-11 flex-none overflow-hidden rounded-xs bg-danger/85">
+              <i className="block h-full bg-success" style={{ width: f.add + f.del ? `${(f.add / (f.add + f.del)) * 100}%` : '0' }} />
+            </span>
+          </button>
+        ))}
+      </div>
+      {cur && modal && <DiffModal file={cur} staged={false} data={diff} tag={{ text: c.hash.slice(0, 7), variant: 'neutral' }} onClose={() => setCur(null)} />}
+      {cur && !modal && (
+        // 시트와 같은 모양: 상세 패널(--ga-right) 왼쪽 영역을 어둡게 덮고 그 오른쪽 끝에 패널을 붙임. 어두운 곳을 누르면 닫힘
+        // --sheet-w 는 패널이 남는 폭을 계산할 때 씀
+        <div
+          style={{ ['--sheet-w' as string]: 'var(--ga-right)' } as CSSProperties}
+          className="fixed top-(--ga-top) right-(--ga-right) bottom-(--ga-bottom) left-0 z-10 flex animate-fade justify-end bg-black/35"
+          onClick={(e) => { if (e.target === e.currentTarget) setCur(null); }}
+        >
+          <DiffPanel file={cur} staged={false} data={diff} tag={{ text: c.hash.slice(0, 7), variant: 'neutral' }} onClose={() => setCur(null)} />
+        </div>
+      )}
+    </>
+  );
+}

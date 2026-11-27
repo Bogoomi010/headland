@@ -1,0 +1,37 @@
+import { useSyncExternalStore } from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App';
+import OpenerWindow from './OpenerWindow';
+import { isSimple, loadUi, subscribeUi } from './lib/uiMode';
+import { loadBackground, resetOnInstall } from './lib/background';
+import './styles.css';
+import { applyTheme, getTheme } from './lib/theme';
+import { getLang, subscribeLang } from './i18n';
+
+applyTheme(getTheme());
+
+// 웹뷰 기본 우클릭 메뉴(뒤로, 새로 고침, 인쇄 등) 끄기. 입력칸과 텍스트 선택 중일 때만 복사, 붙여넣기용으로 남김
+document.addEventListener('contextmenu', (e) => {
+  const editable = e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]');
+  if (!editable && !window.getSelection()?.toString()) e.preventDefault();
+});
+
+// 언어를 바꾸면 앱을 다시 그림(key). 열린 저장소 탭은 localStorage 에서 다시 열림
+// ponytail: 통째로 다시 마운트 — memo 된 행까지 새 문구로 바뀌는 가장 단순한 방법. 바꾸는 일이 드물어 감수
+// 화면 종류(심플, 노멀)는 설정 메뉴의 토글로 바꿈. 상태와 훅은 두 화면이 같아서 다시 마운트하지 않고 배치만 바뀜
+function Root() {
+  const lang = useSyncExternalStore(subscribeLang, getLang);
+  const simple = useSyncExternalStore(subscribeUi, isSimple);
+  return <App key={lang} simple={simple} />;
+}
+
+// 따로 뜨는 저장소 열기 창 (메인 창이 ?win=opener 로 엶): 화면 종류, 배경 그림, 설치 뒤 되돌리기는 메인 창의 일이라 하지 않음
+if (new URLSearchParams(location.search).get('win') === 'opener') {
+  createRoot(document.getElementById('root')!).render(<OpenerWindow />);
+} else {
+  // 설치 직후의 설정 되돌리기는 화면이 값을 읽기 전에 끝내야 해서 함께 기다림
+  Promise.all([loadUi(), resetOnInstall()]).then(() => {
+    createRoot(document.getElementById('root')!).render(<Root />);
+    loadBackground(); // 배경 그림은 화면이 뜬 뒤에 깔려도 됨
+  });
+}

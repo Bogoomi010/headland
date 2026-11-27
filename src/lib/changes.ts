@@ -1,0 +1,87 @@
+// git status / numstat / diff 출력 파싱 (순수 로직)
+export type Entry = { file: string; code: string; untracked: boolean };
+export type Stat = { add: number; del: number } | 'bin';
+export type StatMap = Map<string, Stat>;
+export type Changes = { staged: Entry[]; unstaged: Entry[]; statS: StatMap; statU: StatMap };
+
+export function parseStatus(raw: string): { staged: Entry[]; unstaged: Entry[] } {
+  const staged: Entry[] = [];
+  const unstaged: Entry[] = [];
+  const f = raw.split('\0');
+  for (let i = 0; i < f.length; i++) {
+    const e = f[i];
+    if (e.length < 4) continue;
+    const x = e[0], y = e[1], file = e.slice(3);
+    if (x === 'R' || x === 'C' || y === 'R' || y === 'C') i++; // 원본 경로 필드 소비
+    if (x === '?') { unstaged.push({ file, code: '?', untracked: true }); continue; }
+    if (x === '!') continue;
+    if (x !== ' ') staged.push({ file, code: x, untracked: false });
+    if (y !== ' ') unstaged.push({ file, code: y, untracked: false });
+  }
+  return { staged, unstaged };
+}
+
+// git diff --numstat -z: `add\tdel\tpath\0`, 이름 변경/복사는 `add\tdel\t\0old\0new\0` (새 경로 기준)
+export function parseNumstat(raw: string | null): StatMap {
+  const m: StatMap = new Map();
+  if (!raw) return m;
+  const f = raw.split('\0');
+  for (let i = 0; i < f.length; i++) {
+    const t = f[i].split('\t');
+    if (t.length < 3) continue;
+    let path = t.slice(2).join('\t');
+    if (path === '') { path = f[i + 2] ?? ''; i += 2; }
+    if (!path) continue;
+    m.set(path, t[0] === '-' || t[1] === '-' ? 'bin' : { add: Number(t[0]), del: Number(t[1]) });
+  }
+  return m;
+}
+
+export type DRow = { t: 'add' | 'del' | 'ctx' | 'hunk' | 'note'; o?: number; n?: number; s: string; x?: string };
+
+export function parseDiff(text: string): { binary: boolean; rows: DRow[] } {
+  if (/^(Binary files .* differ|GIT binary patch)/m.test(text)) return { binary: true, rows: [] };
+  const rows: DRow[] = [];
+  const ls = text.split('\n');
+  if (ls[ls.length - 1] === '') ls.pop();
+  let o = 0, n = 0, inHunk = false;
+  for (const l of ls) {
+    if (l.startsWith('@@')) {
+      inHunk = true;
+      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/.exec(l);
+      if (m) { o = +m[1]; n = +m[2]; rows.push({ t: 'hunk', s: l.slice(0, l.length - m[3].length).trim(), x: m[3] }); }
+      else { o = 0; n = 0; rows.push({ t: 'hunk', s: l }); }
+      continue;
+    }
+    if (!inHunk) continue; // diff --git / index / --- / +++ 머리말 건너뜀
+    if (l.startsWith('+')) rows.push({ t: 'add', n: n++, s: l.slice(1) });
+    else if (l.startsWith('-')) rows.push({ t: 'del', o: o++, s: l.slice(1) });
+    else if (l.startsWith('\\')) rows.push({ t: 'note', s: l });
+    else rows.push({ t: 'ctx', o: o++, n: n++, s: l.slice(1) });
+  }
+  return { binary: false, rows };
+}
+
+// 좌우 비교 보기: 지운 줄 묶음과 이어지는 추가 줄 묶음을 같은 높이로 짝지음 (모자란 쪽은 빈칸)
+// 그대로인 줄은 양쪽에 같이, 구간 머리(@@)와 안내 줄은 양쪽을 가로지름
+export type SplitRow = { kind: 'pair'; l?: DRow; r?: DRow } | { kind: 'full'; row: DRow };
+export function toSplit(rows: DRow[]): SplitRow[] {
+  const out: SplitRow[] = [];
+  let dels: DRow[] = [], adds: DRow[] = [];
+  const flush = () => {
+    for (let i = 0; i < Math.max(dels.length, adds.length); i++) out.push({ kind: 'pair', l: dels[i], r: adds[i] });
+    dels = []; adds = [];
+  };
+  for (const r of rows) {
+    if (r.t === 'del') { if (adds.length) flush(); dels.push(r); }
+    else if (r.t === 'add') adds.push(r);
+    else { flush(); out.push(r.t === 'ctx' ? { kind: 'pair', l: r, r } : { kind: 'full', row: r }); }
+  }
+  flush();
+  return out;
+}
+
+// .gitignore 패턴: 맨 앞 # 또는 ! 와 글롭 문자(* ? [ ] \)는 문자 그대로가 되게 역슬래시
+export const ignoreEsc = (s: string) => s.replace(/[*?[\]\\]/g, '\\$&').replace(/^[#!]/, '\\$&');
+// 확장자 (대소문자 그대로, .gitignore 처럼 점으로 시작하는 이름은 확장자 없음)
+export const extName = (file: string) => { const b = file.slice(file.lastIndexOf('/') + 1); return b.lastIndexOf('.') > 0 ? b.slice(b.lastIndexOf('.') + 1) : ''; };

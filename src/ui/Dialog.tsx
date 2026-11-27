@@ -1,0 +1,128 @@
+// 가운데 모달 창 공용 틀: 바깥 클릭·Esc·오른쪽 위 ✕ 로 닫기, Enter 제출. 확인/취소 버튼은 footer 로
+import { useEffect, useState, type ReactNode } from 'react';
+import Button from './Button';
+import { t } from '../i18n';
+
+type Props = {
+  title: string;
+  sub?: ReactNode; // 제목 옆 회색 보조 문구
+  width?: number;
+  onClose: () => void;
+  onSubmit?: () => void; // 없으면 확인 버튼 없음
+  submitLabel?: ReactNode;
+  danger?: boolean; // 되돌리기 어려운 동작: 확인 버튼 빨강
+  busy?: boolean;
+  noCancel?: boolean; // 알림 창: 확인 버튼 하나만
+  extra?: ReactNode; // 버튼 줄 왼쪽 (예: 복사)
+  children: ReactNode;
+};
+
+export default function Dialog({ title, sub, width = 460, onClose, onSubmit, submitLabel, danger, busy, noCancel, extra, children }: Props) {
+  useEffect(() => {
+    // 창 안에서 연 우클릭 메뉴가 떠 있으면 Esc 는 메뉴만 닫음
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role="menu"]')) { e.stopPropagation(); onClose(); } };
+    window.addEventListener('keydown', onKey, true); // 캡처 단계: 앱의 다른 Esc 처리보다 먼저
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-30 flex animate-fade items-center justify-center bg-black/45 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onSubmit={(e) => { e.preventDefault(); if (!busy) onSubmit?.(); }}
+        style={{ width: `min(${width}px, 100%)` }}
+        className="flex max-h-full flex-col gap-2 rounded-card border border-line bg-surface p-5 shadow-subtle"
+      >
+        <div className="mb-1.5 flex flex-none items-start gap-2">
+          <h2 className="m-0 min-w-0 flex-1 font-display text-title font-semibold">
+            {title}{sub && <span className="ml-2 text-caption font-normal text-gray">{sub}</span>}
+          </h2>
+          <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
+        </div>
+        {/* 창이 낮으면(심플 화면 515px) 가운데만 줄어들거나 스크롤: 제목과 버튼 줄은 늘 보임 */}
+        <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1">{children}</div>
+        <div className="mt-2 flex flex-none items-center justify-end gap-2">
+          {extra && <div className="mr-auto">{extra}</div>}
+          {!noCancel && <Button onClick={onClose}>{onSubmit ? t('취소') : t('닫기')}</Button>}
+          {onSubmit && (
+            <Button type="submit" autoFocus={noCancel} variant="primary" disabled={busy} className={danger ? '!bg-danger hover:!bg-danger/85' : ''}>
+              <span className="max-w-64 truncate">{busy ? t('실행 중…') : submitLabel ?? t('확인')}</span>
+            </Button>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export const fieldCls = 'w-full rounded-btn border border-line bg-surface px-2.5 py-1.5 text-caption text-ink outline-none transition-colors focus:border-brand';
+
+// 라디오 선택 카드 (push·브랜치 창 공용)
+export function Choice({ on, title, onPick, err, children }: { on: boolean; title: string; onPick: () => void; err?: string; children?: ReactNode }) {
+  return (
+    <label className={`flex cursor-pointer items-start gap-2.5 rounded-btn border px-3 py-2.5 transition-colors ${on ? 'border-brand bg-brand-subtle/40' : 'border-line hover:bg-fill'}`}>
+      <input type="radio" checked={on} onChange={onPick} className="mt-1 accent-(--color-brand)" />
+      <div className="min-w-0 flex-1">
+        <div className="text-body font-medium text-ink">{title}</div>
+        {children}
+        {on && err && <div className="mt-1 text-small text-danger">{err}</div>}
+      </div>
+    </label>
+  );
+}
+
+// 한 줄 입력 창 (예: 브랜치 이름 변경)
+export function PromptDialog({ title, label, initial = '', validate, submitLabel, onSubmit, onClose }: {
+  title: string; label: string; initial?: string; validate?: (v: string) => string; submitLabel: string; onSubmit: (v: string) => void | Promise<void>; onClose: () => void;
+}) {
+  const [v, setV] = useState(initial);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    const e = validate?.(v) ?? '';
+    if (e) return setErr(e);
+    setBusy(true);
+    await onSubmit(v);
+    setBusy(false);
+  };
+  return (
+    <Dialog title={title} onClose={onClose} onSubmit={submit} submitLabel={submitLabel} busy={busy}>
+      <label className="text-small text-gray">{label}
+        <input autoFocus value={v} spellCheck={false} onFocus={(e) => e.target.select()} onChange={(e) => { setV(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`} />
+      </label>
+      {err && <div className="text-small text-danger">{err}</div>}
+    </Dialog>
+  );
+}
+
+// 자주 나는 git 오류 → 할 일 한 줄 (모르는 오류는 '')
+function gitErrorHint(msg: string): string {
+  if (/would be overwritten by (merge|checkout)|Please commit your changes or stash them/i.test(msg))
+    return t('작업 중인 변경이 겹쳐서 멈췄습니다. 그 파일들을 commit하거나 stash(또는 폐기)한 뒤 다시 하세요.');
+  if (/untracked working tree files would be (overwritten|removed)/i.test(msg))
+    return t('추적하지 않는 같은 이름의 파일이 있습니다. 옮기거나 지운 뒤 다시 하세요.');
+  if (/rejected[\s\S]*(fetch first|non-fast-forward)/i.test(msg))
+    return t('원격에 내 쪽에 없는 commit이 있습니다. pull 로 먼저 받은 뒤 push 하세요.');
+  if (/divergent branches|Need to specify how to reconcile/i.test(msg))
+    return t('로컬과 원격이 갈라졌습니다. 터미널에서 git config pull.rebase false(merge) 또는 true(rebase)를 한 번 정하세요.');
+  if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경에서 충돌 파일을 고친 뒤 commit하세요.');
+  if (/Authentication failed|could not read Username|Permission denied|terminal prompts disabled/i.test(msg))
+    return t('인증에 실패했습니다. 터미널에서 git 자격 증명을 한 번 저장하면 이후 앱에서도 동작합니다.');
+  if (/Could not resolve host|unable to access|Connection (refused|timed out)/i.test(msg)) return t('원격 서버에 연결하지 못했습니다. 네트워크와 원격 주소를 확인하세요.');
+  return '';
+}
+
+// 오류 알림 모달: 할 일 안내 + 원문(줄바꿈 유지, 복사), 확인으로 닫기
+export function ErrorDialog({ title, body, onClose }: { title: string; body: string; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const hint = gitErrorHint(body);
+  const copy = () => navigator.clipboard?.writeText(body).then(() => setCopied(true), () => {});
+  return (
+    <Dialog title={title} width={640} onClose={onClose} onSubmit={onClose} submitLabel={t('확인')} noCancel
+      extra={<Button size="xs" onClick={copy}>{copied ? t('복사됨') : t('오류 내용 복사')}</Button>}>
+      {hint && <div className="rounded-btn bg-warn-subtle px-3 py-2 text-caption text-ink">{hint}</div>}
+      <pre className="m-0 max-h-80 min-h-0 overflow-auto rounded-btn bg-canvas px-3 py-2.5 font-mono text-small whitespace-pre-wrap break-all text-danger">{body}</pre>
+    </Dialog>
+  );
+}

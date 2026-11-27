@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { RepoTab } from '../lib/repos';
+import { samePath } from '../lib/repos';
+import { BranchIcon, ChangesIcon, ChevronIcon, DiscardIcon, FetchIcon, FolderIcon, FolderLargeIcon, IgnoreIcon, MergeIcon, PullIcon, PushIcon, RefreshIcon, SettingsIcon, StashIcon, TagLargeIcon, TerminalIcon } from '../ui/icons';
+import { t } from '../i18n';
+
+export type CurBranch = { name: string; color: string };
+
+type Props = {
+  tabs: RepoTab[];
+  active: string; // '' = 시작 화면
+  cur: CurBranch | null;
+  branchTick: number; // 브랜치 전환마다 증가 (전환 연출 트리거)
+  branchFrom: string; // 전환 전 브랜치 이름
+  changeN: number;
+  stashN: number;
+  onTab: (path: string) => void;
+  onClose: (path: string) => void;
+  onAdd: () => void;
+  watching: boolean;
+  onReload: () => void;
+  onFetch: () => void;
+  track: { upstream: string; ahead: number; behind: number } | null; // 현재 브랜치 원격 추적 (분리된 HEAD 면 null)
+  onPush: () => void;
+  onPull: () => void;
+  onSheet: (s: 'changes' | 'stash') => void;
+  onAction: (a: TopAction) => void;
+  net: 'fetch' | 'pull' | 'push' | null; // 진행 중인 원격 작업
+};
+
+export type TopAction = 'branch' | 'merge' | 'tag' | 'discard' | 'ignore' | 'settings' | 'explorer' | 'terminal';
+
+// 현재 브랜치 알약. tick 이 (마운트 이후) 바뀌면 루트를 key 로 다시 만들어 글로우+이름 슬라이드를 처음부터 재생
+function BranchPill({ cur, tick, from }: { cur: CurBranch; tick: number; from: string }) {
+  const base = useRef(tick);
+  const fx = tick !== base.current;
+  return (
+    <span
+      key={tick}
+      title={cur.name}
+      style={{ ['--c' as string]: cur.color }}
+      className={`inline-flex max-w-60 flex-none items-center gap-1.5 self-center truncate rounded-full bg-[color-mix(in_srgb,var(--c)_16%,transparent)] px-2.5 text-small leading-5.5 text-(--c) ${fx ? 'fx-pill-glow' : ''}`}
+    >
+      <i className="size-1.5 flex-none rounded-full bg-(--c)" />
+      <span className="relative flex min-w-0 overflow-hidden">
+        <span data-pill-name className={`truncate ${fx ? 'fx-slide-in' : ''}`}>{cur.name}</span>
+        {fx && from && <span aria-hidden data-pill-ghost className="fx-slide-out pointer-events-none absolute inset-0 truncate">{from}</span>}
+      </span>
+    </span>
+  );
+}
+
+// 저장소 선택 버튼: 현재 저장소 이름 + 열린 개수. 누르면 아래로 목록(전환·× 닫기·휠 클릭 닫기) + 저장소 열기
+function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 'active' | 'onTab' | 'onClose' | 'onAdd'>) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey, true); // 캡처 단계: 앱의 다른 Esc 처리보다 먼저
+    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
+  }, [open]);
+  const curTab = active ? tabs.find((t) => samePath(t.path, active)) : undefined;
+  const pick = (f: () => void) => { setOpen(false); f(); };
+  return (
+    <div ref={box} className="relative flex min-w-0 flex-[0_1_auto] items-center">
+      <button
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        title={curTab?.path ?? t('저장소 열기')}
+        onClick={() => setOpen((v) => !v)}
+        className={`flex h-8 max-w-64 min-w-0 items-center gap-2 rounded-btn border border-line px-2.5 text-caption font-semibold text-ink transition-colors hover:bg-fill ${open ? 'bg-fill' : ''}`}
+      >
+        <FolderIcon size={14} className="text-gray" />
+        <span className="truncate">{curTab?.name ?? t('저장소 열기')}</span>
+        {tabs.length > 0 && <span className="flex-none rounded-full bg-fill px-1.5 text-small font-normal leading-4 text-gray">{tabs.length}</span>}
+        <ChevronIcon size={12} className={`text-gray transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute top-full left-0 z-20 mt-1.5 w-80 rounded-card border border-line bg-surface p-1.5 shadow-subtle">
+          {tabs.map((tab) => {
+            const on = samePath(tab.path, active);
+            return (
+              <div
+                key={tab.path}
+                role="menuitem"
+                title={tab.path}
+                onClick={() => pick(() => { if (!on) onTab(tab.path); })}
+                onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
+                onAuxClick={(e) => { if (e.button === 1) pick(() => onClose(tab.path)); }}
+                className={`group flex cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 transition-colors ${on ? 'bg-brand-subtle' : 'hover:bg-fill'}`}
+              >
+                <span className={`w-3.5 flex-none text-center text-small ${on ? 'text-brand' : 'text-transparent'}`}>✓</span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block truncate text-caption font-medium ${on ? 'text-brand' : 'text-ink'}`}>{tab.name}</span>
+                  <span className="block truncate text-small text-silver">{tab.path}</span>
+                </span>
+                <button
+                  type="button"
+                  aria-label={t('{name} 닫기', { name: tab.name })}
+                  onClick={(e) => { e.stopPropagation(); pick(() => onClose(tab.path)); }}
+                  className="flex size-5 flex-none items-center justify-center rounded-chip text-silver opacity-0 transition-[opacity,color] group-hover:opacity-100 hover:bg-fill hover:text-ink focus-visible:opacity-100"
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
+          {tabs.length > 0 && <div className="mx-1 my-1.5 h-px bg-line" />}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => pick(onAdd)}
+            className="flex w-full items-center gap-2 rounded-chip px-2 py-1.5 text-left text-caption font-medium text-brand transition-colors hover:bg-fill"
+          >
+            <span className="w-3.5 flex-none text-center">+</span>
+            {t('저장소 열기 · clone')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// SourceTree식 툴바 버튼: 큰 아이콘 위 + 이름 아래, 개수는 오른쪽 위 배지, 원격 작업 중이면 아이콘 자리에 스피너
+function Tool({ icon, label, title, onClick, disabled, busy, count = 0 }: {
+  icon: ReactNode; label: string; title: string; onClick: () => void; disabled?: boolean; busy?: boolean; count?: number;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={label}
+      aria-busy={busy}
+      disabled={disabled && !busy}
+      onClick={busy ? undefined : onClick}
+      className="relative flex min-w-13 flex-none flex-col items-center justify-center gap-1 rounded-btn px-1.5 py-1.5 text-ink transition-colors enabled:hover:bg-fill enabled:active:bg-neutral-subtle disabled:cursor-default disabled:opacity-35"
+    >
+      {busy ? <span className="fx-spin text-brand" style={{ width: 18, height: 18 }} /> : <span className="text-brand">{icon}</span>}
+      <span className={`text-[11px] leading-3.5 whitespace-nowrap ${busy ? 'text-brand' : ''}`}>{busy ? t('{label} 중', { label }) : label}</span>
+      {count > 0 && (
+        <b className="absolute top-0.5 right-1 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] leading-4 font-semibold text-white">{count > 999 ? '999+' : count}</b>
+      )}
+    </button>
+  );
+}
+
+export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, track, onPush, onPull, onSheet, onAction, net }: Props) {
+  const bar = <i aria-hidden className="mx-1 h-9 w-px flex-none bg-line" />;
+  return (
+    <header className="relative flex h-16 min-w-0 items-stretch gap-3.5 border-b border-line bg-surface px-4">
+      {net && <div aria-hidden className="fx-progress" />}
+      <RepoMenu tabs={tabs} active={active} onTab={onTab} onClose={onClose} onAdd={onAdd} />
+      {active && cur && <BranchPill cur={cur} tick={branchTick} from={branchFrom} />}
+      <span className="flex-1" />
+      {active && (
+        <div className="flex flex-none items-center gap-0.5">
+          {/* 실시간 감시가 켜져 있으면 자동 반영되므로 숨김. 감시 시작에 실패했을 때만 수동 새로고침 */}
+          {!watching && <><Tool icon={<RefreshIcon />} label={t('새로고침')} title={t('실시간 감시가 꺼져 있어 직접 새로고침합니다')} onClick={onReload} />{bar}</>}
+          <Tool icon={<FetchIcon />} label={t('fetch')} busy={net === 'fetch'} disabled={!!net} title="git fetch --prune" onClick={onFetch} />
+          <Tool icon={<PullIcon />} label={t('pull')} count={track?.behind} busy={net === 'pull'} disabled={!!net || !track?.upstream} title={track?.upstream ? `git pull (${track.upstream})` : t('추적 중인 원격 branch가 없습니다')} onClick={onPull} />
+          <Tool icon={<PushIcon />} label={t('push')} count={track?.ahead} busy={net === 'push'} disabled={!!net || !track} title={!track ? t('branch에 있을 때만 push 할 수 있습니다') : track.upstream ? `git push (${track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={onPush} />
+          {bar}
+          <Tool icon={<ChangesIcon />} label={t('변경')} count={changeN} title={t('변경사항: stage, diff, commit')} onClick={() => onSheet('changes')} />
+          <Tool icon={<StashIcon />} label={t('stash')} count={stashN} title={t('stash 목록, apply, 새 stash')} onClick={() => onSheet('stash')} />
+          {bar}
+          <Tool icon={<BranchIcon />} label={t('branch')} title={t('새 branch, branch 삭제')} onClick={() => onAction('branch')} />
+          <Tool icon={<MergeIcon />} label={t('merge')} disabled={!cur} title={t('다른 branch를 현재 branch로 merge')} onClick={() => onAction('merge')} />
+          <Tool icon={<TagLargeIcon />} label={t('tag')} title={t('tag 만들기')} onClick={() => onAction('tag')} />
+          <Tool icon={<DiscardIcon />} label={t('폐기')} disabled={!changeN} title={t('작업 중인 변경 되돌리기')} onClick={() => onAction('discard')} />
+          {bar}
+          <Tool icon={<IgnoreIcon />} label={t('무시 목록')} title={t('.gitignore 편집')} onClick={() => onAction('ignore')} />
+          <Tool icon={<SettingsIcon />} label={t('저장소 설정')} title={t('원격 저장소, commit 작성자, 자동 fetch')} onClick={() => onAction('settings')} />
+          <Tool icon={<FolderLargeIcon />} label={t('탐색기')} title={t('저장소 폴더를 탐색기로 열기')} onClick={() => onAction('explorer')} />
+          <Tool icon={<TerminalIcon />} label={t('터미널')} title={t('저장소 폴더에서 터미널 열기')} onClick={() => onAction('terminal')} />
+        </div>
+      )}
+    </header>
+  );
+}

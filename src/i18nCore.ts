@@ -1,0 +1,26 @@
+// 다국어 순수 로직 (Vite 없이 node 검사에서도 쓰려고 i18n.ts 와 분리)
+
+export const fill = (s: string, vars?: Record<string, string | number>) =>
+  vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
+
+/** 실행 중 받은 문장 번역기: 정확히 같은 키 → {자리}가 있는 키를 패턴으로 맞춰 자리 값을 옮김 */
+export function makeTx(dict: Record<string, string>) {
+  const patterns = Object.keys(dict).filter((k) => /\{\w+\}/.test(k)).map((key) => {
+    const names: string[] = [];
+    const src = key.split(/(\{\w+\})/).map((s) => {
+      const m = /^\{(\w+)\}$/.exec(s);
+      if (m) { names.push(m[1]); return '([\\s\\S]*?)'; }
+      return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }).join('');
+    return { re: new RegExp(`^${src}$`), key, names };
+  });
+  return (msg: string): string => {
+    if (!msg) return msg;
+    if (dict[msg]) return dict[msg];
+    for (const p of patterns) {
+      const m = p.re.exec(msg);
+      if (m) return fill(dict[p.key], Object.fromEntries(p.names.map((n, i) => [n, m[i + 1]])));
+    }
+    return msg;
+  };
+}

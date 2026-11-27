@@ -1,0 +1,296 @@
+import type { CSSProperties, MouseEvent, ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lsGet, lsSet } from '../lib/git';
+import Badge from '../ui/Badge';
+import { ChevronIcon, CloudIcon, FolderIcon, LaptopIcon, TagIcon } from '../ui/icons';
+import { useDragWidth } from '../ui/useDragWidth';
+import { buildTree, type TreeNode } from '../tree';
+import { t } from '../i18n';
+
+export type RailItem = { name: string; upstream: string; track: { ahead: number; behind: number; gone: boolean } };
+export type Rail = { local: RailItem[]; remote: string[] };
+
+type Props = {
+  rail: Rail;
+  tags: string[];
+  branch: string;
+  settleTick: number; // 브랜치 전환 후 데이터 갱신이 끝날 때마다 증가 (현재 행 스크롤·하이라이트 트리거)
+  colorOf: (name: string) => string;
+  onJump: (name: string) => void;
+  onHover: (name: string | null) => void;
+  onSwitch: (name: string) => void;
+  onTrack: (remote: string) => void; // 원격 branch 더블클릭: 같은 이름의 로컬 branch 만들기 창
+  onMenu: (e: MouseEvent, kind: 'local' | 'remote', name: string) => void; // 우클릭 메뉴
+  simple?: boolean; // 심플 화면: 추적 칩은 '추적' 글자 없이 구름 아이콘만
+};
+
+const C_KEY = 'ga.rail.collapsed'; // 접힌 폴더 키 `<구역>:<경로>` 의 JSON 배열
+const readCollapsed = (): Set<string> => {
+  try {
+    const a = JSON.parse(lsGet(C_KEY) ?? '[]');
+    return new Set(Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string') : []);
+  } catch { return new Set(); }
+};
+const saveCollapsed = (s: Set<string>) => lsSet(C_KEY, JSON.stringify([...s]));
+
+const ROW = 'flex min-w-0 cursor-pointer items-center gap-2 rounded-chip px-2 py-1 transition-colors hover:bg-fill';
+const INDENT = 14;
+const pad = (depth: number): CSSProperties => ({ paddingLeft: 8 + depth * INDENT });
+
+function Item({ title, name, depth, current, flash = 0, color, hollow, glyph, onClick, onHover, onDoubleClick, onContextMenu, children }: {
+  title: string; name: string; depth: number; current?: boolean; flash?: number; color: string; hollow?: boolean; glyph?: ReactNode; onClick: () => void; onHover?: (on: boolean) => void; onDoubleClick?: () => void; onContextMenu?: (e: MouseEvent) => void; children?: ReactNode;
+}) {
+  return (
+    <div
+      style={{ ...pad(depth), ['--c' as string]: color } as CSSProperties}
+      data-current={current ? 'true' : undefined}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu && ((e) => { e.preventDefault(); onContextMenu(e); })}
+      onMouseEnter={() => onHover?.(true)}
+      onMouseLeave={() => onHover?.(false)}
+      className={`${ROW} ${current ? "relative bg-[color-mix(in_srgb,var(--c)_12%,transparent)] before:absolute before:inset-y-0.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand before:content-['']" : ''}`}
+    >
+      {flash > 0 && <span key={flash} data-row-flash className="fx-flash rounded-chip" />}
+      {glyph ?? <i className={`size-2 flex-none rounded-full ${hollow ? 'bg-transparent ring-[1.5px] ring-(--c) ring-inset' : 'bg-(--c)'} ${current ? 'fx-dot-breathe' : ''}`} />}
+      <span className="flex-1 truncate" title={title}>{name}</span>
+      {children}
+    </div>
+  );
+}
+
+function Folder({ name, count, depth, open, onToggle }: { name: string; count: number; depth: number; open: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" style={pad(depth)} onClick={onToggle} aria-expanded={open} title={name} className={`${ROW} w-full text-left select-none`}>
+      <ChevronIcon className={`text-silver transition-transform ${open ? 'rotate-90' : ''}`} />
+      <FolderIcon className="text-gray" />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <span className="flex-none text-small text-silver">{count}</span>
+    </button>
+  );
+}
+
+// 최상위 구역: 아이콘 + 제목 + 개수, 헤더로 접기/펴기 (열림 상태는 localStorage 에 기억)
+function Section({ id, title, count, icon, first, children }: { id: string; title: string; count: number; icon: ReactNode; first?: boolean; children: ReactNode }) {
+  const key = 'ga.rail.' + id;
+  const [open, setOpen] = useState(() => {
+    try { return localStorage.getItem(key) !== '0'; } catch { return true; }
+  });
+  const toggle = () => {
+    setOpen(!open);
+    try { localStorage.setItem(key, open ? '0' : '1'); } catch { /* 저장 불가여도 동작 */ }
+  };
+  return (
+    <section className={first ? '' : 'mt-3 border-t border-line pt-3'}>
+      <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1 text-left select-none hover:bg-fill">
+        <span className="flex-none text-gray">{icon}</span>
+        <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink">{title}</span>
+        <Badge variant="neutral" className="flex-none">{count}</Badge>
+        <span className="flex-1" />
+        <ChevronIcon className={`flex-none text-silver transition-transform ${open ? 'rotate-90' : ''}`} />
+      </button>
+      {open && children}
+    </section>
+  );
+}
+
+export default function BranchRail({ rail, tags, branch, settleTick, colorOf, onJump, onHover, onSwitch, onTrack, onMenu, simple }: Props) {
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  // 심플 화면에서 체크한 구역들 (구역마다 오른쪽에 창 하나, 다음에 열 때도 그대로)
+  const [shown, setShown] = useState(() => (lsGet('ga.rail.simple.open') ?? 'local').split(',').filter(Boolean));
+  const toggleShown = (id: string) => {
+    const next = shown.includes(id) ? shown.filter((x) => x !== id) : [...shown, id];
+    setShown(next);
+    lsSet('ga.rail.simple.open', next.join(','));
+  };
+  // 브랜치 전환: 현재 행이 가려져 있으면 스크롤 + 행 하이라이트 한 번 (폴더 펼침 렌더 뒤에 찾도록 rAF)
+  const asideRef = useRef<HTMLElement>(null);
+  const [flash, setFlash] = useState(0);
+  useEffect(() => {
+    if (!settleTick) return;
+    setFlash(settleTick);
+    const raf = requestAnimationFrame(() => {
+      const el = asideRef.current?.querySelector<HTMLElement>('[data-current="true"]');
+      const box = asideRef.current?.getBoundingClientRect();
+      if (!el || !box) return;
+      const r = el.getBoundingClientRect();
+      if (r.top < box.top || r.bottom > box.bottom) {
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+      }
+    });
+    const t = window.setTimeout(() => setFlash(0), 1200);
+    return () => { cancelAnimationFrame(raf); window.clearTimeout(t); };
+  }, [settleTick]);
+  const toggleFolder = (key: string) => {
+    const next = new Set(collapsed);
+    if (!next.delete(key)) next.add(key);
+    setCollapsed(next);
+    saveCollapsed(next);
+  };
+  // 현재 브랜치가 들어 있는 폴더는 불러오기/새로고침 때 항상 펼침
+  useEffect(() => {
+    if (!branch.includes('/')) return;
+    const parts = branch.split('/').slice(0, -1);
+    const keys = parts.map((_, i) => 'local:' + parts.slice(0, i + 1).join('/'));
+    setCollapsed((c) => {
+      if (!keys.some((k) => c.has(k))) return c;
+      const next = new Set(c);
+      keys.forEach((k) => next.delete(k));
+      saveCollapsed(next);
+      return next;
+    });
+  }, [branch, rail]);
+
+  const renderTree = <T,>(section: string, nodes: TreeNode<T>[], depth: number, leaf: (n: Extract<TreeNode<T>, { kind: 'leaf' }>, depth: number) => ReactNode): ReactNode =>
+    nodes.map((n) => {
+      if (n.kind === 'leaf') return leaf(n, depth);
+      const key = `${section}:${n.path}`;
+      const open = !collapsed.has(key);
+      return (
+        <div key={key}>
+          <Folder name={n.name} count={n.count} depth={depth} open={open} onToggle={() => toggleFolder(key)} />
+          {open && renderTree(section, n.children, depth + 1, leaf)}
+        </div>
+      );
+    });
+
+  const { width, handle } = useDragWidth('ga.rail.width', 248, 160, () => 560, 'right');
+  // 심플 화면: 구역 창마다 따로 끄는 너비 (긴 branch 이름을 보려고 한 창만 넓힐 수 있게)
+  const paneW = {
+    local: useDragWidth('ga.rail.simple.w.local', 232, 160, () => 720, 'right'),
+    remote: useDragWidth('ga.rail.simple.w.remote', 232, 160, () => 720, 'right'),
+    tag: useDragWidth('ga.rail.simple.w.tag', 232, 160, () => 720, 'right'),
+  };
+  // 팝오버가 창 오른쪽 밖으로 나가지 않게: 남은 폭을 재서 최대 너비로 (넘치면 창들이 비율대로 줄어듦)
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    if (!simple) return;
+    const fit = () => { const el = rootRef.current; if (el) setRoom(innerWidth - el.getBoundingClientRect().left - 12); };
+    fit();
+    addEventListener('resize', fit);
+    return () => removeEventListener('resize', fit);
+  }, [simple]);
+
+  const remotes = rail.remote.filter((r) => !r.endsWith('/HEAD'));
+  const localTree = buildTree(rail.local, (i) => i.name);
+  const remoteTree = buildTree(remotes, (r) => r);
+  const tagTree = buildTree(tags, (t) => t);
+
+  const localList = renderTree('local', localTree, 0, (n, depth) => {
+          const it = n.item;
+          const current = it.name === branch;
+          const { ahead, behind, gone } = it.track;
+          const live = !!it.upstream && !gone;
+          return (
+            <Item
+              key={n.full}
+              name={n.name}
+              title={it.name}
+              depth={depth}
+              current={current}
+              flash={current ? flash : 0}
+              color={colorOf(n.full)}
+              onClick={() => onJump(n.full)}
+              onHover={(on) => onHover(on ? n.full : null)}
+              onDoubleClick={() => onSwitch(n.full)}
+              onContextMenu={(e) => onMenu(e, 'local', n.full)}
+            >
+              {/* 좁아지면(240px 아래) '현재' 배지는 숨김: 현재 branch 는 줄 배경색과 왼쪽 막대로 알 수 있고, 추적 칩과 이름에 자리를 내줌 */}
+              {current && <Badge variant="brand" className="flex-none @max-[240px]/rail:hidden">{t('현재')}</Badge>}
+              {live && ahead > 0 && <Badge variant="success" className="font-mono" title={t('원격({upstream})보다 앞 {n}개 — push 필요', { upstream: it.upstream, n: ahead })}>{ahead}↑</Badge>}
+              {live && behind > 0 && <Badge variant="brand" className="font-mono !text-brand" title={t('원격({upstream})보다 뒤 {n}개 — pull 필요', { upstream: it.upstream, n: behind })}>{behind}↓</Badge>}
+              {gone && <Badge variant="neutral" className="text-silver" title={t('원격 branch({upstream})가 삭제됨 — merge가 끝났다면 로컬 branch 정리 후보', { upstream: it.upstream })}>{t('원격 삭제됨')}</Badge>}
+              {/* 원격 추적 여부를 확실히: 추적 중 = 하늘색 구름 칩(이름이 다르면 원격 이름까지), 추적 없음 = 점선 칩 안에 노트북 아이콘 (두 화면 모두 글자 없이, 뜻은 툴팁) */}
+              {live ? (
+                <span title={t('원격 추적: {upstream}', { upstream: it.upstream })} className="inline-flex h-4.5 max-w-28 flex-none items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--color-track)_16%,transparent)] px-1.5 text-[11px] leading-4.5 text-(--color-sky)">
+                  <CloudIcon size={11} />
+                  {/* 원격 이름이 같으면 '추적' 한 마디, 다르면 원격 이름. 심플 화면은 '추적' 글자를 빼고 구름만 (툴팁에 원격 이름) */}
+                  {it.upstream.slice(it.upstream.indexOf('/') + 1) !== it.name ? <span className="truncate">{it.upstream}</span> : !simple && <span className="truncate">{t('추적')}</span>}
+                </span>
+              ) : !gone && (
+                <span title={t('원격 branch를 추적하지 않는 로컬 전용 branch')} className="inline-flex h-4.5 flex-none items-center rounded-full border border-dashed border-line px-1.5 text-gray"><LaptopIcon size={12} /></span>
+              )}
+            </Item>
+          );
+        });
+  const remoteList = renderTree('remote', remoteTree, 0, (n, depth) => (
+          <Item
+            key={n.full}
+            name={n.name}
+            title={n.full}
+            depth={depth}
+            hollow
+            color={colorOf(n.full)}
+            onClick={() => onJump(n.full)}
+            onHover={(on) => onHover(on ? n.full : null)}
+            onDoubleClick={() => onTrack(n.full)}
+            onContextMenu={(e) => onMenu(e, 'remote', n.full)}
+          />
+        ));
+  const tagList = renderTree('tag', tagTree, 0, (n, depth) => (
+          <Item
+            key={n.full}
+            name={n.name}
+            title={n.full}
+            depth={depth}
+            color=""
+            glyph={<TagIcon className="text-tag" />}
+            onClick={() => onJump('tag: ' + n.full)}
+          />
+        ));
+  const parts = [
+    { id: 'local', title: t('로컬 branch'), count: rail.local.length, icon: <LaptopIcon size={16} />, list: localList },
+    { id: 'remote', title: t('원격 branch'), count: remotes.length, icon: <CloudIcon size={16} />, list: remoteList },
+    { id: 'tag', title: t('tag'), count: tags.length, icon: <TagIcon size={16} />, list: tagList },
+  ];
+
+  // 심플 화면(팝오버): 왼쪽 체크박스로 구역을 고르면, 고른 구역마다 오른쪽에 목록 창이 하나씩 붙어 팝오버가 옆으로 늘어남
+  if (simple) {
+    const open = parts.filter((p) => shown.includes(p.id));
+    return (
+      <div ref={rootRef} style={{ maxWidth: room || undefined }} className="relative flex min-h-0 flex-none">
+        <nav aria-label={t('branch 지도')} className="flex w-46 flex-none flex-col gap-0.5 border-r border-line bg-canvas px-2 pt-3.5 pb-3">
+          <div className="px-2 pb-2 text-small font-semibold text-gray">{t('branch 지도')}</div>
+          {parts.map((p) => {
+            const on = shown.includes(p.id);
+            return (
+              <label
+                key={p.id}
+                className={`flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 select-none transition-colors ${on ? 'bg-brand-subtle text-ink' : 'text-gray hover:bg-fill hover:text-ink'}`}
+              >
+                <input type="checkbox" checked={on} onChange={() => toggleShown(p.id)} className="size-3.5 flex-none cursor-pointer accent-brand" />
+                <span className="flex-none">{p.icon}</span>
+                <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold">{p.title}</span>
+                <Badge variant="neutral" className="flex-none">{p.count}</Badge>
+              </label>
+            );
+          })}
+        </nav>
+        {open.map((p) => {
+          const w = paneW[p.id as keyof typeof paneW];
+          return (
+            <div key={p.id} style={{ width: w.width }} className="@container/rail relative flex min-w-32 flex-[0_1_auto] border-r border-line last:border-r-0">
+              <aside ref={p.id === 'local' ? asideRef : undefined} aria-label={p.title} className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-surface px-2.5 pt-3 pb-4">
+                <div className="flex items-center gap-1.5 px-2 pb-2 text-small font-semibold text-gray">{p.icon}{p.title}</div>
+                {p.count ? p.list : <div className="px-2 py-1.5 text-small text-gray">{t('없음')}</div>}
+              </aside>
+              {w.handle}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ width }} className="@container/rail relative flex min-h-0 flex-none">
+    <aside ref={asideRef} className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden border-r border-line bg-surface px-2.5 pt-3.5 pb-5">
+      <div className="px-2 pb-2 text-small font-semibold text-gray">{t('branch 지도')}</div>
+      {parts.map((p, i) => <Section key={p.id} id={p.id} title={p.title} count={p.count} icon={p.icon} first={i === 0}>{p.list}</Section>)}
+    </aside>
+      {handle}
+    </div>
+  );
+}

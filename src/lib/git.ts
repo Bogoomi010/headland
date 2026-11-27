@@ -1,0 +1,51 @@
+// git 호출 래퍼와 작은 유틸 (React 의존 없음)
+import { invoke } from '@tauri-apps/api/core';
+import { t } from '../i18n';
+
+export type Report = (msg: string, err?: boolean) => void;
+export type Git = (args: string[], quiet?: boolean) => Promise<string | null>;
+
+export async function runGit(repo: string, args: string[], report: Report, quiet = false): Promise<string | null> {
+  if (!repo) { report(t('저장소를 먼저 여세요'), true); return null; }
+  try {
+    return await invoke<string>('git', { repo, args });
+  } catch (e) {
+    if (!quiet) report(t('git {cmd} 실패', { cmd: args[0] }) + ': ' + String(e).trim(), true);
+    return null;
+  }
+}
+
+// 실패 메시지가 필요한 호출용 (예: 병합되지 않은 브랜치 삭제 → 강제 삭제 제안). 상태줄 보고는 호출부 몫
+export async function tryGit(repo: string, args: string[]): Promise<{ ok: true; out: string } | { ok: false; err: string }> {
+  try {
+    return { ok: true, out: await invoke<string>('git', { repo, args }) };
+  } catch (e) {
+    return { ok: false, err: String(e).trim() };
+  }
+}
+
+export const lines =(s: string | null) => (s ?? '').split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean);
+
+// i18n.ts 와 서로 import 하므로 호이스팅되는 function 선언으로 둠 (어느 쪽이 먼저 평가돼도 i18n 최상위의 lsGet 호출이 안전)
+export function lsGet(k: string) { try { return localStorage.getItem(k); } catch { return null; } }
+export function lsSet(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* 무시 */ } }
+
+// 레인 색 0..99: 색상은 황금각(137.5°)으로 흩어 이웃 번호끼리도 멀게, 밝기 3단계로 한 번 더 구별. 채도·밝기 기준은 테마(--lane-s/--lane-l)
+const LIGHT_STEP = [0, -8, 8];
+// --lane-h0, --lane-k: 배경 그림이 있을 때 lib/background.ts 가 넣는 값. 바탕색과 겹치는 색상 구간을 빼고 남은 호에 펴 놓음 (없으면 원래 배치)
+export const laneVar = (i: number) => `hsl(calc(var(--lane-h0, 0) + ${Math.round((i * 137.508) % 360)} * var(--lane-k, 1)) var(--lane-s) calc(var(--lane-l) + ${LIGHT_STEP[i % 3]}%))`;
+
+const pad = (n: number) => String(n).padStart(2, '0');
+export function fmtDate(sec: number, withTime = false): string {
+  const d = new Date(sec * 1000);
+  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return withTime ? `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}` : day;
+}
+export function relTime(sec: number, now = Date.now() / 1000): string {
+  const d = Math.max(0, now - sec);
+  if (d < 60) return t('방금');
+  if (d < 3600) return t('{n}분 전', { n: Math.floor(d / 60) });
+  if (d < 86400) return t('{n}시간 전', { n: Math.floor(d / 3600) });
+  if (d < 86400 * 7) return t('{n}일 전', { n: Math.floor(d / 86400) });
+  return fmtDate(sec);
+}

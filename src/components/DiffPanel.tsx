@@ -1,0 +1,212 @@
+// 시트(변경사항, 스태시)와 커밋 상세의 왼쪽으로 펼쳐지는 변경 내용 패널
+// 보기 방식 두 가지: 통합(한 줄씩, 위아래) / 나란히(왼쪽 이전, 오른쪽 이후). 고른 방식은 ga.diff.view 에 저장
+// 왼쪽 가장자리를 끌어 너비 조절 (ga.diff.width)
+// 부분 stage(onPick 을 받았을 때): 구간 머리의 버튼은 그 구간 전체, 통합 보기에서는 줄 번호 쪽을 눌러 고른 줄만
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Preview, { type PreviewKind, type Src } from './Preview';
+import { parseDiff, toSplit, type DRow } from '../lib/changes';
+import { lsGet, lsSet } from '../lib/git';
+import Badge, { type BadgeVariant } from '../ui/Badge';
+import Button from '../ui/Button';
+import PathLabel from '../ui/PathLabel';
+import { useDragWidth } from '../ui/useDragWidth';
+import { t } from '../i18n';
+
+export type DiffData =
+  | { key: string; kind: 'msg'; text: string }
+  | { key: string; kind: 'lines'; rows: DRow[]; note: string; add: number; del: number };
+
+// 변경 내용 만들기 (변경사항 시트, 스태시 시트 공용). 새 파일은 전체를 추가 줄로
+export function textData(key: string, text: string): DiffData {
+  if (text.includes('\0')) return { key, kind: 'msg', text: t('바이너리 파일입니다') };
+  const ls = text.split('\n');
+  if (ls[ls.length - 1] === '') ls.pop();
+  return { key, kind: 'lines', add: ls.length, del: 0, note: ls.length > 3000 ? t('앞 3000줄만 표시') : '', rows: ls.slice(0, 3000).map((s, i) => ({ t: 'add', n: i + 1, s })) };
+}
+export function diffData(key: string, out: string): DiffData {
+  const p = parseDiff(out);
+  if (p.binary) return { key, kind: 'msg', text: t('바이너리 파일입니다') };
+  if (!p.rows.length) return { key, kind: 'msg', text: t('표시할 변경 내용이 없습니다.') };
+  return { key, kind: 'lines', rows: p.rows, note: '', add: p.rows.filter((r) => r.t === 'add').length, del: p.rows.filter((r) => r.t === 'del').length };
+}
+
+type View = 'unified' | 'split';
+
+const Msg = ({ text }: { text: string }) => <div className="px-5 py-12 text-center text-caption leading-normal text-gray font-sans">{text}</div>;
+
+const Hunk = ({ r, className = '', action }: { r: DRow; className?: string; action?: ReactNode }) => (
+  <div className={`flex min-h-5 items-center border-y border-line bg-canvas px-3 whitespace-pre text-silver ${className}`}>
+    {action}<span>{r.s}</span>{r.x && <span className="ml-2 text-gray">{r.x}</span>}
+  </div>
+);
+
+// 부분 stage 용: 고른 줄(rows 의 번호), 줄 번호 쪽을 눌렀을 때, 구간 머리에 놓을 버튼
+type PickProps = { pick?: Set<number>; onLine?: (i: number, shift: boolean) => void; hunkBtn?: (i: number) => ReactNode };
+
+const Lines = memo(function Lines({ rows, note, pick, onLine, hunkBtn }: { rows: DRow[]; note: string } & PickProps) {
+  return (
+    <div className="min-w-max">
+      {rows.map((r, i) => {
+        if (r.t === 'hunk') return <Hunk key={i} r={r} action={hunkBtn?.(i)} />;
+        if (r.t === 'note') return <div key={i} className="flex min-h-5 whitespace-pre text-silver"><span className="pr-4">{r.s}</span></div>;
+        const bg = r.t === 'add' ? 'bg-add-bg' : r.t === 'del' ? 'bg-del-bg' : '';
+        const on = !!pick?.has(i);
+        const gutter = (
+          <>
+            <span className="w-13 flex-none pr-2 text-right text-silver select-none">{r.o === undefined ? '' : r.o}</span>
+            <span className="w-13 flex-none pr-2 text-right text-silver select-none">{r.n === undefined ? '' : r.n}</span>
+            <span className={`w-4.5 flex-none text-center select-none ${r.t === 'add' ? 'text-success' : r.t === 'del' ? 'text-danger' : ''}`}>{r.t === 'add' ? '+' : r.t === 'del' ? '−' : ''}</span>
+          </>
+        );
+        return (
+          <div key={i} data-line={i} data-picked={on || undefined} className={`flex min-h-5 whitespace-pre ${bg} ${on ? 'shadow-[inset_3px_0_0_var(--color-brand)]' : ''}`}>
+            {/* 바뀐 줄만 고를 수 있음. 글자 쪽은 눌러도 고르지 않음 (끌어서 복사할 수 있게) */}
+            {onLine && r.t !== 'ctx'
+              ? <span role="checkbox" aria-checked={on} title={t('줄 번호를 눌러 줄 선택 (Shift 는 범위)')} onClick={(ev) => onLine(i, ev.shiftKey)} className={`flex flex-none cursor-pointer ${on ? 'bg-brand-subtle' : 'hover:bg-fill'}`}>{gutter}</span>
+              : gutter}
+            <span className="pr-4">{r.s || ' '}</span>
+          </div>
+        );
+      })}
+      {note && <Msg text={note} />}
+    </div>
+  );
+});
+
+// 나란히: 왼쪽 = 이전(옛 줄 번호), 오른쪽 = 이후(새 줄 번호). 반쪽이 좁아 긴 줄은 접어서 보여 줌
+const Split = memo(function Split({ rows, note, hunkBtn }: { rows: DRow[]; note: string; hunkBtn?: PickProps['hunkBtn'] }) {
+  const sr = useMemo(() => toSplit(rows), [rows]);
+  const side = (r: DRow | undefined, left: boolean) => {
+    const bg = !r ? 'bg-fill/60' : r.t === 'del' ? 'bg-del-bg' : r.t === 'add' ? 'bg-add-bg' : '';
+    const num = r ? (left ? r.o : r.n) : undefined;
+    return (
+      <>
+        <span className={`min-h-5 pr-2 text-right text-silver select-none ${bg}`}>{num ?? ''}</span>
+        <span className={`min-h-5 pr-3 whitespace-pre-wrap break-all ${bg} ${left ? 'border-r border-line' : ''}`}>{r ? r.s || ' ' : ''}</span>
+      </>
+    );
+  };
+  return (
+    <div>
+      <div className="grid grid-cols-[3rem_minmax(0,1fr)_3rem_minmax(0,1fr)]">
+        {sr.map((x, i) => x.kind === 'full'
+          ? (x.row.t === 'hunk' ? <Hunk key={i} r={x.row} className="col-span-4" action={hunkBtn?.(rows.indexOf(x.row))} /> : <div key={i} className="col-span-4 min-h-5 px-3 whitespace-pre text-silver">{x.row.s}</div>)
+          : <Fragment key={i}>{side(x.l, true)}{side(x.r, false)}</Fragment>)}
+      </div>
+      {note && <Msg text={note} />}
+    </div>
+  );
+});
+
+type Props = {
+  file: string; staged: boolean; data: DiffData | null; onClose: () => void; tag?: { text: string; variant: BadgeVariant };
+  preview?: { kind: PreviewKind; srcs: Src[]; onError: (e: unknown) => string }; // 그림, HTML, PDF 미리보기
+  modal?: boolean; // 심플 화면: 옆에 붙는 패널이 아니라 감싼 자리를 가득 채움 (너비 조절 없음)
+  icon?: ReactNode; // 머리 줄 맨 앞 (모달에서는 배지 대신 파일 상태 아이콘)
+  onPick?: (picked: number[], total: number) => void; // 부분 stage(staged 이면 unstage): 고른 줄의 번호(rows 기준)와 전체 줄 수
+};
+
+// 심플 화면의 코드 뷰: 창 전체를 덮는 모달. 어두운 바깥을 누르거나 Esc 로 닫음
+export function DiffModal(props: Props) {
+  const { onClose } = props;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    window.addEventListener('keydown', onKey, true); // 캡처 단계: 뒤에 있는 창이 같이 닫히지 않게
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+  return (
+    <div data-diff-modal className="fixed inset-x-0 top-9 bottom-0 z-30 flex animate-fade bg-black/45 p-3.5" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <DiffPanel {...props} modal />
+    </div>
+  );
+}
+
+export default function DiffPanel({ file, staged, data, onClose, tag, preview, modal, icon, onPick }: Props) {
+  const key = `${staged ? 1 : 0}:${file}`;
+  const d = data && data.key === key ? data : null;
+  // HTML 은 미리보기와 코드 변경을 탭으로, 그림과 PDF 는 미리보기만 (텍스트 diff 가 없음)
+  const [tab, setTab] = useState<'preview' | 'code'>('preview');
+  const showPreview = !!preview && (preview.kind !== 'html' || tab === 'preview');
+  const [view, setView] = useState<View>(() => (lsGet('ga.diff.view') === 'split' ? 'split' : 'unified'));
+  const pickView = (v: View) => { setView(v); lsSet('ga.diff.view', v); setPick(new Set()); };
+  // 부분 stage: 고른 줄은 변경 내용이 새로 오면 풀림
+  const rows = onPick && data?.kind === 'lines' ? data.rows : null;
+  const [pick, setPick] = useState<Set<number>>(new Set());
+  const anchor = useRef(-1); // Shift 범위의 시작 줄
+  useEffect(() => { setPick(new Set()); anchor.current = -1; }, [rows]);
+  const changed = (i: number) => rows![i].t === 'add' || rows![i].t === 'del';
+  const onLine = (i: number, shift: boolean) => {
+    const a = anchor.current;
+    anchor.current = i;
+    setPick((p) => {
+      const x = new Set(p);
+      if (shift && a >= 0) { for (let k = Math.min(a, i); k <= Math.max(a, i); k++) if (changed(k)) x.add(k); }
+      else if (x.has(i)) x.delete(i);
+      else x.add(i);
+      return x;
+    });
+  };
+  const hunkBtn = (h: number) => {
+    const idx: number[] = [];
+    for (let k = h + 1; k < rows!.length && rows![k].t !== 'hunk'; k++) if (changed(k)) idx.push(k);
+    return (
+      <button type="button" onClick={() => onPick!(idx, rows!.length)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-ink transition-colors hover:bg-brand-subtle">
+        {staged ? t('unstage hunk') : t('stage hunk')}
+      </button>
+    );
+  };
+  // 쓸 수 있는 최대 폭: 이 패널의 오른쪽 끝(= 붙어 있는 시트나 상세 패널의 왼쪽 끝) - 왼쪽 여백
+  const box = useRef<HTMLElement>(null);
+  const { width, handle } = useDragWidth('ga.diff.width', 820, 280, () => (box.current?.getBoundingClientRect().right ?? window.innerWidth - 560) - 48);
+  return (
+    <section
+      ref={box}
+      style={modal ? undefined : { width: `min(${width}px, calc(100vw - var(--sheet-w, 560px) - 48px))` }}
+      className={modal ? 'relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface' : 'relative flex h-full min-w-70 flex-none animate-slide flex-col border-l border-line bg-surface'}
+    >
+      {!modal && handle}
+      <div className={`flex items-center gap-2.5 border-b border-line px-4 ${modal ? 'py-2.5' : 'py-3.5'}`}>
+        {icon}
+        <PathLabel path={file} />
+        {!icon && <Badge variant={tag?.variant ?? (staged ? 'success' : 'warn')}>{tag?.text ?? (staged ? t('commit에 포함') : t('작업 중'))}</Badge>}
+        {d?.kind === 'lines' && (d.add || d.del) ? (
+          <span className="flex-none font-mono text-small"><span className="text-success">{`+${d.add}`}</span><span className="ml-1.5 text-danger">{`−${d.del}`}</span></span>
+        ) : null}
+        {!showPreview && d?.kind === 'lines' && (
+          <div role="radiogroup" aria-label={t('보기 방식')} className="flex flex-none rounded-btn bg-fill p-0.5">
+            {(['unified', 'split'] as const).map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => pickView(v)}
+                title={v === 'unified' ? t('한 줄씩 위아래로 보기') : t('이전과 이후를 좌우로 나란히 보기')}
+                className={`rounded-[calc(var(--radius-btn)-2px)] px-2 py-0.5 text-small whitespace-nowrap transition-colors ${view === v ? 'bg-surface font-semibold text-ink shadow-subtle' : 'text-gray hover:text-ink'}`}>
+                {v === 'unified' ? t('통합') : t('나란히')}
+              </button>
+            ))}
+          </div>
+        )}
+        {!showPreview && rows && pick.size > 0 && (
+          <Button size="xs" variant="primary" className="flex-none" onClick={() => onPick!([...pick].sort((a, b) => a - b), rows.length)}>
+            {staged ? t('선택한 줄 unstage ({n})', { n: pick.size }) : t('선택한 줄 stage ({n})', { n: pick.size })}
+          </Button>
+        )}
+        <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
+      </div>
+      {preview?.kind === 'html' && (
+        <div role="tablist" className="flex gap-1 border-b border-line px-3 pt-1.5">
+          {(['preview', 'code'] as const).map((k) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+              className={`-mb-px border-b-2 px-3 py-1 text-caption font-medium transition-colors ${tab === k ? 'border-brand text-ink' : 'border-transparent text-gray hover:text-ink'}`}>
+              {k === 'preview' ? t('미리보기') : t('코드 변경')}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={`flex-1 font-mono text-small leading-5 ${showPreview ? 'min-h-0 overflow-hidden' : 'overflow-auto'}`}>
+        {showPreview && preview && <Preview file={file} kind={preview.kind} srcs={preview.srcs} onError={preview.onError} />}
+        {!showPreview && data?.kind === 'msg' && <Msg text={data.text} />}
+        {!showPreview && data?.kind === 'lines' && (view === 'split'
+          ? <Split rows={data.rows} note={data.note} hunkBtn={rows ? hunkBtn : undefined} />
+          : <Lines rows={data.rows} note={data.note} pick={rows ? pick : undefined} onLine={rows ? onLine : undefined} hunkBtn={rows ? hunkBtn : undefined} />)}
+      </div>
+    </section>
+  );
+}

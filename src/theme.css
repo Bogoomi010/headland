@@ -1,0 +1,161 @@
+/*
+ * 디자인 토큰. 팔레트와 컴포넌트 규칙은 DESIGN-kraken.md 설계 명세를 따른다.
+ * static: 그래프 선 색처럼 JS 문자열(var(--lane-s) 등)로만 쓰는 변수도 항상 내보낸다.
+ */
+@theme static {
+  /* 브랜드·중립 */
+  --color-brand: #7132f5;
+  --color-brand-dark: #5741d8;
+  --color-brand-subtle: rgba(133, 91, 251, 0.16);
+  --color-ink: #101114;
+  --color-gray: #686b82;
+  --color-silver: #9497a9;
+  --color-line: #dedee5;
+  --color-surface: #ffffff;
+  --color-canvas: #f7f7fa; /* 흰 카드 뒤 앱 배경 */
+  --color-fill: rgba(148, 151, 169, 0.08); /* 보조 회색 버튼·행 호버 */
+
+  /* 의미 색 */
+  --color-success: #149e61;
+  --color-success-ink: #026b3f;
+  --color-success-subtle: rgba(20, 158, 97, 0.16);
+  --color-neutral-subtle: rgba(104, 107, 130, 0.12);
+  --color-neutral-ink: #484b5e;
+  /* 명세에 없는 추가 색 (같은 톤) */
+  --color-warn: #b76e00;
+  --color-warn-subtle: rgba(229, 145, 0, 0.16);
+  --color-danger: #d92d4b;
+  --color-tag: #0e7c86;
+  --color-tag-subtle: rgba(14, 124, 134, 0.12);
+  --color-track: #0b7fbf; /* 원격 추적 중인 로컬 브랜치 표시 */
+  --color-danger-subtle: rgba(217, 45, 75, 0.12);
+  --color-add-bg: rgba(20, 158, 97, 0.1);
+  --color-del-bg: rgba(217, 45, 75, 0.08);
+
+  /* 그래프 레인 100색 (lib/git.ts laneVar): 색상은 인덱스마다 황금각으로 흩고, 채도·밝기만 테마별로 */
+  --lane-s: 68%;
+  --lane-l: 46%;
+
+  /* 글꼴: 오프라인 데스크톱 앱이라 원격 폰트를 불러오지 않는다 */
+  --font-sans: "IBM Plex Sans KR", "IBM Plex Sans", "Malgun Gothic", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: "IBM Plex Sans KR", "IBM Plex Sans", "Malgun Gothic", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "Cascadia Code", Consolas, monospace;
+
+  /* 반경: 버튼은 알약 금지. 작은 버튼(높이 20px)도 모서리만 살짝 둥글게 보이도록 6px */
+  --radius-btn: 6px;
+  --radius-card: 16px;
+  --radius-badge: 6px;
+  --radius-chip: 8px;
+
+  /* 그림자 */
+  --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.03);
+  --shadow-micro: 0 1px 4px rgba(16, 24, 40, 0.04);
+
+  /* 글자 크기: 명세의 16px 본문 대신 데스크톱 밀도를 위해 14px 사용 */
+  --text-display: 28px;
+  --text-display--line-height: 1.29;
+  --text-display--letter-spacing: -0.5px;
+  --text-display--font-weight: 700;
+  --text-title: 22px;
+  --text-title--line-height: 1.2;
+  --text-title--font-weight: 600;
+  --text-body: 14px;
+  --text-body--line-height: 1.43;
+  --text-caption: 13px;
+  --text-caption--line-height: 1.54;
+  --text-small: 12px;
+  --text-small--line-height: 1.33;
+  --text-micro: 11px;
+  --text-micro--line-height: 1.27;
+
+  --animate-fade: fade 150ms ease;
+  --animate-slide: slide 200ms ease;
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes slide { from { transform: translateX(32px); opacity: 0; } }
+}
+
+:root { color-scheme: light; }
+/*
+ * 배경 그림 위 글자색 자동 전환(lib/background.ts 의 data-bg-tone): 히스토리 영역(.ga-bg)만
+ * 그림 밝기에 맞는 테마 색을 씀. 밝은 그림이면 아래 라이트 묶음, 어두운 그림이면 다크 묶음.
+ * 라이트 묶음은 위 @theme 의 색과 같은 값이어야 함 (바꿀 때 같이 바꿀 것)
+ */
+:root[data-bg-tone="light"] .ga-bg {
+  color-scheme: light;
+  --color-brand: #7132f5;
+  --color-brand-dark: #5741d8;
+  --color-brand-subtle: rgba(133, 91, 251, 0.16);
+  --color-ink: #101114;
+  --color-gray: #686b82;
+  --color-silver: #9497a9;
+  --color-line: #dedee5;
+  --color-surface: #ffffff;
+  --color-canvas: #f7f7fa;
+  --color-fill: rgba(148, 151, 169, 0.08);
+  --color-success: #149e61;
+  --color-success-ink: #026b3f;
+  --color-success-subtle: rgba(20, 158, 97, 0.16);
+  --color-neutral-subtle: rgba(104, 107, 130, 0.12);
+  --color-neutral-ink: #484b5e;
+  --color-warn: #b76e00;
+  --color-warn-subtle: rgba(229, 145, 0, 0.16);
+  --color-danger: #d92d4b;
+  --color-tag: #0e7c86;
+  --color-tag-subtle: rgba(14, 124, 134, 0.12);
+  --color-track: #0b7fbf;
+  --color-danger-subtle: rgba(217, 45, 75, 0.12);
+  --color-add-bg: rgba(20, 158, 97, 0.1);
+  --color-del-bg: rgba(217, 45, 75, 0.08);
+  --lane-s: 68%;
+  --lane-l: 46%;
+  --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.03);
+  --shadow-micro: 0 1px 4px rgba(16, 24, 40, 0.04);
+}
+:root[data-theme="dark"],
+:root[data-bg-tone="dark"] .ga-bg {
+  color-scheme: dark;
+  --color-brand: #8b5cff;
+  --color-brand-dark: #7b4dff;
+  --color-brand-subtle: rgba(139, 92, 255, 0.22);
+  --color-ink: #ececf1;
+  --color-gray: #a3a6b8;
+  --color-silver: #6f7286;
+  --color-line: #2a2c36;
+  --color-surface: #16171d;
+  --color-canvas: #0d0e12;
+  --color-fill: rgba(148, 151, 169, 0.1);
+  --color-success: #2fbf7f;
+  --color-success-ink: #6ee7b0;
+  --color-success-subtle: rgba(47, 191, 127, 0.18);
+  --color-neutral-subtle: rgba(148, 151, 169, 0.16);
+  --color-neutral-ink: #c3c5d3;
+  --color-warn: #f0a020;
+  --color-warn-subtle: rgba(240, 160, 32, 0.18);
+  --color-danger: #f2546e;
+  --color-tag: #2dd4bf;
+  --color-tag-subtle: rgba(45, 212, 191, 0.16);
+  --color-track: #38bdf8;
+  --color-danger-subtle: rgba(242, 84, 110, 0.16);
+  --color-add-bg: rgba(47, 191, 127, 0.12);
+  --color-del-bg: rgba(242, 84, 110, 0.12);
+  --lane-s: 78%;
+  --lane-l: 64%;
+  --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.35);
+  --shadow-micro: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+/* 배경 그림 위에서는 ref 알약의 반투명 바탕이 그림 색에 묻히므로, 영역의 바탕색 위에 색을 얹어 불투명하게 (ui/RefPill.tsx 의 --pill-base) */
+:root[data-bg] .ga-bg {
+  --pill-base: var(--color-surface);
+  /* 보조 글자(날짜, 흐린 줄): 테마의 회색은 중간 밝기 그림에서 묻히므로, 본문 글자색을 반투명으로 써서 바탕을 따라가게 함 */
+  --color-gray: color-mix(in srgb, var(--color-ink) 78%, transparent);
+  --color-silver: color-mix(in srgb, var(--color-ink) 66%, transparent);
+  --color-tag-subtle: color-mix(in srgb, var(--color-tag) 16%, var(--color-surface));
+}
+/*
+ * 히스토리 영역의 호버 띠: 테마의 회색 대신 그 자리의 본문 글자색을 반투명으로 써서 바탕과 반대쪽으로 대비되게 함.
+ * 밝은 바탕(라이트 테마, 밝은 배경 그림)에서는 어두운 띠, 어두운 바탕에서는 밝은 띠. 두 번째 선택자는 위 톤 묶음의 --color-fill 보다 뒤에 와서 이김
+ */
+.ga-bg,
+:root[data-bg-tone] .ga-bg {
+  --color-fill: color-mix(in srgb, var(--color-ink) 14%, transparent);
+}

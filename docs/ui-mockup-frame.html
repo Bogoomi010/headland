@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bonsai 액자 구조 시안</title>
+<style>
+:root{--brand:#7132f5;--brand-subtle:rgba(133,91,251,.16);--ink:#101114;--gray:#686b82;--silver:#9497a9;--line:#dedee5;--surface:#fff;--frame:#eeeef3;--page:#e2e2e9;--fill:rgba(148,151,169,.1);--success:#149e61;--warn:#b76e00;--danger:#d92d4b;--add:rgba(20,158,97,.1);--del:rgba(217,45,75,.08);--ls:68%;--ll:46%}
+[data-theme=dark]{--brand:#8b5cff;--brand-subtle:rgba(139,92,255,.22);--ink:#ececf1;--gray:#a3a6b8;--silver:#6f7286;--line:#2a2c36;--surface:#16171d;--frame:#0d0e12;--page:#050608;--fill:rgba(148,151,169,.12);--success:#2fbf7f;--warn:#f0a020;--danger:#f2546e;--add:rgba(47,191,127,.12);--del:rgba(242,84,110,.12);--ls:78%;--ll:64%}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.43 "IBM Plex Sans KR","Malgun Gothic",sans-serif}
+.page{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:100vh}
+nav{padding:16px 10px;border-right:1px solid var(--line);background:var(--surface);position:sticky;top:0;height:100vh;overflow:auto}
+nav h2{font-size:12px;color:var(--silver);font-weight:600;margin:14px 8px 4px}
+nav button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--gray);padding:5px 8px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer}
+nav button:hover{background:var(--fill)}
+nav button.on{background:var(--brand-subtle);color:var(--brand);font-weight:600}
+main{padding:18px 24px 40px;min-width:0;overflow-x:auto}
+.head{display:flex;align-items:flex-end;gap:16px;width:1040px;margin-bottom:12px}
+h1{font-size:20px;margin:0}
+#where{margin:2px 0 0;color:var(--gray);font-size:13px}
+.win{position:relative;width:1040px;height:640px;background:var(--frame);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;padding:0 12px}
+.tb{height:48px;display:flex;align-items:center;gap:6px;flex:none}
+.mid{flex:1;min-height:0;position:relative;display:flex}
+.pic{flex:1;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:auto;position:relative;padding:6px 0}
+.bb{min-height:58px;flex:none;padding:12px 0}
+.logo{font-weight:700;font-size:13px;color:var(--brand);margin-right:8px}
+.grow{flex:1}
+.b{height:32px;padding:0 12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.b:hover{border-color:var(--silver)}
+.b.pri{background:var(--brand);border-color:transparent;color:#fff}
+.b.gh{border-color:transparent;background:none}
+.b.dan{color:var(--danger)}
+.b.sm{height:26px;padding:0 8px;font-size:12px}
+.in{height:32px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:0 10px;font:inherit;font-size:13px;min-width:0}
+.vr{width:1px;height:22px;background:var(--line);margin:0 4px}
+.wc{display:flex;gap:14px;color:var(--silver);font-size:12px;margin-left:10px}
+.err{color:var(--danger);font-size:13px;margin-top:8px}
+.row{display:flex;align-items:center;height:30px;padding-right:14px;gap:10px;font-size:13px;cursor:pointer}
+.row:hover{background:var(--fill)}
+.row.sel{background:var(--brand-subtle)}
+.row.dim{opacity:.28}
+.msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ref{font-size:11px;padding:1px 6px;border:1px solid var(--line);border-radius:6px;color:var(--gray);margin-right:6px}
+.mu{color:var(--silver);font-size:12px;white-space:nowrap}
+mark{background:rgba(229,145,0,.32);color:inherit;border-radius:2px}
+.back{position:absolute;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:5}
+.back.clear{background:none}
+.dlg{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;width:440px;max-height:580px;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.2)}
+.dlg h3{margin:0 0 14px;font-size:16px}
+.foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.pop{position:absolute;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 8px 28px rgba(0,0,0,.18);min-width:230px;z-index:6}
+.mi{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;font-size:13px;cursor:pointer}
+.mi:hover{background:var(--fill)}
+.mi .mu{margin-left:auto}
+.ri{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px;cursor:pointer;font-size:13px;line-height:1.35;border:1px solid transparent}
+.ri:hover{background:var(--fill)}
+.ri.cur{background:var(--brand-subtle);border-color:var(--brand)}
+.rt{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none;background:var(--fill);color:var(--gray)}
+.ri.cur .rt{background:var(--brand);color:#fff}
+.rt.rec{background:none;border:1px dashed var(--line);color:var(--silver)}
+.badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:var(--brand);color:#fff}
+.pf{margin:8px -6px -6px;padding:10px;background:var(--frame);border-top:1px solid var(--line);border-radius:0 0 12px 12px}
+.sep{height:1px;background:var(--line);margin:5px 4px}
+.cap{font-size:11px;color:var(--silver);padding:6px 10px 2px}
+.dr{position:absolute;top:0;right:0;bottom:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;display:flex;box-shadow:-8px 0 28px rgba(0,0,0,.12);z-index:3;overflow:hidden}
+.col{display:flex;flex-direction:column;min-width:0;padding:14px}
+.f{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;font-size:13px}
+.f>span{color:var(--gray);font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:none;color:var(--gray);padding:5px 12px;font:inherit;font-size:12px;cursor:pointer}
+.seg .on{background:var(--brand-subtle);color:var(--brand);font-weight:600}
+.box{border:1px solid var(--line);border-radius:8px;padding:4px}
+.fr{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;font-size:13px}
+.fr:hover{background:var(--fill)}
+.mono{font-family:"Cascadia Code",Consolas,monospace;font-size:12px}
+.code{font:12px/1.7 "Cascadia Code",Consolas,monospace;white-space:pre;overflow:auto}
+.ad{background:var(--add)}.de{background:var(--del)}
+.plus{color:var(--success)}.minus{color:var(--danger)}
+.bar{position:absolute;left:0;top:48px;height:2px;width:45%;background:var(--brand)}
+.toast{position:absolute;right:20px;bottom:74px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.14);z-index:4}
+#notes{width:1040px;margin:14px 0 0;padding:0 0 0 18px;color:var(--gray);font-size:13px}
+#notes li{margin:2px 0}
+label{cursor:pointer}
+</style>
+</head>
+<body>
+<div class="page">
+  <nav id="nav"></nav>
+  <main>
+    <div class="head"><div><h1 id="ttl"></h1><p id="where"></p></div><span class="grow"></span><button class="b" data-a="theme">밝게 / 어둡게</button></div>
+    <div class="win" id="win"></div>
+    <ul id="notes"></ul>
+  </main>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const I={chev:'<path d="M4 6l4 4 4-4"/>',refresh:'<path d="M13 8a5 5 0 1 1-1.5-3.5M13 3v3h-3"/>',dots:'<path stroke-width="2.4" d="M3 8h.01M8 8h.01M13 8h.01"/>',
+gear:'<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>',
+box:'<path d="M2 4h12v3H2zM3 7v6h10V7M6.5 9.5h3"/>',back:'<path d="M7 4L3 8l4 4M3 8h7a3 3 0 0 1 0 6H9"/>',search:'<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/>',
+x:'<path d="M4 4l8 8M12 4l-8 8"/>',folder:'<path d="M2 4h4l1.5 1.5H14V12H2z"/>',branch:'<circle cx="5" cy="3" r="1.5"/><circle cx="5" cy="13" r="1.5"/><circle cx="11" cy="5" r="1.5"/><path d="M5 4.5v7M11 6.5c0 3-6 2-6 5"/>',plus:'<path d="M8 3v10M3 8h10"/>',clock:'<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>',file:'<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>'};
+const ic=n=>`<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
+const LC=l=>`hsl(${[258,160,28][l]} var(--ls) var(--ll))`;
+// 동그라미 모양: w 커밋 안 한 변경, u push 안 함, i pull 안 함, m 병합, n 보통
+function node(t,x,y,c){
+  if(t==='w')return `<circle cx="${x}" cy="${y}" r="5.5" fill="var(--surface)" stroke="${c}" stroke-width="1.8" stroke-dasharray="3 2.4"/>`;
+  if(t==='u')return `<circle cx="${x}" cy="${y}" r="7" fill="var(--surface)" stroke="${c}" stroke-width="1.4"/><circle cx="${x}" cy="${y}" r="3.6" fill="${c}"/>`;
+  if(t==='i')return `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--surface)" stroke="${c}" stroke-width="1.8" stroke-dasharray="2.4 2"/>`;
+  if(t==='m')return `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--surface)" stroke="${c}" stroke-width="2"/>`;
+  return `<circle cx="${x}" cy="${y}" r="4.5" fill="${c}"/>`;
+}
+const gl=(t,c)=>`<svg width="16" height="16" viewBox="0 0 16 16">${node(t,8,8,c||LC(t==='i'?1:0))}</svg>`;
+const f=(n,st,a,d)=>({n,st,a,d,on:true});
+const S={v:'main',tab:'remote',q:'fetch',mode:'내용',sel:'저장소 설정 창 추가',msg:'',err:'',note:'3분 전 fetch',
+  files:[f('src/App.tsx','M',24,6),f('src/components/GraphView.tsx','M',41,12),f('notes.txt','A',3,0)],
+  st:[{t:'로그인 실험',f:[f('src/login.ts','M',18,2)],when:'2시간 전'}],
+  loc:[['무시 목록 제목 변경','나','10분 전'],['후보에서 .gitignore 제외','나','40분 전']],
+  inc:[['로그 회전 주기 수정','lee','20분 전'],['README 오타 고침','park','1시간 전']],
+  more:[['빌드 스크립트 정리','choi','방금']],top:[]};
+const H=[['무시 목록 창 추가','나','어제',0],['로그인 화면 초안','kim','어제',2,'n',['feature/login']],["Merge branch 'feature/settings'",'나','2일 전',0,'m'],['커밋 상세에 코드 뷰 연결','나','2일 전',0],
+  ['저장소 설정 창 추가','lee','3일 전',1],['원격 창을 탭으로 옮김','lee','3일 전',1],['자동 fetch 추가','나','4일 전',0,'n',['v0.1.0']],['변경 시트 너비 조절','나','5일 전',0],['그림 미리보기 추가','park','6일 전',0],
+  ['검색에 파일 경로 추가','나','1주 전',0],['브랜치 지도 폴더 트리','나','1주 전',0],['다국어 추가','choi','2주 전',0],['push 창 추가','나','2주 전',0],['첫 커밋','나','3주 전',0]];
+const HE=[[0,2,0],[1,3,2],[2,3,0],[2,4,1],[3,6,0],[4,5,1],[5,6,1]].concat(H.slice(7).map((_,i)=>[i+6,i+7,0]));
+const RH=30,X=l=>16+l*18,Y=i=>i*RH+RH/2;
+
+function graph(){
+  const R=[];
+  if(S.files.length)R.push({m:'커밋 안 한 변경 '+S.files.length+'개',who:'',when:'지금',l:0,t:'w'});
+  S.loc.forEach(c=>R.push({m:c[0],who:c[1],when:c[2],l:0,t:'u'}));
+  S.inc.forEach(c=>R.push({m:c[0],who:c[1],when:c[2],l:1,t:'i'}));
+  const o=R.length;
+  S.top.forEach(c=>R.push({m:c[0],who:c[1],when:c[2],l:0,t:'n'}));
+  const base=R.length;
+  H.forEach(c=>R.push({m:c[0],who:c[1],when:c[2],l:c[3],t:c[4]||'n',refs:c[5]||[]}));
+  const E=[],mainRows=R.map((r,i)=>i).filter(i=>i<=base&&R[i].t!=='i');
+  for(let k=0;k+1<mainRows.length;k++)E.push([mainRows[k],mainRows[k+1],0]);
+  const incRows=R.map((r,i)=>i).filter(i=>R[i].t==='i');
+  incRows.forEach((r,k)=>E.push([r,k+1<incRows.length?incRows[k+1]:o,1,1]));
+  HE.forEach(e=>E.push([e[0]+base,e[1]+base,e[2]]));
+  const head=R.findIndex(r=>r.t!=='w'&&r.t!=='i');
+  (R[head].refs=R[head].refs||[]).unshift('main');
+  (R[o].refs=R[o].refs||[]).push('origin/main');
+  // 포커스: 선택 커밋의 조상과 자손만 또렷하게
+  let rel=null;const si=R.findIndex(r=>r.m===S.sel);
+  if(S.v==='detail'&&si>=0){rel=new Set([si]);for(const d of [0,1]){const q=[si];while(q.length){const x=q.pop();E.forEach(e=>{if(e[d]===x&&!rel.has(e[1-d])){rel.add(e[1-d]);q.push(e[1-d]);}});}}}
+  const path=(a,b,lane)=>{const xa=X(R[a].l),ya=Y(a),xb=X(R[b].l),yb=Y(b),xl=X(lane);let d=`M${xa} ${ya}`,y=ya;
+    if(xa!==xl){d+=` C${xa} ${ya+RH*.6},${xl} ${ya+RH*.4},${xl} ${ya+RH}`;y=ya+RH;}
+    if(xb!==xl){if(yb-RH>y)d+=` L${xl} ${yb-RH}`;d+=` C${xl} ${yb-RH*.4},${xb} ${yb-RH*.6},${xb} ${yb}`;}else d+=` L${xb} ${yb}`;return d;};
+  const dimE=e=>rel&&!(rel.has(e[0])&&rel.has(e[1]))?' opacity=".2"':'';
+  let svg=E.map(e=>`<path d="${path(e[0],e[1],e[2])}" fill="none" stroke="${LC(e[2])}" stroke-width="2"${e[3]?' stroke-dasharray="4 3"':''}${dimE(e)}/>`).join('');
+  svg+=R.map((r,i)=>`<g${rel&&!rel.has(i)?' opacity=".25"':''}>${node(r.t,X(r.l),Y(i),LC(r.l))}</g>`).join('');
+  const q=S.v==='search'?S.q.trim().toLowerCase():'';let hits=0;
+  const hl=m=>{if(!q)return esc(m);const k=m.toLowerCase().indexOf(q);if(k<0)return esc(m);hits++;return esc(m.slice(0,k))+'<mark>'+esc(m.slice(k,k+q.length))+'</mark>'+esc(m.slice(k+q.length));};
+  const rows=R.map((r,i)=>`<div class="row${S.v==='detail'&&i===si?' sel':''}${rel&&!rel.has(i)?' dim':''}" data-row="${esc(r.m)}" data-t="${r.t}"><span style="width:64px;flex:none"></span><span class="msg" style="${r.t==='w'||r.t==='i'?'color:var(--gray)':''}${i===head?';font-weight:600':''}">${(r.refs||[]).map(x=>`<span class="ref">${x}</span>`).join('')}${hl(r.m)}</span><span class="mu" style="width:44px">${r.who}</span><span class="mu" style="width:62px;text-align:right">${r.when}</span></div>`).join('');
+  S.hits=hits;
+  return `<div style="position:relative"><svg width="64" height="${R.length*RH}" style="position:absolute;left:0;top:0;pointer-events:none">${svg}</svg>${rows}</div>`;
+}
+
+function topBand(){
+  const search=S.v==='search'
+    ?`<input class="in" id="q" style="width:190px" value="${esc(S.q)}" placeholder="검색어">${seg(['내용','파일'],S.mode,'mode')}<span class="mu" id="hits"></span>`
+    :`<button class="b gh" data-go="search">${ic('search')}검색 <span class="mu">Ctrl+F</span></button>`;
+  return `<div class="tb"><span class="logo">Bonsai</span>
+  <button class="b" data-go="repo">${ic('folder')}repo_gitassist <span class="mu">3</span>${ic('chev')}</button>
+  <button class="b" data-go="branch">${ic('branch')}main${ic('chev')}</button>
+  <span class="grow"></span>${search}<span class="vr"></span><span class="mu">${S.v==='fetch'?'fetch 중':S.note}</span>
+  <button class="b" data-a="fetch">${ic('refresh')}fetch</button>
+  <button class="b gh" data-go="more" aria-label="더 보기">${ic('dots')}</button>
+  <button class="b gh" data-go="appset" aria-label="앱 설정">${ic('gear')}</button>
+  <span class="wc"><span>─</span><span>□</span><span>✕</span></span></div>`;
+}
+function bottomBand(){
+  const n=S.files.length,on=S.files.filter(x=>x.on).length;
+  return `<div class="bb"><div style="display:flex;gap:8px;align-items:center">
+  <input class="in" id="msg" style="flex:1" placeholder="${n?'커밋 메시지 (Enter 로 커밋)':'바뀐 것이 없습니다'}" value="${esc(S.msg)}">
+  <button class="b pri" data-a="commit">${gl('w','#fff')}커밋${n?' '+on:''}</button>
+  <button class="b" data-a="stash">${ic('box')}스태시</button>
+  <button class="b" data-go="stash">${ic('back')}스태시 목록 ${S.st.length}</button>
+  <span class="vr"></span>
+  <button class="b" data-a="askpull">${gl('i')}pull ${S.inc.length}</button>
+  <button class="b" data-a="askpush">${gl('u')}push ${S.loc.length}</button></div>${S.err?`<div class="err">${S.err}</div>`:''}</div>`;
+}
+
+// 공용 조각
+const seg=(opts,cur,key)=>`<span class="seg">${opts.map(o=>`<button class="${o===cur?'on':''}" data-a="${key}:${o}">${o}</button>`).join('')}</span>`;
+const modal=(title,body,ok,w,dan)=>`<div class="back"><div class="dlg" style="width:${w||440}px"><h3>${title}</h3>${body}<div class="foot"><button class="b" data-go="main">취소</button>${ok?`<button class="b ${dan?'dan':'pri'}" data-a="${ok[1]||'close'}">${ok[0]}</button>`:''}</div></div></div>`;
+const pop=(css,body)=>`<div class="back clear"></div><div class="pop" style="${css}">${body}</div>`;
+const mi=(label,hint,go)=>label==='-'?'<div class="sep"></div>':`<div class="mi"${go?` data-go="${go}"`:''}>${label}${hint?`<span class="mu">${hint}</span>`:''}</div>`;
+const fld=(label,ctl)=>`<label class="f"><span>${label}</span>${ctl}</label>`;
+const inp=(v,ph)=>`<input class="in" value="${esc(v||'')}" placeholder="${esc(ph||'')}">`;
+const chk=(label,on)=>`<label class="fr"><input type="checkbox"${on?' checked':''}>${label}</label>`;
+const rad=(name,label,on,extra)=>`<label class="fr"><input type="radio" name="${name}"${on?' checked':''}>${label}${extra||''}</label>`;
+const cmd=c=>`<div class="mono" style="background:var(--fill);border-radius:8px;padding:8px 10px;margin-top:10px">${c}</div>`;
+const fileRow=(x,i,box)=>`<label class="fr">${box?`<input type="checkbox" data-f="${i}"${x.on?' checked':''}>`:''}<span class="mono" style="width:12px;color:${x.st==='A'?'var(--success)':'var(--warn)'}">${x.st}</span><span class="mono msg" data-go="diff">${x.n}</span><span class="mono plus">+${x.a}</span><span class="mono minus">-${x.d}</span></label>`;
+const tree=(rows)=>rows.map(r=>r[0]==='#'?`<div class="cap">${r[1]}</div>`:`<div class="mi" style="padding-left:${10+r[0]*16}px">${r[3]==='dir'?ic('folder'):`<span style="width:8px;height:8px;border-radius:50%;background:${r[2]||'var(--silver)'}"></span>`}<span style="${r[4]?'font-weight:600':''}">${r[1]}</span>${r[5]?`<span class="mu">${r[5]}</span>`:''}</div>`).join('');
+// 저장소 한 줄: 왼쪽 네모(열린 저장소는 첫 글자, 최근은 시계), 이름과 경로 두 줄, 오른쪽에 현재 표시 또는 x 버튼
+const repoRow=(n,p,k)=>{const tip=k==='rec'?'목록에서 제거':'닫기';return `<div class="ri${k==='cur'?' cur':''}"><span class="rt${k==='rec'?' rec':''}">${k==='rec'?ic('clock'):n[0].toUpperCase()}</span><span class="msg"><b>${n}</b><br><span class="mono mu">${p}</span></span>${k==='cur'?'<span class="badge">현재</span>':`<button class="b gh sm" aria-label="${tip}" title="${tip}">${ic('x')}</button>`}</div>`;};
+const BR=[['#','로컬'],[0,'main',LC(0),'',1,'현재 ↑2 ↓2'],[0,'feature','','dir',0,'2'],[1,'login',LC(2),'',0,'로컬만'],[1,'settings',LC(1),'',0,'추적'],['#','원격'],[0,'origin','','dir',0,'2'],[1,'main',LC(0)],[1,'feature/settings',LC(1)],['#','태그'],[0,'v0.1.0']];
+const branchPop=()=>`<input class="in" style="width:100%;margin-bottom:4px" placeholder="브랜치 찾기">${tree(BR)}<div class="sep"></div><div style="padding:4px 6px">${seg(['모든 브랜치','현재 브랜치'],'모든 브랜치','noop')}</div>`;
+const diffPane=()=>`<div class="col" style="width:520px;border-right:1px solid var(--line)"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span class="mono msg">src/App.tsx</span>${seg(['통합','나란히'],'통합','noop')}<button class="b gh sm" data-go="changes" aria-label="닫기">${ic('x')}</button></div>
+<div class="code box" style="flex:1"><div> 118  118    const autoRun = useRef(null);</div><div> 119  119    useEffect(() => {</div><div class="de"> 120       -    const id = window.setInterval(run, 60000);</div><div class="ad">      120 +    if (!repo || !autoMin) return;</div><div class="ad">      121 +    const id = window.setInterval(run, autoMin * 60_000);</div><div> 121  122      return () => window.clearInterval(id);</div><div class="de"> 122       -  }, [repo]);</div><div class="ad">      123 +  }, [repo, autoMin]);</div></div></div>`;
+const changesPane=(menu)=>`<div class="col" style="width:380px;position:relative"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b>커밋 안 한 변경 ${S.files.length}개</b><span class="grow"></span><select class="in" style="height:28px"><option>이름순</option><option>유형순</option><option>경로순</option><option>변경량순</option></select><button class="b gh sm" data-go="main" aria-label="닫기">${ic('x')}</button></div>
+<div class="box" style="flex:1;overflow:auto">${S.files.map((x,i)=>fileRow(x,i,1)).join('')||'<div class="mu" style="padding:10px">바뀐 것이 없습니다</div>'}</div><div class="mu" style="margin-top:8px">체크한 파일만 스테이징해서 커밋합니다</div>
+${menu?`<div class="pop" style="left:120px;top:92px">${['열기','탐색기에서 보기','경로 복사','-','변경 폐기','무시','추적 중지','-','이 파일 기록 보기'].map(x=>mi(x)).join('')}</div>`:''}</div>`;
+
+// 화면마다: 서랍(dr, 그림 위 오른쪽)과 덮개(ov, 창 전체 위)
+const DR={
+  changes:()=>changesPane(true),
+  diff:()=>diffPane()+changesPane(false),
+  detail:()=>`<div class="col" style="width:380px"><div style="display:flex;gap:8px;align-items:flex-start"><b style="flex:1">${esc(S.sel)}</b><button class="b gh sm" data-go="main" aria-label="닫기">${ic('x')}</button></div>
+  <div class="mu" style="margin:6px 0 10px"><span class="mono">a3f9c21</span>, lee, 3일 전</div><div style="display:flex;gap:6px;margin-bottom:12px"><button class="b sm">부모로</button><button class="b sm">자식으로</button><button class="b sm">해시 복사</button></div>
+  <div class="box" style="flex:1;overflow:auto">${[f('src/components/RepoSettings.tsx','A',142,0),f('src/App.tsx','M',18,4),f('src/locales/dialogs.ts','M',36,0)].map(x=>fileRow(x,0,0)).join('')}</div><div class="mu" style="margin-top:8px">파일을 누르면 코드가 왼쪽으로 펼쳐집니다</div></div>`,
+};
+const OV={
+  repo:()=>pop('left:98px;top:44px;width:350px',`<div class="cap">열린 저장소 3</div>${repoRow('repo_gitassist','D:/Repos/repo_gitassist','cur')}${repoRow('api-server','D:/work/api-server')}${repoRow('docs','D:/work/docs')}
+  <div class="cap" style="margin-top:6px">최근 저장소</div>${repoRow('tools','D:/work/tools','rec')}${repoRow('site','D:/work/site','rec')}
+  <div class="pf"><div style="display:flex;gap:8px"><button class="b" style="flex:1;justify-content:center">${ic('folder')}저장소 열기</button><button class="b" style="flex:1;justify-content:center" data-go="clone">${ic('plus')}클론</button></div>
+  <div style="display:flex;gap:6px;margin-top:8px"><input class="in" style="flex:1" placeholder="경로를 직접 입력"><button class="b">열기</button></div></div>`),
+  clone:()=>modal('클론',fld('주소',inp('https://example.com/team/app.git'))+fld('저장 위치',`<span style="display:flex;gap:6px">${inp('D:/Repos')}<button class="b">찾기</button></span>`)+fld('폴더 이름',inp('app'))+`<div class="mu">만들어질 경로: D:/Repos/app</div>`,['클론']),
+  branch:()=>pop('left:262px;top:44px;width:310px',branchPop()),
+  branchmenu:()=>pop('left:262px;top:44px;width:310px',branchPop())+`<div class="pop" style="left:430px;top:150px">${['체크아웃','이 브랜치에서 새 브랜치','현재 브랜치로 병합','재배치 (rebase)','-','fetch','pull','push','원격 브랜치 추적','-','이름 변경','삭제'].map(x=>mi(x)).join('')}</div>`,
+  fetch:()=>`<div class="bar"></div><div class="toast">fetch 중</div>`,
+  more:()=>pop('right:96px;top:44px',[['새 브랜치, 브랜치 삭제','','newbranch'],['병합','','merge'],['태그','','tag'],['변경 폐기','','discard'],['-'],['무시 목록','','ignore'],['저장소 설정','','reposet'],['-'],['탐색기에서 열기'],['터미널 열기']].map(x=>mi(...x)).join('')),
+  appset:()=>pop('right:64px;top:44px;width:260px',`<div class="cap">테마</div><div style="padding:2px 8px 8px">${seg(['밝게','어둡게'],document.documentElement.dataset.theme==='dark'?'어둡게':'밝게','themeset')}</div><div class="cap">언어</div><div style="padding:2px 8px 8px">${seg(['한국어','English','日本語','中文'],'한국어','noop')}</div>`),
+  stash:()=>pop('right:214px;bottom:64px;width:380px',`<div class="cap">스태시</div>${S.st.map((s,i)=>`<div class="fr"><span class="msg"><b>${esc(s.t)}</b> <span class="mu">파일 ${s.f.length}개, ${s.when}</span></span><button class="b sm" data-a="pop:${i}">pop</button><button class="b sm">apply</button><button class="b sm dan" data-a="drop:${i}">drop</button></div>`).join('')||'<div class="mu" style="padding:8px 10px">스태시가 없습니다</div>'}<div class="sep"></div>${chk('추적 안 된 파일 포함 (--include-untracked)',true)}`),
+  pull:()=>modal('pull',`<div>origin/main 의 커밋 ${S.inc.length}개를 pull 합니다.</div>${cmd('git pull')}`,['pull','pull']),
+  push:()=>modal('push',`<div style="margin-bottom:8px">커밋 ${S.loc.length}개를 push 합니다.</div>${rad('p','origin/main 으로 (추적 중)',1)}${rad('p','같은 이름으로 새로 만들기')}${rad('p','다른 이름으로 새로 만들기')}<div style="padding-left:32px">${inp('','새 원격 브랜치 이름')}</div>${cmd('git push origin main')}`,['push','push']),
+  newbranch:()=>modal('브랜치',`<div style="margin-bottom:12px">${seg(['새 브랜치','브랜치 삭제'],'새 브랜치','noop')}</div>`+fld('이름',inp('','feature/이름'))+`<div class="f"><span>기준</span>${rad('b','작업 사본 부모 (지금 커밋)',1)}${rad('b','명시된 커밋',0,` <span class="mono mu">a3f9c21</span>`)}</div>`+chk('새 브랜치로 체크아웃',true),['만들기']),
+  merge:()=>modal('병합',fld('현재 브랜치(main)로 병합할 브랜치',`<select class="in"><option>feature/login</option><option>origin/feature/settings</option></select>`)+chk('병합 커밋 항상 만들기 (--no-ff)',false)+`<div class="mu">충돌이 나면 병합 취소 버튼이 뜹니다</div>`,['병합']),
+  tag:()=>modal('태그',fld('이름',inp('','v0.2.0'))+`<div class="f"><span>대상</span>${rad('t','지금 커밋 (HEAD)',1)}${rad('t','명시된 커밋')}</div>`+fld('메시지 (적으면 주석 태그)',inp(''))+chk('만든 뒤 origin 에 push',false),['만들기']),
+  discard:()=>modal('변경 폐기',`<div class="box">${S.files.map((x,i)=>fileRow(x,i,1)).join('')||'<div class="mu" style="padding:10px">바뀐 것이 없습니다</div>'}</div><div class="err">고른 파일을 마지막 커밋 상태로 되돌립니다. 새 파일은 디스크에서 지워집니다.</div>`,['폐기'],460,true),
+  ignore:()=>modal('무시 목록',`<div style="display:flex;gap:8px;margin-bottom:10px"><select class="in" style="flex:1"><option>.gitignore</option><option>sub/.gitignore</option><option>나만 무시 (.git/info/exclude)</option></select>${seg(['목록','글로 편집'],'목록','noop')}</div>
+  <div style="display:flex;gap:6px;margin-bottom:10px">${inp('','경로나 패턴')}<button class="b">추가</button><button class="b">파일 고르기</button><button class="b">폴더 고르기</button></div>
+  <div class="cap">무시 규칙 3줄</div><div class="box">${[['/build/','4개'],['*.tmp','2개'],['*.never','0개']].map(r=>`<div class="fr"><span class="mono msg">${r[0]}</span><span class="mu">${r[1]}</span><button class="b gh sm" aria-label="빼기">${ic('x')}</button></div>`).join('')}</div>
+  <div class="cap">아직 무시하지 않은 새 파일과 폴더 2개</div><div class="box" style="border-style:dashed">${['debug/','doc.pdf'].map(r=>`<div class="fr"><span class="mono msg">${r}</span><button class="b gh sm" aria-label="넣기">${ic('plus')}</button></div>`).join('')}</div>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:10px">${inp('','경로 시험: build/a.o')}<span class="mu">무시됨: .gitignore 2번째 줄</span></div>`,['저장'],560),
+  reposet:()=>modal('저장소 설정',`<div style="margin-bottom:14px">${seg(['원격','사용자 정보','고급'],{remote:'원격',user:'사용자 정보',adv:'고급'}[S.tab],'tab')}</div>`+({
+    remote:`<div class="box"><div class="fr"><b>origin</b><span class="mono msg mu">https://example.com/team/gitassist.git</span><button class="b sm">주소 변경</button><button class="b sm dan">제거</button></div></div><div style="display:flex;gap:6px;margin-top:10px">${inp('','이름')}${inp('','주소')}<button class="b">추가</button></div>`,
+    user:chk('전역 사용자 설정 사용',false)+fld('이름',inp('테스트 사용자'))+fld('이메일',inp('tester@example.com'))+`<div class="mu">이 저장소의 커밋 작성자: 테스트 사용자 &lt;tester@example.com&gt;</div>`,
+    adv:`<div class="fr">${chk('자동 fetch',true)}<select class="in" style="height:28px"><option>5분마다</option><option selected>10분마다</option><option>30분마다</option></select></div><div class="fr"><span class="msg">설정 파일 (.git/config)</span><button class="b sm">열기</button></div>`}[S.tab]),['저장'],500),
+  error:()=>modal('push 실패',`<div><b>원격에 새 커밋이 있습니다.</b> 먼저 pull 한 뒤 다시 push 하세요.</div><div class="code box" style="margin-top:10px;padding:8px 10px">! [rejected]        main -> main (fetch first)\nerror: failed to push some refs</div><div style="margin-top:10px;display:flex;gap:6px"><button class="b sm">원문 복사</button></div>`,['먼저 pull','askpull2']),
+};
+const V=[
+  ['그림','main','기본 화면','가운데 그림은 히스토리, 위아래 테두리는 조작',['그림 안에는 선, 참조 이름, 메시지, 작성자, 시간만 있음','동그라미 모양으로 상태 구분: 점선 원은 커밋 안 한 변경, 고리 두른 점은 push 안 한 커밋, 옆 갈래 점선은 pull 안 한 커밋 (origin 에만 있음), 빈 원은 병합 커밋','아래 테두리 버튼 앞에 같은 모양과 개수를 붙여 그림과 연결','끝까지 내리면 400개씩 자동으로 더 불러옴 (더 불러오기 버튼 없음)','바깥에서 한 커밋, 브랜치 전환, 파일 수정은 자동 반영 (지금과 같음)','없어지는 것: 큰 아이콘 도구 막대, 왼쪽 브랜치 지도, 변경 버튼과 스태시 버튼','눌러 보기: 메시지 적고 커밋, 스태시, pull, push, fetch']],
+  ['그림','detail','커밋 줄을 눌렀을 때','그림 오른쪽 위로 상세가 겹쳐 열림',['선택한 커밋의 조상과 자손만 또렷하게, 나머지는 흐리게 (포커스)','전체 메시지, 부모와 자식 이동, 파일별 추가와 삭제 줄 수','파일을 누르면 코드 보기가 왼쪽으로 펼쳐짐','Esc 또는 같은 줄을 다시 눌러 닫기']],
+  ['그림','search','검색 (Ctrl+F)','위 테두리의 검색 칸',['내용: 메시지, 작성자, 해시','파일: 경로 기준','그림 안에는 일치 강조만 표시, Enter 와 Shift+Enter 로 이동','검색어를 바꿔 보면 강조가 따라 바뀜']],
+  ['테두리 위','repo','저장소 선택','저장소 이름 버튼 아래 목록',['열린 저장소: 첫 글자 네모, 이름과 경로 두 줄, 현재 저장소는 보라 테두리와 현재 표시','최근 저장소: 점선 네모와 시계로 열린 저장소와 구분','x 버튼: 열린 저장소는 닫기, 최근 저장소는 목록에서 제거','저장소 열기, 클론, 경로 직접 입력은 아래 띠의 버튼으로 분리']],
+  ['테두리 위','clone','클론','저장소 목록의 클론',['주소, 저장 위치, 폴더 이름, 만들어질 경로 미리보기','지금과 같음']],
+  ['테두리 위','branch','브랜치 선택','브랜치 버튼 아래 목록',['왼쪽 브랜치 지도를 이 목록으로 옮김','로컬, 원격, 태그 세 구역과 폴더 트리 (git 이 주는 구분 그대로)','push 할 수와 pull 할 수 (↑ ↓), 추적 표시','한 번 누르면 그 커밋으로 이동, 두 번 누르면 체크아웃','모든 브랜치와 현재 브랜치 전환']],
+  ['테두리 위','branchmenu','브랜치 우클릭 메뉴','브랜치 목록의 항목 우클릭',['체크아웃, 새 브랜치, 병합, 재배치 (rebase), fetch, pull, push, 추적, 이름 변경, 삭제','지금 메뉴 그대로']],
+  ['테두리 위','fetch','fetch','위 테두리 오른쪽',['진행 중에는 위 테두리 아래 진행 줄과 오른쪽 아래 알림','원격의 새 커밋은 그림의 옆 갈래 점선으로 나타남','자동 fetch 는 저장소 설정의 고급에서 5, 10, 30분']],
+  ['테두리 위','more','더 보기 메뉴','위 테두리의 점 세 개',['가끔 쓰는 기능을 한 곳에 모음','새 브랜치, 병합, 태그, 변경 폐기, 무시 목록, 저장소 설정, 탐색기, 터미널']],
+  ['테두리 위','appset','앱 설정','위 테두리의 톱니',['테마 (밝게, 어둡게), 언어 네 가지','테마 버튼은 이 시안에서도 동작']],
+  ['테두리 아래','changes','스테이징 (변경 파일 고르기)','"커밋 안 한 변경" 줄을 눌렀을 때',['스테이징 두 구역 대신 체크 하나 (체크 = 스테이징)','처음에는 전부 체크됨 (전부 커밋)','정렬, 여러 파일 선택, 우클릭 메뉴는 지금과 같음','커밋은 아래 테두리의 버튼 하나로만']],
+  ['테두리 아래','diff','코드 보기','변경 파일이나 커밋의 파일을 눌렀을 때',['파일 목록 왼쪽으로 펼쳐짐','통합 보기와 나란히 보기, 줄 번호, 너비 조절','그림, HTML, PDF 미리보기 (지금과 같음)']],
+  ['테두리 아래','stash','스태시 (stash)','아래 테두리의 스태시 목록 버튼 위',['스태시는 버튼 한 번, 메시지 칸에 적은 글이 스태시 이름','목록에서 pop, apply, drop','스태시 창을 따로 두지 않음']],
+  ['테두리 아래','pull','pull','아래 테두리 오른쪽',['확인 뒤 실행, 실행할 명령 표시','pull 한 커밋은 옆 갈래에서 가운데 선으로 들어옴']],
+  ['테두리 아래','push','push','아래 테두리 오른쪽',['추적 중인 원격 브랜치가 기본 선택','같은 이름 또는 다른 이름으로 새로 만들기','강제 push 없음 (지금과 같음)']],
+  ['더 보기 메뉴','newbranch','브랜치 만들기와 삭제','더 보기 메뉴',['새 브랜치: 이름, 기준 커밋, 바로 체크아웃','브랜치 삭제 탭: 로컬과 원격 여러 개 선택']],
+  ['더 보기 메뉴','merge','병합','더 보기 메뉴',['현재 브랜치로 병합, 병합 커밋 항상 만들기 선택','충돌 시 병합 취소 버튼']],
+  ['더 보기 메뉴','tag','태그','더 보기 메뉴',['지금 커밋 또는 명시된 커밋','메시지를 적으면 주석 태그, 만든 뒤 origin 에 push 선택']],
+  ['더 보기 메뉴','discard','변경 폐기','더 보기 메뉴',['파일을 골라 마지막 커밋 상태로 되돌림','새 파일은 디스크에서 삭제, 확인 뒤 실행']],
+  ['더 보기 메뉴','ignore','무시 목록','더 보기 메뉴',['방금 만든 창 그대로: 무시 파일 선택, 무시 규칙, 아직 무시하지 않은 새 파일과 폴더, 경로 시험']],
+  ['더 보기 메뉴','reposet','저장소 설정','더 보기 메뉴',['원격, 사용자 정보, 고급 탭 (눌러서 전환)','지금 창 그대로']],
+  ['그 밖','error','오류 안내','동작이 실패했을 때',['할 일 안내 한 줄과 git 원문, 원문 복사','pull 안 한 커밋이 남은 채로 push 를 누르면 이 창이 뜸']],
+  ['그 밖','start','시작 화면','열린 저장소가 없을 때',['저장소 열기, 클론, 최근 저장소','그림 자리에 한 장으로 표시']],
+];
+
+function render(){
+  const cur=V.find(v=>v[1]===S.v)||V[0];
+  const ae=document.activeElement,fid=ae&&ae.id,pos=ae&&ae.selectionStart;
+  let g='';$('nav').innerHTML=`<div style="padding:4px 8px 8px"><b>Bonsai 액자 구조 시안</b><div class="mu">화면 ${V.length}개</div></div>`+V.map(v=>(v[0]!==g?(g=v[0],`<h2>${g}</h2>`):'')+`<button class="${v[1]===cur[1]?'on':''}" data-go="${v[1]}">${v[2]}</button>`).join('');
+  $('ttl').textContent=cur[2];$('where').textContent='자리: '+cur[3];
+  $('notes').innerHTML=cur[4].map(n=>`<li>${n}</li>`).join('');
+  if(S.v==='start'){
+    $('win').innerHTML=`<div class="tb"><span class="logo">Bonsai</span><span class="grow"></span><button class="b gh" data-go="appset">${ic('gear')}</button><span class="wc"><span>─</span><span>□</span><span>✕</span></span></div>
+    <div class="mid" style="margin-bottom:12px"><div class="pic" style="display:flex;align-items:center;justify-content:center"><div style="width:420px"><h3 style="margin:0 0 4px;font-size:18px">저장소 열기</h3><div class="mu" style="margin-bottom:14px">폴더를 고르거나 주소로 클론하세요</div>
+    <div style="display:flex;gap:8px;margin-bottom:16px"><button class="b pri" data-go="main">${ic('folder')}폴더 열기</button><button class="b" data-go="clone">${ic('plus')}클론</button></div>
+    <div class="cap" style="padding-left:0">최근 저장소</div><div class="box">${['D:/Repos/repo_gitassist','D:/work/tools','D:/work/site'].map(p=>`<div class="fr" data-go="main" style="cursor:pointer"><span class="mono msg">${p}</span><span class="mu">제거</span></div>`).join('')}</div>
+    <div style="display:flex;gap:6px;margin-top:12px">${inp('','경로를 직접 입력')}<button class="b">열기</button></div></div></div></div>`;
+    return;
+  }
+  const pic=graph();
+  $('win').innerHTML=topBand()+`<div class="mid"><div class="pic">${pic}</div>${DR[S.v]?`<div class="dr">${DR[S.v]()}</div>`:''}</div>`+bottomBand()+(OV[S.v]?OV[S.v]():'');
+  if($('hits'))$('hits').textContent=S.mode==='파일'?'경로로 찾기':S.hits+'개 일치';
+  if(fid&&$(fid)){$(fid).focus();try{$(fid).setSelectionRange(pos,pos);}catch(e){}}
+}
+function act(a){
+  S.err='';
+  const [k,arg]=a.split(':');
+  if(k==='theme'||k==='themeset'){const d=document.documentElement;d.dataset.theme=k==='themeset'?(arg==='어둡게'?'dark':'light'):(d.dataset.theme==='dark'?'light':'dark');}
+  else if(k==='commit'){const on=S.files.filter(x=>x.on);
+    if(!S.files.length)S.err='커밋할 변경이 없습니다';else if(!on.length)S.err='커밋할 파일을 고르세요';else if(!S.msg.trim())S.err='커밋 메시지를 입력하세요';
+    else{S.loc.unshift([S.msg.trim(),'나','방금']);S.files=S.files.filter(x=>!x.on);S.msg='';S.v='main';}}
+  else if(k==='stash'){if(!S.files.length)S.err='스태시할 변경이 없습니다';else{S.st.unshift({t:S.msg.trim()||'WIP on main',f:S.files,when:'방금'});S.files=[];S.msg='';}}
+  else if(k==='pop'){const s=S.st.splice(+arg,1)[0];s.f.forEach(x=>x.on=true);S.files=S.files.concat(s.f);S.v='main';}
+  else if(k==='drop'){S.st.splice(+arg,1);}
+  else if(k==='askpull'||k==='askpull2'){if(!S.inc.length){S.err='pull 할 커밋이 없습니다';S.v='main';}else S.v='pull';}
+  else if(k==='askpush'){if(!S.loc.length)S.err='push 할 커밋이 없습니다';else S.v=S.inc.length?'error':'push';}
+  else if(k==='pull'){S.top=S.inc.concat(S.top);S.inc=[];S.v='main';}
+  else if(k==='push'){S.top=S.loc.concat(S.top);S.loc=[];S.v='main';}
+  else if(k==='fetch'){if(S.more.length)S.inc.unshift(S.more.pop());S.note='방금 fetch';}
+  else if(k==='tab'){S.tab={'원격':'remote','사용자 정보':'user','고급':'adv'}[arg];}
+  else if(k==='mode'){S.mode=arg;}
+  else if(k==='close'){S.v='main';}
+  render();
+}
+document.addEventListener('click',e=>{
+  if(e.target.classList.contains('back')){S.v='main';return render();}
+  const a=e.target.closest('[data-a]');if(a)return act(a.dataset.a);
+  const go=e.target.closest('[data-go]');if(go){e.preventDefault();S.err='';S.v=go.dataset.go;return render();}
+  const row=e.target.closest('[data-row]');
+  if(row){if(row.dataset.t==='w')S.v='changes';else if(S.v==='detail'&&S.sel===row.dataset.row)S.v='main';else{S.sel=row.dataset.row;S.v='detail';}render();}
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='msg'){S.msg=e.target.value;if(S.err){S.err='';render();}}
+  if(e.target.id==='q'){S.q=e.target.value;render();}
+});
+document.addEventListener('change',e=>{const i=e.target.dataset.f;if(i!==undefined&&S.files[i]){S.files[i].on=e.target.checked;render();}});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.id==='msg')act('commit');
+  if(e.key==='Escape'&&S.v!=='main'){S.v='main';render();}
+  if(e.ctrlKey&&e.key.toLowerCase()==='f'){e.preventDefault();S.v='search';render();$('q').focus();}
+});
+render();
+</script>
+</body>
+</html>

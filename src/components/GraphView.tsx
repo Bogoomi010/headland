@@ -1,0 +1,343 @@
+// 커밋 그래프: SVG 한 장(선/점) + 행 div(ref 알약, 제목, 작성자, 시간). 행은 memo 로 필요한 것만 다시 그림
+import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
+import type { Search } from '../lib/useCommitSearch';
+import type { Edge, Row } from '../graph';
+import { fmtDate, laneVar, relTime } from '../lib/git';
+import Avatar from '../ui/Avatar';
+import Button from '../ui/Button';
+import { SearchIcon } from '../ui/icons';
+import RefPill from '../ui/RefPill';
+import Segmented from '../ui/Segmented';
+import { t } from '../i18n';
+
+const ROW_H = 30;
+const LANE_W = 18;
+const PAD = 14;
+const laneX = (lane: number) => PAD + lane * LANE_W + LANE_W / 2;
+
+export type FocusInfo = { set: Set<string>; label: string; anc: number; desc: number };
+export type ScrollReq = { hash: string; n: number; fx?: boolean }; // fx: 브랜치 지도에서 이동 → 도착 후 레인 비추기 + 행 물들이기
+type Beam = { hash: string; chain: Set<string>; p0: Map<string, string>; tint: string; n: number };
+// 심플 화면의 동그라미 모양: w = 커밋 안 한 변경, u = push 안 한 커밋, i = pull 안 한 커밋 (원격에만 있음)
+export type Mark = 'w' | 'u' | 'i';
+
+type Opts = { branch: string; remotes: Set<string>; colorOf: (name: string) => string; date: boolean }; // date: 시간을 '3분 전' 대신 날짜와 시각으로 (심플 화면)
+
+const EdgeRow = memo(function EdgeRow({ row, i, dim, dash }: { row: Row; i: number; dim: string; dash: string }) {
+  const y = i * ROW_H + ROW_H / 2;
+  return (
+    <g>
+      {row.edges.map((e, k) => {
+        const x0 = laneX(e.fromLane), x1 = laneX(e.toLane), y1 = y + ROW_H;
+        const d = x0 === x1 ? `M${x0} ${y}V${y1}` : `M${x0} ${y}C${x0} ${y + ROW_H * 0.6} ${x1} ${y1 - ROW_H * 0.6} ${x1} ${y1}`;
+        return (
+          <path
+            key={k}
+            d={d}
+            style={{ stroke: laneVar(e.color) }}
+            strokeDasharray={dash[k] === '1' ? '4 4' : undefined}
+            className={`fill-none transition-[opacity,stroke-width] duration-300 [stroke-linecap:round] ${dim[k] === '2' ? 'stroke-4' : 'stroke-2'} ${e.name ? '[pointer-events:stroke]' : ''} ${dim[k] === '1' ? 'opacity-[0.18]' : ''}`}
+          >
+            {e.name && <title>{e.name}</title>}
+          </path>
+        );
+      })}
+    </g>
+  );
+});
+
+const DotRow = memo(function DotRow({ row, i, head, dim, mark }: { row: Row; i: number; head: boolean; dim: boolean; mark?: Mark }) {
+  const cx = laneX(row.lane), cy = i * ROW_H + ROW_H / 2;
+  const col = laneVar(row.color);
+  return (
+    <g data-mark={mark} className={`transition-opacity ${dim ? 'opacity-[0.18]' : ''}`}>
+      {head && <circle cx={cx} cy={cy} r={11} fill={col} opacity={0.2} />}
+      {head && <circle data-head-ring className="fx-head-ring" cx={cx} cy={cy} r={5} fill="none" stroke={col} strokeWidth={1.5} />}
+      {mark === 'u' && !head && <circle cx={cx} cy={cy} r={7.5} fill="var(--color-surface)" stroke={col} strokeWidth={1.4} />}
+      {mark === 'w' || mark === 'i'
+        ? <circle cx={cx} cy={cy} r={mark === 'w' ? 5.5 : 4.5} fill="var(--color-surface)" stroke={col} strokeWidth={1.8} strokeDasharray="2.6 2.2" />
+        : row.isMerge
+        ? <circle cx={cx} cy={cy} r={4.5} fill="var(--color-surface)" stroke={col} strokeWidth={2} />
+        : <circle cx={cx} cy={cy} r={head ? 6 : 4.5} fill={col} />}
+    </g>
+  );
+});
+
+const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint, soft, o }: { row: Row; i: number; W: number; sel: boolean; hit: boolean; dim: boolean; flash: number; tint?: string; soft?: boolean; o: Opts }) {
+  const c = row.commit;
+  const hasHead = c.refs.includes('HEAD');
+  const rank = (n: string) => (n.startsWith('tag: ') ? 2 : o.remotes.has(n) ? 1 : 0);
+  const refs = c.refs.filter((n) => n !== 'HEAD' && !n.endsWith('/HEAD')).sort((a, b) => rank(a) - rank(b));
+  return (
+    <div
+      data-i={i}
+      style={{ paddingLeft: W }}
+      className={`flex h-7.5 cursor-pointer items-center gap-2.5 pr-4 transition-[background-color,opacity] ${sel ? 'bg-brand-subtle' : hit ? 'bg-warn-subtle' : 'hover:bg-fill'} ${dim ? 'opacity-20' : ''} ${flash ? 'relative' : ''}`}
+    >
+      {flash > 0 && <span key={flash} data-row-flash className="fx-flash" style={tint ? { background: `color-mix(in srgb, ${tint} 28%, transparent)` } : undefined} />}
+      <span className="flex max-w-[46%] flex-[0_1_auto] gap-1.25 overflow-hidden">
+        {hasHead && !c.refs.includes(o.branch) && (
+          <span className="flex-none rounded-full bg-neutral-subtle px-2 text-small leading-[18px] whitespace-nowrap text-warn">{t('HEAD (분리됨)')}</span>
+        )}
+        {refs.map((n) => <RefPill key={n} name={n} colorOf={o.colorOf} remotes={o.remotes} current={hasHead && n === o.branch} />)}
+      </span>
+      <span className={`min-w-0 flex-1 truncate ${row.isMerge || soft ? 'text-gray' : ''}`} title={c.subject}>{c.subject}</span>
+      {c.author ? <Avatar name={c.author} /> : <span className="size-5 flex-none" />}
+      {/* 커밋 안 한 변경 줄(작성자 없음)은 날짜 대신 '방금' */}
+      <span className={`${o.date ? 'w-27' : 'w-18.5'} flex-none text-right text-small text-silver`} title={o.date ? relTime(c.time) : c.hash.slice(0, 7)}>{o.date && c.author ? fmtDate(c.time, true) : relTime(c.time)}</span>
+    </div>
+  );
+});
+
+type Props = Omit<Opts, 'date'> & {
+  rows: Row[];
+  maxLanes: number;
+  headHash: string | null;
+  settleTick: number; // 브랜치 전환 후 데이터 갱신이 끝날 때마다 증가 (HEAD 행 스크롤·하이라이트 트리거)
+  selected: string | null;
+  focus: FocusInfo | null;
+  scrollReq: ScrollReq | null;
+  count: number;
+  hasMore: boolean;
+  allBranches: boolean;
+  onScope: (all: boolean) => void;
+  onMore: () => void;
+  onSelect: (hash: string | null) => void;
+  onHover: (hash: string | null) => void;
+  search: Search;
+  // 심플 화면 전용. bar: 검색 묶음을 옮겨 그릴 자리(위 테두리). 주면 그림 안에는 선과 커밋만 남고, 끝까지 내리면 자동으로 더 불러옴
+  bar?: HTMLElement | null;
+  marks?: Map<string, Mark>;
+  onMenu?: (e: MouseEvent, hash: string) => void; // 줄 우클릭 메뉴
+};
+
+export default function GraphView(p: Props) {
+  const { rows, maxLanes, headHash, selected, focus, scrollReq, onSelect, onHover } = p;
+  const W = PAD * 2 + maxLanes * LANE_W;
+  const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const { search } = p;
+  const o = useMemo<Opts>(() => ({ branch: p.branch, remotes: p.remotes, colorOf: p.colorOf, date: p.bar !== undefined }), [p.branch, p.remotes, p.colorOf, p.bar !== undefined]);
+
+  // 포커스(조상+자손) 밖은 흐리게. 선은 양끝이 모두 포커스 안이거나 불러온 범위 밖으로 나가는 경우만 진하게
+  // 검색 중이면 일치한 커밋이 포커스를 대신함 (검색이 선택 포커스보다 우선)
+  // 브랜치 지도에서 이동한 직후 잠깐(beam): 그 브랜치의 첫 부모 줄기만 굵게, 나머지는 흐리게 (포커스·검색보다 우선)
+  const [beam, setBeam] = useState<Beam | null>(null);
+  const dimSet = beam?.chain ?? (search.active ? search.matches : focus?.set ?? null);
+  const { edgeDim, dotDim } = useMemo(() => {
+    const set = dimSet;
+    const loaded = new Set(rows.map((r) => r.commit.hash));
+    const onEdge = (e: Edge) => !set || (set.has(e.child ?? '') && (set.has(e.hash ?? '') || !loaded.has(e.hash ?? '')));
+    const onBeam = (e: Edge) => !!beam && beam.chain.has(e.child ?? '') && beam.p0.get(e.child ?? '') === e.hash;
+    return {
+      edgeDim: rows.map((r) => r.edges.map((e) => (onBeam(e) ? '2' : onEdge(e) ? '0' : '1')).join('')),
+      dotDim: rows.map((r) => !!set && !set.has(r.commit.hash)),
+    };
+  }, [rows, dimSet, beam]);
+  // 점선: 커밋 안 한 변경과 pull 안 한 커밋에서 내려가는 선
+  const marks = p.marks;
+  const edgeDash = useMemo(() => rows.map((r) => r.edges.map((e) => { const m = marks?.get(e.child ?? ''); return m === 'w' || m === 'i' ? '1' : '0'; }).join('')), [rows, marks]);
+  // 심플 화면: 끝 가까이 내리면 더 불러옴 (같은 개수에서는 한 번만)
+  const asked = useRef(0);
+  const onScroll = p.bar === undefined ? undefined : () => {
+    const box = scrollRef.current;
+    if (!box || !p.hasMore || asked.current === rows.length || box.scrollTop + box.clientHeight < box.scrollHeight - 240) return;
+    asked.current = rows.length;
+    p.onMore();
+  };
+
+  useEffect(() => {
+    if (!scrollReq) return;
+    const i = rows.findIndex((r) => r.commit.hash === scrollReq.hash);
+    if (i >= 0) listRef.current?.children[i]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [scrollReq, rows]);
+
+  // fx 이동: 스크롤이 멈춘 뒤 beam 1.4초 (이미 보이는 행이면 바로)
+  useEffect(() => {
+    if (!scrollReq?.fx) return;
+    const i = rows.findIndex((r) => r.commit.hash === scrollReq.hash);
+    const el = listRef.current?.children[i];
+    const box = scrollRef.current;
+    if (i < 0 || !el || !box) return;
+    const byHash = new Map(rows.map((r) => [r.commit.hash, r.commit]));
+    const chain = new Set<string>(), p0 = new Map<string, string>();
+    for (let c = byHash.get(scrollReq.hash); c && !chain.has(c.hash); c = byHash.get(c.parents[0])) {
+      chain.add(c.hash);
+      if (c.parents[0]) p0.set(c.hash, c.parents[0]);
+    }
+    let off = 0;
+    const start = () => {
+      if (off) return;
+      off = window.setTimeout(() => setBeam(null), 1400);
+      setBeam({ hash: scrollReq.hash, chain, p0, tint: laneVar(rows[i].color), n: scrollReq.n });
+    };
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    // ponytail: scrollend 미발생(스크롤 거리 0 근처) 대비 700ms 안전 타이머
+    const fallback = window.setTimeout(start, r.top >= b.top && r.bottom <= b.bottom ? 0 : 700);
+    box.addEventListener('scrollend', start, { once: true });
+    return () => { box.removeEventListener('scrollend', start); window.clearTimeout(fallback); window.clearTimeout(off); setBeam(null); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 이동 요청에만 반응 (자동 새로고침으로 rows 가 바뀌어도 다시 재생 안 함)
+  }, [scrollReq]);
+
+  // 브랜치 전환: HEAD 행이 안 보이면 가운데로 스크롤 + 행 하이라이트 한 번 (1.2초 뒤 제거)
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [flash, setFlash] = useState(0);
+  const headRef = useRef(headHash);
+  headRef.current = headHash;
+  useEffect(() => {
+    if (!p.settleTick) return;
+    const el = headRef.current ? listRef.current?.children[rows.findIndex((r) => r.commit.hash === headRef.current)] : null;
+    if (!el) return;
+    const box = scrollRef.current?.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (box && (r.top < box.top || r.bottom > box.bottom)) {
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+    }
+    setFlash(p.settleTick);
+    const t = window.setTimeout(() => setFlash(0), 1200);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 전환 완료 신호(settleTick)에만 반응
+  }, [p.settleTick]);
+
+  // Ctrl+F: 검색창으로 (시트가 열려 있으면 무시)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') || document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      setSOpen(true);
+      requestAnimationFrame(() => { searchRef.current?.focus(); searchRef.current?.select(); });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const hashAt = (t: EventTarget | null) => {
+    if (!(t instanceof Element)) return null;
+    const r = t.closest<HTMLElement>('[data-i]');
+    return r ? rows[Number(r.dataset.i)].commit.hash : null;
+  };
+  const clearOnBlank = (e: MouseEvent) => {
+    if (e.target instanceof Element && !e.target.closest('[data-i], button')) onSelect(null);
+  };
+
+  const simple = p.bar !== undefined;
+  // 심플 화면의 위 띠가 좁으면(520px 아래) 검색 묶음을 아이콘 하나로 접고, 누르면 아래로 펼침. 넓을 때는 sOpen 이 켜져 있어도 그대로 한 줄
+  const [sOpen, setSOpen] = useState(false);
+  const sbarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sOpen) return;
+    const onDown = (e: PointerEvent) => { if (!(e.target instanceof Node && sbarRef.current?.contains(e.target))) setSOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [sOpen]);
+  const head = (
+      <div ref={sbarRef} className={simple ? '@container/sbar relative flex min-w-0 flex-1 items-center gap-2' : 'flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-4 py-2.5'}>
+        {/* 범위 선택: 심플 화면에서는 위 띠의 branch 버튼 바로 오른쪽에 놓임 */}
+        <Segmented
+          small
+          label={t('범위')}
+          value={p.allBranches ? 'all' : 'cur'}
+          onChange={(k) => p.onScope(k === 'all')}
+          items={[{ key: 'all', label: t('모든 branch') }, { key: 'cur', label: t('현재 branch') }]}
+        />
+        {!simple && <span className="whitespace-nowrap text-gray">{p.count ? t('commit {n}개', { n: p.count }) : ''}</span>}
+        {simple && (
+          <span className="ml-auto hidden @max-[520px]/sbar:inline-flex">
+            <Button
+              size="xs"
+              aria-expanded={sOpen}
+              title={t('commit 검색')}
+              aria-label={t('commit 검색')}
+              className={search.q ? '!text-brand' : ''}
+              onClick={() => { const v = !sOpen; setSOpen(v); if (v) requestAnimationFrame(() => searchRef.current?.focus()); }}
+            >
+              <SearchIcon size={13} />{search.active && !search.busy && search.matches.size > 0 && <span className="font-mono">{search.matches.size}</span>}
+            </Button>
+          </span>
+        )}
+        <div
+          className={`flex min-w-0 items-center justify-end gap-2 ${simple ? `flex-1 ${sOpen
+            ? '@max-[520px]/sbar:absolute @max-[520px]/sbar:top-full @max-[520px]/sbar:right-0 @max-[520px]/sbar:z-20 @max-[520px]/sbar:mt-2 @max-[520px]/sbar:w-max @max-[520px]/sbar:max-w-[calc(100vw-24px)] @max-[520px]/sbar:flex-wrap @max-[520px]/sbar:justify-start @max-[520px]/sbar:rounded-card @max-[520px]/sbar:border @max-[520px]/sbar:border-line @max-[520px]/sbar:bg-surface @max-[520px]/sbar:p-2.5 @max-[520px]/sbar:shadow-subtle'
+            : '@max-[520px]/sbar:hidden'}` : 'flex-[1_1_20rem] flex-wrap'}`}
+        >
+          {search.active && !search.busy && (
+            // 심플 화면의 위 띠는 한 줄이라 "(불러온 n개 중)"은 툴팁으로만, 그래도 좁으면 말줄임
+            <span className="min-w-0 truncate text-small" title={simple && p.hasMore ? t('(불러온 {n}개 중)', { n: p.count }) : undefined}>
+              <span className={search.matches.size ? 'text-ink' : 'text-gray'}>{search.matches.size ? t('{n}개 일치', { n: search.matches.size }) : t('일치 없음')}</span>
+              {!simple && p.hasMore && <span className="text-gray">{' ' + t('(불러온 {n}개 중)', { n: p.count })}</span>}
+            </span>
+          )}
+          <Button size="xs" title={t('이전 일치 (Shift+Enter)')} disabled={!search.order.length} onClick={() => search.onStep(-1)}>▲</Button>
+          <Button size="xs" title={t('다음 일치 (Enter)')} disabled={!search.order.length} onClick={() => search.onStep(1)}>▼</Button>
+          <div className={`relative flex min-w-24 flex-[1_1_10rem] items-center ${simple ? 'max-w-44 @max-[520px]/sbar:order-first @max-[520px]/sbar:w-72 @max-[520px]/sbar:max-w-none @max-[520px]/sbar:flex-none' : 'max-w-85'}`}>
+            <SearchIcon size={13} className="pointer-events-none absolute left-2.5 text-silver" />
+            <input
+              ref={searchRef}
+              value={search.q}
+              spellCheck={false}
+              aria-label={t('commit 검색')}
+              placeholder={search.mode === 'text' ? t('commit 검색 — 메시지·작성자·해시') : t('파일 경로 — 예: src/App.tsx')}
+              onChange={(e) => search.onQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); search.onStep(e.shiftKey ? -1 : 1); }
+                else if (e.key === 'Escape') { e.stopPropagation(); search.onQ(''); e.currentTarget.blur(); setSOpen(false); }
+              }}
+              className="w-full rounded-btn border border-line bg-surface py-1 pr-7 pl-8 text-caption text-ink outline-none transition-colors placeholder:text-silver focus:border-brand"
+            />
+            {search.q && (
+              <button
+                type="button"
+                title={t('검색어 지우기 (Esc)')}
+                aria-label={t('검색어 지우기')}
+                onClick={() => { search.onQ(''); searchRef.current?.focus(); }}
+                className="absolute right-1.5 rounded-chip px-1 text-small text-gray transition-colors hover:bg-fill hover:text-ink"
+              >✕</button>
+            )}
+          </div>
+          <Segmented
+            small
+            label={t('검색 대상')}
+            value={search.mode}
+            onChange={search.onMode}
+            items={[{ key: 'text', label: t('내용') }, { key: 'file', label: t('파일') }]}
+          />
+        </div>
+      </div>
+  );
+  return (
+    <main className="ga-bg relative flex min-w-0 flex-1 flex-col">
+      {/* 좁아지면 검색 묶음이 다음 줄로 내려감 (오른쪽 상세 패널 밑으로 삐져나가지 않게). 심플 화면에서는 위 테두리로 옮겨 그림 */}
+      {simple ? p.bar && createPortal(head, p.bar) : head}
+      <div ref={scrollRef} className={`relative flex-1 overflow-auto pb-20 ${simple ? 'pt-1.5' : ''}`} onClick={clearOnBlank} onScroll={onScroll}>
+        <div className="relative">
+          <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width={W} height={rows.length * ROW_H + ROW_H / 2}>
+            <g>{rows.map((r, i) => <EdgeRow key={r.commit.hash} row={r} i={i} dim={edgeDim[i]} dash={edgeDash[i]} />)}</g>
+            <g>{rows.map((r, i) => <DotRow key={r.commit.hash} row={r} i={i} head={r.commit.hash === headHash} dim={dotDim[i]} mark={marks?.get(r.commit.hash)} />)}</g>
+          </svg>
+          <div
+            ref={listRef}
+            className="relative"
+            onClick={(ev) => { const h = hashAt(ev.target); if (h) onSelect(h); }}
+            onContextMenu={(ev) => { const h = hashAt(ev.target); if (h && p.onMenu) { ev.preventDefault(); p.onMenu(ev, h); } }}
+            onMouseOver={(ev) => onHover(hashAt(ev.target))}
+            onMouseLeave={() => onHover(null)}
+          >
+            {rows.map((r, i) => (
+              <GraphRow key={r.commit.hash} row={r} i={i} W={W} sel={r.commit.hash === selected} hit={search.active && search.matches.has(r.commit.hash)} dim={dotDim[i]} flash={r.commit.hash === beam?.hash ? beam.n : r.commit.hash === headHash ? flash : 0} tint={r.commit.hash === beam?.hash ? beam.tint : undefined} soft={marks?.get(r.commit.hash) === 'w' || marks?.get(r.commit.hash) === 'i'} o={o} />
+            ))}
+          </div>
+        </div>
+        <div className="p-4 text-center">
+          {p.hasMore && !simple && <Button variant="outline" onClick={p.onMore}>{t('더 불러오기')}</Button>}
+        </div>
+      </div>
+      {focus && (
+        <div className="pointer-events-none absolute right-[calc(var(--ga-side,0px)+1rem)] bottom-3.5 rounded-card border border-line bg-surface/90 px-3 py-2 text-small text-ink shadow-subtle backdrop-blur-sm">
+          {t('선택: {label} · 조상 {anc} · 자손 {desc}', { label: focus.label, anc: focus.anc, desc: focus.desc })}
+        </div>
+      )}
+    </main>
+  );
+}
