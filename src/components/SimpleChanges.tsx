@@ -2,7 +2,7 @@
 // 왼쪽 Unstaged, 오른쪽 Staged 카드 둘. 체크는 선택만 하고(체크박스를 눌러야만 체크됨), 카드 머리의 버튼이 체크한 파일에 실행함
 // 체크박스에서 누른 채 위아래로 끌면 지나간 줄을 한꺼번에 체크 또는 해제. 코드 뷰에서는 고른 줄이나 hunk 만 stage, unstage
 // 줄을 다른 카드로 끌어 놓으면 stage 또는 unstage (체크한 줄을 끌면 그 카드에서 체크한 것 전부). 더블클릭하면 코드 뷰가 창 전체 모달로 열림
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { Git } from '../lib/git';
 import type { Changes, Entry } from '../lib/changes';
@@ -46,8 +46,36 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
   const fileN = useMemo(() => new Set(rows.map((r) => r.e.file)).size, [rows]);
 
   const run = async (args: string[]) => { if ((await git(args)) !== null) await onReload(); };
+  // 옮긴 파일이 반대쪽 카드로 날아가는 연출(FLIP): 카드가 overflow-hidden 이라 줄 자체를 움직이면 잘리므로,
+  // 옮기기 직전 줄을 복제해 두었다가 목록이 바뀐 뒤 화면 위(fixed)에서 옛 자리에서 새 자리로 날림. 새 줄은 그동안 숨김
+  const boxRef = useRef<HTMLElement>(null);
+  const flip = useRef<{ ghost: HTMLElement; from: DOMRect; key: string }[] | null>(null);
   // 옮기기: Staged 쪽 파일은 unstage, Unstaged 쪽 파일은 stage
-  const move = (fromStaged: boolean, files: string[]) => { if (files.length) run(fromStaged ? ['restore', '--staged', '--', ...files] : ['add', '--', ...files]); };
+  const move = (fromStaged: boolean, files: string[]) => {
+    if (!files.length) return;
+    // ponytail: 30개 넘게 옮기면 연출 없이 (복제본이 화면을 덮음)
+    flip.current = files.length > 30 ? null : files.flatMap((f) => {
+      const el = boxRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(rowKey(fromStaged, f))}"]`);
+      return el ? [{ ghost: el.cloneNode(true) as HTMLElement, from: el.getBoundingClientRect(), key: rowKey(!fromStaged, f) }] : [];
+    });
+    run(fromStaged ? ['restore', '--staged', '--', ...files] : ['add', '--', ...files]);
+  };
+  useLayoutEffect(() => {
+    const fl = flip.current;
+    if (!fl) return;
+    flip.current = null;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const { ghost, from, key } of fl) {
+      const to = boxRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+      if (!to) continue;
+      const b = to.getBoundingClientRect();
+      Object.assign(ghost.style, { position: 'fixed', left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, margin: '0', zIndex: '50', pointerEvents: 'none', background: 'var(--color-surface)', boxShadow: 'var(--shadow-subtle)' });
+      document.body.appendChild(ghost);
+      to.style.visibility = 'hidden';
+      ghost.animate([{ transform: 'none' }, { transform: `translate(${b.left - from.left}px, ${b.top - from.top}px)` }], { duration: 280, easing: 'cubic-bezier(0.3, 0.9, 0.4, 1)' })
+        .finished.finally(() => { ghost.remove(); to.style.visibility = ''; });
+    }
+  }, [rows]);
 
   // 체크 선택과 끌기 (노멀 화면과 같은 훅)
   const { sel, setSel, inZone, checkedIn, onRowDown, dragging, checkCell, zoneCheck, zoneCls, dragLabel } = useFileChecks(rows, move);
@@ -156,8 +184,8 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
 
   return (
     <>
-      {/* 제목 표시줄(top-9) 아래를 모두 덮음. 바깥이 없으니 닫기는 ✕ 와 Esc */}
-      <section role="dialog" aria-modal="true" aria-label={t('변경사항')} className="fixed inset-x-0 top-9 bottom-0 z-10 flex animate-fade flex-col bg-surface">
+      {/* 제목 표시줄(top-9) 아래부터 아래 버튼 줄(--ga-bottom) 위까지 덮음. 버튼 줄(pull, push, stash)은 그대로 보이고 눌림. 닫기는 ✕ 와 Esc */}
+      <section ref={boxRef} role="dialog" aria-modal="true" aria-label={t('변경사항')} className="fixed inset-x-0 top-9 bottom-(--ga-bottom) z-10 flex fx-sheet-up flex-col bg-surface">
         <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-2.5">
           <h2 className="m-0 text-body font-semibold">{t('변경')} {fileN}</h2>
           <span className="flex-1" />

@@ -44,6 +44,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
   const [branch, setBranch] = useState('');
   // 브랜치 전환 연출: tick = 알약 애니메이션, settle = 데이터 갱신 완료 후 그래프/사이드바 연출, from = 이전 이름
   const [bfx, setBfx] = useState({ tick: 0, settle: 0, from: '' });
+  const [commitFx, setCommitFx] = useState(0); // commit 직후 그래프의 새 HEAD 행 강조
   const prevBranch = useRef({ repo: '', name: '' });
   const [tags, setTags] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -683,6 +684,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
     setSheet(null); // commit 이 되면 변경 창을 닫음 (실패하면 위에서 return 하므로 열린 채 오류를 봄)
     setStatus(t('commit 완료'));
     await refresh();
+    setCommitFx((n) => n + 1); // 히스토리에 새로 생긴 commit 행(HEAD)을 한 번 강조
   };
   const closeSheet = useCallback(() => setSheet(null), []);
 
@@ -806,7 +808,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
           rows={rows}
           maxLanes={maxLanes}
           headHash={headHash}
-          settleTick={bfx.settle}
+          settleTick={bfx.settle + commitFx}
           branch={branch}
           remotes={remotes}
           colorOf={colorOf}

@@ -7,6 +7,7 @@ import { relTime, type Report } from '../lib/git';
 import { parseStashSubject, type Stash } from '../lib/stash';
 import { useMenu } from '../ui/ContextMenu';
 import { BranchIcon, ChangesIcon, ChevronIcon, ClockIcon, DotsIcon, FetchIcon, FolderIcon, ListIcon, RefreshIcon, StashIcon } from '../ui/icons';
+import Roll from '../ui/Roll';
 import { t } from '../i18n';
 import type { Mark } from './GraphView';
 import type { CurBranch } from './TopBar';
@@ -112,7 +113,7 @@ export function SimpleTop(p: TopProps) {
           <ChevronIcon size={12} className={`text-gray transition-transform ${repo.on ? '-rotate-90' : 'rotate-90'}`} />
         </button>
         {repo.on && (
-          <div role="menu" className="absolute top-full left-0 z-20 mt-1.5 w-88 overflow-hidden rounded-card border border-line bg-surface shadow-subtle">
+          <div role="menu" className="fx-pop origin-top-left absolute top-full left-0 z-20 mt-1.5 w-88 overflow-hidden rounded-card border border-line bg-surface shadow-subtle">
             <div className="max-h-[60vh] overflow-y-auto p-1.5">
               {p.tabs.length > 0 && <div className="px-2 pt-1 pb-1 text-[11px] text-silver">{t('열린 저장소')} {p.tabs.length}</div>}
               {p.tabs.map((tab) => {
@@ -142,7 +143,7 @@ export function SimpleTop(p: TopProps) {
             <span data-pill-name className="truncate @max-[640px]/top:hidden">{p.cur.name}</span>
             <ChevronIcon size={12} className={`text-gray transition-transform ${br.on ? '-rotate-90' : 'rotate-90'}`} />
           </button>
-          {br.on && <div className="absolute top-full left-0 z-20 mt-1.5 flex max-h-[70vh] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-subtle">{p.branches}</div>}
+          {br.on && <div className="fx-pop origin-top-left absolute top-full left-0 z-20 mt-1.5 flex max-h-[70vh] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-subtle">{p.branches}</div>}
         </div>
       )}
       <div ref={p.setBar} className="flex min-w-0 flex-1 items-center justify-end" />
@@ -180,20 +181,21 @@ export function SimpleBottom(p: BottomProps) {
   const [openMenu, menu] = useMenu();
   return (
     // 좁으면(@max-[640px]/bot) 버튼 글자를 숨기고 아이콘과 개수만 남김 (이름은 툴팁)
-    <footer className="@container/bot flex min-w-0 items-center gap-2 px-3 py-3">
-      <button type="button" data-act="changes" title={t('변경사항: stage, diff, commit')} onClick={p.onChanges} className={BTN}><ChangesIcon size={15} /><span className={HIDE_BOT}>{t('변경')}</span>{p.changeN > 0 && ` ${p.changeN}`}</button>
+    // relative z-20 bg-canvas: 변경 창(z-10)이 이 줄 뒤에서 올라오게
+    <footer className="@container/bot relative z-20 flex min-w-0 items-center gap-2 bg-canvas px-3 py-3">
+      <button type="button" data-act="changes" title={t('변경사항: stage, diff, commit')} onClick={p.onChanges} className={BTN}><ChangesIcon size={15} /><span className={HIDE_BOT}>{t('변경')}</span>{p.changeN > 0 && <Roll n={p.changeN} />}</button>
       <button type="button" data-act="pull" disabled={!!p.net || !p.track?.upstream} aria-busy={p.net === 'pull'} title={p.track?.upstream ? `git pull (${p.track.upstream})` : t('추적 중인 원격 branch가 없습니다')} onClick={p.onPull} className={PRIMARY}>
-        {p.net === 'pull' ? <span className="fx-spin" /> : <span className="flex"><Glyph mark="i" /></span>}<span className={HIDE_BOT}>pull</span>{!!p.track?.behind && ` ${p.track.behind}`}
+        {p.net === 'pull' ? <span className="fx-spin" /> : <span className="flex"><Glyph mark="i" /></span>}<span className={HIDE_BOT}>pull</span>{!!p.track?.behind && <Roll n={p.track.behind} />}
       </button>
       <button type="button" data-act="push" disabled={!!p.net || !p.track} aria-busy={p.net === 'push'} title={!p.track ? t('branch에 있을 때만 push 할 수 있습니다') : p.track.upstream ? `git push (${p.track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={p.onPush} className={PRIMARY}>
-        {p.net === 'push' ? <span className="fx-spin" /> : <span className="flex"><Glyph mark="u" /></span>}<span className={HIDE_BOT}>push</span>{!!p.track?.ahead && ` ${p.track.ahead}`}
+        {p.net === 'push' ? <span className="fx-spin" /> : <span className="flex"><Glyph mark="u" /></span>}<span className={HIDE_BOT}>push</span>{!!p.track?.ahead && <Roll n={p.track.ahead} />}
       </button>
       <span data-status-line className="min-w-0 flex-1 truncate px-1 text-small text-gray">{p.status}</span>
       <button type="button" data-act="stash" title="git stash push --include-untracked" onClick={p.onStash} className={BTN}><StashIcon size={15} /><span className={HIDE_BOT}>{t('stash')}</span></button>
       <div ref={st.box} className="relative flex flex-none">
-        <button type="button" data-act="stash-list" aria-haspopup="true" aria-expanded={st.on} title={t('stash 목록')} onClick={() => st.setOn((v) => !v)} className={BTN}><ListIcon size={15} /><span className={HIDE_BOT}>{t('stash 목록')}</span>{p.stashes.length > 0 && ` ${p.stashes.length}`}</button>
+        <button type="button" data-act="stash-list" aria-haspopup="true" aria-expanded={st.on} title={t('stash 목록')} onClick={() => st.setOn((v) => !v)} className={BTN}><ListIcon size={15} /><span className={HIDE_BOT}>{t('stash 목록')}</span>{p.stashes.length > 0 && <Roll n={p.stashes.length} />}</button>
         {st.on && (
-          <div role="menu" className="absolute right-0 bottom-full z-20 mb-1.5 w-110 rounded-card border border-line bg-surface p-1.5 shadow-subtle">
+          <div role="menu" className="fx-pop origin-bottom-right absolute right-0 bottom-full z-20 mb-1.5 w-110 rounded-card border border-line bg-surface p-1.5 shadow-subtle">
             {!p.stashes.length && <div className="px-2 py-3 text-center text-small text-gray">{t('stash가 없습니다.')}</div>}
             <div className="max-h-[50vh] overflow-y-auto">
               {p.stashes.map((s) => {

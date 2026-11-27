@@ -77,7 +77,7 @@ const Lines = memo(function Lines({ rows, note, pick, onLine, hunkBtn }: { rows:
 const Split = memo(function Split({ rows, note, hunkBtn }: { rows: DRow[]; note: string; hunkBtn?: PickProps['hunkBtn'] }) {
   const sr = useMemo(() => toSplit(rows), [rows]);
   const side = (r: DRow | undefined, left: boolean) => {
-    const bg = !r ? 'bg-fill/60' : r.t === 'del' ? 'bg-del-bg' : r.t === 'add' ? 'bg-add-bg' : '';
+    const bg = !r ? 'bg-fill/60 diff-hatch' : r.t === 'del' ? 'bg-del-bg' : r.t === 'add' ? 'bg-add-bg' : '';
     const num = r ? (left ? r.o : r.n) : undefined;
     return (
       <>

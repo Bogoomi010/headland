@@ -119,7 +119,7 @@ export default function TitleBar() {
           aria-label={t('업데이트 준비 완료! 누르면 {v}(으)로 다시 켜집니다', { v: ready.version })}
           disabled={installing}
           onClick={installUpdate}
-          className="grid h-9 w-9 flex-none place-items-center text-success transition-colors hover:bg-success-subtle disabled:opacity-50"
+          className="fx-bounce relative grid h-9 w-9 flex-none place-items-center text-success transition-colors hover:bg-success-subtle disabled:opacity-50"
         >
           <DownloadIcon size={17} />
         </button>

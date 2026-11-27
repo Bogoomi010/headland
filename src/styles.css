@@ -107,11 +107,38 @@
 @keyframes fx-toast-in { from { opacity: 0; transform: translateY(10px); } }
 .fx-toast { animation: fx-toast-in 200ms ease-out; }
 
+/* 심플 화면 변경 창: 아래 버튼 줄 뒤에서 위로 올라옴 (버튼 줄이 위 층이라 가려진 채 나옴) */
+@keyframes fx-sheet-up { from { transform: translateY(100%); } }
+.fx-sheet-up { animation: fx-sheet-up 260ms cubic-bezier(0.3, 0.9, 0.4, 1); }
+
+/* 팝업 메뉴(우클릭, 저장소, branch, stash 목록): 살짝 작게 시작해 커지며 나타남. 커지는 기준점은 쓰는 곳에서 origin-* 로 */
+@keyframes fx-pop { from { opacity: 0; transform: scale(0.96); } }
+.fx-pop { animation: fx-pop 140ms ease-out; }
+
+/* 업데이트 버튼 등장: 한 번 튀어 오르고, 초록 테두리가 두 번 퍼짐 */
+@keyframes fx-bounce { 0% { opacity: 0; transform: scale(0.4); } 60% { opacity: 1; transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes fx-ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-success) 55%, transparent); } to { box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-success) 0%, transparent); } }
+.fx-bounce { animation: fx-bounce 420ms cubic-bezier(0.3, 1.4, 0.5, 1); }
+.fx-bounce::after { content: ''; position: absolute; inset: 3px; border-radius: 6px; pointer-events: none; animation: fx-ring 900ms ease-out 380ms 2; }
+
+/* 숫자 넘김(ui/Roll.tsx): 옛 숫자는 위로 빠지고 새 숫자는 아래에서 올라옴 */
+@keyframes fx-roll-out { to { transform: translateY(-100%); opacity: 0; } }
+@keyframes fx-roll-in { from { transform: translateY(100%); opacity: 0; } }
+.fx-roll-out { position: absolute; inset: 0; animation: fx-roll-out 220ms ease-in forwards; }
+.fx-roll-in { display: block; animation: fx-roll-in 220ms ease-out; }
+
+/* 나란히 보기에서 반대쪽에 줄이 없는 빈 칸: 빗금. 칸마다 따로 그리면 줄 경계에서 끊기므로 화면 기준(fixed) 한 장의 무늬로 이어지게 함 */
+.diff-hatch {
+  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--color-silver) 40%, transparent) 0 1px, transparent 1px 7px);
+  background-attachment: fixed;
+}
+
 /* 동작 줄이기: 모션은 모두 끄고 정적 강조(링·막대·배경 틴트)만 남김 */
 @media (prefers-reduced-motion: reduce) {
   .fx-spin { animation: none; border-right-color: currentColor; opacity: 0.6; }
   .fx-progress::after { animation: none; left: 0; width: 100%; opacity: 0.6; }
-  .fx-toast { animation: none; }
+  .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up { animation: none; }
+  .fx-bounce::after, .fx-roll-out { display: none; }
   .fx-head-ring { animation: none; transform: scale(2); opacity: 0.4; }
   .fx-dot-breathe { animation: none; box-shadow: 0 0 5px 1px color-mix(in srgb, var(--c) 40%, transparent); }
   .fx-slide-in, .fx-pill-glow { animation: none; }

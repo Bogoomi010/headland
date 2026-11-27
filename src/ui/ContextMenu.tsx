@@ -18,7 +18,7 @@ const fitSub = (el: HTMLDivElement | null) => {
 function List({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
   const [open, setOpen] = useState(-1);
   return (
-    <div role="menu" className="min-w-56 rounded-card border border-line bg-surface p-1 text-caption shadow-subtle">
+    <div role="menu" className="fx-pop origin-top-left min-w-56 rounded-card border border-line bg-surface p-1 text-caption shadow-subtle">
       {items.map((it, i) => {
         if ('sep' in it) return <div key={i} className="mx-1 my-1 h-px bg-line" />;
         const sub = it.sub && !it.disabled;

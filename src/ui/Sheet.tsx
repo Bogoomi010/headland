@@ -13,7 +13,7 @@ export default function Sheet({ title, onClose, left, children }: { title: strin
   return (
     <div
       style={{ ['--sheet-w' as string]: w } as CSSProperties}
-      className="fixed inset-x-0 top-9 bottom-0 z-10 flex animate-fade justify-end bg-black/35"
+      className="fixed inset-x-0 top-9 bottom-(--ga-bottom) z-10 flex animate-fade justify-end bg-black/35"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       {left}

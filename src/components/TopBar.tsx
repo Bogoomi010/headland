@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RepoTab } from '../lib/repos';
 import { samePath } from '../lib/repos';
 import { BranchIcon, ChangesIcon, ChevronIcon, DiscardIcon, FetchIcon, FolderIcon, FolderLargeIcon, IgnoreIcon, MergeIcon, PullIcon, PushIcon, RefreshIcon, SettingsIcon, StashIcon, TagLargeIcon, TerminalIcon } from '../ui/icons';
+import Roll from '../ui/Roll';
 import { t } from '../i18n';
 
 export type CurBranch = { name: string; color: string };
@@ -80,7 +81,7 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
         <ChevronIcon size={12} className={`text-gray transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />
       </button>
       {open && (
-        <div role="menu" className="absolute top-full left-0 z-20 mt-1.5 w-80 rounded-card border border-line bg-surface p-1.5 shadow-subtle">
+        <div role="menu" className="fx-pop origin-top-left absolute top-full left-0 z-20 mt-1.5 w-80 rounded-card border border-line bg-surface p-1.5 shadow-subtle">
           {tabs.map((tab) => {
             const on = samePath(tab.path, active);
             return (
@@ -142,7 +143,7 @@ function Tool({ icon, label, title, onClick, disabled, busy, count = 0 }: {
       {busy ? <span className="fx-spin text-brand" style={{ width: 18, height: 18 }} /> : <span className="text-brand">{icon}</span>}
       <span className={`text-[11px] leading-3.5 whitespace-nowrap ${busy ? 'text-brand' : ''}`}>{busy ? t('{label} 중', { label }) : label}</span>
       {count > 0 && (
-        <b className="absolute top-0.5 right-1 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] leading-4 font-semibold text-white">{count > 999 ? '999+' : count}</b>
+        <b className="absolute top-0.5 right-1 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] leading-4 font-semibold text-white">{count > 999 ? '999+' : <Roll n={count} />}</b>
       )}
     </button>
   );
