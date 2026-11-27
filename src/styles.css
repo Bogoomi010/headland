@@ -110,6 +110,9 @@
 /* 심플 화면 변경 창: 아래 버튼 줄 뒤에서 위로 올라옴 (버튼 줄이 위 층이라 가려진 채 나옴) */
 @keyframes fx-sheet-up { from { transform: translateY(100%); } }
 .fx-sheet-up { animation: fx-sheet-up 260ms cubic-bezier(0.3, 0.9, 0.4, 1); }
+/* 닫을 때 다시 내려감. 끝나야 닫히므로(animationend) 동작 줄이기에서도 끄지 않고 1ms 로 줄임 */
+@keyframes fx-sheet-down { to { transform: translateY(100%); } }
+.fx-sheet-down { animation: fx-sheet-down 200ms ease-in forwards; }
 
 /* 팝업 메뉴(우클릭, 저장소, branch, stash 목록): 살짝 작게 시작해 커지며 나타남. 커지는 기준점은 쓰는 곳에서 origin-* 로 */
 @keyframes fx-pop { from { opacity: 0; transform: scale(0.96); } }
@@ -138,6 +141,7 @@
   .fx-spin { animation: none; border-right-color: currentColor; opacity: 0.6; }
   .fx-progress::after { animation: none; left: 0; width: 100%; opacity: 0.6; }
   .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up { animation: none; }
+  .fx-sheet-down { animation-duration: 1ms; }
   .fx-bounce::after, .fx-roll-out { display: none; }
   .fx-head-ring { animation: none; transform: scale(2); opacity: 0.4; }
   .fx-dot-breathe { animation: none; box-shadow: 0 0 5px 1px color-mix(in srgb, var(--c) 40%, transparent); }

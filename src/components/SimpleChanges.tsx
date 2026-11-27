@@ -30,14 +30,16 @@ type Props = {
   git: Git;
   onReload: () => Promise<void>;
   onCommit: () => void;
-  onClose: () => void;
+  onClose: () => void; // 닫기 요청 (✕, Esc): 받는 쪽이 leaving 을 켜면 아래로 내려간 뒤 onGone
+  leaving: boolean;
+  onGone: () => void;
   onDiscard: (es: Entry[]) => void; // 고른 파일의 변경 폐기 (확인은 받는 쪽에서)
   onDelete: (es: Entry[]) => void; // 고른 파일을 디스크에서 삭제
   onIgnore: (es: Entry[]) => void; // 고른 새 파일을 .gitignore 에 추가
   onLines: (file: string, staged: boolean, picked: number[], total: number) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
 };
 
-export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, onClose, onDiscard, onDelete, onIgnore, onLines }: Props) {
+export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, onLines }: Props) {
   // 화면에 놓인 순서(왼쪽 Unstaged 먼저)와 같게: Shift 범위 선택이 이 순서를 따름
   const rows = useMemo<Row[]>(() => [...toRows(false, changes?.unstaged ?? []), ...toRows(true, changes?.staged ?? [])], [changes]);
   const stagedN = changes?.staged.length ?? 0;
@@ -185,7 +187,8 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
   return (
     <>
       {/* 제목 표시줄(top-9) 아래부터 아래 버튼 줄(--ga-bottom) 위까지 덮음. 버튼 줄(pull, push, stash)은 그대로 보이고 눌림. 닫기는 ✕ 와 Esc */}
-      <section ref={boxRef} role="dialog" aria-modal="true" aria-label={t('변경사항')} className="fixed inset-x-0 top-9 bottom-(--ga-bottom) z-10 flex fx-sheet-up flex-col bg-surface">
+      <section ref={boxRef} role="dialog" aria-modal="true" aria-label={t('변경사항')} className={`fixed inset-x-0 top-9 bottom-(--ga-bottom) z-10 flex flex-col bg-surface ${leaving ? 'fx-sheet-down' : 'fx-sheet-up'}`}
+        onAnimationEnd={(e) => { if (e.target === e.currentTarget && e.animationName === 'fx-sheet-down') onGone(); }}>
         <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-2.5">
           <h2 className="m-0 text-body font-semibold">{t('변경')} {fileN}</h2>
           <span className="flex-1" />

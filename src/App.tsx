@@ -353,7 +353,9 @@ export default function App({ simple = false }: { simple?: boolean }) {
   }, [loaded, branch, colorOf]);
 
   // ---------- 동작 ----------
-  const openSheet = (s: 'changes' | 'stash') => { setSheet(s); if (s === 'changes') loadChanges(); else reloadWork(); };
+  const openSheet = (s: 'changes' | 'stash') => { setLeaving(false); setSheet(s); if (s === 'changes') loadChanges(); else reloadWork(); };
+  // 심플 화면 변경 창 닫기: 바로 없애지 않고 아래로 내려가는 연출(leaving)이 끝나면 닫음 (SimpleChanges 가 onGone 을 부름)
+  const [leaving, setLeaving] = useState(false);
   // 원격 작업 진행 표시: 버튼 스피너 + 상단 진행 줄 + 오른쪽 아래 알림(진행 → 완료/실패). 한 번에 하나만
   type NetKind = 'fetch' | 'pull' | 'push';
   const [net, setNet] = useState<{ kind: NetKind; text: string } | null>(null);
@@ -681,7 +683,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
   const doCommit = async () => {
     if ((await git(['commit', '-m', msg.replace(/\s+$/, '')])) === null) return;
     setMsg('');
-    setSheet(null); // commit 이 되면 변경 창을 닫음 (실패하면 위에서 return 하므로 열린 채 오류를 봄)
+    if (simple) setLeaving(true); else setSheet(null); // commit 이 되면 변경 창을 닫음 (실패하면 위에서 return 하므로 열린 채 오류를 봄)
     setStatus(t('commit 완료'));
     await refresh();
     setCommitFx((n) => n + 1); // 히스토리에 새로 생긴 commit 행(HEAD)을 한 번 강조
@@ -840,7 +842,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
       {simple && repo ? (
         <SimpleBottom
           changeN={changeN}
-          onChanges={() => openSheet('changes')}
+          onChanges={() => (sheet === 'changes' ? setLeaving(true) : openSheet('changes'))}
           onStash={stashSimple}
           stashes={stashes}
           onStashOp={stashOp}
@@ -868,7 +870,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
         </Dialog>
       )}
       {repo && sheet === 'changes' && simple && (
-        <SimpleChanges repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} onClose={closeSheet} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} />
+        <SimpleChanges repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} onClose={() => setLeaving(true)} leaving={leaving} onGone={() => { setLeaving(false); closeSheet(); }} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} />
       )}
       {repo && sheet === 'changes' && !simple && (
         <ChangesSheet repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />
