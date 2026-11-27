@@ -6,7 +6,7 @@ import { repoName, samePath, type RepoTab } from '../lib/repos';
 import { relTime, type Report } from '../lib/git';
 import { parseStashSubject, type Stash } from '../lib/stash';
 import { useMenu } from '../ui/ContextMenu';
-import { BranchIcon, ChangesIcon, ChevronIcon, ClockIcon, DotsIcon, FetchIcon, FolderIcon, RefreshIcon, StashIcon } from '../ui/icons';
+import { BranchIcon, ChangesIcon, ChevronIcon, ClockIcon, DotsIcon, FetchIcon, FolderIcon, ListIcon, RefreshIcon, StashIcon } from '../ui/icons';
 import { t } from '../i18n';
 import type { Mark } from './GraphView';
 import type { CurBranch } from './TopBar';
@@ -19,6 +19,9 @@ const PRIMARY = `${SHAPE} border-transparent bg-brand px-2.5 font-medium text-wh
 const GHOST = `${SHAPE} border-transparent px-2 text-ink enabled:hover:bg-fill`;
 const SMALL = 'flex-none rounded-chip border border-line px-2 py-0.5 text-small transition-colors hover:border-silver'; // 글자색은 쓰는 곳에서
 const BAR = <i aria-hidden className="mx-1 h-5.5 w-px flex-none bg-line" />;
+// 위, 아래 띠가 좁을 때 버튼 글자를 숨김 (아이콘만 남음)
+const HIDE_TOP = '@max-[640px]/top:hidden';
+const HIDE_BOT = '@max-[640px]/bot:hidden';
 
 // 버튼에 붙어 열리는 목록: 바깥을 누르거나 Esc 로 닫힘
 function usePop() {
@@ -98,13 +101,14 @@ export function SimpleTop(p: TopProps) {
   };
   const openPath = () => { if (path.trim()) pick(() => { p.onOpen(path); setPath(''); }); };
   return (
-    <header className="relative flex h-12 min-w-0 items-center gap-2 px-3">
+    // 좁으면(@max-[640px]/top) 저장소 이름, branch 이름, 범위 글자를 숨기고 아이콘만 남김 (이름은 툴팁)
+    <header className="@container/top relative flex h-12 min-w-0 items-center gap-2 px-3">
       {p.net && <div aria-hidden className="fx-progress" />}
       <div ref={repo.box} className="relative flex min-w-0 flex-[0_1_auto]">
         <button type="button" aria-haspopup="true" aria-expanded={repo.on} title={curTab?.path ?? t('저장소 열기')} onClick={() => repo.setOn((v) => !v)} className={`${BTN} max-w-64 min-w-0 font-semibold`}>
           <FolderIcon size={14} className="text-gray" />
-          <span className="truncate">{curTab?.name ?? t('저장소 열기')}</span>
-          {p.tabs.length > 0 && <span className="flex-none font-normal text-silver">{p.tabs.length}</span>}
+          <span className="truncate @max-[640px]/top:hidden">{curTab?.name ?? t('저장소 열기')}</span>
+          {p.tabs.length > 0 && <span className="flex-none font-normal text-silver @max-[640px]/top:hidden">{p.tabs.length}</span>}
           <ChevronIcon size={12} className={`text-gray transition-transform ${repo.on ? '-rotate-90' : 'rotate-90'}`} />
         </button>
         {repo.on && (
@@ -135,7 +139,7 @@ export function SimpleTop(p: TopProps) {
         <div ref={br.box} className="relative flex min-w-0 flex-[0_1_auto]">
           <button type="button" aria-haspopup="true" aria-expanded={br.on} title={p.cur.name} onClick={() => br.setOn((v) => !v)} className={`${BTN} max-w-60 min-w-0`}>
             <span style={{ color: p.cur.color }} className="flex flex-none"><BranchIcon size={14} /></span>
-            <span data-pill-name className="truncate">{p.cur.name}</span>
+            <span data-pill-name className="truncate @max-[640px]/top:hidden">{p.cur.name}</span>
             <ChevronIcon size={12} className={`text-gray transition-transform ${br.on ? '-rotate-90' : 'rotate-90'}`} />
           </button>
           {br.on && <div className="absolute top-full left-0 z-20 mt-1.5 flex max-h-[70vh] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-subtle">{p.branches}</div>}
@@ -145,9 +149,9 @@ export function SimpleTop(p: TopProps) {
       {p.active && (
         <>
           {BAR}
-          {!p.watching && <button type="button" title={t('실시간 감시가 꺼져 있어 직접 새로고침합니다')} onClick={p.onReload} className={BTN}><RefreshIcon size={15} />{t('새로고침')}</button>}
+          {!p.watching && <button type="button" title={t('실시간 감시가 꺼져 있어 직접 새로고침합니다')} onClick={p.onReload} className={BTN}><RefreshIcon size={15} /><span className={HIDE_TOP}>{t('새로고침')}</span></button>}
           <button type="button" title="git fetch --prune" disabled={!!p.net} aria-busy={p.net === 'fetch'} onClick={p.onFetch} className={BTN}>
-            {p.net === 'fetch' ? <span className="fx-spin text-brand" /> : <FetchIcon size={15} />}fetch
+            {p.net === 'fetch' ? <span className="fx-spin text-brand" /> : <FetchIcon size={15} />}<span className={HIDE_TOP}>fetch</span>
           </button>
           <button type="button" aria-label={t('더 보기')} title={t('더 보기')} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); p.onMore({ clientX: r.left, clientY: r.bottom + 6 }); }} className={GHOST}><DotsIcon /></button>
         </>
@@ -175,18 +179,19 @@ export function SimpleBottom(p: BottomProps) {
   const st = usePop();
   const [openMenu, menu] = useMenu();
   return (
-    <footer className="flex min-w-0 items-center gap-2 px-3 py-3">
-      <button type="button" data-act="changes" title={t('변경사항: stage, diff, commit')} onClick={p.onChanges} className={BTN}><ChangesIcon size={15} />{t('변경')}{p.changeN > 0 && ` ${p.changeN}`}</button>
+    // 좁으면(@max-[640px]/bot) 버튼 글자를 숨기고 아이콘과 개수만 남김 (이름은 툴팁)
+    <footer className="@container/bot flex min-w-0 items-center gap-2 px-3 py-3">
+      <button type="button" data-act="changes" title={t('변경사항: stage, diff, commit')} onClick={p.onChanges} className={BTN}><ChangesIcon size={15} /><span className={HIDE_BOT}>{t('변경')}</span>{p.changeN > 0 && ` ${p.changeN}`}</button>
       <button type="button" data-act="pull" disabled={!!p.net || !p.track?.upstream} aria-busy={p.net === 'pull'} title={p.track?.upstream ? `git pull (${p.track.upstream})` : t('추적 중인 원격 branch가 없습니다')} onClick={p.onPull} className={PRIMARY}>
-        {p.net === 'pull' ? <span className="fx-spin" /> : <span className="flex"><Glyph mark="i" /></span>}pull{!!p.track?.behind && ` ${p.track.behind}`}
+        {p.net === 'pull' ? <span className="fx-spin" /> : <span className="flex"><Glyph mark="i" /></span>}<span className={HIDE_BOT}>pull</span>{!!p.track?.behind && ` ${p.track.behind}`}
       </button>
       <button type="button" data-act="push" disabled={!!p.net || !p.track} aria-busy={p.net === 'push'} title={!p.track ? t('branch에 있을 때만 push 할 수 있습니다') : p.track.upstream ? `git push (${p.track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={p.onPush} className={PRIMARY}>
-        {p.net === 'push' ? <span className="fx-spin" /> : <span className="flex"><Glyph mark="u" /></span>}push{!!p.track?.ahead && ` ${p.track.ahead}`}
+        {p.net === 'push' ? <span className="fx-spin" /> : <span className="flex"><Glyph mark="u" /></span>}<span className={HIDE_BOT}>push</span>{!!p.track?.ahead && ` ${p.track.ahead}`}
       </button>
       <span data-status-line className="min-w-0 flex-1 truncate px-1 text-small text-gray">{p.status}</span>
-      <button type="button" data-act="stash" title="git stash push --include-untracked" onClick={p.onStash} className={BTN}><StashIcon size={15} />{t('stash')}</button>
+      <button type="button" data-act="stash" title="git stash push --include-untracked" onClick={p.onStash} className={BTN}><StashIcon size={15} /><span className={HIDE_BOT}>{t('stash')}</span></button>
       <div ref={st.box} className="relative flex flex-none">
-        <button type="button" data-act="stash-list" aria-haspopup="true" aria-expanded={st.on} onClick={() => st.setOn((v) => !v)} className={BTN}>{t('stash 목록')}{p.stashes.length > 0 && ` ${p.stashes.length}`}</button>
+        <button type="button" data-act="stash-list" aria-haspopup="true" aria-expanded={st.on} title={t('stash 목록')} onClick={() => st.setOn((v) => !v)} className={BTN}><ListIcon size={15} /><span className={HIDE_BOT}>{t('stash 목록')}</span>{p.stashes.length > 0 && ` ${p.stashes.length}`}</button>
         {st.on && (
           <div role="menu" className="absolute right-0 bottom-full z-20 mb-1.5 w-110 rounded-card border border-line bg-surface p-1.5 shadow-subtle">
             {!p.stashes.length && <div className="px-2 py-3 text-center text-small text-gray">{t('stash가 없습니다.')}</div>}

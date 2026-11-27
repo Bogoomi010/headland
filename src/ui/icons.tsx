@@ -40,7 +40,11 @@ export const PullIcon = I(<><circle cx="8" cy="8" r="6.2" /><path d="M8 4.8v6.2M
 export const PushIcon = I(<><circle cx="8" cy="8" r="6.2" /><path d="M8 11.2V5M5.5 7.4 8 5l2.5 2.4" /></>);
 export const ChangesIcon = I(<><path d="M9.5 1.8H4a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.3z" /><path d="M9.5 1.8v3.5H13M8 6.8v4M6 8.8h4M6 12.4h4" /></>);
 export const StashIcon = I(<><rect x="1.8" y="2.5" width="12.4" height="3.2" rx="0.8" /><path d="M2.8 5.7v7a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1v-7M6.5 8.6h3" /></>);
+export const ListIcon = I(<path d="M2.5 4h.01M2.5 8h.01M2.5 12h.01M5.5 4h8M5.5 8h8M5.5 12h8" />);
 export const BranchIcon = I(<><circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="5" r="1.6" /><path d="M4.5 5.1v5.8M11.5 6.6c0 2.6-2.2 3.4-6.4 4.4" /></>);
+// 범위 선택: 현재 branch 는 한 줄기, 모든 branch 는 여러 줄기가 모이는 모양
+export const OneBranchIcon = I(<><circle cx="8" cy="4" r="1.6" /><circle cx="8" cy="12" r="1.6" /><path d="M8 1v1.4M8 5.6v4.8M8 13.6V15" /></>);
+export const AllBranchesIcon = I(<><circle cx="8" cy="12.5" r="1.6" /><circle cx="3" cy="3.5" r="1.4" /><circle cx="8" cy="3.5" r="1.4" /><circle cx="13" cy="3.5" r="1.4" /><path d="M8 4.9v6M3 4.9c0 3.2 5 3.4 5 6M13 4.9c0 3.2-5 3.4-5 6" /></>);
 export const MergeIcon = I(<><circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="11" r="1.6" /><path d="M4.5 5.1v5.8M5.3 4.9c1 3.3 3.2 5.2 4.6 5.8" /></>);
 export const TagLargeIcon = I(<><path d="M2 2h5.5l6.5 6.5-5.5 5.5L2 7.5z" /><circle cx="5.2" cy="5.2" r="0.9" fill="currentColor" stroke="none" /></>);
 export const DiscardIcon = I(<><path d="M5 3.5 2.2 6.3 5 9.1" /><path d="M2.4 6.3h7.1a4 4 0 0 1 0 8H6.5" /></>);

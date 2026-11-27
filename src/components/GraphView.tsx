@@ -6,7 +6,7 @@ import type { Edge, Row } from '../graph';
 import { fmtDate, laneVar, relTime } from '../lib/git';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
-import { SearchIcon } from '../ui/icons';
+import { AllBranchesIcon, OneBranchIcon, SearchIcon } from '../ui/icons';
 import RefPill from '../ui/RefPill';
 import Segmented from '../ui/Segmented';
 import { t } from '../i18n';
@@ -240,7 +240,10 @@ export default function GraphView(p: Props) {
           label={t('범위')}
           value={p.allBranches ? 'all' : 'cur'}
           onChange={(k) => p.onScope(k === 'all')}
-          items={[{ key: 'all', label: t('모든 branch') }, { key: 'cur', label: t('현재 branch') }]}
+          items={[
+            { key: 'all', title: t('모든 branch'), label: <span className="flex items-center gap-1"><AllBranchesIcon size={13} /><span className="@max-[640px]/top:hidden">{t('모든 branch')}</span></span> },
+            { key: 'cur', title: t('현재 branch'), label: <span className="flex items-center gap-1"><OneBranchIcon size={13} /><span className="@max-[640px]/top:hidden">{t('현재 branch')}</span></span> },
+          ]}
         />
         {!simple && <span className="whitespace-nowrap text-gray">{p.count ? t('commit {n}개', { n: p.count }) : ''}</span>}
         {simple && (
