@@ -129,7 +129,14 @@
 yarn install
 yarn tauri dev
 ```
-배포 빌드: `yarn tauri build`
+배포 빌드: `yarn tauri build` (업데이트 서명 때문에 환경 변수 `TAURI_SIGNING_PRIVATE_KEY` 에 개인키 내용이 있어야 함. 키는 레포 밖 `%USERPROFILE%\.tauri\bonsai-updater.key`)
+
+## 배포와 자동 업데이트
+- 소스는 비공개 `Bogoomi010/bonsai`, 설치 파일은 공개 `Bogoomi010/bonsai-releases` 의 Releases
+- 내보내기: `tauri.conf.json` 과 `package.json` 의 version 을 올리고 커밋, 같은 버전의 태그(`v0.1.1`)를 push 하면 `.github/workflows/release.yml` 이 빌드해서 bonsai-releases 에 릴리스와 `latest.json` 을 올림
+- 앱은 켤 때 `releases/latest/download/latest.json` 을 보고, 새 버전이면 한 번 물은 뒤 받아서 설치하고 다시 켬 (개발 빌드는 확인 안 함)
+- 설치 위치는 사용자 폴더(`currentUser`)라 업데이트에 관리자 권한 창이 뜨지 않음. 업데이트로 설치될 때(`/UPDATE`)는 화면 설정을 초기화하지 않음
+- 업데이트 서명 개인키를 잃으면 이미 깔린 앱은 다음 업데이트를 받지 못함
 
 ## 구조
 | 위치 | 내용 |

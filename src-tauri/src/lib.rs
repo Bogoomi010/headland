@@ -849,6 +849,9 @@ pub fn run() {
     tauri::Builder::default()
         .manage(WatchState(Mutex::new(None)))
         .plugin(tauri_plugin_dialog::init())
+        // 자동 업데이트: 켤 때 bonsai-releases 의 latest.json 확인 (App.tsx), 설치 뒤 다시 켜기
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         // 심플 화면은 작은 창으로 시작 (노멀은 tauri.conf.json 의 처음 크기 그대로)
         .setup(|app| {
             if read_mode(app.handle()) == "simple" {
