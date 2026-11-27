@@ -3,8 +3,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { check } from '@tauri-apps/plugin-updater';
-import { relaunch } from '@tauri-apps/plugin-process';
 import { parseLog, layout, reachable, descendants, type Commit } from './graph';
 import { runGit, tryGit, lines, laneVar, lsGet, lsSet, type Git } from './lib/git';
 import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, samePath, type RepoTab } from './lib/repos';
@@ -86,21 +84,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
     if (text) statusTimer.current = window.setTimeout(() => setStatusText(''), 6000);
   }, []);
   const closeErr = useCallback(() => setErrDlg(null), []);
-
-  // 켤 때 한 번 새 버전 확인 (개발 빌드는 건너뜀). 확인 실패(오프라인 등)는 조용히, 받기로 한 뒤의 실패만 알림
-  useEffect(() => {
-    if (import.meta.env.DEV) return;
-    let agreed = false;
-    check().then(async (u) => {
-      if (!u || !confirm(t('새 버전 {v}이(가) 있습니다. 지금 업데이트할까요?\n\n받은 뒤 Bonsai 가 다시 켜집니다.', { v: u.version }))) return;
-      agreed = true;
-      setStatus(t('업데이트 받는 중…'));
-      await u.downloadAndInstall();
-      await relaunch();
-    }).catch((e) => { if (agreed) setStatus(t('업데이트 실패: {e}', { e: String(e) }), true); });
-  }, [setStatus]);
-
-  const git =useCallback<Git>((args, quiet = false) => runGit(live.current.repo, args, setStatus, quiet), [setStatus]);
+  const git = useCallback<Git>((args, quiet = false) => runGit(live.current.repo, args, setStatus, quiet), [setStatus]);
 
   // ---------- 불러오기 ----------
   const loadChanges = useCallback(async () => {

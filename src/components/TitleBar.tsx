@@ -3,7 +3,9 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import appIcon from '../../src-tauri/icons/source/gitassist.svg?url';
 import Switch from '../ui/Switch';
-import { ChevronIcon, ImageIcon, PinIcon, ResetIcon } from '../ui/icons';
+import { ChevronIcon, DownloadIcon, ImageIcon, PinIcon, ResetIcon } from '../ui/icons';
+import { check, type Update } from '@tauri-apps/plugin-updater';
+import { relaunch } from '@tauri-apps/plugin-process';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
 import { isSimple, setSimple, subscribeUi } from '../lib/uiMode';
 import { getDim, hasBackground, setBackground, setDim } from '../lib/background';
@@ -19,7 +21,7 @@ function CtrlBtn({ title, onClick, danger, children }: { title: string; onClick:
       title={title}
       aria-label={title}
       onClick={onClick}
-      className={`grid h-9 w-11.5 flex-none place-items-center text-ink transition-colors ${danger ? 'hover:bg-danger hover:text-white' : 'hover:bg-fill'}`}
+      className={`grid h-9 w-10 flex-none place-items-center text-ink transition-colors ${danger ? 'hover:bg-danger hover:text-white' : 'hover:bg-fill'}`}
     >
       {children}
     </button>
@@ -53,6 +55,20 @@ export default function TitleBar() {
     return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
   }, [open]);
 
+  // 자동 업데이트: 켤 때 새 버전을 확인해 뒤에서 받아 두고, 다 받으면 녹색 버튼을 띄움. 누르면 설치하고 다시 켬
+  // 개발 빌드는 확인 안 함, 확인이나 받기 실패(오프라인 등)는 조용히 넘기고 다음에 켤 때 다시 시도
+  const [ready, setReady] = useState<Update | null>(null);
+  const [installing, setInstalling] = useState(false);
+  useEffect(() => {
+    if (import.meta.env.DEV) return;
+    check().then(async (u) => { if (u) { await u.download(); setReady(u); } }).catch(() => {});
+  }, []);
+  const installUpdate = async () => {
+    if (!ready || installing) return;
+    setInstalling(true);
+    try { await ready.install(); await relaunch(); } catch (e) { setInstalling(false); alert(t('업데이트 실패: {e}', { e: String(e) })); }
+  };
+
   const call = (f: (w: Win) => Promise<unknown>) => () => { try { const w = win(); if (w) f(w).catch(() => {}); } catch { /* 무시 */ } };
   // 창 고정: 다른 창들 위에 항상 띄움. 켠 상태는 저장하지 않아 앱을 다시 열면 꺼져 있음
   const [pinned, setPinned] = useState(false);
@@ -82,13 +98,25 @@ export default function TitleBar() {
       <img src={appIcon} alt="" width={16} height={16} draggable={false} data-tauri-drag-region className="pointer-events-none mr-2 flex-none" />
       <span data-tauri-drag-region className="font-display text-[12.5px] font-semibold">Bonsai</span>
       <span data-tauri-drag-region className="flex-1 self-stretch" />
+      {ready && (
+        <button
+          type="button"
+          title={t('업데이트 준비 완료! 누르면 {v}(으)로 다시 켜집니다', { v: ready.version })}
+          aria-label={t('업데이트 준비 완료! 누르면 {v}(으)로 다시 켜집니다', { v: ready.version })}
+          disabled={installing}
+          onClick={installUpdate}
+          className="grid h-9 w-9 flex-none place-items-center text-success transition-colors hover:bg-success-subtle disabled:opacity-50"
+        >
+          <DownloadIcon size={17} />
+        </button>
+      )}
       <button
         type="button"
         title={pinned ? t('창 고정 해제') : t('창 고정 (항상 위)')}
         aria-label={t('창 고정 (항상 위)')}
         aria-pressed={pinned}
         onClick={togglePin}
-        className={`grid h-9 w-11.5 flex-none place-items-center transition-colors hover:bg-fill ${pinned ? 'bg-fill text-brand' : 'text-ink'}`}
+        className={`grid h-9 w-9 flex-none place-items-center transition-colors hover:bg-fill ${pinned ? 'bg-fill text-brand' : 'text-ink'}`}
       >
         <PinIcon size={16} />
       </button>
@@ -100,7 +128,7 @@ export default function TitleBar() {
           aria-haspopup="true"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className={`grid h-9 w-11.5 place-items-center text-ink transition-colors hover:bg-fill ${open ? 'bg-fill' : ''}`}
+          className={`grid h-9 w-9 place-items-center text-ink transition-colors hover:bg-fill ${open ? 'bg-fill' : ''}`}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="3" />

@@ -56,3 +56,5 @@ export const ResetIcon = I(<><path d="M13.3 7.3a5.35 5.35 0 1 0-.35 2.7" /><path
 export const SwapIcon = I(<><path d="M2.5 5h11M10.8 2.3 13.5 5l-2.7 2.7" /><path d="M13.5 11h-11M5.2 8.3 2.5 11l2.7 2.7" /></>);
 // 제목 표시줄의 창 고정(항상 위): 압정
 export const PinIcon = I(<><path d="M9.8 2.6 13.4 6.2" /><path d="M10.4 3.2 7.6 6 4.9 7 3.8 8.1l4.1 4.1L9 11.1l1-2.7 2.8-2.8" /><path d="M5.8 10.2 2.8 13.2" /></>);
+// 제목 표시줄의 업데이트 준비 완료: 아래 화살표와 받침
+export const DownloadIcon = I(<><path d="M8 2v8.5M4.5 7 8 10.5 11.5 7" /><path d="M2.5 13.5h11" /></>);
