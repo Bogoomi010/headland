@@ -301,7 +301,25 @@ export default function App({ simple = false }: { simple?: boolean }) {
   const jumpTo = (name: string) => {
     const h = branchHead(name);
     if (h) setScrollReq((s) => ({ hash: h, n: (s?.n ?? 0) + 1, fx: true }));
+    else if (name.startsWith('tag: ')) jumpToTag(name.slice(5));
     else setStatus(t("'{name}' 의 commit이 불러온 범위에 없습니다 (더 불러오기)", { name }));
+  };
+  // 불러온 범위 밖의 tag: 지금 보기(모든 branch 또는 현재 branch)와 같은 순서로 위치를 세고, 필요한 만큼 한 번에 불러온 뒤 이동
+  // 1000개 넘게 더 불러와야 하면 먼저 물음 (불러온 수는 저장소를 바꿀 때까지 남아 새로고침마다 다시 그리므로)
+  const jumpToTag = async (tag: string) => {
+    const ref = 'refs/tags/' + tag; // 이름이 branch 와 같거나 '-' 로 시작해도 다른 ref 나 옵션으로 읽히지 않게
+    const target = (await git(['rev-parse', ref + '^{commit}'], true))?.trim();
+    if (!target) return setStatus(t("tag '{name}' 을(를) 찾지 못했습니다", { name: tag }), true);
+    const { allBranches: all, limit: n } = live.current;
+    const order = await git(['log', ...(all ? ['--exclude=refs/stash', '--all'] : ['HEAD']), '--topo-order', '--format=%H'], true);
+    const i = order === null ? -1 : lines(order).indexOf(target);
+    if (i < 0) return setStatus(all ? t("tag '{name}' 의 commit을 히스토리에서 찾지 못했습니다", { name: tag }) : t("tag '{name}' 은(는) 현재 branch 에서 닿지 않습니다. '모든 branch' 로 보면 찾을 수 있습니다", { name: tag }));
+    const more = i + 1 - n;
+    if (more > 1000 && !confirm(t('tag {name} 까지 commit {n}개를 더 불러와야 합니다.\n많이 불러오면 화면이 무거워질 수 있습니다. 불러와서 이동할까요?', { name: tag, n: more }))) return;
+    live.current.limit = Math.ceil((i + 1) / PAGE) * PAGE;
+    setLimit(live.current.limit);
+    await loadLog();
+    setScrollReq((s) => ({ hash: target, n: (s?.n ?? 0) + 1, fx: true }));
   };
 
   const headHash = useMemo(() => commits.find((c) => c.refs.includes('HEAD'))?.hash ?? null, [commits]);
@@ -560,7 +578,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
     setMenu({ x: ev.clientX, y: ev.clientY, items });
   };
 
-  const onBranchMenu = (e: Pt, kind: 'local' | 'remote', name: string) => {
+  const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag', name: string) => {
     const fetchItem = (remote: string): MenuItem => ({ label: `Fetch ${remote}`, onClick: () => netExec('fetch', ['fetch', remote, '--prune'], t('{remote} 에서 fetch 중…', { remote }), t('{remote} fetch 완료', { remote })) });
     let items: MenuItem[];
     if (kind === 'local') {
@@ -585,6 +603,15 @@ export default function App({ simple = false }: { simple?: boolean }) {
         { sep: true },
         { label: t('{name} 이름 변경…', { name }), onClick: () => setDlg({ k: 'rename', name }) },
         { label: t('{name} 삭제', { name }), danger: true, disabled: isCur, onClick: () => doDeleteLocal(name) },
+      ];
+    } else if (kind === 'tag') {
+      // tag 이름은 늘 refs/tags/<이름> 으로 넘김: branch 와 이름이 같거나 '-' 로 시작해도 다른 ref 나 옵션으로 읽히지 않게
+      const ref = 'refs/tags/' + name;
+      items = [
+        { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
+        { label: t('{name} checkout (HEAD 분리)', { name }), onClick: () => { if (confirm(`${t('branch 가 아니라 tag {name} 을(를) checkout할까요? HEAD 가 분리됩니다.', { name })}\n\ngit switch --detach ${ref}`)) exec(['switch', '--detach', ref], t('{name} checkout', { name })); } },
+        { sep: true },
+        { label: t('tag 이름 복사'), onClick: () => copy(name, t('tag 이름 복사됨: {name}', { name })) },
       ];
     } else {
       const { remote: rn, branch: rb } = splitRemote(name);

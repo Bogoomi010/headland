@@ -20,7 +20,7 @@ type Props = {
   onHover: (name: string | null) => void;
   onSwitch: (name: string) => void;
   onTrack: (remote: string) => void; // 원격 branch 더블클릭: 같은 이름의 로컬 branch 만들기 창
-  onMenu: (e: MouseEvent, kind: 'local' | 'remote', name: string) => void; // 우클릭 메뉴
+  onMenu: (e: MouseEvent, kind: 'local' | 'remote' | 'tag', name: string) => void; // 우클릭 메뉴
   simple?: boolean; // 심플 화면: 추적 칩은 '추적' 글자 없이 구름 아이콘만
 };
 
@@ -238,6 +238,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
             color=""
             glyph={<TagIcon className="text-tag" />}
             onClick={() => onJump('tag: ' + n.full)}
+            onContextMenu={(e) => onMenu(e, 'tag', n.full)}
           />
         ));
   const parts = [
