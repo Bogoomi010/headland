@@ -3,6 +3,7 @@
 // 왼쪽 가장자리를 끌어 너비 조절 (ga.diff.width)
 // 부분 stage(onPick 을 받았을 때): 구간 머리의 버튼은 그 구간 전체, 통합 보기에서는 줄 번호 쪽을 눌러 고른 줄만
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import Preview, { type PreviewKind, type Src } from './Preview';
 import { parseDiff, toSplit, type DRow } from '../lib/changes';
 import { lsGet, lsSet } from '../lib/git';
@@ -107,6 +108,10 @@ type Props = {
 };
 
 // 심플 화면의 코드 뷰: 창 전체를 덮는 모달. 어두운 바깥을 누르거나 Esc 로 닫음
+// 설정 "코드 보기 전체 창" (ga.diff.max, 꺼야 '0')
+export const diffMaxOn = () => lsGet('ga.diff.max') !== '0';
+export const setDiffMax = (on: boolean) => lsSet('ga.diff.max', on ? '1' : '0');
+
 export function DiffModal(props: Props) {
   const { onClose } = props;
   useEffect(() => {
@@ -114,6 +119,17 @@ export function DiffModal(props: Props) {
     window.addEventListener('keydown', onKey, true); // 캡처 단계: 뒤에 있는 창이 같이 닫히지 않게
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
+  // 코드 뷰를 여는 동안 창을 최대화하고, 닫으면 원래 크기로 (설정의 "코드 보기 전체 창", 기본 켜짐). 원래 최대화였거나 보는 중에 직접 되돌렸으면 건드리지 않음
+  useEffect(() => {
+    if (!diffMaxOn()) return;
+    const w = getCurrentWindow();
+    let alive = true, mine = false;
+    w.isMaximized().then((m) => { if (alive && !m) { mine = true; w.toggleMaximize().catch(() => {}); } }).catch(() => {});
+    return () => {
+      alive = false;
+      if (mine) w.isMaximized().then((m) => { if (m) w.toggleMaximize().catch(() => {}); }).catch(() => {});
+    };
+  }, []);
   return (
     <div data-diff-modal className="fixed inset-x-0 top-9 bottom-0 z-30 flex animate-fade bg-black/45 p-3.5" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <DiffPanel {...props} modal />
