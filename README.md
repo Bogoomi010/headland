@@ -30,7 +30,7 @@
   - 커밋 줄의 시간은 날짜와 시각(`2026-11-23 16:34`)으로 표시 (노멀은 "3분 전" 식)
   - 작은 창(960x515)으로 시작 (`lib.rs` 의 `SIMPLE_SIZE`). 노멀은 1280x820 (`NORMAL_SIZE`)
   - 창 고정: 타이틀바의 압정 버튼으로 창을 다른 창들 위에 항상 띄움 (`setAlwaysOnTop`, 권한 `core:window:allow-set-always-on-top`). 켜면 버튼이 보라색. 켠 상태는 저장하지 않아 앱을 다시 열면 꺼져 있음
-  - 설치할 때마다 처음 값으로: NSIS 설치 프로그램(`src-tauri/windows/hooks.nsh`)이 설치 끝에 `ui-mode.txt` 를 지워 심플 화면으로 되돌리고, 표시 파일 `install-reset.txt` 를 남김. 앱은 다음 실행 때 표시를 보고(`take_install_reset`) 배경 투명도를 20%로 되돌린 뒤 표시를 지움. MSI 설치본은 되돌리지 않음
+  - 설치할 때마다 처음 값으로: NSIS 설치 프로그램(`src-tauri/windows/hooks.nsh`)이 설치 끝에 `ui-mode.txt` 를 지워 심플 화면으로 되돌리고, 표시 파일 `install-reset.txt` 를 남김. 앱은 다음 실행 때 표시를 보고(`take_install_reset`) 배경 투명도를 20%로 되돌린 뒤 표시를 지움. 업데이트로 설치될 때(`/UPDATE`)는 되돌리지 않음
 - 고른 값: 앱 설정 폴더(`%APPDATA%com.bogoomi010.gitassist`)의 `ui-mode.txt` (`simple` 또는 `normal`). 웹뷰 저장소가 아니라 파일인 이유는 창이 뜨기 전에 Rust 가 읽어 창 크기를 맞추기 위해서. 개발 빌드는 `ui-mode-dev.txt` 를 써서 설치본의 설정과 섞이지 않음
 - 토글하면 창 크기도 그 화면의 크기로 바뀜 (최대화된 창은 그대로)
 | 층 | 구성 |

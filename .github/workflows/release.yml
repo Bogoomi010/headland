@@ -41,4 +41,4 @@ jobs:
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
-          updaterJsonPreferNsis: true
+

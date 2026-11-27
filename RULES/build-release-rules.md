@@ -3,7 +3,7 @@
 ## 빌드
 
 - 기능 수정, 검사, 실제 앱 확인이 끝나면 묻지 않고 같은 작업에서 `yarn tauri build` 까지 한다. 빌드 여부를 묻는 질문이나 버튼을 내지 않는다.
-- 끝나면 산출물 경로(exe, NSIS setup.exe, MSI)와 새 코드가 들어갔는지 알린다.
+- 끝나면 산출물 경로(exe, NSIS setup.exe)와 새 코드가 들어갔는지 알린다.
 - 로컬 빌드에는 업데이트 서명 키가 필요하다: `TAURI_SIGNING_PRIVATE_KEY` 에 `%USERPROFILE%\.tauri\bonsai-updater.key` 의 내용을 넣는다. 키 내용은 출력하지 않는다.
 - 검사: `yarn tsc --noEmit`, `node src/*.check.ts`, `cargo test` (CARGO_TARGET_DIR 는 시험용 폴더).
 
