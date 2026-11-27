@@ -55,13 +55,27 @@ export default function TitleBar() {
     return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
   }, [open]);
 
-  // 자동 업데이트: 켤 때 새 버전을 확인해 뒤에서 받아 두고, 다 받으면 녹색 버튼을 띄움. 누르면 설치하고 다시 켬
-  // 개발 빌드는 확인 안 함, 확인이나 받기 실패(오프라인 등)는 조용히 넘기고 다음에 켤 때 다시 시도
+  // 자동 업데이트: 켤 때와 창에 다시 들어올 때(5분에 한 번까지) 새 버전을 확인해 뒤에서 받아 두고, 다 받으면 녹색 버튼을 띄움. 누르면 설치하고 다시 켬
+  // 개발 빌드는 확인 안 함, 확인이나 받기 실패(오프라인 등)는 조용히 넘기고 다음 확인 때 다시 시도
   const [ready, setReady] = useState<Update | null>(null);
   const [installing, setInstalling] = useState(false);
   useEffect(() => {
     if (import.meta.env.DEV) return;
-    check().then(async (u) => { if (u) { await u.download(); setReady(u); } }).catch(() => {});
+    let last = 0;
+    let busy = false;
+    let done = false;
+    const look = () => {
+      if (done || busy || Date.now() - last < 5 * 60_000) return;
+      busy = true;
+      last = Date.now();
+      check()
+        .then(async (u) => { if (u) { await u.download(); done = true; setReady(u); } })
+        .catch(() => {})
+        .finally(() => { busy = false; });
+    };
+    look();
+    addEventListener('focus', look);
+    return () => removeEventListener('focus', look);
   }, []);
   const installUpdate = async () => {
     if (!ready || installing) return;
