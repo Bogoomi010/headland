@@ -1,15 +1,17 @@
 // 작성자 전환: 제목 표시줄에 commit 작성자를 보이고, 누르면 등록해 둔 작성자 중에서 골라 바꿈.
 // 작성자를 고르면 그 작성자의 저장소만 탭과 최근 목록에 보이고, 전역 설정 작성자를 고르면 모든 저장소가 보임.
-// 저장소의 작성자를 바꾸는 것은 저장소 설정의 "작성자" 탭. 여기서는 작성자를 추가, 수정, 삭제함
+// 줄의 폴더 버튼은 지금 연 저장소의 작성자를 그 줄의 작성자로 정함 (저장소 설정의 "작성자" 탭과 같은 일). 작성자 추가, 수정, 삭제도 여기서 함
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import Avatar from '../ui/Avatar';
 import { fieldCls } from '../ui/Dialog';
+import { FolderIcon } from '../ui/icons';
 import { loadAuthors, sameAuthor as same, saveAuthors, uniqAuthors as uniq, type Author, type RepoAuthors } from '../lib/authors';
 import { t, tx } from '../i18n';
 
 type Props = {
   view: Author | null; // 지금 보는 작성자 (null = 정한 적 없음: 전역 설정 작성자로 봄)
+  repo: string | null; // 지금 연 저장소 (없으면 null): 줄의 폴더 버튼이 이 저장소의 작성자를 정함
   repoAuthor: Author | null; // 지금 연 저장소가 commit 에 쓰는 작성자 (저장소를 안 열었으면 null)
   authors: RepoAuthors; // 저장소별 작성자와 전역 작성자
   repos: string[]; // Bonsai 가 아는 저장소 (열어 둔 것, 최근 것): 수정, 삭제가 닿는 범위
@@ -20,7 +22,7 @@ type Props = {
 
 const iconBtn = 'grid size-6 flex-none place-items-center rounded-btn text-gray hover:bg-surface';
 
-export default function AuthorMenu({ view, repoAuthor, authors, repos, onView, onChange }: Props) {
+export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onView, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const [list, setList] = useState(loadAuthors);
   // 입력 칸: null = 닫힘, old 가 없으면 새 작성자 추가, 있으면 그 작성자 수정
@@ -85,9 +87,13 @@ export default function AuthorMenu({ view, repoAuthor, authors, repos, onView, o
       onChange(a, null);
     } catch (e) { fail(e); }
   };
+  // 지금 연 저장소의 작성자를 이 줄의 작성자로 정함. 전역 설정 줄이면 저장소 값을 지워 전역 설정을 따르게 함
+  const apply = (a: Author, isGlobal: boolean) => invoke('set_repo_identity', { repo, name: isGlobal ? '' : a.name, email: isGlobal ? '' : a.email }).then(() => { setErr(''); onChange(); }, fail);
   // tag 가 있는 줄 = 전역 설정 줄: 수정만 되고 삭제는 없음 (git 의 전역 설정이라 목록에서 뺄 수 없음)
   const row = (a: Author, tag?: string) => {
     const on = same(a, cur);
+    const mine = !!repoAuthor && same(a, repoAuthor); // 지금 연 저장소가 쓰는 작성자
+    const applyLabel = mine ? t('열린 저장소의 작성자') : t('열린 저장소의 작성자로 정하기');
     return (
       <div key={tag ?? `${a.name}\n${a.email}`} className={`flex items-center rounded-btn pr-1 ${on ? 'bg-brand-subtle' : 'hover:bg-fill'}`}>
         <button type="button" role="menuitemradio" aria-checked={on} onClick={() => pick(a)} className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-left">
@@ -101,6 +107,7 @@ export default function AuthorMenu({ view, repoAuthor, authors, repos, onView, o
           </span>
           <span className={`w-3 flex-none text-brand ${on ? '' : 'invisible'}`}>✓</span>
         </button>
+        {repo && <button type="button" disabled={mine} aria-pressed={mine} title={applyLabel} aria-label={`${a.name}: ${applyLabel}`} onClick={() => apply(a, !!tag)} className={`grid size-6 flex-none place-items-center rounded-btn ${mine ? 'text-brand' : 'text-gray hover:bg-surface hover:text-ink'}`}><FolderIcon /></button>}
         <button type="button" title={t('작성자 수정')} aria-label={t('{name} 수정', { name: a.name })} onClick={() => openForm(a)} className={`${iconBtn} hover:text-ink`}>✎</button>
         {!tag && <button type="button" title={t('작성자 삭제')} aria-label={t('{name} 삭제', { name: a.name })} onClick={() => remove(a)} className={`${iconBtn} hover:text-danger`}>✕</button>}
       </div>
@@ -124,7 +131,7 @@ export default function AuthorMenu({ view, repoAuthor, authors, repos, onView, o
       {open && (
         <div role="menu" aria-label={t('commit 작성자')} className="absolute top-full right-0 z-20 flex w-72 flex-col gap-0.5 rounded-card border border-line bg-surface p-2 shadow-subtle">
           <div className="px-2 pt-1 text-small text-gray">{t('작성자 전환')}</div>
-          <div className="px-2 pb-1.5 text-small text-silver">{t('고른 작성자의 저장소만 보입니다. 전역 설정을 고르면 모두 보입니다. 저장소의 작성자는 저장소 설정에서 바꿉니다.')}</div>
+          <div className="px-2 pb-1.5 text-small text-silver">{t('고른 작성자의 저장소만 보입니다. 전역 설정을 고르면 모두 보입니다. 폴더 버튼으로 열린 저장소의 작성자를 정합니다.')}</div>
           {row(global, t('전역 설정'))}
           {/* 전역 설정과 같은 작성자는 위의 전역 줄 하나로만 보임 */}
           {/* 직접 추가한 작성자 + 저장소가 쓰고 있는 작성자 */}

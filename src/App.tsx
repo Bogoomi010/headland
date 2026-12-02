@@ -786,7 +786,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
       style={(simple ? { ['--ga-top' as string]: '84px', ['--ga-right' as string]: '413px', ['--ga-bottom' as string]: '56px' } : { ['--ga-right' as string]: `${side.width}px` }) as CSSProperties}
       className={`grid h-screen min-w-0 grid-cols-[minmax(0,1fr)] ${simple ? 'grid-rows-[36px_48px_1fr_auto]' : 'grid-rows-[36px_64px_1fr_auto]'}`}
     >
-      <TitleBar authorMenu={<AuthorMenu view={view} repoAuthor={repoAuthor ?? null} authors={authors} repos={repoPaths} onView={switchAuthor} onChange={authorsChanged} />} autoMin={autoMin} onAutoMin={setAutoMin} onSshKeys={() => setSshDlg('')} />
+      <TitleBar authorMenu={<AuthorMenu view={view} repo={repo || null} repoAuthor={repoAuthor ?? null} authors={authors} repos={repoPaths} onView={switchAuthor} onChange={authorsChanged} />} autoMin={autoMin} onAutoMin={setAutoMin} onSshKeys={() => setSshDlg('')} />
       {simple ? (
         <SimpleTop
           tabs={viewTabs}
