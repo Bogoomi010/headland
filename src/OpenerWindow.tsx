@@ -7,11 +7,15 @@ import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import StartScreen from './components/StartScreen';
 import { loadRecent, saveRecent, samePath } from './lib/repos';
+import { inView, loadView, useRepoAuthors } from './lib/authors';
 import { t } from './i18n';
 
 export default function OpenerWindow() {
   const [recent, setRecent] = useState(loadRecent);
   const [note, setNote] = useState<{ msg: string; err: boolean } | null>(null);
+  // 메인 창과 같이, 지금 보는 작성자의 저장소만 최근 목록에 보임
+  const authors = useRepoAuthors(recent);
+  const view = loadView();
   const hold = useRef(false); // 폴더를 고르는 중이거나 clone 중: 메인 창을 눌러도 닫지 않음
   const close = () => { getCurrentWindow().close().catch(() => {}); };
 
@@ -48,7 +52,7 @@ export default function OpenerWindow() {
         <span data-tauri-drag-region className="flex-1 self-stretch font-display text-[12.5px] leading-9 font-semibold">{t('저장소 열기')}</span>
         <button type="button" title={t('닫기 (Esc)')} aria-label={t('닫기 (Esc)')} onClick={close} className="grid h-9 w-11.5 flex-none place-items-center text-ink transition-colors hover:bg-fill">✕</button>
       </div>
-      <StartScreen win recent={recent} report={(msg, err) => setNote({ msg, err: !!err })} onOpen={onOpen} onRemoveRecent={onRemoveRecent} onHold={(v) => { hold.current = v; }} />
+      <StartScreen win recent={recent.filter((p) => inView(authors, view, p))} report={(msg, err) => setNote({ msg, err: !!err })} onOpen={onOpen} onRemoveRecent={onRemoveRecent} onHold={(v) => { hold.current = v; }} />
       {note && <div role="status" className={`flex-none border-t border-line px-4 py-2 text-small break-all ${note.err ? 'text-danger' : 'text-gray'}`}>{note.msg}</div>}
     </div>
   );

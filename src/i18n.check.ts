@@ -41,7 +41,7 @@ const keys = new Map<string, string>(); // 키 → 처음 쓴 파일
 const raw: string[] = [];
 for (const f of files) {
   const rel = path.relative(root, f);
-  const lines = fs.readFileSync(f, 'utf8').split('\n');
+  const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/); // 줄 끝이 CRLF 인 파일도 (\r 이 남으면 주석을 못 걷어 냄)
   lines.forEach((line, i) => {
     // t('…') 키를 먼저 뽑아 자리표시로 바꾼 뒤 주석 제거 (문자열 안 'https://' 를 주석으로 오인하지 않게)
     // 키는 소스 그대로가 아니라 JS 가 해석한 값('\n' → 줄바꿈)으로 비교

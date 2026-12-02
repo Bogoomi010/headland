@@ -1,3 +1,8 @@
+mod askpass;
+mod keylogin;
+mod sshkey;
+pub use askpass::client as askpass_client;
+
 use std::path::{Path, PathBuf};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -284,8 +289,7 @@ async fn set_repo_identity(repo: String, name: String, email: String) -> Result<
     blocking(move || {
         existing_dir(&repo)?;
         let (name, email) = (name.trim(), email.trim());
-        let bad = |v: &str| v.starts_with('-') || v.contains(['\n', '\r']) || v.len() > 200;
-        if name.is_empty() != email.is_empty() || bad(name) || bad(email) {
+        if name.is_empty() != email.is_empty() || bad_identity(name) || bad_identity(email) {
             return Err("이름과 이메일을 모두 입력하세요".into());
         }
         for (key, v) in [("user.name", name), ("user.email", email)] {
@@ -300,6 +304,114 @@ async fn set_repo_identity(repo: String, name: String, email: String) -> Result<
     .await
 }
 
+/// 작성자 값으로 받지 않는 것: 옵션처럼 보이는 값, 줄바꿈, 너무 긴 값
+fn bad_identity(v: &str) -> bool {
+    v.starts_with('-') || v.contains(['\n', '\r']) || v.len() > 200
+}
+
+/// 전역 설정의 값 하나 (git config --global). 저장소 없이 읽고 씀
+fn global_config(args: &[&str]) -> Result<String, String> {
+    let mut cmd = git_command();
+    cmd.args(["config", "--global"]).args(args);
+    finish(cmd)
+}
+
+/// 전역 설정의 commit 작성자 [이름, 이메일] (없으면 빈 글). 저장소를 열지 않은 시작 화면에서도 읽음
+#[tauri::command]
+async fn global_identity() -> Result<Vec<String>, String> {
+    blocking(|| Ok(["user.name", "user.email"].map(|k| global_config(&["--includes", "--get", k]).map(|s| s.trim().to_string()).unwrap_or_default()).to_vec())).await
+}
+
+/// 전역 설정의 commit 작성자를 바꿈. 저장소마다 따로 정한 값은 건드리지 않음
+#[tauri::command]
+async fn set_global_identity(name: String, email: String) -> Result<(), String> {
+    blocking(move || {
+        let (name, email) = (name.trim(), email.trim());
+        if name.is_empty() || email.is_empty() || bad_identity(name) || bad_identity(email) {
+            return Err("이름과 이메일을 모두 입력하세요".into());
+        }
+        global_config(&["user.name", name])?;
+        global_config(&["user.email", email])?;
+        Ok(())
+    })
+    .await
+}
+
+/// 저장소 값이 old 작성자인 저장소만: new 가 있으면 그 값으로 바꾸고, 없으면 저장소 값을 지워 전역 설정을 따르게 함. 바꿨는지 반환
+fn retarget_local_author(repo: &str, old: [&str; 2], new: Option<[&str; 2]>) -> Result<bool, String> {
+    if existing_dir(repo).is_err() || old.iter().all(|v| v.is_empty()) {
+        return Ok(false);
+    }
+    let keys = ["user.name", "user.email"];
+    if keys.map(|k| config_get(repo, &["--local"], k)) != old {
+        return Ok(false);
+    }
+    for (i, key) in keys.iter().enumerate() {
+        match new {
+            Some(v) => finish(git_in(repo, ["config", "--local", key, v[i]]))?,
+            None => finish(git_in(repo, ["config", "--local", "--unset-all", key]))?,
+        };
+    }
+    Ok(true)
+}
+
+/// 작성자 수정, 삭제. repos 는 Bonsai 가 아는 저장소(열어 둔 것, 최근 것)이고 그 밖의 저장소는 건드리지 않음.
+/// 수정(새 이름, 이메일): 전역 설정이 그 작성자면 전역을, 저장소 값이 그 작성자인 저장소는 저장소 값을 새 값으로 바꿈.
+/// 삭제(새 값이 둘 다 빈 글): 저장소 값이 그 작성자인 저장소의 값을 지워 전역 설정을 따르게 함. 전역 설정은 건드리지 않음
+#[tauri::command]
+async fn edit_author(repos: Vec<String>, old_name: String, old_email: String, name: String, email: String) -> Result<(), String> {
+    blocking(move || {
+        let (name, email) = (name.trim(), email.trim());
+        let old = [old_name.as_str(), old_email.as_str()];
+        let new = if name.is_empty() && email.is_empty() {
+            None
+        } else if name.is_empty() || email.is_empty() || bad_identity(name) || bad_identity(email) {
+            return Err("이름과 이메일을 모두 입력하세요".into());
+        } else {
+            Some([name, email])
+        };
+        if let Some(v) = new {
+            let global = ["user.name", "user.email"].map(|k| global_config(&["--includes", "--get", k]).map(|s| s.trim().to_string()).unwrap_or_default());
+            if global == old {
+                global_config(&["user.name", v[0]])?;
+                global_config(&["user.email", v[1]])?;
+            }
+        }
+        // 저장소마다 git 을 여러 번 실행하므로 한꺼번에 돌림 (저장소가 많아도 기다림이 길어지지 않게)
+        // 같은 저장소가 두 번 들어오면(열린 탭이면서 최근 목록) 한 번만: 동시에 두 번 고치면 한쪽이 실패함
+        let mut once: Vec<&String> = Vec::new();
+        for r in &repos {
+            if !once.iter().any(|o| o.eq_ignore_ascii_case(r)) {
+                once.push(r);
+            }
+        }
+        let failed = std::thread::scope(|s| {
+            let jobs: Vec<_> = once.iter().map(|r| s.spawn(move || retarget_local_author(r, old, new))).collect();
+            jobs.into_iter().filter_map(|j| j.join().ok().and_then(|r| r.err())).next()
+        });
+        failed.map_or(Ok(()), Err)
+    })
+    .await
+}
+
+/// 저장소에서 실제로 쓰이는 commit 작성자 [이름, 이메일]: 저장소 값, 없으면 전역 값. 폴더가 없으면 None
+fn effective_author(repo: &str) -> Option<[String; 2]> {
+    existing_dir(repo).ok()?;
+    Some(["user.name", "user.email"].map(|k| config_get(repo, &[], k)))
+}
+
+/// 저장소 여러 개의 작성자를 한 번에 (탭과 최근 목록을 작성자별로 거르는 데 씀). 순서는 받은 순서 그대로
+#[tauri::command]
+async fn repo_authors(repos: Vec<String>) -> Result<Vec<Option<[String; 2]>>, String> {
+    blocking(move || {
+        Ok(std::thread::scope(|s| {
+            let jobs: Vec<_> = repos.iter().map(|r| s.spawn(move || effective_author(r))).collect();
+            jobs.into_iter().map(|j| j.join().unwrap_or(None)).collect()
+        }))
+    })
+    .await
+}
+
 /// 백그라운드 자동 fetch: 사용자가 누른 것이 아니므로 로그인 창을 띄우지 않고 조용히 실패.
 #[tauri::command]
 async fn auto_fetch(repo: String) -> Result<(), String> {
@@ -307,6 +419,7 @@ async fn auto_fetch(repo: String) -> Result<(), String> {
         existing_dir(&repo)?;
         let mut cmd = git_in(&repo, ["fetch", "--prune"]);
         cmd.env("GCM_INTERACTIVE", "never");
+        askpass::never(&mut cmd);
         finish(cmd).map(|_| ())
     })
     .await
@@ -363,6 +476,8 @@ fn git_command() -> Command {
     cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_OPTIONAL_LOCKS", "0").env("GIT_MERGE_AUTOEDIT", "no").arg("-c").arg("core.quotepath=false");
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
+    // ssh 가 키 passphrase 등을 숨은 콘솔에서 묻고 영원히 기다리지 않게 Bonsai 입력 창으로 묻게 함
+    askpass::env(&mut cmd);
     cmd
 }
 
@@ -854,12 +969,13 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         // 심플 화면은 작은 창으로 시작 (노멀은 tauri.conf.json 의 처음 크기 그대로)
         .setup(|app| {
+            askpass::start(app.handle().clone());
             if read_mode(app.handle()) == "simple" {
                 if let Some(w) = app.get_webview_window("main") { fit_window(&w, "simple"); }
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, background, set_background, take_install_reset, delete_files, stage_lines])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, background, set_background, take_install_reset, delete_files, stage_lines, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
@@ -867,6 +983,28 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effective_author_of_repo() {
+        let dir = std::env::temp_dir().join(format!("ga_author_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(effective_author(&dir.to_string_lossy()), None); // 폴더가 없음
+        std::fs::create_dir_all(&dir).unwrap();
+        let repo = dir.to_string_lossy().into_owned();
+        finish(git_in(&repo, ["init", "-q"])).unwrap();
+        finish(git_in(&repo, ["config", "--local", "user.name", "Test One"])).unwrap();
+        finish(git_in(&repo, ["config", "--local", "user.email", "one@example.com"])).unwrap();
+        assert_eq!(effective_author(&repo), Some(["Test One".to_string(), "one@example.com".to_string()]));
+        assert!(bad_identity("-x") && bad_identity("a\nb") && !bad_identity("Test One"));
+        // 작성자 수정, 삭제: 저장소 값이 그 작성자일 때만 바뀜
+        assert_eq!(retarget_local_author(&repo, ["Other", "other@example.com"], Some(["X", "x@example.com"])), Ok(false));
+        assert_eq!(retarget_local_author(&repo, ["Test One", "one@example.com"], Some(["Test Two", "two@example.com"])), Ok(true));
+        assert_eq!(config_get(&repo, &["--local"], "user.email"), "two@example.com");
+        assert_eq!(retarget_local_author(&repo, ["Test Two", "two@example.com"], None), Ok(true));
+        assert_eq!(config_get(&repo, &["--local"], "user.name"), "");
+        assert_eq!(retarget_local_author(&repo, ["", ""], Some(["X", "x@example.com"])), Ok(false)); // 저장소 값이 없는 저장소는 건드리지 않음
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     #[cfg(windows)]

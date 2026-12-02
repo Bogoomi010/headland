@@ -88,7 +88,7 @@ export default {
     '무시 목록': 'Ignore list',
     '.gitignore 편집': 'Edit .gitignore',
     '저장소 설정': 'Repo settings',
-    '원격 저장소, commit 작성자, 자동 fetch': 'Remotes, commit author, auto fetch',
+    '원격 저장소, commit 작성자': 'Remotes, commit author',
   },
   ja: {
     // 심플 화면 (SimpleFrame, App)
@@ -176,7 +176,7 @@ export default {
     '무시 목록': '無視リスト',
     '.gitignore 편집': '.gitignore を編集',
     '저장소 설정': 'リポジトリ設定',
-    '원격 저장소, commit 작성자, 자동 fetch': 'リモート、commit 作成者、自動 fetch',
+    '원격 저장소, commit 작성자': 'リモート、commit 作成者',
   },
   zh: {
     // 심플 화면 (SimpleFrame, App)
@@ -264,6 +264,6 @@ export default {
     '무시 목록': '忽略列表',
     '.gitignore 편집': '编辑 .gitignore',
     '저장소 설정': '仓库设置',
-    '원격 저장소, commit 작성자, 자동 fetch': '远程仓库、commit 作者、自动 fetch',
+    '원격 저장소, commit 작성자': '远程仓库、commit 作者',
   },
 } satisfies LocalePart;

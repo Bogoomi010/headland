@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Button from './Button';
 import { t } from '../i18n';
+import { deniedHost } from '../sshkey';
 
 type Props = {
   title: string;
@@ -107,6 +108,7 @@ function gitErrorHint(msg: string): string {
   if (/divergent branches|Need to specify how to reconcile/i.test(msg))
     return t('로컬과 원격이 갈라졌습니다. 터미널에서 git config pull.rebase false(merge) 또는 true(rebase)를 한 번 정하세요.');
   if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경에서 충돌 파일을 고친 뒤 commit하세요.');
+  if (/Permission denied \(publickey/i.test(msg)) return t('서버가 이 PC 의 SSH 키를 모릅니다. 공개 키를 서버에 등록한 뒤 다시 하세요.');
   if (/Authentication failed|could not read Username|Permission denied|terminal prompts disabled/i.test(msg))
     return t('인증에 실패했습니다. 터미널에서 git 자격 증명을 한 번 저장하면 이후 앱에서도 동작합니다.');
   if (/Could not resolve host|unable to access|Connection (refused|timed out)/i.test(msg)) return t('원격 서버에 연결하지 못했습니다. 네트워크와 원격 주소를 확인하세요.');
@@ -114,13 +116,15 @@ function gitErrorHint(msg: string): string {
 }
 
 // 오류 알림 모달: 할 일 안내 + 원문(줄바꿈 유지, 복사), 확인으로 닫기
-export function ErrorDialog({ title, body, onClose }: { title: string; body: string; onClose: () => void }) {
+// onSshKey: 서버가 SSH 키를 거절한 오류면 "SSH 키 등록" 버튼으로 그 서버의 등록 창을 엶
+export function ErrorDialog({ title, body, onClose, onSshKey }: { title: string; body: string; onClose: () => void; onSshKey?: (host: string) => void }) {
   const [copied, setCopied] = useState(false);
   const hint = gitErrorHint(body);
+  const host = onSshKey ? deniedHost(body) : null;
   const copy = () => navigator.clipboard?.writeText(body).then(() => setCopied(true), () => {});
   return (
     <Dialog title={title} width={640} onClose={onClose} onSubmit={onClose} submitLabel={t('확인')} noCancel
-      extra={<Button size="xs" onClick={copy}>{copied ? t('복사됨') : t('오류 내용 복사')}</Button>}>
+      extra={<span className="flex gap-2"><Button size="xs" onClick={copy}>{copied ? t('복사됨') : t('오류 내용 복사')}</Button>{host !== null && <Button size="xs" variant="subtle" onClick={() => onSshKey!(host)}>{t('SSH 키 등록')}</Button>}</span>}>
       {hint && <div className="rounded-btn bg-warn-subtle px-3 py-2 text-caption text-ink">{hint}</div>}
       <pre className="m-0 max-h-80 min-h-0 overflow-auto rounded-btn bg-canvas px-3 py-2.5 font-mono text-small whitespace-pre-wrap break-all text-danger">{body}</pre>
     </Dialog>

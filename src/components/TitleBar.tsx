@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import appIcon from '../../src-tauri/icons/source/gitassist.svg?url';
 import Switch from '../ui/Switch';
+import { fieldCls } from '../ui/Dialog';
 import { ChevronIcon, DownloadIcon, ImageIcon, PinIcon, ResetIcon } from '../ui/icons';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
@@ -32,7 +33,10 @@ function CtrlBtn({ title, onClick, danger, children }: { title: string; onClick:
 type Win = ReturnType<typeof getCurrentWindow>;
 const win = (): Win | null => { try { return getCurrentWindow(); } catch { return null; } };
 
-export default function TitleBar() {
+const AUTO_FETCH_MIN = [5, 10, 30];
+
+// authorMenu: 작성자 전환 메뉴 (App 이 만들어 넘김). autoMin: 자동 fetch 간격(분), 0 = 끔 (수동 fetch). onSshKeys: SSH 키 등록 창 열기
+export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: { authorMenu: ReactNode; autoMin: number; onAutoMin: (min: number) => void; onSshKeys: () => void }) {
   const [maximized, setMaximized] = useState(false);
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(getTheme);
@@ -126,6 +130,7 @@ export default function TitleBar() {
           <DownloadIcon size={17} />
         </button>
       )}
+      {authorMenu}
       <button
         type="button"
         title={pinned ? t('창 고정 해제') : t('창 고정 (항상 위)')}
@@ -174,6 +179,27 @@ export default function TitleBar() {
                 <div className="text-small text-gray">{t('코드 보기를 열면 창을 최대화하고, 닫으면 원래 크기로')}</div>
               </div>
               <Switch label={t('코드 보기 전체 창')} checked={diffMax} onChange={(v) => { setDiffMax(v); setDiffMaxV(v); }} />
+            </div>
+            <div className="mt-3.5 border-t border-line pt-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-body font-medium">{t('자동으로 fetch')}</div>
+                  <div className="text-small text-gray">{t('끄면 fetch 버튼으로 직접 확인')}</div>
+                </div>
+                <Switch label={t('자동으로 fetch')} checked={autoMin > 0} onChange={(v) => onAutoMin(v ? 10 : 0)} />
+              </div>
+              {autoMin > 0 && (
+                <select aria-label={t('자동으로 fetch')} value={autoMin} onChange={(e) => onAutoMin(Number(e.target.value))} className={`${fieldCls} mt-2`}>
+                  {AUTO_FETCH_MIN.map((m) => <option key={m} value={m}>{t('{n}분마다', { n: m })}</option>)}
+                </select>
+              )}
+            </div>
+            <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
+              <div>
+                <div className="text-body font-medium">{t('SSH 키')}</div>
+                <div className="text-small text-gray">{t('이 PC 의 공개 키를 서버에 등록')}</div>
+              </div>
+              <button type="button" onClick={() => { setOpen(false); onSshKeys(); }} className="flex h-7 flex-none items-center rounded-btn border border-line px-2.5 text-caption text-ink transition-colors hover:bg-fill">{t('열기')}</button>
             </div>
             {/* 배경: 이미지 파일을 골라 히스토리 뒤에 깔기 (두 화면 공통). 초기화 아이콘은 배경이 있을 때만 */}
             <div className="mt-3.5 border-t border-line pt-3">

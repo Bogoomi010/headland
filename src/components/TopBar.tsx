@@ -174,7 +174,7 @@ export default function TopBar({ tabs, active, cur,branchTick, branchFrom, chang
           <Tool icon={<DiscardIcon />} label={t('폐기')} disabled={!changeN} title={t('작업 중인 변경 되돌리기')} onClick={() => onAction('discard')} />
           {bar}
           <Tool icon={<IgnoreIcon />} label={t('무시 목록')} title={t('.gitignore 편집')} onClick={() => onAction('ignore')} />
-          <Tool icon={<SettingsIcon />} label={t('저장소 설정')} title={t('원격 저장소, commit 작성자, 자동 fetch')} onClick={() => onAction('settings')} />
+          <Tool icon={<SettingsIcon />} label={t('저장소 설정')} title={t('원격 저장소, commit 작성자')} onClick={() => onAction('settings')} />
           <Tool icon={<FolderLargeIcon />} label={t('탐색기')} title={t('저장소 폴더를 탐색기로 열기')} onClick={() => onAction('explorer')} />
           <Tool icon={<TerminalIcon />} label={t('터미널')} title={t('저장소 폴더에서 터미널 열기')} onClick={() => onAction('terminal')} />
         </div>

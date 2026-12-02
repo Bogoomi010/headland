@@ -10,6 +10,8 @@ import { parseStatus, parseNumstat, ignoreEsc, extName, type Changes, type Entry
 import { parseStashList, type Stash } from './lib/stash';
 import { useCommitSearch } from './lib/useCommitSearch';
 import TitleBar from './components/TitleBar';
+import AuthorMenu from './components/AuthorMenu';
+import { authorOf, inView, loadView, sameAuthor, saveView, useRepoAuthors, type Author } from './lib/authors';
 import TopBar, { type CurBranch, type TopAction } from './components/TopBar';
 import BranchRail, { type Rail } from './components/BranchRail';
 import GraphView, { type FocusInfo, type Mark, type ScrollReq } from './components/GraphView';
@@ -27,6 +29,8 @@ import Dialog, { PromptDialog, ErrorDialog } from './ui/Dialog';
 import StashSheet from './components/StashSheet';
 import StartScreen from './components/StartScreen';
 import PushDialog from './components/PushDialog';
+import AskpassDialog from './components/AskpassDialog';
+import SshKeyDialog from './components/SshKeyDialog';
 import { parseTrack } from './track';
 import { branchNameError, splitRemote } from './push';
 import { t, tx } from './i18n';
@@ -85,6 +89,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
     if (text) statusTimer.current = window.setTimeout(() => setStatusText(''), 6000);
   }, []);
   const closeErr = useCallback(() => setErrDlg(null), []);
+  const [sshDlg, setSshDlg] = useState<string | null>(null); // SSH 키 등록 창: 등록할 서버 이름 ('' = 저장소의 원격에서 찾음, null = 닫힘)
   const git = useCallback<Git>((args, quiet = false) => runGit(live.current.repo, args, setStatus, quiet), [setStatus]);
 
   // ---------- 불러오기 ----------
@@ -189,6 +194,19 @@ export default function App({ simple = false }: { simple?: boolean }) {
   }, []);
 
   const setTabs = (t: RepoTab[]) => { live.current.tabs = t; setTabsState(t); saveTabs(t); };
+  // 작성자별 보기: 보는 작성자(view)의 저장소만 탭과 최근 목록에 보임. 전역 설정 작성자를 고르면 모든 저장소가 보임.
+  // 지금 보는 저장소가 view 에게 안 보이는 저장소가 되면 view 가 그 저장소의 작성자로 넘어감
+  const [authorTick, setAuthorTick] = useState(0); // 작성자 설정을 바꾼 뒤 다시 읽게 함
+  const reloadAuthors = () => setAuthorTick((n) => n + 1);
+  const repoPaths = useMemo(() => [...tabs.map((x) => x.path), ...recent], [tabs, recent]);
+  const authors = useRepoAuthors(repoPaths, authorTick);
+  const [view, setViewState] = useState<Author | null>(loadView);
+  const setView = (a: Author) => { setViewState(a); saveView(a); };
+  const repoAuthor = repo ? authorOf(authors, repo) : undefined;
+  useEffect(() => { if (repo && repoAuthor && !inView(authors, view, repo)) setView(repoAuthor); }, [repo, repoAuthor?.name, repoAuthor?.email, authors.global?.name, authors.global?.email]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = (path: string) => inView(authors, view, path);
+  const viewTabs = tabs.filter((x) => shown(x.path));
+  const viewRecent = recent.filter(shown);
   const setRecent = (r: string[]) => { live.current.recent = r; setRecentState(r); saveRecent(r); };
 
   // 경로 검증 → 탭 추가/활성화 → 새로고침. 성공 여부 반환
@@ -256,8 +274,29 @@ export default function App({ simple = false }: { simple?: boolean }) {
     const rest = live.current.tabs.filter((_, i) => i !== idx);
     setTabs(rest);
     if (!samePath(path, live.current.repo)) return;
-    const next = rest[idx] ?? rest[idx - 1];
+    // 닫은 탭 다음(없으면 앞)의, 지금 보는 작성자의 저장소로. 없으면 시작 화면
+    const next = rest.slice(idx).find((x) => shown(x.path)) ?? rest.slice(0, idx).reverse().find((x) => shown(x.path));
     if (next) openRepo(next.path); else showStart();
+  };
+
+  // 작성자 메뉴에서 작성자를 고치거나 지움: 보던 작성자가 그 작성자면 새 값(지웠으면 전역 설정 작성자)으로 옮기고, 저장소별 작성자를 다시 읽음
+  const authorsChanged = (old?: Author, now?: Author | null) => {
+    const next = now ?? authors.global;
+    if (old && view && sameAuthor(view, old) && next) setView(next);
+    reloadAuthors();
+  };
+  // 작성자 메뉴에서 고름: 그 작성자의 열어 둔 저장소로 가고, 없으면 시작 화면
+  const switchAuthor = async (a: Author) => {
+    setView(a);
+    if (repo && inView(authors, a, repo)) return; // 지금 보는 저장소가 그 작성자에게도 보임 (같은 작성자이거나 전역 설정 작성자)
+    // 열어 둔 순서대로 시도. 저장소가 아니게 된 폴더는 조용히 건너뜀 (사용자가 고른 탭이 아니라서 오류 창을 띄우지 않음)
+    for (const tab of live.current.tabs) {
+      const o = authorOf(authors, tab.path);
+      if (!o || !sameAuthor(o, a)) continue;
+      if (!(await invoke('repo_root', { path: tab.path }).then(() => true, () => false))) continue;
+      if (await openRepo(tab.path)) return;
+    }
+    showStart();
   };
 
   const removeRecent = (path: string) => {
@@ -378,11 +417,10 @@ export default function App({ simple = false }: { simple?: boolean }) {
     if (res) setToast({ text: ok, n: Date.now() });
     return res;
   };
-  // 원격 상태 자동 확인: 저장소마다 켜고 끔 (분, 0 = 끔). 끝나면 파일 감시가 화면을 갱신
+  // 자동 fetch: 설정 메뉴에서 켜고 끔 (분, 0 = 끔, 기본 끔). 열려 있는 저장소에 실행하고, 끝나면 파일 감시가 화면을 갱신
   const autoRun = useRef<Promise<unknown> | null>(null);
-  const [autoMin, setAutoMinState] = useState(0);
-  useEffect(() => { setAutoMinState(Number(lsGet('ga.autofetch:' + repo)) || 0); }, [repo]);
-  const setAutoMin = (m: number) => { setAutoMinState(m); lsSet('ga.autofetch:' + repo, String(m)); };
+  const [autoMin, setAutoMinState] = useState(() => Number(lsGet('ga.autofetch')) || 0);
+  const setAutoMin = (m: number) => { setAutoMinState(m); lsSet('ga.autofetch', String(m)); };
   useEffect(() => {
     if (!repo || !autoMin) return;
     const id = window.setInterval(() => {
@@ -748,12 +786,12 @@ export default function App({ simple = false }: { simple?: boolean }) {
       style={(simple ? { ['--ga-top' as string]: '84px', ['--ga-right' as string]: '413px', ['--ga-bottom' as string]: '56px' } : { ['--ga-right' as string]: `${side.width}px` }) as CSSProperties}
       className={`grid h-screen min-w-0 grid-cols-[minmax(0,1fr)] ${simple ? 'grid-rows-[36px_48px_1fr_auto]' : 'grid-rows-[36px_64px_1fr_auto]'}`}
     >
-      <TitleBar />
+      <TitleBar authorMenu={<AuthorMenu view={view} repoAuthor={repoAuthor ?? null} authors={authors} repos={repoPaths} onView={switchAuthor} onChange={authorsChanged} />} autoMin={autoMin} onAutoMin={setAutoMin} onSshKeys={() => setSshDlg('')} />
       {simple ? (
         <SimpleTop
-          tabs={tabs}
+          tabs={viewTabs}
           active={repo}
-          recent={recent}
+          recent={viewRecent}
           cur={cur}
           onOpen={openRepo}
           onClose={closeTab}
@@ -770,7 +808,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
         />
       ) : (
       <TopBar
-        tabs={tabs}
+        tabs={viewTabs}
         active={repo}
         cur={cur}
         branchTick={bfx.tick}
@@ -793,7 +831,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
       )}
       {!repo && (
         <StartScreen
-          recent={recent}
+          recent={viewRecent}
           report={setStatus}
           onOpen={openRepo}
           onRemoveRecent={removeRecent}
@@ -862,7 +900,9 @@ export default function App({ simple = false }: { simple?: boolean }) {
           <span className="truncate">{(net ?? toast!).text}</span>
         </div>
       )}
-      {errDlg && <ErrorDialog title={errDlg.title} body={errDlg.body} onClose={closeErr} />}
+      {errDlg && <ErrorDialog title={errDlg.title} body={errDlg.body} onClose={closeErr} onSshKey={(h) => { closeErr(); setSshDlg(h); }} />}
+      {sshDlg !== null && <SshKeyDialog host={sshDlg} repo={repo} onClose={() => setSshDlg(null)} />}
+      <AskpassDialog />
       {ask && (
         <Dialog title={ask.title} danger submitLabel={ask.label} onClose={() => answer(false)} onSubmit={() => answer(true)}>
           <div className="text-caption whitespace-pre-line text-ink">{ask.text}</div>
@@ -890,7 +930,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
       {repo && dlg?.k === 'tag' && <TagDialog startHash={dlg.at ?? selectedHash ?? ''} locals={rail.local.map((l) => l.name)} exec={exec} onClose={closeDlg} />}
       {repo && dlg?.k === 'discard' && <DiscardDialog entries={discardEntries} exec={exec} onClose={closeDlg} />}
       {repo && dlg?.k === 'ignore' && <IgnoreDialog repo={repo} exec={exec} done={done} onClose={closeDlg} />}
-      {repo && dlg?.k === 'settings' && <RepoSettingsDialog repo={repo} exec={exec} autoMin={autoMin} onAutoMin={setAutoMin} onClose={closeDlg} />}
+      {repo && dlg?.k === 'settings' && <RepoSettingsDialog repo={repo} exec={exec} known={[...authors.byRepo.values()]} onAuthor={reloadAuthors} onClose={closeDlg} />}
       {repo && dlg?.k === 'rename' && (
         <PromptDialog
           title={t('branch 이름 변경')}
