@@ -173,6 +173,7 @@ type BottomProps = {
   onPush: () => void;
   net: Net;
   status: string;
+  down?: boolean; // 가로 띠(창 맨 위에 놓임): stash 목록을 아래로 엶
 };
 
 // 왼쪽: 변경, pull, push / 가운데: 상태 글 / 오른쪽: stash, stash 목록. commit 은 변경사항 창에서 함
@@ -195,7 +196,7 @@ export function SimpleBottom(p: BottomProps) {
       <div ref={st.box} className="relative flex flex-none">
         <button type="button" data-act="stash-list" aria-haspopup="true" aria-expanded={st.on} title={t('stash 목록')} onClick={() => st.setOn((v) => !v)} className={BTN}><ListIcon size={15} /><span className={HIDE_BOT}>{t('stash 목록')}</span>{p.stashes.length > 0 && <Roll n={p.stashes.length} />}</button>
         {st.on && (
-          <div role="menu" className="fx-pop origin-bottom-right absolute right-0 bottom-full z-20 mb-1.5 w-110 rounded-card border border-line bg-surface p-1.5 shadow-subtle">
+          <div role="menu" className={`fx-pop absolute right-0 z-20 w-110 rounded-card border border-line bg-surface p-1.5 shadow-subtle ${p.down ? 'top-full mt-1.5 origin-top-right' : 'bottom-full mb-1.5 origin-bottom-right'}`}>
             {!p.stashes.length && <div className="px-2 py-3 text-center text-small text-gray">{t('stash가 없습니다.')}</div>}
             <div className="max-h-[50vh] overflow-y-auto">
               {p.stashes.map((s) => {

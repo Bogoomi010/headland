@@ -1,4 +1,6 @@
 mod askpass;
+#[cfg(windows)]
+mod dock;
 mod keylogin;
 mod sshkey;
 pub use askpass::client as askpass_client;
@@ -746,8 +748,20 @@ fn set_ui_mode(app: tauri::AppHandle, window: tauri::WebviewWindow, mode: String
     let file = mode_file(&app).ok_or("설정 폴더를 찾지 못했습니다")?;
     if let Some(dir) = file.parent() { std::fs::create_dir_all(dir).map_err(|e| format!("화면 설정 저장 실패: {e}"))?; }
     std::fs::write(&file, mode).map_err(|e| format!("화면 설정 저장 실패: {e}"))?;
+    // 탐색기 창에 붙어 있는 동안은 창 크기와 자리를 탐색기 창이 정함
+    #[cfg(windows)]
+    if dock::docked() { return Ok(()); }
     fit_window(&window, mode);
     Ok(())
+}
+
+/// 가로 띠(탐색기 창의 위아래에 붙음)는 낮아서, 목록이나 창이 열려 있는 동안 창을 키움 (App.tsx 가 알림).
+#[tauri::command]
+fn dock_room(app: tauri::AppHandle, on: bool) {
+    #[cfg(windows)]
+    dock::room(&app, on);
+    #[cfg(not(windows))]
+    let _ = (app, on);
 }
 
 /// 배경 그림 최대 크기. 통째로 읽어 웹뷰에 넘기므로 너무 큰 파일은 받지 않음.
@@ -970,12 +984,14 @@ pub fn run() {
         // 심플 화면은 작은 창으로 시작 (노멀은 tauri.conf.json 의 처음 크기 그대로)
         .setup(|app| {
             askpass::start(app.handle().clone());
+            #[cfg(windows)]
+            dock::start(app.handle());
             if read_mode(app.handle()) == "simple" {
                 if let Some(w) = app.get_webview_window("main") { fit_window(&w, "simple"); }
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, background, set_background, take_install_reset, delete_files, stage_lines, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, background, set_background, take_install_reset, delete_files, stage_lines, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

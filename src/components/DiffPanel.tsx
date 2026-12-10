@@ -131,7 +131,7 @@ export function DiffModal(props: Props) {
     };
   }, []);
   return (
-    <div data-diff-modal className="fixed inset-x-0 top-9 bottom-0 z-30 flex animate-fade bg-black/45 p-3.5" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div data-diff-modal className="fixed inset-x-0 top-(--ga-sheet-top) bottom-0 z-30 flex animate-fade bg-black/45 p-3.5" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <DiffPanel {...props} modal />
     </div>
   );

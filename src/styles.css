@@ -4,7 +4,7 @@
 @layer base {
   html, body, #root { height: 100%; margin: 0; }
   /* 커밋 상세의 변경 내용 패널이 덮는 영역: 위는 타이틀바+상단 바 아래, 오른쪽은 상세 패널 왼쪽. 심플 화면은 App 이 다시 정함 */
-  :root { --ga-top: 100px; --ga-right: 400px; --ga-bottom: 0px; }
+  :root { --ga-top: 100px; --ga-right: 400px; --ga-bottom: 0px; --ga-sheet-top: 36px; /* 시트가 덮기 시작하는 곳: 제목 표시줄 아래 */ }
   body { @apply overflow-hidden bg-canvas font-sans text-body text-ink; }
   button:not(:disabled) { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 1px; border-radius: 6px; }
@@ -136,11 +136,34 @@
   background-attachment: fixed;
 }
 
+/* 탐색기 창에 붙는 순간 (dock.rs 의 GLIDE 240ms 와 맞춤): 창이 미끄러져 들어가는 동안 보랏빛 막이 덮고,
+   도착하면 탐색기 창과 맞닿은 변에 빛 띠가 켜지며 내용이 그 변에서 펼쳐짐. data-side 는 탐색기 창의 어느 쪽에 붙었는지 */
+.fx-dock { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.fx-dock::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--color-brand) 16%, var(--color-surface)), color-mix(in srgb, var(--color-brand) 42%, var(--color-surface)));
+  animation: fx-dock-veil 520ms ease-out both;
+}
+.fx-dock::after {
+  content: ''; position: absolute; background: var(--color-brand);
+  box-shadow: 0 0 18px 5px color-mix(in srgb, var(--color-brand) 70%, transparent);
+  animation: fx-dock-glow 1100ms ease-out both;
+}
+.fx-dock[data-side="right"]::after { inset: 0 auto 0 0; width: 3px; }
+.fx-dock[data-side="left"]::after { inset: 0 0 0 auto; width: 3px; }
+.fx-dock[data-side="top"]::after { inset: auto 0 0 0; height: 3px; }
+.fx-dock[data-side="bottom"]::after { inset: 0 0 auto 0; height: 3px; }
+@keyframes fx-dock-veil { 0%, 46% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fx-dock-glow { 0%, 21% { opacity: 0; } 24%, 50% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fx-dock-in { from { opacity: 0; transform: translate(var(--dock-dx, 0), var(--dock-dy, 0)); } }
+.fx-dock-in { animation: fx-dock-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) 240ms both; }
+
 /* 동작 줄이기: 모션은 모두 끄고 정적 강조(링·막대·배경 틴트)만 남김 */
 @media (prefers-reduced-motion: reduce) {
   .fx-spin { animation: none; border-right-color: currentColor; opacity: 0.6; }
   .fx-progress::after { animation: none; left: 0; width: 100%; opacity: 0.6; }
-  .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up { animation: none; }
+  .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up, .fx-dock-in { animation: none; }
+  .fx-dock { display: none; }
   .fx-sheet-down { animation-duration: 1ms; }
   .fx-bounce::after, .fx-roll-out { display: none; }
   .fx-head-ring { animation: none; transform: scale(2); opacity: 0.4; }

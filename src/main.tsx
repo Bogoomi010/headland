@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import OpenerWindow from './OpenerWindow';
-import { isSimple, loadUi, subscribeUi } from './lib/uiMode';
+import { dockSide, loadUi, showSimple, subscribeUi } from './lib/uiMode';
 import { loadBackground, resetOnInstall } from './lib/background';
 import './styles.css';
 import { applyTheme, getTheme } from './lib/theme';
@@ -21,8 +21,15 @@ document.addEventListener('contextmenu', (e) => {
 // 화면 종류(심플, 노멀)는 설정 메뉴의 토글로 바꿈. 상태와 훅은 두 화면이 같아서 다시 마운트하지 않고 배치만 바뀜
 function Root() {
   const lang = useSyncExternalStore(subscribeLang, getLang);
-  const simple = useSyncExternalStore(subscribeUi, isSimple);
-  return <App key={lang} simple={simple} />;
+  const simple = useSyncExternalStore(subscribeUi, showSimple);
+  const dock = useSyncExternalStore(subscribeUi, dockSide);
+  return (
+    <>
+      <App key={lang} simple={simple} dock={dock} />
+      {/* 탐색기 창에 붙는 순간: 창이 미끄러져 들어가는 동안 덮는 막과, 맞닿은 변의 빛 띠 (styles.css 의 fx-dock) */}
+      {dock && <div key={dock} aria-hidden className="fx-dock" data-side={dock} />}
+    </>
+  );
 }
 
 // 따로 뜨는 저장소 열기 창 (메인 창이 ?win=opener 로 엶): 화면 종류, 배경 그림, 설치 뒤 되돌리기는 메인 창의 일이라 하지 않음

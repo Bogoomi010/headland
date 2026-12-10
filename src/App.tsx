@@ -10,6 +10,8 @@ import { parseStatus, parseNumstat, ignoreEsc, extName, type Changes, type Entry
 import { parseStashList, type Stash } from './lib/stash';
 import { useCommitSearch } from './lib/useCommitSearch';
 import TitleBar from './components/TitleBar';
+import appIcon from '../src-tauri/icons/source/gitassist.svg?url';
+import type { DockSide } from './lib/uiMode';
 import AuthorMenu from './components/AuthorMenu';
 import { authorOf, inView, loadView, sameAuthor, saveView, useRepoAuthors, type Author } from './lib/authors';
 import TopBar, { type CurBranch, type TopAction } from './components/TopBar';
@@ -41,7 +43,9 @@ const LOG_FMT = '--format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%at%x1e';
 const WORK = 'WORK'; // 심플 화면에서 '커밋 안 한 변경' 줄의 가짜 해시
 
 // simple: 설정 메뉴에서 고른 심플 화면(히스토리가 가운데, 조작은 위아래 테두리). 상태와 git 흐름은 노멀 화면과 같고 배치만 다름
-export default function App({ simple = false }: { simple?: boolean }) {
+// dock: 탐색기 창에 붙어 있는 쪽. 좌우면 심플 화면 그대로 좁은 세로 패널, 위아래면 가로 띠(bar: 제목 줄과 위아래 조작 줄을 한 줄로 합침)
+export default function App({ simple = false, dock = '' }: { simple?: boolean; dock?: DockSide }) {
+  const bar = dock === 'top' || dock === 'bottom';
   const [repo, setRepo] = useState(''); // '' = 시작 화면
   const [tabs, setTabsState] = useState<RepoTab[]>(loadTabs);
   const [recent, setRecentState] = useState<string[]>(loadRecent);
@@ -780,14 +784,22 @@ export default function App({ simple = false }: { simple?: boolean }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [sheet, selectedHash, hoverHash, select]);
 
-  return (
-    <div
-      // --ga-top, --ga-right, --ga-bottom: 커밋 상세의 변경 내용 패널이 덮을 영역 (위 테두리 아래, 상세 패널 왼쪽, 아래 테두리 위)
-      style={(simple ? { ['--ga-top' as string]: '84px', ['--ga-right' as string]: '413px', ['--ga-bottom' as string]: '56px' } : { ['--ga-right' as string]: `${side.width}px` }) as CSSProperties}
-      className={`grid h-screen min-w-0 grid-cols-[minmax(0,1fr)] ${simple ? 'grid-rows-[36px_48px_1fr_auto]' : 'grid-rows-[36px_64px_1fr_auto]'}`}
-    >
-      <TitleBar authorMenu={<AuthorMenu view={view} repo={repo || null} repoAuthor={repoAuthor ?? null} authors={authors} repos={repoPaths} onView={switchAuthor} onChange={authorsChanged} />} autoMin={autoMin} onAutoMin={setAutoMin} onSshKeys={() => setSshDlg('')} />
-      {simple ? (
+  // 가로 띠는 낮아서, 목록이나 창이 열려 있는 동안 Rust 가 창을 키움 (dock.rs 의 room)
+  useEffect(() => {
+    if (!bar) return;
+    let on = false;
+    const check = () => {
+      const v = !!document.querySelector('[role="menu"], [role="dialog"], [data-diff-modal], [data-room]');
+      if (v !== on) { on = v; invoke('dock_room', { on }).catch(() => {}); }
+    };
+    const mo = new MutationObserver(check);
+    mo.observe(document.body, { childList: true, subtree: true });
+    check();
+    return () => mo.disconnect();
+  }, [bar]);
+
+  // 심플 화면의 위아래 조작 줄. 심플 화면은 위와 아래에, 가로 띠는 한 줄에 나란히 놓음
+  const simpleTop = (
         <SimpleTop
           tabs={viewTabs}
           active={repo}
@@ -806,7 +818,46 @@ export default function App({ simple = false }: { simple?: boolean }) {
           setBar={setBarHost}
           branches={<div className="flex min-h-0 flex-1">{branchRail}</div>}
         />
-      ) : (
+  );
+  const simpleBottom = (
+        <SimpleBottom
+          changeN={changeN}
+          onChanges={() => (sheet === 'changes' ? setLeaving(true) : openSheet('changes'))}
+          onStash={stashSimple}
+          stashes={stashes}
+          onStashOp={stashOp}
+          onStashSheet={() => openSheet('stash')}
+          track={curTrack && { upstream: curTrack.upstream, ...curTrack.track }}
+          onPull={doPull}
+          onPush={() => curTrack && setPushFor(branch)}
+          net={net?.kind ?? null}
+          status={status}
+          down={bar}
+        />
+  );
+  // 붙는 순간 내용이 펼쳐져 나오는 방향: 탐색기 창과 맞닿은 변에서부터 (styles.css 의 fx-dock-in)
+  const dockVars = { left: { '--dock-dx': '16px' }, right: { '--dock-dx': '-16px' }, top: { '--dock-dy': '16px' }, bottom: { '--dock-dy': '-16px' }, '': {} }[dock];
+
+  return (
+    <div
+      // --ga-top, --ga-right, --ga-bottom: 커밋 상세의 변경 내용 패널이 덮을 영역 (위 테두리 아래, 상세 패널 왼쪽, 아래 테두리 위)
+      // 가로 띠는 제목 표시줄이 없고 조작 줄(56px) 하나가 맨 위에 있음: 시트도 그 아래부터 덮음 (--ga-sheet-top)
+      style={{ ...(bar ? { '--ga-top': '56px', '--ga-sheet-top': '56px', '--ga-right': '413px', '--ga-bottom': '0px' } : simple ? { '--ga-top': '84px', '--ga-right': '413px', '--ga-bottom': '56px' } : { '--ga-right': `${side.width}px` }), ...dockVars } as CSSProperties}
+      className={`grid h-screen min-w-0 grid-cols-[minmax(0,1fr)] ${bar ? 'grid-rows-[56px_1fr]' : simple ? 'grid-rows-[36px_48px_1fr_auto]' : 'grid-rows-[36px_64px_1fr_auto]'} ${dock ? 'fx-dock-in' : ''}`}
+    >
+      {bar && (
+        // 가로 띠: 왼쪽 손잡이를 끌어 옮기면 탐색기 창에서 떨어짐
+        <div className="flex min-w-0 items-center bg-canvas">
+          <div data-tauri-drag-region title="Bonsai" className="grid h-full w-10 flex-none place-items-center">
+            <img src={appIcon} alt="" width={16} height={16} draggable={false} className="pointer-events-none" />
+          </div>
+          <div className="min-w-0 flex-1">{simpleTop}</div>
+          {repo && <div className="min-w-0 flex-1">{simpleBottom}</div>}
+          <button type="button" title={t('닫기')} aria-label={t('닫기')} onClick={() => { getCurrentWindow().close().catch(() => {}); }} className="grid h-full w-10 flex-none place-items-center text-gray transition-colors hover:bg-danger hover:text-white">✕</button>
+        </div>
+      )}
+      {!bar && <TitleBar authorMenu={<AuthorMenu view={view} repo={repo || null} repoAuthor={repoAuthor ?? null} authors={authors} repos={repoPaths} onView={switchAuthor} onChange={authorsChanged} />} autoMin={autoMin} onAutoMin={setAutoMin} onSshKeys={() => setSshDlg('')} />}
+      {bar ? null : simple ? simpleTop : (
       <TopBar
         tabs={viewTabs}
         active={repo}
@@ -841,7 +892,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
       {/* --ga-side: 심플 화면의 상세 패널이 히스토리를 덮는 너비. 히스토리의 선택 알림이 그만큼 비켜섬 */}
       <div
         style={simple && selected ? ({ ['--ga-side' as string]: `${side.width}px` } as CSSProperties) : undefined}
-        className={!repo ? 'hidden' : simple ? 'relative mx-3 flex min-h-0 overflow-hidden rounded-chip border border-line bg-surface' : 'flex min-h-0'}
+        className={!repo ? 'hidden' : simple ? `relative mx-3 flex min-h-0 overflow-hidden rounded-chip border border-line bg-surface ${bar ? 'mb-3' : ''}` : 'flex min-h-0'}
       >
         {!simple && branchRail}
         <GraphView
@@ -868,7 +919,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
           onMenu={onCommitMenu}
         />
         {/* 상세 패널: 노멀 화면은 히스토리 옆에 나란히(기본 400px), 심플 화면은 히스토리 위를 덮고 기본 너비는 절반(200px). 왼쪽 가장자리를 끌어 너비 조절 */}
-        <div style={{ width: selected ? side.width : 0 }} className={`${side.dragging ? '' : 'transition-[width] duration-200'} ${simple ? 'absolute inset-y-0 right-0 z-10' : 'relative flex-none'}`}>
+        <div data-room={selected ? '' : undefined} style={{ width: selected ? side.width : 0 }} className={`${side.dragging ? '' : 'transition-[width] duration-200'} ${simple ? 'absolute inset-y-0 right-0 z-10' : 'relative flex-none'}`}>
           {selected && side.handle}
         <aside className={`h-full overflow-x-hidden overflow-y-auto bg-surface ${selected ? `${simple ? 'px-3' : 'px-4'} border-l border-line pt-3.5 pb-6` : ''}`}>
           {selected && (
@@ -877,21 +928,7 @@ export default function App({ simple = false }: { simple?: boolean }) {
         </aside>
         </div>
       </div>
-      {simple && repo ? (
-        <SimpleBottom
-          changeN={changeN}
-          onChanges={() => (sheet === 'changes' ? setLeaving(true) : openSheet('changes'))}
-          onStash={stashSimple}
-          stashes={stashes}
-          onStashOp={stashOp}
-          onStashSheet={() => openSheet('stash')}
-          track={curTrack && { upstream: curTrack.upstream, ...curTrack.track }}
-          onPull={doPull}
-          onPush={() => curTrack && setPushFor(branch)}
-          net={net?.kind ?? null}
-          status={status}
-        />
-      ) : status && (
+      {bar ? null : simple && repo ? simpleBottom : status && (
         <footer className="truncate px-4 py-1.25 text-small text-gray">{status}</footer>
       )}
       {(net || toast) && (

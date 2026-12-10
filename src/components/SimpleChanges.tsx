@@ -186,8 +186,8 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
 
   return (
     <>
-      {/* 제목 표시줄(top-9) 아래부터 아래 버튼 줄(--ga-bottom) 위까지 덮음. 버튼 줄(pull, push, stash)은 그대로 보이고 눌림. 닫기는 ✕ 와 Esc */}
-      <section ref={boxRef} role="dialog" aria-modal="true" aria-label={t('변경사항')} className={`fixed inset-x-0 top-9 bottom-(--ga-bottom) z-10 flex flex-col bg-surface ${leaving ? 'fx-sheet-down' : 'fx-sheet-up'}`}
+      {/* 제목 표시줄(--ga-sheet-top) 아래부터 아래 버튼 줄(--ga-bottom) 위까지 덮음. 버튼 줄(pull, push, stash)은 그대로 보이고 눌림. 닫기는 ✕ 와 Esc */}
+      <section ref={boxRef} role="dialog" aria-modal="true" aria-label={t('변경사항')} className={`fixed inset-x-0 top-(--ga-sheet-top) bottom-(--ga-bottom) z-10 flex flex-col bg-surface ${leaving ? 'fx-sheet-down' : 'fx-sheet-up'}`}
         onAnimationEnd={(e) => { if (e.target === e.currentTarget && e.animationName === 'fx-sheet-down') onGone(); }}>
         <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-2.5">
           <h2 className="m-0 text-body font-semibold">{t('변경')} {fileN}</h2>
