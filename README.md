@@ -54,7 +54,7 @@
   - 색 100개(색상 황금각 분산 × 밝기 3단계, 테마별 채도, 밝기): 새 레인은 시작 커밋 해시로, 브랜치 머리 커밋부터는 그 브랜치 이름으로 색을 골라 브랜치마다 다른 색(같은 커밋을 가리키는 브랜치끼리만 같은 색). 다른 브랜치, 살아 있는 레인이 쓴 색은 비켜 감, 새로고침해도 같은 색
   - 병합, 분기 곡선, 병합 커밋 빈 원, HEAD 강조
   - 포커스 모드: 선택 커밋의 조상, 자손만 강조, 나머지 흐림
-  - 키보드: commit 을 고른 상태에서 ↑, ↓ 로 위아래 줄로 선택 이동 (입력 칸 안이거나 창, 메뉴가 떠 있으면 무시)
+  - 키보드: commit 을 고른 상태에서 ↑, ↓ 로 위아래 줄로 선택 이동, PageUp 과 PageDown 은 10줄씩, Home 과 End 는 불러온 범위의 처음과 끝으로 (입력 칸 안이거나 창, 메뉴가 떠 있으면 무시)
   - 삭제된 브랜치 이름 복원: `Merge branch 'X'` 커밋 제목 기준
   - 모든 브랜치 / 현재 브랜치 전환, 400개씩 더 불러오기
   - 커밋 줄 우클릭 메뉴(두 화면 공통): 그 커밋의 로컬 branch checkout, 이 commit을 checkout(HEAD 분리, `switch --detach`), 현재 branch로 merge, 현재 branch를 이 commit 위로 rebase, 여기에 tag, 여기에서 새 branch, 현재 branch를 이 commit으로 reset(soft 또는 mixed, hard 는 없음), revert(`--no-edit`), cherry-pick, SHA 복사. 모두 명령을 보여 주는 확인 창 뒤 실행하고, merge, revert, cherry-pick 이 충돌로 멈추면 취소(`--abort`)할지 물음

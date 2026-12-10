@@ -240,14 +240,17 @@ export default function GraphView(p: Props) {
   }, [selected]);
 
   // ↑, ↓: 고른 commit 에서 위아래 줄로 선택을 옮김 (입력 칸 안이거나 창, 메뉴가 떠 있으면 무시. 맨 위의 'commit 안 한 변경' 줄로는 가지 않음)
+  // PageUp, PageDown 은 10줄씩, Home, End 는 불러온 범위의 처음과 끝으로
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      const step = ({ ArrowUp: -1, ArrowDown: 1, PageUp: -10, PageDown: 10, Home: -Infinity, End: Infinity } as Record<string, number>)[e.key];
+      if (step === undefined || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
       if ((e.target instanceof Element && e.target.closest('input, textarea, select')) || document.querySelector('[role="dialog"], [role="menu"], [data-diff-modal]')) return;
       const i = rows.findIndex((r) => r.commit.hash === selected);
-      const j = i + (e.key === 'ArrowDown' ? 1 : -1);
-      if (i < 0 || j < 0 || j >= rows.length || marks?.get(rows[j].commit.hash) === 'w') return;
+      let j = Math.min(rows.length - 1, Math.max(0, i + step));
+      if (marks?.get(rows[j].commit.hash) === 'w') j++;
+      if (i < 0 || j === i || j >= rows.length) return;
       e.preventDefault();
       onSelect(rows[j].commit.hash);
       listRef.current?.children[j]?.scrollIntoView({ block: 'nearest' });
