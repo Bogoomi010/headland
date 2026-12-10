@@ -575,6 +575,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     for (const pattern of patterns) if (!(await call('add_gitignore', t('무시'), { pattern }))) return done('');
     await done(t('.gitignore 에 {n}줄 추가', { n: patterns.length }));
   };
+  // 고른 파일만 stash (새 파일 포함). 그 파일의 stage 한 변경과 안 한 변경이 함께 들어감
+  const stashFiles = (es: Entry[]) => exec(['stash', 'push', '-u', '--', ...byFile(es).map((x) => x.file)], t('stash 저장'));
   // 여러 파일 선택 메뉴: 선택 전체에 할 수 있는 것만 (열기, 탐색기, 충돌 해결, 기록은 한 파일 전용)
   const onFilesMenu = (ev: Pt, es: Entry[], staged: boolean) => {
     const fs = es.map((x) => x.file);
@@ -589,6 +591,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         : { label: t('stage ({n}개)', { n }), onClick: () => exec(['add', '--', ...fs], t('{n}개 stage', { n })) },
       { sep: true },
       { label: t('경로 복사 ({n}개)', { n }), onClick: () => copy(fs.join('\n'), t('경로 {n}개 복사됨', { n })) },
+      { label: t('stash ({n}개)', { n }), onClick: () => stashFiles(es) },
       { sep: true },
       { label: t('변경 폐기 ({n}개)', { n }), danger: true, onClick: () => discardFiles(es) },
       { label: t('파일 삭제 ({n}개)', { n }), danger: true, onClick: () => deleteFiles(es) },
@@ -630,6 +633,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       { label: t('열기'), disabled: e.code === 'D', onClick: () => call('open_path', t('열기'), { rel: f }) },
       { label: t('탐색기에서 보기'), onClick: () => call('reveal_path', t('탐색기에서 보기'), { rel: f }) },
       { label: t('경로 복사'), onClick: () => copy(f, t('경로 복사됨: {path}', { path: f })) },
+      { label: t('stash'), onClick: () => stashFiles([e]) },
       { sep: true },
       { label: t('변경 폐기'), danger: true, onClick: () => discardFiles([e]) },
       { label: t('파일 삭제'), danger: true, disabled: e.code === 'D', onClick: () => deleteFiles([e]) },
@@ -1024,7 +1028,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         </Dialog>
       )}
       {repo && sheet === 'changes' && simple && (
-        <SimpleChanges repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} onClose={() => setLeaving(true)} leaving={leaving} onGone={() => { setLeaving(false); closeSheet(); }} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} resolveMenu={resolveMenu} />
+        <SimpleChanges repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} onClose={() => setLeaving(true)} leaving={leaving} onGone={() => { setLeaving(false); closeSheet(); }} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} resolveMenu={resolveMenu} onStash={stashFiles} />
       )}
       {repo && sheet === 'changes' && !simple && (
         <ChangesSheet repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />
