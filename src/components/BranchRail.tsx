@@ -108,6 +108,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
         type="search"
         value={q}
         spellCheck={false}
+        autoFocus={simple} // 심플 화면의 목록은 눌러서 여는 팝오버: 열자마자 바로 입력 (노멀 화면의 옆 기둥은 늘 떠 있어 포커스를 가져가지 않음)
         aria-label={t('이름으로 찾기')}
         placeholder={t('이름으로 찾기')}
         onChange={(e) => setQ(e.target.value)}
