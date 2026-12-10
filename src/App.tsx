@@ -476,7 +476,14 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     }, autoMin * 60_000);
     return () => window.clearInterval(id);
   }, [repo, autoMin]);
-  const doFetch = () => netExec('fetch', ['fetch', '--prune'], t('원격에서 fetch 중…'), t('fetch 완료'));
+  // 등록된 원격이 없는 저장소: fetch 는 아무것도 하지 않고 성공으로 끝나고, push 는 없는 origin 으로 가려다 실패함. 먼저 알림
+  const noRemote = async () => {
+    if (lines((await git(['remote'], true)) ?? '').length) return false;
+    setStatus(t('이 저장소에는 등록된 원격이 없습니다. 저장소 설정의 원격에서 추가하세요.'), true);
+    return true;
+  };
+  const doFetch = async () => { if (!(await noRemote())) await netExec('fetch', ['fetch', '--prune'], t('원격에서 fetch 중…'), t('fetch 완료')); };
+  const openPush = async (name: string) => { if (!(await noRemote())) setPushFor(name); };
   // 현재 브랜치의 원격 추적 정보 (분리된 HEAD 면 null)
   const curTrack = rail.local.find((i) => i.name === branch) ?? null;
   // 심플 화면의 동그라미 모양: 커밋 안 한 변경(w), push 안 한 커밋(u), pull 안 한 커밋(i). 추적 중인 원격 브랜치가 불러온 범위에 있을 때만
@@ -757,7 +764,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { ...fetchItem(r?.remote ?? rail.names[0] ?? 'origin'), disabled: !rail.names.length }, // 등록된 원격이 없으면 받아 올 곳이 없음
         { label: up ? t('pull {upstream} (추적됨)', { upstream: up }) : t('pull (추적 중인 원격 없음)'), disabled: !up || !isCur, onClick: doPull },
         { label: up ? t('{upstream} 로 push (추적됨)', { upstream: up }) : t('push (추적 중인 원격 없음)'), disabled: !up, onClick: () => { if (r && confirm(t('{name} → {upstream} 로 push 할까요?\n\ngit push {remote} {name}:{branch}', { name, upstream: up, remote: r.remote, branch: r.branch }))) doPush(pushArgs(name, { kind: 'pick', remoteBranch: up }, r.remote, tags)); } },
-        { label: t('push…'), onClick: () => setPushFor(name) },
+        { label: t('push…'), onClick: () => openPush(name) },
         { label: t('원격 branch 추적'), sub: [
           ...rail.remote.map((rb): MenuItem => ({ label: rb === up ? `${rb}  ✓` : rb, disabled: rb === up, onClick: () => exec(['branch', '-u', rb, name], t('{name} → {upstream} 추적', { name, upstream: rb })) })),
           ...(it?.upstream ? [{ sep: true } as MenuItem, { label: t('추적 해제'), onClick: () => exec(['branch', '--unset-upstream', name], t('{name} 추적 해제', { name })) }] : []),
@@ -1094,7 +1101,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onStashSheet={() => openSheet('stash')}
           track={curTrack && { upstream: curTrack.upstream, ...curTrack.track }}
           onPull={doPull}
-          onPush={() => curTrack && setPushFor(branch)}
+          onPush={() => curTrack && openPush(branch)}
           net={net?.kind ?? null}
           status={status}
           down={bar}
@@ -1139,7 +1146,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         onReload={() => refresh()}
         onFetch={doFetch}
         track={curTrack && { upstream: curTrack.upstream, ...curTrack.track }}
-        onPush={() => curTrack && setPushFor(branch)}
+        onPush={() => curTrack && openPush(branch)}
         onPull={doPull}
         onSheet={openSheet}
         onAction={onAction}

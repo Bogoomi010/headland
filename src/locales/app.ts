@@ -190,6 +190,7 @@ export default {
     '이 commit의 변경은 이미 현재 branch에 들어 있어 가져올 것이 없습니다.': 'The change in this commit is already on the current branch, so there is nothing to bring in.',
     '이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.': 'A file staged as a rename cannot be stashed on its own (the deletion of the old name stays staged and conflicts when the stash is applied). Stash everything from the stash window instead.',
     '100 MB가 넘는 파일이 commit에 들어 있습니다.\n\n{files}\n\nGitHub을 비롯한 여러 원격은 이런 파일이 든 push를 거부하고, commit한 뒤에는 기록에서 빼기가 번거롭습니다.\n\n그래도 commit할까요?': 'This commit includes files larger than 100 MB.\n\n{files}\n\nGitHub and many other remotes reject a push that contains such files, and removing them from history after the commit is tedious.\n\nCommit anyway?',
+    '이 저장소에는 등록된 원격이 없습니다. 저장소 설정의 원격에서 추가하세요.': 'This repository has no remotes. Add one under Remotes in the repository settings.',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -379,6 +380,7 @@ export default {
     '이 commit의 변경은 이미 현재 branch에 들어 있어 가져올 것이 없습니다.': 'この commit の変更はすでに現在の branch に入っているため、取り込むものがありません。',
     '이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.': '名前を変更して stage したファイルは個別に stash できません (古い名前の削除が stage されたまま残り、取り出すときに衝突します)。stash 画面で全体を stash してください。',
     '100 MB가 넘는 파일이 commit에 들어 있습니다.\n\n{files}\n\nGitHub을 비롯한 여러 원격은 이런 파일이 든 push를 거부하고, commit한 뒤에는 기록에서 빼기가 번거롭습니다.\n\n그래도 commit할까요?': '100 MB を超えるファイルが commit に含まれています。\n\n{files}\n\nGitHub をはじめ多くのリモートはこのようなファイルを含む push を拒否し、commit した後で履歴から取り除くのは手間がかかります。\n\nそれでも commit しますか？',
+    '이 저장소에는 등록된 원격이 없습니다. 저장소 설정의 원격에서 추가하세요.': 'このリポジトリにはリモートが登録されていません。リポジトリ設定のリモートで追加してください。',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -568,5 +570,6 @@ export default {
     '이 commit의 변경은 이미 현재 branch에 들어 있어 가져올 것이 없습니다.': '此 commit 的更改已在当前 branch 中，没有可取入的内容。',
     '이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.': '以重命名方式 stage 的文件不能单独 stash（旧名称的删除仍保持 stage 状态，取出时会冲突）。请在 stash 窗口中 stash 全部更改。',
     '100 MB가 넘는 파일이 commit에 들어 있습니다.\n\n{files}\n\nGitHub을 비롯한 여러 원격은 이런 파일이 든 push를 거부하고, commit한 뒤에는 기록에서 빼기가 번거롭습니다.\n\n그래도 commit할까요?': '此 commit 中包含超过 100 MB 的文件。\n\n{files}\n\nGitHub 等许多远程仓库会拒绝包含此类文件的 push，而且 commit 之后再从历史中移除很麻烦。\n\n仍要 commit 吗？',
+    '이 저장소에는 등록된 원격이 없습니다. 저장소 설정의 원격에서 추가하세요.': '此仓库没有已登记的远程。请在仓库设置的远程中添加。',
   },
 } satisfies LocalePart;
