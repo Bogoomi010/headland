@@ -91,7 +91,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
     const rem = rows.filter((r) => r.remote && sel.has(r.name)).map((r) => r.name);
     if (!loc.length && !rem.length) return setErr(t('지울 branch를 고르세요'));
     const msg = [loc.length && t('로컬 {n}개: {list}', { n: loc.length, list: loc.join(', ') }), rem.length && t('원격 {n}개 (서버에서 삭제): {list}', { n: rem.length, list: rem.join(', ') })].filter(Boolean).join('\n');
-    if (!confirm(`${t('branch를 삭제할까요?')}${force ? ` ${t('(강제)')}` : ''}\n\n${msg}\n\n${t('원격 branch 삭제는 다른 사람에게도 바로 반영됩니다.')}`)) return;
+    if (!confirm(`${t('branch를 삭제할까요?')}${force ? ` ${t('(강제)')}` : ''}\n\n${msg}${rem.length ? `\n\n${t('원격 branch 삭제는 다른 사람에게도 바로 반영됩니다.')}` : ''}`)) return;
     setBusy(true);
     let ok = true;
     if (loc.length) {
