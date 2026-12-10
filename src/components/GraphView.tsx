@@ -154,19 +154,21 @@ export default function GraphView(p: Props) {
   // 점선: 커밋 안 한 변경과 pull 안 한 커밋에서 내려가는 선
   const marks = p.marks;
   const edgeDash = useMemo(() => rows.map((r) => r.edges.map((e) => { const m = marks?.get(e.child ?? ''); return m === 'w' || m === 'i' ? '1' : '0'; }).join('')), [rows, marks]);
-  // 심플 화면: 끝 가까이 내리면 더 불러옴 (같은 개수에서는 한 번만)
-  const asked = useRef(0);
+  // 심플 화면: 끝 가까이 내리면 더 불러옴 (불러오는 중의 거듭된 요청은 App 의 onMore 가 거름)
   const onScroll = p.bar === undefined ? undefined : () => {
     const box = scrollRef.current;
-    if (!box || !p.hasMore || asked.current === rows.length || box.scrollTop + box.clientHeight < box.scrollHeight - 240) return;
-    asked.current = rows.length;
+    if (!box || !p.hasMore || box.scrollTop + box.clientHeight < box.scrollHeight - 240) return;
     p.onMore();
   };
 
+  // 이동 요청 하나에 한 번만: rows 는 새로고침마다 바뀌므로, 이미 옮긴 요청으로 다시 옮기면 사용자가 내려 둔 목록이 옛 자리로 되돌아감
+  const scrolled = useRef(0);
   useEffect(() => {
-    if (!scrollReq) return;
+    if (!scrollReq || scrolled.current === scrollReq.n) return;
     const i = rows.findIndex((r) => r.commit.hash === scrollReq.hash);
-    if (i >= 0) listRef.current?.children[i]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (i < 0) return;
+    scrolled.current = scrollReq.n;
+    listRef.current?.children[i]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [scrollReq, rows]);
 
   // fx 이동: 스크롤이 멈춘 뒤 beam 1.4초 (이미 보이는 행이면 바로)
@@ -246,7 +248,7 @@ export default function GraphView(p: Props) {
     const onKey = (e: KeyboardEvent) => {
       const step = ({ ArrowUp: -1, ArrowDown: 1, PageUp: -10, PageDown: 10, Home: -Infinity, End: Infinity } as Record<string, number>)[e.key];
       if (step === undefined || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
-      if ((e.target instanceof Element && e.target.closest('input, textarea, select')) || document.querySelector('[role="dialog"], [role="menu"], [data-diff-modal]')) return;
+      if ((e.target instanceof Element && e.target.closest('input, textarea, select')) || document.querySelector('[role="dialog"], [role="menu"], [data-diff-modal], [data-diff-side]')) return;
       const i = rows.findIndex((r) => r.commit.hash === selected);
       let j = Math.min(rows.length - 1, Math.max(0, i + step));
       if (marks?.get(rows[j].commit.hash) === 'w') j++;

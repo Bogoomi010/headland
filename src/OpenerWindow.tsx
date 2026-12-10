@@ -7,7 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import StartScreen from './components/StartScreen';
 import { loadRecent, rootOrInit, saveRecent, samePath } from './lib/repos';
 import { inView, loadView, useRepoAuthors } from './lib/authors';
-import { t } from './i18n';
+import { t, tx } from './i18n';
 
 export default function OpenerWindow() {
   const [recent, setRecent] = useState(loadRecent);
@@ -33,7 +33,7 @@ export default function OpenerWindow() {
       close();
       return true;
     } catch (e) {
-      setNote({ msg: String(e).trim(), err: true });
+      setNote({ msg: tx(String(e).trim()), err: true });
       return false;
     }
   };
@@ -51,7 +51,7 @@ export default function OpenerWindow() {
         <span data-tauri-drag-region className="flex-1 self-stretch font-display text-[12.5px] leading-9 font-semibold">{t('저장소 열기')}</span>
         <button type="button" title={t('닫기 (Esc)')} aria-label={t('닫기 (Esc)')} onClick={close} className="grid h-9 w-11.5 flex-none place-items-center text-ink transition-colors hover:bg-fill">✕</button>
       </div>
-      <StartScreen win recent={recent.filter((p) => inView(authors, view, p))} report={(msg, err) => setNote({ msg, err: !!err })} onOpen={onOpen} onRemoveRecent={onRemoveRecent} onHold={(v) => { hold.current = v; }} />
+      <StartScreen win recent={recent.filter((p) => inView(authors, view, p))} report={(msg, err) => setNote({ msg: tx(msg), err: !!err })} onOpen={onOpen} onRemoveRecent={onRemoveRecent} onHold={(v) => { hold.current = v; }} />
       {note && <div role="status" className={`flex-none border-t border-line px-4 py-2 text-small break-all ${note.err ? 'text-danger' : 'text-gray'}`}>{note.msg}</div>}
     </div>
   );

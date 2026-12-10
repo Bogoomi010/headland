@@ -1,5 +1,6 @@
 // node src/i18n.check.ts — 다국어 누락 검사
 // 1) t('…') 키마다 en/ja/zh 번역이 있는지  2) t() 밖에 남은 한국어 문자열(주석, locales 제외)  3) 번역의 {자리} 이름이 원문과 같은지
+// 4) Rust 쪽(src-tauri/src/*.rs) 한국어 오류 문장이 tx() 로 번역되는지
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,10 +68,27 @@ for (const [k, f] of keys) for (const l of LANGS) {
   else if (vars(v) !== vars(k)) badVars.push(`${l} ${f}: ${k} → ${v}`);
 }
 
+// Rust 오류 문장: 시험 코드(#[cfg(test)] 뒤)와 주석은 빼고, format 자리({…})에 아무 값이나 넣어 tx() 가 옮기는지 봄
+// ponytail: `{0}` 처럼 같은 값을 두 번 쓰는 문장(rm, clean 의 형태 안내)은 값마다 키가 따로라 건너뜀
+const rustTx = makeTx(dict.en);
+const rustMiss: string[] = [];
+const rsDir = path.join(root, '..', 'src-tauri', 'src');
+for (const f of fs.readdirSync(rsDir).filter((x) => x.endsWith('.rs'))) {
+  fs.readFileSync(path.join(rsDir, f), 'utf8').split('#[cfg(test)]')[0].split(/\r?\n/).forEach((line, i) => {
+    for (const m of line.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {
+      const s = m[1];
+      if (!/[가-힣]/.test(s) || s.includes('{0}') || line.slice(0, m.index).includes('//')) continue;
+      const sample = s.replace(/\{[^}]*\}/g, 'X').replace(/\\n/g, '\n').replace(/\\"/g, '"');
+      if (rustTx(sample) === sample) rustMiss.push(`${f}:${i + 1}: ${s}`);
+    }
+  });
+}
+
 const show = (title: string, xs: string[]) => { if (xs.length) console.log(`\n${title} ${xs.length}\n` + xs.slice(0, 200).join('\n')); };
 show('번역 없음', missing);
 show('파일끼리 번역 다름', clash);
 show('{자리} 불일치', badVars);
 show('t() 밖 한국어', raw);
-console.log(`\n키 ${keys.size}개, 번역 없음 ${missing.length}, 자리 불일치 ${badVars.length}, 파일끼리 다름 ${clash.length}, t() 밖 한국어 ${raw.length}`);
-if (missing.length || badVars.length || clash.length) process.exit(1);
+show('번역 없는 Rust 문장', rustMiss);
+console.log(`\n키 ${keys.size}개, 번역 없음 ${missing.length}, 자리 불일치 ${badVars.length}, 파일끼리 다름 ${clash.length}, t() 밖 한국어 ${raw.length}, 번역 없는 Rust 문장 ${rustMiss.length}`);
+if (missing.length || badVars.length || clash.length || rustMiss.length) process.exit(1);

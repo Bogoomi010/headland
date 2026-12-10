@@ -131,7 +131,9 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
       {cur && !modal && (
         // 시트와 같은 모양: 상세 패널(--ga-right) 왼쪽 영역을 어둡게 덮고 그 오른쪽 끝에 패널을 붙임. 어두운 곳을 누르면 닫힘
         // --sheet-w 는 패널이 남는 폭을 계산할 때 씀
+        // data-diff-side: 떠 있는 동안 히스토리의 화살표 이동을 멈춤 (선택이 옮겨 가면 보던 변경 내용이 닫힘)
         <div
+          data-diff-side
           style={{ ['--sheet-w' as string]: 'var(--ga-right)' } as CSSProperties}
           className="fixed top-(--ga-top) right-(--ga-right) bottom-(--ga-bottom) left-0 z-10 flex animate-fade justify-end bg-black/35"
           onClick={(e) => { if (e.target === e.currentTarget) setCur(null); }}

@@ -393,7 +393,7 @@ fn look(ex: HWND) {
             // 버림: 그새 더 새 확인이 시작됨, 떨어졌거나 다른 창에 붙음, 같은 저장소 안에서 폴더만 옮김
             if LOOK.get() != n || DOCK.get().is_none_or(|d| d.explorer.0 as isize != ex) || ROOT.with_borrow(|r| *r == root) { return; }
             ROOT.set(root.clone());
-            let _ = app.emit_to("main", "opener-open", root); // 저장소 열기 창이 쓰는 것과 같은 입구
+            let _ = app.emit_to("main", "dock-open", root); // 저장소 열기 창의 opener-open 과 같은 일을 하되, 창이 떠 있으면 받지 않음
         });
     });
 }

@@ -57,6 +57,9 @@ export default {
     '.gitignore 가 바깥에서 바뀌었습니다. 다시 불러온 뒤 고치세요.': 'This .gitignore was changed outside the app. Reload it, then edit.',
     '충돌 내용이 그사이 바뀌었습니다. 창을 다시 연 뒤 고르세요.': 'The conflict changed in the meantime. Reopen the window and pick again.',
     '허용되지 않은 worktree 사용': 'This worktree command is not allowed',
+    '저장소 밖 경로는 비교할 수 없습니다': 'Paths outside the repository cannot be compared',
+    '변경 내용이 그사이 바뀌었습니다. 다시 고른 뒤 실행하세요.': 'The changes were modified in the meantime. Pick again and retry.',
+    '변경 구간 머리를 읽지 못했습니다': 'Could not read the hunk header',
   },
   ja: {
     '설정 폴더를 찾지 못했습니다': '設定フォルダーが見つかりません',
@@ -113,6 +116,9 @@ export default {
     '.gitignore 가 바깥에서 바뀌었습니다. 다시 불러온 뒤 고치세요.': '.gitignore がアプリの外で変更されました。再読み込みしてから編集してください。',
     '충돌 내용이 그사이 바뀌었습니다. 창을 다시 연 뒤 고르세요.': '競合の内容がその間に変わりました。ウィンドウを開き直して選んでください。',
     '허용되지 않은 worktree 사용': 'この worktree コマンドは使用できません',
+    '저장소 밖 경로는 비교할 수 없습니다': 'リポジトリの外のパスは比較できません',
+    '변경 내용이 그사이 바뀌었습니다. 다시 고른 뒤 실행하세요.': '変更内容がその間に変わりました。選び直してから実行してください。',
+    '변경 구간 머리를 읽지 못했습니다': '変更区間のヘッダーを読み取れませんでした',
   },
   zh: {
     '설정 폴더를 찾지 못했습니다': '找不到设置文件夹',
@@ -169,5 +175,8 @@ export default {
     '.gitignore 가 바깥에서 바뀌었습니다. 다시 불러온 뒤 고치세요.': '.gitignore 已在应用外被修改。请重新加载后再编辑。',
     '충돌 내용이 그사이 바뀌었습니다. 창을 다시 연 뒤 고르세요.': '冲突内容在此期间已更改。请重新打开窗口后再选择。',
     '허용되지 않은 worktree 사용': '不允许此 worktree 命令',
+    '저장소 밖 경로는 비교할 수 없습니다': '无法比较仓库之外的路径',
+    '변경 내용이 그사이 바뀌었습니다. 다시 고른 뒤 실행하세요.': '更改内容在此期间已变化。请重新选择后再执行。',
+    '변경 구간 머리를 읽지 못했습니다': '无法读取更改区段的标头',
   },
 } satisfies LocalePart;

@@ -92,6 +92,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [allBranches, setAllBranches] = useState(true);
   const [limit, setLimit] = useState(PAGE);
   const [scrollReq, setScrollReq] = useState<ScrollReq | null>(null);
+  const [head, setHead] = useState<string | null>(null); // HEAD 의 commit (없으면 null: 갓 만든 저장소)
   const [sheet, setSheet] = useState<'changes' | 'stash' | null>(null);
   const [msg, setMsg] = useState('');
   const [status, setStatusText] = useState('');
@@ -107,6 +108,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const setStatus = useCallback((text: string, err = false) => {
     clearTimeout(statusTimer.current);
     if (err) {
+      text = tx(text); // Rust 쪽 '<제목>: <내용>' 문장은 통째로 옮겨야 제목도 현재 언어가 됨
       const m = /^([^\n:：]{1,60})[:：]\s*([\s\S]*)$/.exec(text);
       setErrDlg({ title: m ? m[1] : t('작업 실패'), body: tx((m ? m[2] : text).trim()) });
       text = '';
@@ -206,7 +208,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (live.current.repo !== r) return;
     setTags(tagNames);
     await loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요
-    const [nStaged] = await Promise.all([loadChangesN(), loadStashes(), loadLog()]);
+    const [nStaged, hd] = await Promise.all([loadChangesN(), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog()]);
+    if (live.current.repo === r) setHead(hd?.trim() || null);
     // merge --squash 뒤: git 이 준비해 둔 메시지(가져온 commit 들의 목록)를 빈 commit 메시지 칸에 한 번만 채움.
     // stage 된 변경이 있을 때만: squash 를 폐기해도 git 은 .git/SQUASH_MSG 를 남겨 두므로, 그 뒤의 상관없는 commit 에 채워지지 않게
     if (live.current.repo !== r) return;
@@ -325,6 +328,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const subs = [
       getCurrentWindow().onFocusChanged(({ payload: on }) => { if (on) emitTo('opener', 'opener-close').catch(() => {}); }),
       listen<string>('opener-open', (e) => { openRepo(e.payload); }),
+      // 붙어 있는 탐색기를 따라 여는 것: 창이 떠 있으면 받지 않음 (확인을 기다리는 동작이 다른 저장소에 적용되지 않게, 끌어다 놓기와 같음)
+      listen<string>('dock-open', (e) => { if (!document.querySelector('[role="dialog"]')) openRepo(e.payload); }),
       listen('opener-recent', () => { const r = loadRecent(); live.current.recent = r; setRecentState(r); }),
     ];
     return () => { subs.forEach((s) => s.then((f) => f())); };
@@ -428,7 +433,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setScrollReq((s) => ({ hash: target, n: (s?.n ?? 0) + 1, fx: true }));
   };
 
-  const headHash = useMemo(() => commits.find((c) => c.refs.includes('HEAD'))?.hash ?? null, [commits]);
+  // 불러온 commit 에 HEAD 표시가 있으면 그것(목록과 늘 맞음), 없으면 git 에 물은 값(HEAD 가 불러온 범위 밖)
+  const headHash = useMemo(() => commits.find((c) => c.refs.includes('HEAD'))?.hash ?? head, [commits, head]);
   const changeN = useMemo(() => (changes ? new Set([...changes.staged, ...changes.unstaged].map((e) => e.file)).size : 0), [changes]);
   // 심플 화면: 커밋 안 한 변경을 HEAD 위의 가짜 커밋 한 줄로 그림 (레인 배치는 layout 이 그대로 처리)
   const viewCommits = useMemo<Commit[]>(() => (simple && changeN
@@ -1235,7 +1241,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           hasMore={commits.length >= limit}
           allBranches={allBranches}
           onScope={setScope}
-          onMore={() => { live.current.limit += PAGE; setLimit(live.current.limit); loadLog(); }}
+          onMore={() => { if (live.current.limit > commits.length) return; live.current.limit += PAGE; setLimit(live.current.limit); loadLog(); }}
           onSelect={simple ? pickRow : select}
           onHover={hover}
           search={search}

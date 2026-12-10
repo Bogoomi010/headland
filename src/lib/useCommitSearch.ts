@@ -43,8 +43,8 @@ export function useCommitSearch({ commits, rows, git, limit, allBranches, select
     const path = applied.split(String.fromCharCode(92)).join('/');
     const where = mode === 'file' ? ['--follow', '--', /[*?]/.test(path) ? `:(top)${path}` : path] : [];
     const args = allBranches
-      ? ['log', '--exclude=refs/stash', '--all', '--format=%H', '-n', String(limit), ...what, ...where]
-      : ['log', '--format=%H', '-n', String(limit), ...what, 'HEAD', ...where];
+      ? ['log', '--exclude=refs/stash', '--all', '--topo-order', '--format=%H', '-n', String(limit), ...what, ...where]
+      : ['log', '--topo-order', '--format=%H', '-n', String(limit), ...what, 'HEAD', ...where]; // --topo-order: 히스토리와 같은 순서. 날짜 순서로 자르면 일치가 limit 보다 많을 때 불러온 commit 의 일치가 빠짐
     git(args).then((out) => { if (live && out !== null) setFileHits({ key: fileKey, hashes: new Set(lines(out)) }); });
     return () => { live = false; };
   }, [fileKey, commits]);
@@ -52,9 +52,9 @@ export function useCommitSearch({ commits, rows, git, limit, allBranches, select
   const matches = useMemo(() => {
     if (!applied) return new Set<string>();
     if (mode === 'text') return matchCommits(commits, applied);
-    const hit = fileHits?.hashes;
+    const hit = fileHits?.key === fileKey ? fileHits.hashes : undefined; // 옛 검색어의 결과는 쓰지 않음
     return new Set(hit ? commits.filter((c) => hit.has(c.hash)).map((c) => c.hash) : []);
-  }, [commits, applied, mode, fileHits]);
+  }, [commits, applied, mode, fileHits, fileKey]);
   const order = useMemo(() => rows.filter((r) => matches.has(r.commit.hash)).map((r) => r.commit.hash), [rows, matches]);
 
   const onStep = (dir: 1 | -1) => {
