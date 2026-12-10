@@ -228,7 +228,7 @@ export default {
     '새 worktree': 'New worktree',
     'worktree 만들기': 'Create worktree',
     '이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.': 'Checks this branch out into a separate folder. Your work in the current folder stays as it is, and you can work on this branch in that folder.',
-    '원격 branch가 삭제된 로컬 branch가 {n}개 있습니다. 서버에서 merge가 끝나 지워진 작업일 수 있습니다.': '{n} local branches have lost their remote branch. They may be work that was merged and deleted on the server.',
+    '원격 branch가 삭제된 로컬 branch가 {n}개 있습니다. 서버에서 merge가 끝나 지워진 작업일 수 있습니다.': 'Local branches whose remote branch was deleted: {n}. They may be work that was merged and deleted on the server.',
     '{n}개 선택': 'Select {n}',
   },
   ja: {
