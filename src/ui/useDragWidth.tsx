@@ -26,7 +26,7 @@ export function useDragWidth(key: string, def: number, min: number, max: () => n
       aria-valuenow={width}
       aria-valuemin={min}
       tabIndex={0}
-      title={top ? t('드래그해서 높이 조절, 더블클릭으로 기본값') : t('드래그해서 너비 조절 · 더블클릭으로 기본값')}
+      title={top ? t('드래그해서 높이 조절, 더블클릭으로 기본값') : t('드래그해서 너비 조절, 더블클릭으로 기본값')}
       onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);

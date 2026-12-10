@@ -1,5 +1,5 @@
 // node src/i18n.check.ts — 다국어 누락 검사
-// 1) t('…') 키마다 en/ja/zh 번역이 있는지  2) t() 밖에 남은 한국어 문자열(주석·locales 제외)  3) 번역의 {자리} 이름이 원문과 같은지
+// 1) t('…') 키마다 en/ja/zh 번역이 있는지  2) t() 밖에 남은 한국어 문자열(주석, locales 제외)  3) 번역의 {자리} 이름이 원문과 같은지
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';

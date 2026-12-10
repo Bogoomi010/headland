@@ -1,4 +1,4 @@
-// 스태시 시트: 새 스태시 저장, 목록, 선택한 스태시의 파일/변경 내용, 적용·꺼내기·삭제
+// 스태시 시트: 새 스태시 저장, 목록, 선택한 스태시의 파일/변경 내용, 적용, 꺼내기, 삭제
 import { useEffect, useRef, useState } from 'react';
 import { lines, relTime, type Git, type Report } from '../lib/git';
 import { parseNumstat, type Stat } from '../lib/changes';

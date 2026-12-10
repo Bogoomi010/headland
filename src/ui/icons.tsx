@@ -1,4 +1,4 @@
-// 레일·ref 알약이 함께 쓰는 인라인 SVG 아이콘 (색은 currentColor)
+// 레일, ref 알약이 함께 쓰는 인라인 SVG 아이콘 (색은 currentColor)
 import type { ReactNode } from 'react';
 type P = { size?: number; className?: string };
 const base = (size: number) => ({ viewBox: '0 0 16 16', width: size, height: size, fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const });

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
-  <!-- GitAssist 앱 아이콘 원본 (3D-B1: 이니셜 B = 세로 줄기 + 분기·병합 브랜치, 커밋 점 3개) -->
+  <!-- GitAssist 앱 아이콘 원본 (3D-B1: 이니셜 B = 세로 줄기 + 분기, 병합 브랜치, 커밋 점 3개) -->
   <!-- 아이콘 세트 재생성: yarn tauri icon src-tauri/icons/source/gitassist.svg -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">

@@ -162,14 +162,14 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setSelectedHash((h) => (h && !cs.some((c) => c.hash === h) ? null : h));
   }, [setStatus]);
 
-  // auto: 파일 감시에 의한 자동 새로고침 (상태줄·워크플로 입력은 건드리지 않음)
+  // auto: 파일 감시에 의한 자동 새로고침 (상태줄, 워크플로 입력은 건드리지 않음)
   const refresh = useCallback(async (opts?: { auto?: boolean }) => {
     const { repo: r } = live.current;
     if (!r) return;
     const auto = opts?.auto === true;
     if (!auto) setStatus('');
     const b = ((await git(['branch', '--show-current'])) ?? '').trim();
-    // 브랜치 전환 감지: 같은 저장소에서 이전 비어있지 않은 이름과 달라졌을 때만 (첫 로드·탭 전환 제외)
+    // 브랜치 전환 감지: 같은 저장소에서 이전 비어있지 않은 이름과 달라졌을 때만 (첫 로드, 탭 전환 제외)
     const pb = prevBranch.current;
     const changed = pb.repo === r && !!pb.name && !!b && pb.name !== b;
     prevBranch.current = { repo: r, name: b || (pb.repo === r ? pb.name : '') };
@@ -180,7 +180,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     await loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요
     await Promise.all([loadChanges(), loadStashes(), loadLog()]);
     setLoaded(true);
-    if (changed) setBfx((x) => ({ ...x, settle: x.settle + 1 })); // 그래프·사이드바 데이터가 갱신된 뒤 스크롤/하이라이트
+    if (changed) setBfx((x) => ({ ...x, settle: x.settle + 1 })); // 그래프, 사이드바 데이터가 갱신된 뒤 스크롤/하이라이트
     watch.current.last = Date.now();
   }, [git, setStatus, loadRail, loadChanges, loadStashes, loadLog]);
 
@@ -293,7 +293,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const closeTab = (path: string) => {
     const idx = live.current.tabs.findIndex((t) => samePath(t.path, path));
     if (idx < 0) return;
-    if (!confirm(t("'{name}' 저장소를 닫을까요?\n\n{path}\n\n목록에서만 빠지고 폴더·파일은 지우지 않습니다.", { name: live.current.tabs[idx].name, path }))) return;
+    if (!confirm(t("'{name}' 저장소를 닫을까요?\n\n{path}\n\n목록에서만 빠지고 폴더, 파일은 지우지 않습니다.", { name: live.current.tabs[idx].name, path }))) return;
     const rest = live.current.tabs.filter((_, i) => i !== idx);
     setTabs(rest);
     if (!samePath(path, live.current.repo)) return;
@@ -323,7 +323,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
 
   const removeRecent = (path: string) => {
-    if (!confirm(t('최근 저장소 목록에서 제거할까요?\n\n{path}\n\n폴더·파일은 지우지 않습니다.', { path }))) return;
+    if (!confirm(t('최근 저장소 목록에서 제거할까요?\n\n{path}\n\n폴더, 파일은 지우지 않습니다.', { path }))) return;
     setRecent(live.current.recent.filter((p) => !samePath(p, path)));
   };
 
@@ -502,7 +502,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (a === 'discard') loadChanges();
     setDlg(a === 'branch' ? { k: 'branch', tab: 'new' } : a === 'merge' ? { k: 'merge', src: '' } : { k: a });
   };
-  // 폐기 목록: 스테이징·작업 중 변경을 파일 단위로 합침
+  // 폐기 목록: 스테이징, 작업 중 변경을 파일 단위로 합침
   const discardEntries = useMemo(() => {
     const m = new Map<string, { file: string; code: string; untracked: boolean }>();
     for (const e of [...(changes?.staged ?? []), ...(changes?.unstaged ?? [])]) if (!m.has(e.file)) m.set(e.file, e);

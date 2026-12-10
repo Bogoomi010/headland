@@ -105,7 +105,7 @@ type Props = Omit<Opts, 'date' | 'pills' | 'tight'> & {
   rows: Row[];
   maxLanes: number;
   headHash: string | null;
-  settleTick: number; // 브랜치 전환 후 데이터 갱신이 끝날 때마다 증가 (HEAD 행 스크롤·하이라이트 트리거)
+  settleTick: number; // 브랜치 전환 후 데이터 갱신이 끝날 때마다 증가 (HEAD 행 스크롤, 하이라이트 트리거)
   selected: string | null;
   focus: FocusInfo | null;
   scrollReq: ScrollReq | null;
@@ -138,7 +138,7 @@ export default function GraphView(p: Props) {
 
   // 포커스(조상+자손) 밖은 흐리게. 선은 양끝이 모두 포커스 안이거나 불러온 범위 밖으로 나가는 경우만 진하게
   // 검색 중이면 일치한 커밋이 포커스를 대신함 (검색이 선택 포커스보다 우선)
-  // 브랜치 지도에서 이동한 직후 잠깐(beam): 그 브랜치의 첫 부모 줄기만 굵게, 나머지는 흐리게 (포커스·검색보다 우선)
+  // 브랜치 지도에서 이동한 직후 잠깐(beam): 그 브랜치의 첫 부모 줄기만 굵게, 나머지는 흐리게 (포커스, 검색보다 우선)
   const [beam, setBeam] = useState<Beam | null>(null);
   const dimSet = beam?.chain ?? (search.active ? search.matches : focus?.set ?? null);
   const { edgeDim, dotDim } = useMemo(() => {
@@ -359,7 +359,7 @@ export default function GraphView(p: Props) {
               value={search.q}
               spellCheck={false}
               aria-label={t('commit 검색')}
-              placeholder={search.mode === 'text' ? t('commit 검색 — 메시지·작성자·해시') : t('파일 경로 — 예: src/App.tsx')}
+              placeholder={search.mode === 'text' ? t('commit 검색 — 메시지, 작성자, 해시') : t('파일 경로 — 예: src/App.tsx')}
               onChange={(e) => search.onQ(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') { e.preventDefault(); search.onStep(e.shiftKey ? -1 : 1); }
@@ -444,7 +444,7 @@ export default function GraphView(p: Props) {
       </div>
       {focus && (
         <div className="pointer-events-none absolute right-[calc(var(--ga-side,0px)+1rem)] bottom-[calc(var(--ga-under,0px)+0.875rem)] rounded-card border border-line bg-surface/90 px-3 py-2 text-small text-ink shadow-subtle backdrop-blur-sm">
-          {t('선택: {label} · 조상 {anc} · 자손 {desc}', { label: focus.label, anc: focus.anc, desc: focus.desc })}
+          {t('선택: {label}, 조상 {anc}, 자손 {desc}', { label: focus.label, anc: focus.anc, desc: focus.desc })}
         </div>
       )}
     </main>

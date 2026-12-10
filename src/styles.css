@@ -81,7 +81,7 @@
   animation: fx-flash 1.2s ease-out forwards;
 }
 
-/* 원격 작업(fetch·pull·push) 진행: 버튼·알림 스피너, 상단 바 아래 오가는 진행 줄 */
+/* 원격 작업(fetch, pull, push) 진행: 버튼, 알림 스피너, 상단 바 아래 오가는 진행 줄 */
 @keyframes fx-spin { to { transform: rotate(360deg); } }
 .fx-spin {
   display: inline-block;
@@ -181,7 +181,7 @@ html.ghost-win, html.ghost-win body { background: transparent; }
 @keyframes fx-dock-in { from { opacity: 0; transform: translate(var(--dock-dx, 0), var(--dock-dy, 0)); } }
 .fx-dock-in { animation: fx-dock-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) 240ms both; }
 
-/* 동작 줄이기: 모션은 모두 끄고 정적 강조(링·막대·배경 틴트)만 남김 */
+/* 동작 줄이기: 모션은 모두 끄고 정적 강조(링, 막대, 배경 틴트)만 남김 */
 @media (prefers-reduced-motion: reduce) {
   .fx-spin { animation: none; border-right-color: currentColor; opacity: 0.6; }
   .fx-progress::after { animation: none; left: 0; width: 100%; opacity: 0.6; }

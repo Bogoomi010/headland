@@ -60,7 +60,7 @@ function buildZone(staged: boolean, entries: Entry[], stats: StatMap, s: SortSta
         if (x !== prev) {
           let n = 0;
           while (i + n < sorted.length && extOf(sorted[i + n].file) === x) n++;
-          items.push({ kind: 'ext', text: `${x ? '.' + x : t('확장자 없음')} · ${n}` });
+          items.push({ kind: 'ext', text: `${x ? '.' + x : t('확장자 없음')} (${n})` });
           prev = x;
         }
       }
@@ -285,7 +285,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
               onChange={(k) => applySort(sort.key === k ? { key: k, asc: !sort.asc } : { key: k, asc: k !== 'change' })}
               items={(Object.keys(SORT_LABEL) as SortKey[]).map((k) => ({
                 key: k,
-                title: t('{by}순으로 정렬 · 다시 누르면 순서 반대로', { by: t(SORT_LABEL[k]) }),
+                title: t('{by}순으로 정렬, 다시 누르면 순서 반대로', { by: t(SORT_LABEL[k]) }),
                 sort: sort.asc ? 'ascending' : 'descending',
                 label: <>{t(SORT_LABEL[k])}<span className="text-silver">{sort.key === k ? (sort.asc ? ' ▲' : ' ▼') : ' ↕'}</span></>,
               }))}

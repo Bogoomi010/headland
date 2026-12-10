@@ -1,4 +1,4 @@
-// 가운데 모달 창 공용 틀: 바깥 클릭·Esc·오른쪽 위 ✕ 로 닫기, Enter 제출. 확인/취소 버튼은 footer 로
+// 가운데 모달 창 공용 틀: 바깥 클릭, Esc, 오른쪽 위 ✕ 로 닫기, Enter 제출. 확인/취소 버튼은 footer 로
 import { useEffect, useState, type ReactNode } from 'react';
 import Button from './Button';
 import { t } from '../i18n';
@@ -59,7 +59,7 @@ export default function Dialog({ title, sub, width = 460, onClose, onSubmit, sub
 
 export const fieldCls = 'w-full rounded-btn border border-line bg-surface px-2.5 py-1.5 text-caption text-ink outline-none transition-colors focus:border-brand';
 
-// 라디오 선택 카드 (push·브랜치 창 공용)
+// 라디오 선택 카드 (push, 브랜치 창 공용)
 export function Choice({ on, title, onPick, err, children }: { on: boolean; title: string; onPick: () => void; err?: string; children?: ReactNode }) {
   return (
     <label className={`flex cursor-pointer items-start gap-2.5 rounded-btn border px-3 py-2.5 transition-colors ${on ? 'border-brand bg-brand-subtle/40' : 'border-line hover:bg-fill'}`}>

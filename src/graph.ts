@@ -1,4 +1,4 @@
-// 커밋 연결 그래프 계산 (순수 로직, DOM·tauri 의존 없음)
+// 커밋 연결 그래프 계산 (순수 로직, DOM, tauri 의존 없음)
 
 export type Commit = { hash: string; parents: string[]; refs: string[]; subject: string; author: string; time: number };
 // 행 r의 y 중심에서 행 r+1 의 y 중심까지 그려지는 선. hash=선이 향하는 부모, child=그 선을 시작한 커밋

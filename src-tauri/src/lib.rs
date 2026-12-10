@@ -25,7 +25,7 @@ const ALLOWED: &[&str] = &[
 ];
 
 /// 지정한 파일에만 쓰는 `<명령> <옵션> -- <경로...>` 형태만 허용.
-/// rm --cached: 파일은 남기고 추적만 끊음 (작업 폴더 파일 삭제 금지). clean -f: 지정한 파일만 지움 (폴더·무시 파일 일괄 삭제 금지).
+/// rm --cached: 파일은 남기고 추적만 끊음 (작업 폴더 파일 삭제 금지). clean -f: 지정한 파일만 지움 (폴더, 무시 파일 일괄 삭제 금지).
 fn validate_files_only(args: &[String], flag: &str) -> Result<(), String> {
     match args {
         [_, f, dd, paths @ ..] if f == flag && dd == "--" && !paths.is_empty() => Ok(()),
@@ -45,7 +45,7 @@ fn validate_remote(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// rebase: 편집기를 띄우는 대화형(-i)·명령 실행(-x) 금지.
+/// rebase: 편집기를 띄우는 대화형(-i), 명령 실행(-x) 금지.
 fn validate_rebase(args: &[String]) -> Result<(), String> {
     if args.iter().any(|a| a == "-i" || a == "--interactive" || a == "-x" || a.starts_with("--exec") || (a.starts_with('-') && !a.starts_with("--") && a.contains(['i', 'x']))) {
         return Err("대화형 rebase 는 허용되지 않습니다".into());
@@ -80,7 +80,7 @@ fn validate(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// 저장소 폴더 확인 (탐색기·터미널 열기 공통).
+/// 저장소 폴더 확인 (탐색기, 터미널 열기 공통).
 fn existing_dir(path: &str) -> Result<&Path, String> {
     let p = Path::new(path);
     if path.trim().is_empty() || !p.is_dir() {
@@ -108,7 +108,7 @@ fn open_terminal(path: String) -> Result<(), String> {
     Ok(())
 }
 
-/// 저장소 안 상대 경로 → 절대 경로 (상위 경로·절대 경로 거부).
+/// 저장소 안 상대 경로 → 절대 경로 (상위 경로, 절대 경로 거부).
 fn repo_file(repo: &str, rel: &str) -> Result<PathBuf, String> {
     let r = Path::new(rel);
     if repo.trim().is_empty() || rel.is_empty() || rel.contains("..") || r.is_absolute() || rel.starts_with('/') || rel.starts_with('\\') {
@@ -458,7 +458,7 @@ async fn git_blob(repo: String, rev: String, rel: String) -> Result<tauri::ipc::
         if rev != "HEAD" && !rev.is_empty() {
             return Err(format!("허용되지 않은 git 명령: {rev}"));
         }
-        repo_file(&repo, &rel)?; // 경로 검사만 (상위·절대 경로 거부)
+        repo_file(&repo, &rel)?; // 경로 검사만 (상위, 절대 경로 거부)
         let spec = format!("{rev}:{rel}");
         preview_size_ok(finish(git_in(&repo, ["cat-file", "-s", &spec]))?.trim().parse().unwrap_or(0))?;
         let out = git_in(&repo, ["cat-file", "blob", &spec]).output().map_err(|e| format!("git 실행 실패: {e}"))?;

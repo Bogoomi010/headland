@@ -1,4 +1,4 @@
-// 그래프 커밋 검색 상태: 내용(메시지·작성자·해시)은 불러온 커밋에서, 파일은 git log 로 찾음. layout 은 다시 하지 않음
+// 그래프 커밋 검색 상태: 내용(메시지, 작성자, 해시)은 불러온 커밋에서, 파일은 git log 로 찾음. layout 은 다시 하지 않음
 import { useEffect, useMemo, useState } from 'react';
 import type { Commit, Row } from '../graph';
 import { matchCommits } from '../search';

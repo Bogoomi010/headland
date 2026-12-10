@@ -51,7 +51,7 @@ function BranchPill({ cur, tick, from }: { cur: CurBranch; tick: number; from: s
   );
 }
 
-// 저장소 선택 버튼: 현재 저장소 이름 + 열린 개수. 누르면 아래로 목록(전환·× 닫기·휠 클릭 닫기) + 저장소 열기
+// 저장소 선택 버튼: 현재 저장소 이름 + 열린 개수. 누르면 아래로 목록(전환, × 닫기, 휠 클릭 닫기) + 저장소 열기
 function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 'active' | 'onTab' | 'onClose' | 'onAdd'>) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -118,7 +118,7 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
             className="flex w-full items-center gap-2 rounded-chip px-2 py-1.5 text-left text-caption font-medium text-brand transition-colors hover:bg-fill"
           >
             <span className="w-3.5 flex-none text-center">+</span>
-            {t('저장소 열기 · clone')}
+            {t('저장소 열기, clone')}
           </button>
         </div>
       )}

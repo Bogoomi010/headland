@@ -1,4 +1,4 @@
-// 브랜치 창 (SourceTree식 두 탭): 새 브랜치(기준 커밋·바로 체크아웃) / 브랜치 삭제(로컬·원격 다중 선택, 강제 삭제)
+// 브랜치 창 (SourceTree식 두 탭): 새 브랜치(기준 커밋, 바로 체크아웃) / 브랜치 삭제(로컬, 원격 다중 선택, 강제 삭제)
 import { useState, type ReactNode } from 'react';
 import type { RailItem } from './BranchRail';
 import { tryGit } from '../lib/git';
@@ -64,7 +64,7 @@ function NewBranch({ branch, remotes, startHash, startRef = '', startName = '', 
       </label>
       <Choice on={from === 'head'} title={t('작업 사본 부모 (현재 HEAD)')} onPick={() => setFrom('head')} />
       <Choice on={from === 'commit'} title={t('명시된 commit')} onPick={() => setFrom('commit')}>
-        <input value={hash} spellCheck={false} placeholder={t('commit 해시 · branch · tag')} onChange={(e) => setHash(e.target.value)} onFocus={() => setFrom('commit')} className={`${fieldCls} mt-1.5 font-mono`} />
+        <input value={hash} spellCheck={false} placeholder={t('commit 해시, branch, tag')} onChange={(e) => setHash(e.target.value)} onFocus={() => setFrom('commit')} className={`${fieldCls} mt-1.5 font-mono`} />
         {!startRef && startHash && <div className="mt-1 text-small text-gray">{t('그래프에서 선택한 commit이 채워져 있습니다')}</div>}
       </Choice>
       <label className="flex items-center gap-2 text-caption text-ink">

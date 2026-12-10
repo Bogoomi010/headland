@@ -106,7 +106,7 @@ export function TagDialog({ startHash, locals, exec, onClose }: { startHash: str
       </label>
       <Choice on={from === 'head'} title={t('작업 사본 부모 (현재 HEAD)')} onPick={() => setFrom('head')} />
       <Choice on={from === 'commit'} title={t('명시된 commit')} onPick={() => setFrom('commit')}>
-        <input value={target} list="tag-targets" spellCheck={false} placeholder={t('commit 해시 · branch')} onChange={(e) => setTarget(e.target.value)} onFocus={() => setFrom('commit')} className={`${fieldCls} mt-1.5 font-mono`} />
+        <input value={target} list="tag-targets" spellCheck={false} placeholder={t('commit 해시, branch')} onChange={(e) => setTarget(e.target.value)} onFocus={() => setFrom('commit')} className={`${fieldCls} mt-1.5 font-mono`} />
         <datalist id="tag-targets">{locals.map((l) => <option key={l} value={l} />)}</datalist>
       </Choice>
       <label className="text-small text-gray">{t('메시지 (선택, 입력하면 주석 tag)')}
@@ -121,7 +121,7 @@ export function TagDialog({ startHash, locals, exec, onClose }: { startHash: str
 }
 
 // ---------- 폐기 ----------
-// 추적 파일: HEAD 상태로 되돌림(스테이징 포함). 추적 안 된 파일·스테이징된 새 파일(A): 디스크에서 삭제
+// 추적 파일: HEAD 상태로 되돌림(스테이징 포함). 추적 안 된 파일, 스테이징된 새 파일(A): 디스크에서 삭제
 const isNew = (e: Entry) => e.untracked || e.code === 'A';
 export function DiscardDialog({ entries, exec, onClose }: { entries: Entry[]; exec: Exec; onClose: () => void }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -184,7 +184,7 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
   const stopEdit = (n: string) => setEdit(({ [n]: _, ...rest }) => rest);
   const run = async (args: string[], msg: string) => { setErr(''); if (await exec(args, msg)) { await load(); return true; } return false; };
   const add = async () => {
-    if (!/^[\w.-]+$/.test(name.trim()) || name.startsWith('-')) return setErr(t('원격 이름은 영문·숫자·._- 만 쓸 수 있습니다'));
+    if (!/^[\w.-]+$/.test(name.trim()) || name.startsWith('-')) return setErr(t('원격 이름은 영문, 숫자, ._- 만 쓸 수 있습니다'));
     if (!url.trim()) return setErr(t('주소를 입력하세요'));
     if (await run(['remote', 'add', name.trim(), url.trim()], t('원격 {name} 추가', { name: name.trim() }))) { setName(''); setUrl(''); }
   };

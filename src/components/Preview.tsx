@@ -21,7 +21,7 @@ type Loaded = { url: string; size: number } | { err: string } | null;
 const kb = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 export default function Preview({ file, kind, srcs, onError }: { file: string; kind: PreviewKind; srcs: Src[]; onError: (e: unknown) => string }) {
-  // 불러온 결과는 어떤 파일·대상의 것인지(sig)와 함께 둠: 파일을 바꾼 직후 첫 그림에서 이전 파일 결과(개수도 다름)를 읽지 않게
+  // 불러온 결과는 어떤 파일, 대상의 것인지(sig)와 함께 둠: 파일을 바꾼 직후 첫 그림에서 이전 파일 결과(개수도 다름)를 읽지 않게
   const sig = `${file}|${srcs.map((s) => s.label).join('|')}`;
   const [st, setSt] = useState<{ sig: string; items: Loaded[] }>({ sig: '', items: [] });
   const items = st.sig === sig ? st.items : [];
@@ -48,7 +48,7 @@ export default function Preview({ file, kind, srcs, onError }: { file: string; k
       );
     });
     return () => { live = false; urls.forEach((u) => URL.revokeObjectURL(u)); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 파일·불러올 대상이 바뀔 때만 (srcs 는 매번 새 배열)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 파일, 불러올 대상이 바뀔 때만 (srcs 는 매번 새 배열)
   }, [sig]);
 
   const box = (it: Loaded, body: (url: string) => ReactNode) =>

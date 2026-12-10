@@ -1,4 +1,4 @@
-// 열린 저장소 탭·최근 저장소 저장 (localStorage)
+// 열린 저장소 탭, 최근 저장소 저장 (localStorage)
 import { invoke } from '@tauri-apps/api/core';
 import { lsGet, lsSet } from './git';
 import { t } from '../i18n';

@@ -14,7 +14,7 @@ type Props = {
   rail: Rail;
   tags: string[];
   branch: string;
-  settleTick: number; // 브랜치 전환 후 데이터 갱신이 끝날 때마다 증가 (현재 행 스크롤·하이라이트 트리거)
+  settleTick: number; // 브랜치 전환 후 데이터 갱신이 끝날 때마다 증가 (현재 행 스크롤, 하이라이트 트리거)
   colorOf: (name: string) => string;
   onJump: (name: string) => void;
   onHover: (name: string | null) => void;

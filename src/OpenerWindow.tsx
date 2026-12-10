@@ -38,7 +38,7 @@ export default function OpenerWindow() {
     }
   };
   const onRemoveRecent = (path: string) => {
-    if (!confirm(t('최근 저장소 목록에서 제거할까요?\n\n{path}\n\n폴더·파일은 지우지 않습니다.', { path }))) return;
+    if (!confirm(t('최근 저장소 목록에서 제거할까요?\n\n{path}\n\n폴더, 파일은 지우지 않습니다.', { path }))) return;
     const left = loadRecent().filter((p) => !samePath(p, path));
     saveRecent(left);
     setRecent(left);

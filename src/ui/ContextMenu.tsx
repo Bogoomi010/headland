@@ -1,4 +1,4 @@
-// 우클릭 메뉴: 화면 밖으로 안 나가게 위치 보정, 바깥 클릭·Esc·스크롤로 닫힘, 하위 메뉴는 마우스 올리면 펼침
+// 우클릭 메뉴: 화면 밖으로 안 나가게 위치 보정, 바깥 클릭, Esc, 스크롤로 닫힘, 하위 메뉴는 마우스 올리면 펼침
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronIcon } from './icons';
 import { t } from '../i18n';
