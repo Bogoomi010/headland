@@ -257,11 +257,11 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
     const e = rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e;
     if (!kind || !e) return undefined;
     const f = sel.file;
-    const blob = (rev: string) => () => invoke<ArrayBuffer>('git_blob', { repo, rev, rel: f });
+    const blob = (rev: string, rel = f) => () => invoke<ArrayBuffer>('git_blob', { repo, rev, rel });
     const disk = () => invoke<ArrayBuffer>('read_repo_bytes', { repo, rel: f });
     const srcs: Src[] = [];
     if (sel.staged) {
-      if (e.code !== 'A') srcs.push({ label: t('이전 (마지막 commit)'), load: blob('HEAD') });
+      if (e.code !== 'A') srcs.push({ label: t('이전 (마지막 commit)'), load: blob('HEAD', e.from ?? f) }); // 이름을 바꾼 파일은 마지막 commit 에 옛 이름으로 있음
       if (e.code !== 'D') srcs.push({ label: t('지금 (commit에 포함)'), load: blob('') });
     } else {
       if (!e.untracked) srcs.push({ label: t('이전 (stage된 버전)'), load: blob('') });

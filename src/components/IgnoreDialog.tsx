@@ -101,7 +101,9 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
   // 저장된 줄의 글 → 지금 그 줄에 걸리는 경로들 (줄 번호가 아니라 글로 찾으므로 줄을 빼거나 옮겨도 맞음)
   const byLine = useMemo(() => {
     const m = new Map<string, string[]>();
-    for (const [src, n, p] of hits) if (src === rel) { const k = baseLines[n - 1] ?? ''; m.set(k, [...(m.get(k) ?? []), p]); }
+    // worktree 에서는 나만 무시 파일이 본 저장소의 .git 안에 있어 git 이 절대 경로로 알려 줌
+    const mine = (src: string) => rel === MINE && src.split(String.fromCharCode(92)).join('/').endsWith('/info/exclude');
+    for (const [src, n, p] of hits) if (src === rel || mine(src)) { const k = baseLines[n - 1] ?? ''; m.set(k, [...(m.get(k) ?? []), p]); }
     return m;
   }, [hits, rel, baseLines]);
 

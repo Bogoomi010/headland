@@ -519,8 +519,8 @@ async fn git_blob(repo: String, rev: String, rel: String) -> Result<tauri::ipc::
 
 /// 호출마다 고정하는 git 설정.
 /// core.quotepath: 한글 경로 그대로 출력. safe.bareRepository=explicit: 받아 온 저장소 안에 심어 둔 bare 저장소 폴더를 저장소로 열지 않음 (그 안의 config 가 명령을 실행할 수 있음).
-/// 나머지는 사용자 설정이 출력 형식을 바꿔 화면이 읽지 못하게 되는 것: 서명 확인 줄(log.showSignature), 긴 ref 이름(log.decorate=full 이면 %D 가 refs/heads/… 로 나옴), 색 코드(color.*), diff 경로 앞머리(diff.noprefix, diff.mnemonicPrefix. 줄 단위 stage 의 패치도 a/ b/ 를 전제로 함).
-const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "log.decorate=short", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false"];
+/// 나머지는 사용자 설정이 출력 형식을 바꿔 화면이 읽지 못하게 되는 것: 서명 확인 줄(log.showSignature), 긴 ref 이름(log.decorate=full 이면 %D 가 refs/heads/… 로 나옴), 여러 칸으로 묶인 목록(column.ui=always 면 tag 목록이 한 줄로 나옴), 색 코드(color.*), diff 경로 앞머리(diff.noprefix, diff.mnemonicPrefix. 줄 단위 stage 의 패치도 a/ b/ 를 전제로 함).
+const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "log.decorate=short", "column.ui=never", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false"];
 
 /// `--` 뒤 경로를 패턴이 아니라 글자 그대로 보게 함 (안 그러면 `r[1].txt` 를 폐기할 때 `r1.txt` 도 함께 폐기됨).
 /// 경로를 넘기는 호출에만 검: 경로 없는 `stash push -u` 는 이 설정이 있으면 새 파일을 작업 폴더에 남기고, check-ignore 는 실행을 거부함.
@@ -709,9 +709,9 @@ async fn repo_root(path: String) -> Result<String, String> {
             return Err("경로가 비어 있습니다".to_string());
         }
         existing_dir(&path)?; // 없는 폴더는 "저장소가 아님"과 구별 (화면이 저장소가 아닌 폴더에만 새 저장소를 권함)
-        // "저장소가 아님"일 때만 그 문장으로 (화면이 새 저장소를 권함). bare 저장소, .git 폴더 안, 소유자가 다른 저장소 같은 다른 실패는 git 의 말을 그대로
+        // "저장소가 아님"일 때만 그 문장으로 (화면이 새 저장소를 권함). bare 저장소, .git 폴더 안, 소유자가 다른 저장소, 본 저장소가 옮겨진 worktree(`not a git repository: <경로>`) 같은 다른 실패는 git 의 말을 그대로
         let out = finish(git_in(&path, ["rev-parse", "--show-toplevel"]))
-            .map_err(|e| if e.contains("not a git repository") { format!("git 저장소가 아닙니다: {path}") } else { e })?;
+            .map_err(|e| if e.contains("not a git repository (or any") { format!("git 저장소가 아닙니다: {path}") } else { e })?;
         Ok(normalize_path(out.trim()))
     })
     .await
@@ -1164,6 +1164,7 @@ fn resolve_markers(src: &[u8], picks: &[u8]) -> Result<Vec<u8>, String> {
             0 => out.extend_from_slice(l),
             1 if mark(l, b'|') => state = 2,
             1 | 2 if mark(l, b'=') => state = 3,
+            3 if mark(l, b'=') => return Err(stale.into()), // 한 구간에 ======= 줄이 둘: 어느 것이 경계인지 알 수 없음
             3 if mark(l, b'>') => {
                 state = 0;
                 n += 1;
@@ -1187,7 +1188,19 @@ async fn resolve_conflict(repo: String, rel: String, picks: Vec<u8>) -> Result<(
             return Err("허용되지 않은 경로".into());
         }
         let path = repo_file(&repo, &rel)?;
-        let fixed = resolve_markers(&std::fs::read(&path).map_err(|e| e.to_string())?, &picks)?;
+        let src = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let mut fixed = resolve_markers(&src, &picks)?;
+        // 파일 끝의 충돌: 양쪽 다 끝 줄바꿈이 없어도 git 은 표시 줄을 따로 쓰려고 줄바꿈을 넣음. 고른 쪽의 원래 내용(index 의 stage 2 = 위쪽, 3 = 아래쪽)에
+        // 끝 줄바꿈이 없으면 그대로 돌려놓음 (안 그러면 어느 쪽도 하지 않은 '끝 줄바꿈 추가'가 commit 에 들어감)
+        if src.split_inclusive(|&b| b == b'\n').last().is_some_and(|l| l.starts_with(b">>>>>>>")) && fixed.ends_with(b"\n") {
+            let stage = if picks.last() == Some(&0) { 2 } else { 3 };
+            if git_in(&repo, ["show", &format!(":{stage}:{rel}")]).output().is_ok_and(|o| o.status.success() && !o.stdout.is_empty() && !o.stdout.ends_with(b"\n")) {
+                fixed.pop();
+                if fixed.ends_with(b"\r") {
+                    fixed.pop();
+                }
+            }
+        }
         std::fs::write(&path, fixed).map_err(|e| e.to_string())
     })
     .await
@@ -1343,8 +1356,37 @@ mod tests {
         assert!(r(&[0, 3]).is_err());
         assert!(resolve_markers(b"plain\n", &[]).is_err());
         assert!(resolve_markers(b"<<<<<<< HEAD\nA\n=======\nB\n", &[0]).is_err());
+        assert!(resolve_markers(b"<<<<<<< HEAD\nTitle\n=======\n=======\nB\n>>>>>>> side\n", &[0]).is_err());
         // 바이트 그대로: UTF-8 이 아닌 글자(CP949 '한' = C7 D1)도 손대지 않음
         assert_eq!(resolve_markers(b"<<<<<<< a\n\xC7\xD1\n=======\nx\n>>>>>>> b\n", &[0]).unwrap(), b"\xC7\xD1\n");
+    }
+
+    #[test]
+    fn resolve_conflict_keeps_missing_final_newline() {
+        // 양쪽 다 끝 줄바꿈이 없는 파일의 마지막 줄 충돌: 고른 쪽과 바이트까지 같아야 함 (git 이 표시 줄 때문에 넣은 줄바꿈을 남기지 않음)
+        let dir = std::env::temp_dir().join(format!("ga_eofc_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        let git = |args: &[&str]| git_in(&d, args).output().unwrap().status.success();
+        let commit = |text: &str| {
+            std::fs::write(dir.join("f.txt"), text).unwrap();
+            assert!(git(&["add", "f.txt"]) && git(&["commit", "-q", "-m", text]));
+        };
+        assert!(git(&["init", "-q", "-b", "main"]));
+        for (k, v) in [("user.name", "t"), ("user.email", "t@t"), ("core.autocrlf", "false")] { assert!(git(&["config", k, v])); }
+        commit("a\nbase");
+        assert!(git(&["switch", "-q", "-c", "side"]));
+        commit("a\nSIDE");
+        assert!(git(&["switch", "-q", "main"]));
+        commit("a\nMAIN");
+        for (pick, want) in [(0u8, "a\nMAIN"), (1, "a\nSIDE"), (2, "a\nMAIN\nSIDE")] {
+            assert!(!git(&["merge", "side"])); // 충돌로 멈춤
+            tauri::async_runtime::block_on(resolve_conflict(d.clone(), "f.txt".into(), vec![pick])).unwrap();
+            assert_eq!(std::fs::read_to_string(dir.join("f.txt")).unwrap(), want);
+            assert!(git(&["merge", "--abort"]));
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

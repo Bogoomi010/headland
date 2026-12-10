@@ -54,7 +54,8 @@ export default function StartScreen({ recent, report, onOpen, onRemoveRecent, wi
       const path = await invoke<string>('git_clone', { url: url.trim(), dest });
       if (await onOpen(path)) { report(t('clone 완료')); setUrl(''); setName(''); setNameEdited(false); setCloneOpen(false); }
     } catch (e) {
-      report(String(e).trim(), true);
+      // 머리말을 붙임: git 의 첫 줄(Cloning into 'C:\…')이 그대로 가면 오류 창이 드라이브 글자의 ':' 에서 제목을 자름
+      report(t('{what} 실패: {err}', { what: 'clone', err: String(e).trim() }), true);
     } finally {
       setBusy(false);
       onHold?.(false);

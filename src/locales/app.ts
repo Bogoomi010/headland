@@ -191,6 +191,11 @@ export default {
     '이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.': 'A file staged as a rename cannot be stashed on its own (the deletion of the old name stays staged and conflicts when the stash is applied). Stash everything from the stash window instead.',
     '100 MB가 넘는 파일이 commit에 들어 있습니다.\n\n{files}\n\nGitHub을 비롯한 여러 원격은 이런 파일이 든 push를 거부하고, commit한 뒤에는 기록에서 빼기가 번거롭습니다.\n\n그래도 commit할까요?': 'This commit includes files larger than 100 MB.\n\n{files}\n\nGitHub and many other remotes reject a push that contains such files, and removing them from history after the commit is tedious.\n\nCommit anyway?',
     '이 저장소에는 등록된 원격이 없습니다. 저장소 설정의 원격에서 추가하세요.': 'This repository has no remotes. Add one under Remotes in the repository settings.',
+    '{op} 이(가) 멈춰 있는 동안에는 할 수 없습니다. 먼저 히스토리 위의 띠에서 계속하거나 취소하세요.': 'This is not available while a {op} is stopped. Continue or cancel it first from the banner above the history.',
+    'rebase가 멈춰 있는 동안에는 commit 버튼 대신 히스토리 위의 계속을 누르세요. 여기서 commit하면 옮기던 commit의 작성자와 메시지가 바뀝니다.': 'While a rebase is stopped, press Continue above the history instead of the commit button. Committing here would change the author and message of the commit being moved.',
+    '해결한 결과가 현재 내용과 같아 새 commit 없이 마쳤습니다.': 'The resolved result is the same as the current content, so it finished without a new commit.',
+    '이 commit의 변경은 이미 되돌려져 있어 되돌릴 것이 없습니다.': "This commit's changes are already undone, so there is nothing to revert.",
+    '충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.': '{n} conflicted file(s) could not be discarded (conflicts on files that are not in the last commit). Choose a side under Resolve conflict in the file menu, or cancel the stopped operation.',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -381,6 +386,11 @@ export default {
     '이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.': '名前を変更して stage したファイルは個別に stash できません (古い名前の削除が stage されたまま残り、取り出すときに衝突します)。stash 画面で全体を stash してください。',
     '100 MB가 넘는 파일이 commit에 들어 있습니다.\n\n{files}\n\nGitHub을 비롯한 여러 원격은 이런 파일이 든 push를 거부하고, commit한 뒤에는 기록에서 빼기가 번거롭습니다.\n\n그래도 commit할까요?': '100 MB を超えるファイルが commit に含まれています。\n\n{files}\n\nGitHub をはじめ多くのリモートはこのようなファイルを含む push を拒否し、commit した後で履歴から取り除くのは手間がかかります。\n\nそれでも commit しますか？',
     '이 저장소에는 등록된 원격이 없습니다. 저장소 설정의 원격에서 추가하세요.': 'このリポジトリにはリモートが登録されていません。リポジトリ設定のリモートで追加してください。',
+    '{op} 이(가) 멈춰 있는 동안에는 할 수 없습니다. 먼저 히스토리 위의 띠에서 계속하거나 취소하세요.': '{op} が止まっている間はできません。先に履歴の上の帯で続行するか取り消してください。',
+    'rebase가 멈춰 있는 동안에는 commit 버튼 대신 히스토리 위의 계속을 누르세요. 여기서 commit하면 옮기던 commit의 작성자와 메시지가 바뀝니다.': 'rebase が止まっている間は、commit ボタンではなく履歴の上の続行を押してください。ここで commit すると、移している commit の作成者とメッセージが変わります。',
+    '해결한 결과가 현재 내용과 같아 새 commit 없이 마쳤습니다.': '解決した結果が現在の内容と同じため、新しい commit なしで終わりました。',
+    '이 commit의 변경은 이미 되돌려져 있어 되돌릴 것이 없습니다.': 'この commit の変更はすでに取り消されているため、元に戻すものがありません。',
+    '충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.': '衝突ファイル {n} 個は破棄できませんでした (最後の commit にないファイルの衝突)。ファイルメニューの衝突の解決で選ぶか、止まっている作業を取り消してください。',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -571,5 +581,10 @@ export default {
     '이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.': '以重命名方式 stage 的文件不能单独 stash（旧名称的删除仍保持 stage 状态，取出时会冲突）。请在 stash 窗口中 stash 全部更改。',
     '100 MB가 넘는 파일이 commit에 들어 있습니다.\n\n{files}\n\nGitHub을 비롯한 여러 원격은 이런 파일이 든 push를 거부하고, commit한 뒤에는 기록에서 빼기가 번거롭습니다.\n\n그래도 commit할까요?': '此 commit 中包含超过 100 MB 的文件。\n\n{files}\n\nGitHub 等许多远程仓库会拒绝包含此类文件的 push，而且 commit 之后再从历史中移除很麻烦。\n\n仍要 commit 吗？',
     '이 저장소에는 등록된 원격이 없습니다. 저장소 설정의 원격에서 추가하세요.': '此仓库没有已登记的远程。请在仓库设置的远程中添加。',
+    '{op} 이(가) 멈춰 있는 동안에는 할 수 없습니다. 먼저 히스토리 위의 띠에서 계속하거나 취소하세요.': '{op} 停止期间无法执行此操作。请先在历史上方的提示条中继续或取消。',
+    'rebase가 멈춰 있는 동안에는 commit 버튼 대신 히스토리 위의 계속을 누르세요. 여기서 commit하면 옮기던 commit의 작성자와 메시지가 바뀝니다.': 'rebase 停止期间，请点击历史上方的继续，而不是 commit 按钮。在此 commit 会改变正在移动的 commit 的作者和消息。',
+    '해결한 결과가 현재 내용과 같아 새 commit 없이 마쳤습니다.': '解决后的结果与当前内容相同，因此未创建新 commit 即已完成。',
+    '이 commit의 변경은 이미 되돌려져 있어 되돌릴 것이 없습니다.': '此 commit 的更改已被还原，没有可还原的内容。',
+    '충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.': '有 {n} 个冲突文件未能丢弃（最后一次 commit 中不存在的文件的冲突）。请在文件菜单的解决冲突中选择，或取消已停止的操作。',
   },
 } satisfies LocalePart;

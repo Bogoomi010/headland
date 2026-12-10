@@ -22,13 +22,14 @@ const cmdText = (args: string[]) => 'git ' + args.map(quote).join(' ');
 type Props = {
   stashes: Stash[];
   changeN: number;
+  blocked: string; // 비어 있지 않으면 새 stash 를 막고 이 글을 알림 (멈춘 merge 등이 있을 때)
   git: Git;
   report: Report;
   onReload: () => Promise<void>;
   onClose: () => void;
 };
 
-export default function StashSheet({ stashes, changeN, git, report, onReload, onClose }: Props) {
+export default function StashSheet({ stashes, changeN, blocked, git, report, onReload, onClose }: Props) {
   const [selHash, setSelHash] = useState<string | null>(null); // 목록이 밀려도 같은 스태시를 가리키도록 해시로 기억
   const [files, setFiles] = useState<{ hash: string; list: SFile[] } | null>(null);
   const [file, setFile] = useState<string | null>(null);
@@ -118,6 +119,7 @@ export default function StashSheet({ stashes, changeN, git, report, onReload, on
 
   const pushArgs = ['stash', 'push', ...(msg.trim() ? ['-m', msg.trim()] : []), ...(untracked ? ['-u'] : [])];
   const savePush = async () => {
+    if (blocked) return report(blocked, true); // 멈춘 merge 등이 있는 동안의 stash 는 그 작업을 말없이 없앰
     if (await confirmRun(pushArgs, true)) setMsg('');
   };
 

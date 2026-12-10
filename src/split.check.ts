@@ -11,6 +11,7 @@ assert.deepEqual(parseConflicts('top\r\n<<<<<<< HEAD\r\nA1\r\n||||||| base\r\nO\
   { t: 'text', lines: ['end'] },
 ]);
 assert.equal(parseConflicts('<<<<<<< HEAD\nA\n=======\nB\n'), null);
+assert.equal(parseConflicts('<<<<<<< HEAD\nTitle\n=======\n=======\nB\n>>>>>>> side\n'), null); // 내용에 ======= 줄이 든 구간
 assert.deepEqual(parseConflicts('plain\n'), [{ t: 'text', lines: ['plain'] }]);
 
 // blame: commit 정보는 처음 나올 때만 적힘. 같은 commit 이 떨어져서 다시 나오면 새 묶음. 내용 줄의 'author' 는 정보로 읽지 않음

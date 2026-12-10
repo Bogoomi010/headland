@@ -114,6 +114,7 @@ export function parseConflicts(text: string): ConflictPart[] | null {
     } else if (state === 0) txt.push(l);
     else if (state === 1 && mark(l, '|')) state = 2;
     else if ((state === 1 || state === 2) && mark(l, '=')) state = 3;
+    else if (state === 3 && mark(l, '=')) return null; // 한 구간에 ======= 줄이 둘: 어느 것이 경계인지 알 수 없음 (내용에 그 줄이 든 파일, 예: Markdown 제목 밑줄). 구간별로 고르지 않음
     else if (state === 3 && mark(l, '>')) {
       cur!.theirsLabel = l.slice(8);
       parts.push(cur!);

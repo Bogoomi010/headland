@@ -38,8 +38,10 @@ export function useCommitSearch({ commits, rows, git, limit, allBranches, select
     let live = true;
     const what = mode === 'code' ? [`-S${applied}`] : [];
     // --follow: 파일 하나면 이름이 바뀌기 전의 기록까지 따라감 (폴더, 글롭에는 평소처럼 동작)
-    // :(top): 다른 호출은 경로를 글자 그대로 보지만 여기는 사람이 치는 검색어라 패턴(*.ts)으로 봄 (Rust 쪽 run_git 이 이 머리말을 보고 구분)
-    const where = mode === 'file' ? ['--follow', '--', `:(top)${applied.split(String.fromCharCode(92)).join('/')}`] : [];
+    // 검색어에 *, ? 가 있으면 패턴으로(:(top) 머리말, Rust 쪽 run_git 이 이것을 보고 구분), 없으면 글자 그대로의 경로로 봄
+    // (글자 그대로: `pages/[id].tsx` 의 기록을 볼 때 `[id]` 가 글자 묶음으로 읽혀 `i.tsx`, `d.tsx` 의 commit 까지 걸리지 않게)
+    const path = applied.split(String.fromCharCode(92)).join('/');
+    const where = mode === 'file' ? ['--follow', '--', /[*?]/.test(path) ? `:(top)${path}` : path] : [];
     const args = allBranches
       ? ['log', '--exclude=refs/stash', '--all', '--format=%H', '-n', String(limit), ...what, ...where]
       : ['log', '--format=%H', '-n', String(limit), ...what, 'HEAD', ...where];

@@ -118,35 +118,42 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const git = useCallback<Git>((args, quiet = false) => runGit(live.current.repo, args, setStatus, quiet), [setStatus]);
 
   // ---------- 불러오기 ----------
-  const loadChanges = useCallback(async () => {
+  // 불러오는 동안 다른 저장소로 넘어갔으면(탭 전환) 늦게 도착한 결과를 버림: 안 그러면 새 저장소 화면에 이전 저장소의 파일, branch 가 덮어씌워짐
+  const loadChangesN = useCallback(async () => {
+    const r = live.current.repo;
     const [raw, numU, numS] = await Promise.all([
       git(['status', '--porcelain=v1', '-z', '-uall']),
       git(['diff', '--numstat', '-z'], true),
       git(['diff', '--cached', '--numstat', '-z'], true),
     ]);
-    if (raw === null) return;
+    if (raw === null || live.current.repo !== r) return 0;
     const { staged, unstaged, conflicts } = parseStatus(raw);
     const fresh = unstaged.filter((e) => e.untracked);
     const statU = parseNumstat(numU), statS = parseNumstat(numS);
     // ponytail: 새 파일이 2000개를 넘으면 줄 수 계산을 건너뜀 (필요하면 상한을 올릴 것)
     if (fresh.length && fresh.length <= 2000) {
       try {
-        const counts = await invoke<(number | null)[]>('line_counts', { repo: live.current.repo, files: fresh.map((e) => e.file) });
+        const counts = await invoke<(number | null)[]>('line_counts', { repo: r, files: fresh.map((e) => e.file) });
         fresh.forEach((e, i) => statU.set(e.file, counts[i] == null ? 'bin' : { add: counts[i]!, del: 0 }));
       } catch { /* 줄 수 없이 표시 */ }
     }
+    if (live.current.repo !== r) return 0;
     setChanges({ staged, unstaged, statS, statU, conflicts });
+    return staged.length; // stage 된 파일 수
   }, [git]);
+  const loadChanges = useCallback(async () => { await loadChangesN(); }, [loadChangesN]);
 
   const loadStashes = useCallback(async () => {
+    const r = live.current.repo;
     const raw = await git(['stash', 'list', '--format=%gd%x1f%H%x1f%gs%x1f%at'], true);
-    if (raw !== null) setStashes(parseStashList(raw));
+    if (raw !== null && live.current.repo === r) setStashes(parseStashList(raw));
   }, [git]);
   const reloadWork = useCallback(async () => { await Promise.all([loadChanges(), loadStashes()]); }, [loadChanges, loadStashes]);
 
   const loadRail = useCallback(async () => {
     // 이름은 refs/heads/ 뒤 그대로 (refname:short 는 같은 이름의 tag 가 있으면 heads/v1 로 바뀌어 branch --show-current 와 어긋남)
     // upstream 은 원격 branch 일 때만 (로컬 branch 를 추적하는 설정은 pull, push 대상이 아님)
+    const here = live.current.repo;
     const raw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(upstream)%09%(upstream:track,nobracket)%09%(worktreepath)', 'refs/heads']);
     const local = lines(raw).map((l) => {
       const [name, up = '', track = '', worktree = ''] = l.split('\t');
@@ -154,12 +161,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       return { name, upstream, track: parseTrack(upstream ? track : ''), worktree };
     });
     const remote = lines(await git(['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/remotes'])).filter((x) => !x.endsWith('/HEAD'));
+    if (live.current.repo !== here) return;
     setRemotes(new Set(remote));
     // worktree 목록. 실패(오래된 git 등)는 조용히 빈 목록
-    const here = live.current.repo;
     const wt = await tryGit(here, ['worktree', 'list', '--porcelain']);
     const worktrees = (wt.ok ? parseWorktrees(wt.out) : []).map((w) => ({ ...w, cur: samePath(w.path, here) }));
     const names = lines(await git(['remote'], true));
+    if (live.current.repo !== here) return;
     setRail({ local, remote, worktrees, names });
   }, [git]);
 
@@ -167,7 +175,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const { allBranches: all, limit: n } = live.current;
     const args = ['log', ...(all ? ['--exclude=refs/stash', '--all'] : []), '--topo-order', '-n', String(n), LOG_FMT, ...(all ? [] : ['HEAD'])];
     // 갓 만든 저장소(commit 이 아직 없음)는 git log 가 실패함: 오류 창 없이 빈 히스토리로 둠
-    const r = await tryGit(live.current.repo, args);
+    const from = live.current.repo;
+    const r = await tryGit(from, args);
+    if (live.current.repo !== from) return;
     if (!r.ok && !/does not have any commits yet|bad default revision|unknown revision/.test(r.err)) { setStatus(t('git {cmd} 실패', { cmd: 'log' }) + ': ' + r.err, true); return; }
     const cs = parseLog(r.ok ? r.out : '');
     setCommits(cs);
@@ -182,7 +192,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (!auto) setStatus('');
     // 자동 새로고침(파일 감시, 실패한 작업 뒤)은 조용히: 바깥에서 저장소를 지우고 다시 만드는 중처럼 잠깐 실패하는 때에 오류 창을 띄우지 않고, 다음 감시 이벤트에서 다시 함
     const br = await git(['branch', '--show-current'], auto);
-    if (br === null && auto) return;
+    if ((br === null && auto) || live.current.repo !== r) return;
     const b = (br ?? '').trim();
     // 브랜치 전환 감지: 같은 저장소에서 이전 비어있지 않은 이름과 달라졌을 때만 (첫 로드, 탭 전환 제외)
     const pb = prevBranch.current;
@@ -190,20 +200,25 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     prevBranch.current = { repo: r, name: b || (pb.repo === r ? pb.name : '') };
     if (changed) setBfx((x) => ({ ...x, tick: x.tick + 1, from: pb.name }));
     setBranch(b);
-    invoke<Op>('repo_state', { repo: r }).then(setOp, () => setOp(''));
-    // merge --squash 뒤: git 이 준비해 둔 메시지(가져온 commit 들의 목록)를 빈 commit 메시지 칸에 한 번만 채움
-    invoke<string>('squash_msg', { repo: r }).then((m) => {
+    invoke<Op>('repo_state', { repo: r }).then((o) => { if (live.current.repo === r) setOp(o); }, () => { if (live.current.repo === r) setOp(''); });
+    const tagNames = lines(await git(['tag', '--sort=-v:refname'], auto));
+    if (live.current.repo !== r) return;
+    setTags(tagNames);
+    await loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요
+    const [nStaged] = await Promise.all([loadChangesN(), loadStashes(), loadLog()]);
+    // merge --squash 뒤: git 이 준비해 둔 메시지(가져온 commit 들의 목록)를 빈 commit 메시지 칸에 한 번만 채움.
+    // stage 된 변경이 있을 때만: squash 를 폐기해도 git 은 .git/SQUASH_MSG 를 남겨 두므로, 그 뒤의 상관없는 commit 에 채워지지 않게
+    if (live.current.repo !== r) return;
+    if (nStaged) invoke<string>('squash_msg', { repo: r }).then((m) => {
+      if (live.current.repo !== r) return;
       const seen = squashSeen.current;
       squashSeen.current = { repo: r, text: m };
       if (m && !(seen.repo === r && seen.text === m)) setMsg((cur) => (cur.trim() ? cur : m.trimEnd()));
     }, () => {});
-    setTags(lines(await git(['tag', '--sort=-v:refname'], auto)));
-    await loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요
-    await Promise.all([loadChanges(), loadStashes(), loadLog()]);
     setLoaded(true);
     if (changed) setBfx((x) => ({ ...x, settle: x.settle + 1 })); // 그래프, 사이드바 데이터가 갱신된 뒤 스크롤/하이라이트
     watch.current.last = Date.now();
-  }, [git, setStatus, loadRail, loadChanges, loadStashes, loadLog]);
+  }, [git, setStatus, loadRail, loadChangesN, loadStashes, loadLog]);
 
   // ---------- 저장소 감시 (바깥에서 한 변경 자동 반영) ----------
   // pending: 실행 중에 들어온 요청 하나로 합침 (git 이 worktree 를 대체), worktree 는 1초에 한 번
@@ -486,6 +501,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const openPush = async (name: string) => { if (!(await noRemote())) setPushFor(name); };
   // 현재 브랜치의 원격 추적 정보 (분리된 HEAD 면 null)
   const curTrack = rail.local.find((i) => i.name === branch) ?? null;
+  // 현재 branch 를 가리키는 ref (tag 와 이름이 같으면 이름만으로는 git 이 tag 를 고름)
+  const curRef = !branch ? 'HEAD' : tags.includes(branch) ? `refs/heads/${branch}` : branch;
   // 심플 화면의 동그라미 모양: 커밋 안 한 변경(w), push 안 한 커밋(u), pull 안 한 커밋(i). 추적 중인 원격 브랜치가 불러온 범위에 있을 때만
   const upName = curTrack?.upstream && !curTrack.track.gone ? curTrack.upstream : '';
   const marks = useMemo(() => {
@@ -548,14 +565,22 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     return [...m.values()];
   }, [changes]);
 
+  // 멈춘 작업(merge, rebase, cherry-pick, revert)이 있는 동안 막는 동작. 다른 merge 를 시작하면 git 이 거부하며 내는 문장에 conflict 가 들어 있어
+  // 취소를 권하게 되고(받아들이면 먼저 하던 merge 의 해결 내용이 사라짐), reset 과 stash 는 멈춘 작업을 말없이 없앰
+  const opBlocks = () => {
+    if (op) setStatus(t('{what} 실패: {err}', { what: op, err: t('{op} 이(가) 멈춰 있는 동안에는 할 수 없습니다. 먼저 히스토리 위의 띠에서 계속하거나 취소하세요.', { op }) }), true);
+    return !!op;
+  };
   // 재배치(rebase): 충돌이면 취소 여부 묻기
   const doRebase = async (onto: string) => {
+    if (opBlocks()) return;
     if (!confirm(t("현재 branch({branch})의 commit을 '{onto}' 위로 rebase할까요?\n\ngit rebase {onto}\n\n이미 push 한 commit이면 원격과 어긋나 강제 push 가 필요해집니다.", { branch, onto }))) return;
     setStatus(t('rebase 중...'));
+    const before = await stashTop(); // 사용자 설정(rebase.autoStash)으로 넣어 둔 변경을 꺼내다 충돌하면 git 은 성공으로 끝내고 stash 에 남김
     const r = await tryGit(repo, ['rebase', onto]);
-    if (r.ok) { await refresh(); setStatus(t('{onto} 위로 rebase 완료', { onto })); return; }
+    if (r.ok) { const kept = (await stashTop()) !== before; await refresh(); setStatus(kept ? keptMsg() : t('{onto} 위로 rebase 완료', { onto }), kept); return; }
     setStatus(t('rebase 실패: {err}', { err: r.err }), true);
-    if (/CONFLICT|could not apply/.test(r.err) && confirm(t('충돌로 rebase가 멈췄습니다.\n\n{err}\n\nrebase를 취소(rebase --abort)할까요? 취소하지 않으면 충돌 파일을 해결한 뒤 히스토리 위의 계속을 누르세요.', { err: r.err.slice(0, 600) }))) {
+    if (/^CONFLICT \(|Automatic merge failed|could not (apply|revert)/m.test(r.err) && confirm(t('충돌로 rebase가 멈췄습니다.\n\n{err}\n\nrebase를 취소(rebase --abort)할까요? 취소하지 않으면 충돌 파일을 해결한 뒤 히스토리 위의 계속을 누르세요.', { err: r.err.slice(0, 600) }))) {
       await exec(['rebase', '--abort'], t('rebase 취소함'));
     } else await refresh();
   };
@@ -597,7 +622,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 폐기 실행 (묻는 것은 부른 쪽이): 추적 파일은 마지막 commit 상태로(stage 포함), 새 파일은 디스크에서 삭제 (폐기 창, 여러 파일 메뉴, 심플 변경 창 공통)
   const discardRun = async (es: Entry[]) => {
     const untracked = es.filter((x) => x.untracked).map((x) => x.file);
-    const tracked = es.filter((x) => !x.untracked).map((x) => x.file);
+    // 마지막 commit 에 없는 파일의 충돌(DU, UA, DD)은 git restore 가 거부하고 다른 파일까지 되돌리지 않음: 빼고 따로 알림
+    const stuck = es.filter((x) => ['DU', 'UA', 'DD'].includes(x.xy ?? '')).map((x) => x.file);
+    const tracked = es.filter((x) => !x.untracked && !stuck.includes(x.file)).map((x) => x.file);
     setStatus(t('{cmd} 중...', { cmd: 'restore' }));
     if (tracked.length) {
       // 이름 바꾼 파일의 옛 경로에 그사이 새 파일을 만들어 두었으면: 그 내용을 덮어쓰지 않게 index 만 되돌림 (옛 파일의 '수정'으로 남음)
@@ -611,7 +638,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       else if (!r.ok) { setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: r.err }), true); await refresh({ auto: true }); return false; }
     }
     if (untracked.length && (await git(['clean', '-f', '--', ...untracked])) === null) { await refresh({ auto: true }); return false; }
-    await done(t('변경 {n}개 폐기', { n: es.length }));
+    await done(t('변경 {n}개 폐기', { n: es.length - stuck.length }));
+    if (stuck.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.', { n: stuck.length })}\n\n${list(stuck)}` }), true);
     return true;
   };
   const discardFiles = async (all: Entry[]) => {
@@ -639,6 +667,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 고른 파일만 stash (새 파일 포함). 그 파일의 stage 한 변경과 안 한 변경이 함께 들어감
   // stage 된 이름 변경은 새 경로만 stash 에 들어가고 옛 경로의 삭제는 stage 된 채 남음 (옛 경로를 함께 넘기면 git 이 거부): 꺼낼 때 충돌하므로 막음
   const stashFiles = (es: Entry[]) => {
+    if (opBlocks()) return;
     const files = byFile(es).map((x) => x.file);
     if (withFrom(files, changes?.staged ?? []).length !== files.length) return setStatus(t('{what} 실패: {err}', { what: 'stash', err: t('이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.') }), true);
     return exec(['stash', 'push', '-u', '--', ...files], t('stash 저장'));
@@ -759,7 +788,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('{name} 을(를) 새 worktree 로 열기…', { name }), disabled: isCur || !!away, onClick: () => setDlg({ k: 'worktree', branch: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, onClick: () => setDlg({ k: 'merge', src: name }) },
         { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: isCur || !branch, onClick: () => doRebase(ref) },
-        { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: branch || 'HEAD', target: ref }) },
+        { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: curRef, target: ref }) },
         { sep: true },
         { ...fetchItem(r?.remote ?? rail.names[0] ?? 'origin'), disabled: !rail.names.length }, // 등록된 원격이 없으면 받아 올 곳이 없음
         { label: up ? t('pull {upstream} (추적됨)', { upstream: up }) : t('pull (추적 중인 원격 없음)'), disabled: !up || !isCur, onClick: doPull },
@@ -828,7 +857,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, onClick: () => setDlg({ k: 'merge', src: name }) },
         { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: !branch, onClick: () => doRebase(name) },
-        { label: t('현재 branch와 {name} 비교', { name }), onClick: () => setCmp({ base: branch || 'HEAD', target: name }) },
+        { label: t('현재 branch와 {name} 비교', { name }), onClick: () => setCmp({ base: curRef, target: name }) },
         { sep: true },
         fetchItem(rn),
         { sep: true },
@@ -856,14 +885,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setToast(null);
     setNet({ kind: 'pull', text: t('{upstream} pull 중…', { upstream: curTrack.upstream }) });
     await autoRun.current; // 자동 fetch 가 돌고 있으면 끝난 뒤에
+    const before = await stashTop(); // 넣어 둔 변경을 꺼내다 충돌하면 git 은 성공으로 끝내고 stash 에 남김 (아래의 --autostash 와 사용자 설정 pull.autostash 모두)
     let r = await tryGit(repo, ['pull', ...extra]);
-    let kept = false;
     const auto = ['pull', ...extra, '--autostash'];
     if (!r.ok && /Your local changes to the following files would be overwritten by merge|cannot pull with rebase/i.test(r.err) && confirm(t('작업 중인 변경이 있어서 pull 하지 못했습니다.\n변경을 잠시 stash에 넣고 pull 한 뒤 다시 꺼낼까요?\n\ngit {cmd}', { cmd: auto.join(' ') }))) {
-      const before = await stashTop();
       r = await tryGit(repo, auto);
-      kept = r.ok && (await stashTop()) !== before;
     }
+    const kept = r.ok && (await stashTop()) !== before;
     netBusy.current = false;
     setNet(null);
     if (!r.ok) setStatus(t('{cmd} 실패: {err}', { cmd: 'git pull', err: r.err }), true);
@@ -873,13 +901,18 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // 충돌로 멈출 수 있는 명령(merge, revert, cherry-pick): 실패하면 원문을 보여 주고, 충돌이면 취소(--abort)할지 물음
   const runOrAbort = async (cmd: 'merge' | 'revert' | 'cherry-pick', args: string[]) => {
+    if (opBlocks()) return;
     setStatus(t('{cmd} 중...', { cmd }));
+    const before = await stashTop();
     const r = await tryGit(repo, [cmd, ...args]);
+    if (r.ok && (await stashTop()) !== before) { await refresh(); return setStatus(keptMsg(), true); } // merge.autoStash 로 넣어 둔 변경을 꺼내다 충돌
     if (r.ok) return done(t('{cmd} 완료', { cmd }));
+    // 되돌릴 변경이 이미 없는 revert: git 은 아무것도 남기지 않고 실패로 끝냄 (status 출력만 나옴)
+    if (cmd === 'revert' && /nothing (added )?to commit|no changes added to commit/i.test(r.err) && !(await invoke<Op>('repo_state', { repo }))) return done(t('이 commit의 변경은 이미 되돌려져 있어 되돌릴 것이 없습니다.'));
     // 가져올 변경이 이미 들어 있어 빈 commit 이 되는 경우는 충돌이 아님: 멈춘 cherry-pick 을 정리하고 알림 (계속으로는 끝나지 않음)
     if (cmd === 'cherry-pick' && /is now empty/i.test(r.err)) { await tryGit(repo, ['cherry-pick', '--skip']); return done(t('이 commit의 변경은 이미 현재 branch에 들어 있어 가져올 것이 없습니다.')); }
     setStatus(t('{cmd} 실패: {err}', { cmd, err: r.err }), true);
-    if (/conflict|could not apply/i.test(r.err) && confirm(t('충돌로 {cmd} 가 멈췄습니다.\n\n{err}\n\n취소({cmd} --abort)할까요? 취소하지 않으면 충돌 파일을 해결한 뒤 히스토리 위의 계속을 누르세요.', { cmd, err: r.err.slice(0, 600) }))) {
+    if (/^CONFLICT \(|Automatic merge failed|could not (apply|revert)/m.test(r.err) && confirm(t('충돌로 {cmd} 가 멈췄습니다.\n\n{err}\n\n취소({cmd} --abort)할까요? 취소하지 않으면 충돌 파일을 해결한 뒤 히스토리 위의 계속을 누르세요.', { cmd, err: r.err.slice(0, 600) }))) {
       await exec([cmd, '--abort'], t('{cmd} 취소함', { cmd }));
     } else await refresh();
   };
@@ -902,6 +935,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const before = await stashTop();
     const r = await tryGit(repo, [op, `--${how}`]);
     setOpBusy(false);
+    // 해결한 결과가 지금 내용과 같아 commit 할 것이 없는 cherry-pick, revert: 계속으로는 끝나지 않으므로 건너뛰어 마침 (작업 중인 다른 변경은 그대로)
+    if (!r.ok && how === 'continue' && (op === 'cherry-pick' || op === 'revert') && /is now empty|nothing (added )?to commit|no changes added to commit/i.test(r.err) && (await tryGit(repo, [op, '--skip'])).ok) {
+      await refresh({ auto: true });
+      return setStatus(t('해결한 결과가 현재 내용과 같아 새 commit 없이 마쳤습니다.'));
+    }
     if (r.ok && (await stashTop()) !== before) setStatus(keptMsg(), true);
     else if (r.ok) setStatus(how === 'abort' ? t('{cmd} 취소함', { cmd: op }) : t('{cmd} 완료', { cmd: op }));
     else setStatus(t('{cmd} 실패: {err}', { cmd: `${op} --${how}`, err: r.err }), true);
@@ -916,6 +954,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const ask = (text: string, cmd: string) => confirm(`${text}\n\n${cmd}`);
     const heads = c.refs.filter((n) => n !== branch && rail.local.some((l) => l.name === n));
     const reset = (mode: 'soft' | 'mixed') => {
+      if (opBlocks()) return;
       if (ask(t('현재 branch({branch})를 commit {hash} (으)로 reset할까요?\n이 commit 뒤의 commit은 branch에서 빠지고, 그 변경은 파일에 남습니다. 이미 push한 commit이면 원격과 어긋납니다.', { branch, hash: h }), `git reset --${mode} ${h}`)) exec(['reset', `--${mode}`, hash], t('{hash} (으)로 reset 완료', { hash: h }));
     };
     setMenu({ x: ev.clientX, y: ev.clientY, items: [
@@ -984,6 +1023,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     return !big.length || confirm(t('100 MB가 넘는 파일이 commit에 들어 있습니다.\n\n{files}\n\nGitHub을 비롯한 여러 원격은 이런 파일이 든 push를 거부하고, commit한 뒤에는 기록에서 빼기가 번거롭습니다.\n\n그래도 commit할까요?', { files: big.map(([n, p]) => `${p} (${Math.round(Number(n) / 1048576)} MB)`).join('\n') }));
   };
   const doCommit = async () => {
+    if (op === 'rebase') return setStatus(t('{what} 실패: {err}', { what: 'commit', err: t('rebase가 멈춰 있는 동안에는 commit 버튼 대신 히스토리 위의 계속을 누르세요. 여기서 commit하면 옮기던 commit의 작성자와 메시지가 바뀝니다.') }), true);
     // 이미 원격에 있는 commit 을 고치면 해시가 달라져 원격과 갈라짐
     if (amend && curTrack?.upstream && !curTrack.track.gone && curTrack.track.ahead === 0
       && !confirm(t('마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?', { upstream: curTrack.upstream }))) return;
@@ -1005,6 +1045,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const pickRow = (hash: string | null, scroll = false) => { if (hash === WORK) openSheet('changes'); else select(hash, scroll); };
   // 새 파일도 함께 stash (이름 없이. 이름을 붙이려면 stash 창에서)
   const stashSimple = async () => {
+    if (opBlocks()) return;
     if (!changeN) return setStatus(t('stash할 변경이 없습니다'));
     await exec(['stash', 'push', '-u'], t('stash 저장'));
   };
@@ -1252,7 +1293,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <ChangesSheet repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />
       )}
       {repo && sheet === 'stash' && (
-        <StashSheet stashes={stashes} changeN={changeN} git={git} report={setStatus} onReload={reloadWork} onClose={closeSheet} />
+        <StashSheet stashes={stashes} changeN={changeN} blocked={op ? t('{op} 이(가) 멈춰 있는 동안에는 할 수 없습니다. 먼저 히스토리 위의 띠에서 계속하거나 취소하세요.', { op }) : ''} git={git} report={setStatus} onReload={reloadWork} onClose={closeSheet} />
       )}
       {pushTrack && (
         <PushDialog key={pushFor} local={pushFor} upstream={pushTrack.upstream} ahead={pushTrack.track.ahead} remoteBranches={rail.remote} remotes={rail.names} tags={tags} onCancel={closePush} onPush={doPush} />

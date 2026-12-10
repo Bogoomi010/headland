@@ -12,7 +12,8 @@ import { t } from '../i18n';
 import StatusIcon from '../ui/StatusIcon';
 import { statusLabel } from './ChangesSheet';
 
-const isConflict = (err: string) => /CONFLICT|conflict|Merge conflict|could not apply/.test(err);
+// 이번 merge 가 실제로 충돌로 멈춘 경우만 (git 이 시작도 하지 않고 거부할 때의 문장에도 conflict 가 들어 있음: 그때 취소를 권하면 먼저 하던 작업이 취소됨)
+const isConflict = (err: string) => /^CONFLICT \(|Automatic merge failed/m.test(err);
 
 // ---------- 갈라진 branch 의 pull ----------
 // 로컬과 원격에 서로 없는 commit 이 있으면 git 은 합치는 방법이 정해져 있지 않다며 pull 을 거부함. 그래서 여기서 고르게 함 (고른 값은 다음 기본값)
@@ -141,7 +142,9 @@ export function TagDialog({ startHash, locals, remote, exec, onClose }: { startH
     if (from === 'commit' && !target.trim()) return setErr(t('대상 commit을 입력하세요'));
     const n = name.trim();
     setBusy(true);
-    let ok = await exec(['tag', ...(msg.trim() ? ['-a', '-m', msg.trim()] : []), n, ...(from === 'commit' ? [target.trim()] : [])], t('tag {n} 만듦', { n }));
+    const at = target.trim();
+    // 대상이 로컬 branch 이름이면 refs/heads/ 로 (이름이 같은 tag 가 있으면 git 이 경고만 하고 tag 쪽 commit 에 붙임)
+    let ok = await exec(['tag', ...(msg.trim() ? ['-a', '-m', msg.trim()] : []), n, ...(from === 'commit' ? [locals.includes(at) ? `refs/heads/${at}` : at] : [])], t('tag {n} 만듦', { n }));
     if (ok && push) ok = await exec(['push', remote, `refs/tags/${n}`], t('tag {n} push 완료', { n }));
     setBusy(false);
     if (ok) onClose();
@@ -220,8 +223,8 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
     const r = await tryGit(repo, ['remote', '-v']);
     if (!r.ok) return setErr(r.err);
     const m = new Map<string, string>();
-    // 줄 모양: <이름> TAB <주소> (fetch). 주소에 공백이 들어갈 수 있어 공백으로 자르지 않음
-    for (const l of lines(r.out)) { const [n, rest = ''] = l.split('\t'); const u = rest.replace(/ \((fetch|push)\)$/, ''); if (n && u && !m.has(n)) m.set(n, u); }
+    // 줄 모양: <이름> TAB <주소> (fetch). 주소에 공백이 들어갈 수 있어 공백으로 자르지 않음. 부분 clone 은 뒤에 [blob:none] 같은 표시가 더 붙음
+    for (const l of lines(r.out)) { const [n, rest = ''] = l.split('\t'); const u = rest.replace(/ \((fetch|push)\)( \[[^\]]*\])?$/, ''); if (n && u && !m.has(n)) m.set(n, u); }
     setList([...m].map(([n, u]) => ({ name: n, url: u })));
   };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 열 때 한 번

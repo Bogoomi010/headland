@@ -47,7 +47,7 @@
   - 저장소 선택 버튼: 현재 저장소 이름, 열린 개수, 누르면 아래로 목록(전환, × 또는 가운데 클릭으로 닫기 — 확인 창, 폴더는 안 지움), 맨 아래 저장소 열기, 클론, 열린 목록, 현재 저장소 기억
   - 폴더 열기: 폴더 선택 창 → 저장소 최상위 경로로 변환해 탭 추가 (이미 열렸으면 해당 탭 활성화)
   - 끌어다 놓기: 탐색기에서 폴더를 앱 창에 끌어다 놓으면 그 폴더를 저장소로 엶 (여러 개면 첫째만. 저장소가 아니면 아래의 새 저장소 물음으로 이어짐)
-  - 새 저장소: 저장소가 아닌 폴더를 열면(폴더 선택, 경로 입력, 저장소 열기 창 모두) 그 폴더에 새 저장소를 만들지 물음(`git init`, Rust `git_init`). 없는 폴더는 묻지 않고 오류만. commit 이 아직 없는 저장소는 오류 없이 빈 히스토리로 열리고, 변경 창에서 첫 commit 을 만들 수 있음
+  - 새 저장소: 저장소가 아닌 폴더를 열면(폴더 선택, 경로 입력, 저장소 열기 창 모두) 그 폴더에 새 저장소를 만들지 물음(`git init`, Rust `git_init`). 없는 폴더는 묻지 않고 오류만. 본 저장소가 옮겨진 worktree 처럼 저장소이긴 한데 열 수 없는 폴더도 묻지 않고 git 의 오류를 그대로 보임. commit 이 아직 없는 저장소는 오류 없이 빈 히스토리로 열리고, 변경 창에서 첫 commit 을 만들 수 있음
   - 클론: 주소 + 저장 위치 + 폴더 이름 (주소에서 자동 채움, 수정 가능), 최종 경로 미리보기
   - 최근 저장소: 최대 10개, 목록에서 제거 가능, 경로 직접 입력 열기
 - 커밋 그래프
@@ -61,11 +61,15 @@
   - 멈춘 작업 띠(두 화면 공통, `OpBanner`): merge, rebase, cherry-pick, revert 가 충돌로 멈춰 있으면 히스토리 위에 띠가 뜸 (앱 밖 터미널에서 멈춘 것도 같음). 버튼은 변경 보기, 계속(`--continue`), 건너뛰기(`--skip`, merge 에는 없음), 취소(`--abort`). 충돌 파일이 남아 있으면 빨강 바탕에 계속이 잠기고, 모두 stage 되면 초록 바탕으로 바뀜. 건너뛰기와 취소는 명령을 보여 주는 확인 창 뒤 실행
     - 판정: Rust `repo_state` 가 git 폴더의 표시 파일(`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `rebase-merge`, `rebase-apply`)을 봄. 충돌 파일 수는 `git status` 의 unmerged 짝(`UU`, `AA`, `DU` 등)
     - 계속은 편집기를 띄우지 않고 준비된 메시지를 그대로 씀 (모든 git 호출에 `GIT_EDITOR=true`)
+    - 멈춘 작업이 있는 동안 막는 것: 다른 merge, rebase, cherry-pick, revert 시작, reset, stash 저장(전체, 고른 파일 모두). git 이 거부하며 내는 문장을 충돌로 읽어 취소를 권하거나(받아들이면 먼저 하던 작업의 해결 내용이 사라짐), reset 과 stash 가 멈춘 작업을 말없이 없애기 때문. rebase 가 멈춘 동안의 commit 버튼도 막고 계속을 안내함(여기서 commit 하면 옮기던 commit 의 작성자와 메시지가 바뀜)
+    - 취소를 권하는 때: 이번 명령이 실제로 충돌로 멈췄을 때만(git 출력의 `CONFLICT (`, `Automatic merge failed`, `could not apply`, `could not revert`)
+    - 해결한 결과가 지금 내용과 같아 commit 할 것이 없는 cherry-pick, revert 는 계속을 누르면 건너뛰어 마침(`--skip`, 작업 중인 다른 변경은 그대로). 되돌릴 변경이 이미 없는 revert 는 오류 대신 그렇다고 알림
+    - 사용자 git 설정(`rebase.autoStash`, `merge.autoStash`, `pull.autostash`)으로 넣어 둔 변경을 꺼내다 충돌한 경우에도, 변경이 stash 목록에 남아 있다고 알림
   - 브랜치 지도에서 클릭: 그 커밋으로 이동, 첫 부모 줄기 굵게, 나머지 흐리게 + 행 레인 색 물들이기 1.4초 (상세 패널은 안 열림)
   - 브랜치 지도에서 원격 branch 더블클릭: 원격 branch 이름이 채워진 새 branch 창(기준은 그 원격 branch). 이름을 그대로 두고 만들면 그 원격 branch 를 추적(`--track`), 이름을 바꾸면 추적하지 않음(`--no-track`)
 - 커밋 검색 (Ctrl+F)
   - 내용: 메시지, 작성자, 해시(4자 이상), 공백 구분 단어 모두 일치
-  - 파일: 경로 기준, `\` 경로 허용. 파일 하나를 적으면 이름이 바뀌기 전의 기록까지 따라감(`git log --follow`). `*.ts`, `src/*.ts` 같은 패턴도 됨(다른 호출은 경로를 글자 그대로 보지만 이 검색어만 패턴으로 봄)
+  - 파일: 경로 기준, `\` 경로 허용. 파일 하나를 적으면 이름이 바뀌기 전의 기록까지 따라감(`git log --follow`). `*.ts`, `src/*.ts` 처럼 `*`, `?` 가 든 검색어는 패턴으로 보고, 없으면 글자 그대로의 경로로 봄(`pages/[id].tsx` 의 기록에 `i.tsx` 의 commit 이 섞이지 않음)
   - 코드: 적은 글자를 넣거나 뺀 commit (`git log -S<글자>`, 그 글자의 개수가 달라진 commit. 대소문자 구분). 기록 전체의 변경 내용을 훑으므로 입력이 멈추고 0.5초 뒤에 찾음
   - 일치 강조, Enter / Shift+Enter 이동
 - 상세 패널: 전체 메시지, 부모, 자식 이동, 파일별 +/−. 노멀 화면은 히스토리 옆에 나란히(400px), 심플 화면은 히스토리 위를 덮고 기본 너비는 절반(200px, 히스토리 폭은 그대로이고 선택 알림은 `--ga-side` 만큼 비켜섬). 두 화면 모두 왼쪽 가장자리를 끌어 너비 조절(더블클릭은 기본값, `ga.side.width` 와 `ga.side.simple.width` 저장). 파일을 누르면 변경사항 시트와 같은 변경 내용 패널이 상세 패널 왼쪽으로 펼쳐짐(통합 또는 나란히 보기, 줄 번호, 너비 조절, 같은 파일을 다시 누르거나 Esc 로 닫기). 파일 우클릭 메뉴: blame(그 commit 시점의 내용으로), 이 파일 기록 보기, 이 commit 의 내용으로 파일 되돌리기(확인 후 `git checkout <commit> -- <파일>`. 그 파일의 commit 하지 않은 변경은 사라지고 되돌린 내용은 stage 됨. 그 commit 이 지운 파일이면 지우기 직전의 내용으로 되살릴지 다시 물음: `git checkout <commit>^ -- <파일>`), 경로 복사
@@ -74,7 +78,7 @@
 - unstage 는 `git reset -q -- <파일>`: commit 이 아직 없는 저장소에서도 됨. stage 된 이름 변경은 옛 경로와 새 경로를 함께 풀어 이름 변경 전체가 풀림
 - 충돌 표시 확인: 멈춘 작업의 "계속"과 commit 전에, 충돌 표시(`<<<<<<<`, `>>>>>>>`)가 남은 파일이 있는지 봄(`git diff [--cached] --name-only -G…`. commit 은 stage 한 파일만, "계속"은 stage 하지 않은 파일까지). 남았으면 파일 목록과 함께 진행할지 물음 (충돌을 고치지 않고 stage 하면 git 은 그 표시째로 commit 하므로)
 - 큰 파일 확인: commit 전에 stage 한 파일 중 100 MB 넘는 것이 있으면 이름과 크기를 보여 주고 물음(GitHub 등은 이런 파일이 든 push 를 거부하고, commit 뒤에는 기록에서 빼기가 번거로움. 크기는 index 에 든 내용 기준, `git ls-files --format=%(objectsize)`, git 2.38 이상)
-- 충돌 해결 창(`ConflictModal`): 충돌 파일 우클릭 메뉴의 충돌 해결 → "구간별로 고르기…" 로 엶(두 화면 공통). 파일의 충돌 표시(`<<<<<<<`, `=======`, `>>>>>>>`)를 읽어 충돌마다 위쪽 내용과 아래쪽 내용을 나란히 쌓아 보여 주고(머리에는 표시 줄에 적힌 이름, 예: `HEAD`, branch 이름. rebase 중에도 git 이 적은 그대로), "이쪽 사용" 또는 "둘 다 사용"(위쪽 먼저)으로 고름. 고르지 않은 쪽은 흐려짐. 충돌 사이의 그대로인 줄은 앞뒤 3줄만 보이고 나머지는 접힘. 모두 고르면 "해결하고 stage" 가 켜지고, 누르면 파일을 고쳐 쓴 뒤 `git add`. 화면은 고른 쪽의 번호만 보내고 Rust(`resolve_conflict`)가 파일을 바이트 그대로 고쳐서 CP949, CRLF 파일도 그대로 맞음(diff3 방식의 원본 구간은 버림). 그사이 파일이 바뀌어 충돌 수가 다르면 거부. 충돌 표시가 없는 충돌(한쪽에서 지움, 바이너리)은 안내만 보이고 메뉴의 파일 전체 고르기를 씀
+- 충돌 해결 창(`ConflictModal`): 충돌 파일 우클릭 메뉴의 충돌 해결 → "구간별로 고르기…" 로 엶(두 화면 공통). 파일의 충돌 표시(`<<<<<<<`, `=======`, `>>>>>>>`)를 읽어 충돌마다 위쪽 내용과 아래쪽 내용을 나란히 쌓아 보여 주고(머리에는 표시 줄에 적힌 이름, 예: `HEAD`, branch 이름. rebase 중에도 git 이 적은 그대로), "이쪽 사용" 또는 "둘 다 사용"(위쪽 먼저)으로 고름. 고르지 않은 쪽은 흐려짐. 충돌 사이의 그대로인 줄은 앞뒤 3줄만 보이고 나머지는 접힘. 모두 고르면 "해결하고 stage" 가 켜지고, 누르면 파일을 고쳐 쓴 뒤 `git add`. 화면은 고른 쪽의 번호만 보내고 Rust(`resolve_conflict`)가 파일을 바이트 그대로 고쳐서 CP949, CRLF 파일도 그대로 맞음(diff3 방식의 원본 구간은 버림). 그사이 파일이 바뀌어 충돌 수가 다르면 거부. 충돌 표시가 없는 충돌(한쪽에서 지움, 바이너리)과, 한 구간에 `=======` 줄이 둘 이상이라 경계를 알 수 없는 충돌(내용에 그 줄이 든 파일, 예: Markdown 제목 밑줄)은 안내만 보이고 메뉴의 파일 전체 고르기를 씀. 파일 끝의 충돌에서 고른 쪽에 끝 줄바꿈이 없었으면 없는 채로 씀(git 이 표시 줄 때문에 넣은 줄바꿈을 남기지 않음)
 - blame 창(`BlameModal`): 파일의 줄마다 그 줄을 마지막으로 고친 commit 을 보여 줌(`git blame --porcelain [commit] -- 파일`). 변경 파일 우클릭 메뉴(두 화면 모두, 작업 폴더의 지금 내용 기준. 새 파일과 삭제된 파일은 꺼짐)와 commit 상세의 파일 우클릭 메뉴(그 commit 기준)에서 엶. 창 전체를 덮고 Esc 나 어두운 바깥으로 닫음. 왼쪽 칸에 짧은 해시, 작성자, 날짜를 적는데, 같은 commit 이 이어지는 줄은 한 묶음으로 첫 줄에만 적고 묶음마다 바탕을 번갈아 칠함. 칸에 마우스를 올리면 commit 제목, 시각, 전체 해시. 칸을 누르면 창을 닫고 히스토리에서 그 commit 을 고름(지금 불려 온 commit 일 때만). 아직 commit 하지 않은 줄은 "commit 안 됨". 칸을 우클릭하면 "이 commit 직전의 내용으로 blame"으로 그 줄을 그보다 앞서 고친 commit 을 따라갈 수 있고(직전 판은 blame 출력의 `previous` 줄이 알려 주는 부모 commit 과 그때의 파일 이름이라, 그 commit 이 파일 이름을 바꿨어도 옛 이름으로 따라감. 그 commit 이 파일을 처음 만들었으면 꺼짐), 머리의 "← 뒤로" 로 보던 판에 돌아옴
 - 브랜치 지도
   - 이름으로 찾기: 목록 위의 검색 칸에 적으면 로컬 branch, 원격 branch, tag 중 이름에 그 글자가 든 것만 남김 (대소문자 구분 없음, 찾는 동안 폴더와 구역은 모두 펼침, Esc 는 먼저 검색어를 지움). 심플 화면의 팝오버는 열자마자 검색 칸에 포커스가 가서 바로 입력
@@ -124,7 +128,7 @@
   - 묶음: fetch, pull, push | 변경, 스태시 | 브랜치, 병합, 태그, reflog, 폐기 | 무시 목록, 저장소 설정, 탐색기, 터미널
   - 아이콘: `src/ui/icons.tsx` 인라인 SVG (16 격자, currentColor)
   - 브랜치 창: 새 브랜치(작업 사본 부모 / 명시된 커밋 — 그래프 선택 커밋 자동 채움, 새 브랜치 체크아웃), 브랜치 삭제(로컬, 원격 다중 선택, 강제 삭제, 현재 브랜치 제외. 추적하던 원격 branch 가 서버에서 지워진 로컬 branch 에는 "원격 삭제됨" 표시가 붙고, 그런 branch 가 있으면 목록 위의 버튼으로 한 번에 고름)
-  - 병합: 로컬, 원격 브랜치를 현재 브랜치로, `--no-ff` 선택, commit 하나로 합쳐 가져오기(`--squash`: merge commit 없이 가져올 branch 의 변경 전체를 stage 만 함. 직접 commit 하면 commit 하나가 됨. git 이 준비해 둔 메시지(가져온 commit 들의 목록, `.git/SQUASH_MSG`)를 빈 commit 메시지 칸에 채워 줌. `--no-ff` 와 함께 쓸 수 없어 켜면 그 체크가 잠김. 합쳐 가져오다 충돌하면 취소는 `reset --merge`), 충돌 시 병합 취소(`merge --abort`) 버튼
+  - 병합: 로컬, 원격 브랜치를 현재 브랜치로, `--no-ff` 선택, commit 하나로 합쳐 가져오기(`--squash`: merge commit 없이 가져올 branch 의 변경 전체를 stage 만 함. 직접 commit 하면 commit 하나가 됨. git 이 준비해 둔 메시지(가져온 commit 들의 목록, `.git/SQUASH_MSG`)를 빈 commit 메시지 칸에 채워 줌(stage 된 변경이 있을 때만. 합쳐 가져온 변경을 폐기해도 git 은 이 파일을 남겨 둠). `--no-ff` 와 함께 쓸 수 없어 켜면 그 체크가 잠김. 합쳐 가져오다 충돌하면 취소는 `reset --merge`), 충돌 시 병합 취소(`merge --abort`) 버튼
   - 태그: HEAD 또는 명시된 커밋, 메시지 입력 시 주석 태그, 만든 뒤 원격에 push 선택(등록된 첫 원격. 원격이 없으면 이 선택이 나오지 않음)
   - reflog(`ReflogDialog`, 심플 화면은 더 보기 메뉴): HEAD 가 거쳐 온 기록을 최근 300개까지 보여 줌(`git log -g --date=unix`). 줄마다 번호(`HEAD@{n}` 의 n), 한 일(`reset: moving to …`, `commit (amend): …` 등), 그때, 짧은 해시. reset, rebase, amend 로 branch 에서 빠진 commit 도 여기에 남아 있어, 줄을 고르고 "여기에서 새 branch…" 를 누르면 그 commit 에서 새 branch 창이 열려 되살릴 수 있음. SHA 복사, 히스토리에서 보기(지금 불려 온 commit 일 때만)
   - 폐기: 변경 파일 선택 → HEAD 상태로 되돌림. 추적 안 된 파일, 스테이징된 새 파일은 디스크에서 삭제(표시, 확인)
@@ -209,7 +213,7 @@ node src/split.check.ts  # 나란히 보기 줄 짝짓기, 줄 안의 바뀐 부
 - Rust `git` 명령: 서브커맨드 허용 목록만 실행, `-c`, `reset --hard` 거부, 빈 저장소 경로 거부
   - 명령을 실행하는 옵션(`--upload-pack`, `--receive-pack`, `--exec`, `--config`)과 저장소 밖 파일을 쓰고 읽는 옵션(`--output`, `diff --no-index`, `--file`, `-F`, `--template`, `--contents`, `--pathspec-from-file`) 거부. git 은 긴 옵션을 앞부분만 써도 받으므로(`--exe`) 줄여 쓴 것도 함께 거부
   - 넘긴 경로는 패턴이 아니라 글자 그대로 봄(`--` 뒤에 경로를 넘기는 호출에 `GIT_LITERAL_PATHSPECS=1`): 이름에 `[ ]`, `*`, `?` 가 든 파일을 폐기, stage 할 때 비슷한 이름의 다른 파일이 함께 걸리지 않음
-  - 출력 형식을 바꾸는 사용자 git 설정은 호출마다 고정: `log.showSignature`(서명 확인 줄이 commit 목록에 섞임), `log.decorate`(`full` 이면 branch, tag 이름이 `refs/heads/…` 로 나옴), `color.ui`, `color.diff`(`always` 면 색 코드가 섞여 변경 내용이 비어 보임), `diff.noprefix`, `diff.mnemonicPrefix`(줄 단위 stage 의 패치가 어긋남). 외부 diff 도구(`diff.external`, 예: difftastic)는 `git diff` 호출마다 `--no-ext-diff` 로 끔
+  - 출력 형식을 바꾸는 사용자 git 설정은 호출마다 고정: `log.showSignature`(서명 확인 줄이 commit 목록에 섞임), `log.decorate`(`full` 이면 branch, tag 이름이 `refs/heads/…` 로 나옴), `column.ui`(`always` 면 tag 목록이 한 줄로 묶여 나옴), `color.ui`, `color.diff`(`always` 면 색 코드가 섞여 변경 내용이 비어 보임), `diff.noprefix`, `diff.mnemonicPrefix`(줄 단위 stage 의 패치가 어긋남). 외부 diff 도구(`diff.external`, 예: difftastic)는 `git diff` 호출마다 `--no-ext-diff` 로 끔
   - `safe.bareRepository=explicit`: 받아 온 저장소 안에 들어 있는 bare 저장소 폴더는 저장소로 다루지 않음
   - 경로가 아주 많은 호출(수백 개 파일을 한 번에 stage, 폐기 등)은 명령줄 한도를 넘지 않게 경로를 표준 입력으로 넘김. 아주 긴 commit 메시지(`merge --squash` 뒤 git 이 준비한 commit 목록 등)도 표준 입력으로 넘김
   - `remote`: 목록, `add`, `set-url`, `remove` 만, 주소는 클론과 같은 검사

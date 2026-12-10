@@ -28,7 +28,14 @@ export function RepoSettingsDialog({ repo, exec, known, onAuthor, onClose }: { r
   const list = uniqAuthors([...loadAuthors(), ...known, ...(local ? [local] : [])]).filter((a) => a.name && a.email && !sameAuthor(a, global));
   // null = 저장소 값을 지워 전역 설정을 따름
   const pick = (a: Author | null) => invoke('set_repo_identity', { repo, name: a?.name ?? '', email: a?.email ?? '' }).then(() => { setErr(''); readId(); onAuthor(); }, fail);
-  const config = `${repo}\\.git\\config`;
+  // 설정 파일의 실제 자리 (worktree 에서는 .git 이 파일이고 설정은 본 저장소의 .git 안에 있음)
+  const [config, setConfig] = useState(`${repo}\\.git\\config`);
+  useEffect(() => {
+    invoke<string>('git', { repo, args: ['rev-parse', '--git-path', 'config'] }).then((p) => {
+      const x = p.trim().split('/').join('\\');
+      if (x) setConfig(/^[A-Za-z]:|^\\\\/.test(x) ? x : `${repo}\\${x}`);
+    }, () => {});
+  }, [repo]);
   return (
     <Dialog title={t('저장소 설정')} width={600} onClose={onClose}>
       <div>
