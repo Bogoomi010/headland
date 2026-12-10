@@ -167,7 +167,7 @@ export function TagDialog({ startHash, locals, exec, onClose }: { startHash: str
 // ---------- 폐기 ----------
 // 추적 파일: HEAD 상태로 되돌림(스테이징 포함). 추적 안 된 파일, 스테이징된 새 파일(A): 디스크에서 삭제
 const isNew = (e: Entry) => e.untracked || e.code === 'A';
-export function DiscardDialog({ entries, exec, onClose }: { entries: Entry[]; exec: Exec; onClose: () => void }) {
+export function DiscardDialog({ entries, onDiscard, onClose }: { entries: Entry[]; onDiscard: (es: Entry[]) => Promise<boolean>; onClose: () => void }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const all = sel.size === entries.length && entries.length > 0;
@@ -175,14 +175,10 @@ export function DiscardDialog({ entries, exec, onClose }: { entries: Entry[]; ex
   const submit = async () => {
     const pick = entries.filter((e) => sel.has(e.file));
     if (!pick.length) return;
-    const untracked = pick.filter((e) => e.untracked).map((e) => e.file);
-    const tracked = pick.filter((e) => !e.untracked).map((e) => e.file);
     const gone = pick.filter(isNew).length;
     if (!confirm(`${t('변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.', { n: pick.length })}\n\n${gone ? `${t('새 파일 {n}개는 삭제됩니다.', { n: gone })}\n` : ''}${pick.slice(0, 12).map((e) => e.file).join('\n')}${pick.length > 12 ? '\n…' : ''}`)) return;
     setBusy(true);
-    let ok = true;
-    if (tracked.length) ok = await exec(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...tracked], t('변경 {n}개 폐기', { n: tracked.length }));
-    if (ok && untracked.length) ok = await exec(['clean', '-f', '--', ...untracked], t('새 파일 {n}개 삭제', { n: untracked.length }));
+    const ok = await onDiscard(pick);
     setBusy(false);
     if (ok) onClose();
   };

@@ -14,7 +14,7 @@
   - 아래 테두리: 왼쪽에 변경(파일 상태, stage, unstage, 변경 내용, commit 을 하는 변경사항 창), pull, push(둘은 보라 채움), 오른쪽에 stash, stash 목록(적용 = `stash apply`, 제거 = `stash drop`)
   - 변경 창(`SimpleChanges`): stage, unstage, commit, 고른 파일의 변경 폐기와 파일 삭제를 하는 창. 제목 표시줄 아래를 모두 덮고(닫기는 ✕ 와 Esc), 왼쪽 Unstaged 와 오른쪽 Staged 카드를 나란히 놓음. 카드는 칸 높이를 채우고 줄이 많으면 카드 안에서 스크롤 (노멀 화면 변경사항 창과 같은 카드 모양: 중립 테두리, 굵은 제목, 색은 개수 배지에만) (일부만 stage 된 파일은 양쪽에 모두 나옴)
     - 체크는 선택만 함 (체크해도 stage 되지 않음). 체크박스를 눌러야만 체크됨 (줄을 한 번 누르는 것은 아무 동작 없음, 더블클릭은 코드 뷰). 체크박스 Shift 클릭은 범위, 카드 머리의 체크는 그 카드 전체 (일부만 체크되면 − 표시), Ctrl+A 는 모두, Esc 는 해제. 목록이 새로 불려오면 남아 있는 줄의 체크만 유지
-    - 카드 머리의 버튼이 그 카드에서 체크한 파일에 실행: Staged 는 unstage, Unstaged 는 stage, 폐기, 삭제. 폐기는 마지막 commit 상태로 되돌리고(새 파일은 삭제), 삭제는 디스크에서 파일을 지움(`delete_files`, 추적 파일은 삭제 변경으로 남고 이미 지워진 파일은 건너뜀). 폐기와 삭제는 실행 전에 앱 모달(Dialog, 빨간 확인 버튼, 대상 파일 목록)로 한 번 더 물음. 노멀 화면 파일 메뉴의 변경 폐기도 같은 모달
+    - 카드 머리의 버튼이 그 카드에서 체크한 파일에 실행: Staged 는 unstage, Unstaged 는 stage, 폐기, 삭제. 폐기는 마지막 commit 상태로 되돌리고(새 파일은 삭제. stage 한 뒤 또 고친 새 파일도 삭제된다고 알림. 이름을 바꾼 파일은 옛 이름의 파일로 돌아감. commit 이 없는 저장소에서는 stage 를 풀고 지움), 삭제는 디스크에서 파일을 지움(`delete_files`, 추적 파일은 삭제 변경으로 남고 이미 지워진 파일은 건너뜀). 폐기와 삭제는 실행 전에 앱 모달(Dialog, 빨간 확인 버튼, 대상 파일 목록)로 한 번 더 물음. 노멀 화면 파일 메뉴의 변경 폐기도 같은 모달
     - 머리 버튼의 자리와 색: stage(unstage)는 제목 옆 왼쪽에 보라(`Button` 의 `subtle`), 폐기와 삭제는 오른쪽 끝에 빨강(`danger`). 붙어 있으면 잘못 누르기 쉬워 떨어뜨림
     - 줄을 다른 카드로 끌어 놓으면 stage 또는 unstage (체크한 줄을 끌면 그 카드에서 체크한 것 전부). HTML 끌어 놓기는 Tauri 가 창 단위로 가로채므로 포인터 이벤트로 직접 처리
     - 체크박스에서 누른 채 위아래로 끌면 지나간 줄을 한꺼번에 체크 (처음 줄이 체크돼 있었으면 해제). 같은 카드 안에서만, 되돌아가면 그만큼 되돌림. 끄는 동안 목록 자동 스크롤은 없음
@@ -57,7 +57,7 @@
   - 키보드: commit 을 고른 상태에서 ↑, ↓ 로 위아래 줄로 선택 이동, PageUp 과 PageDown 은 10줄씩, Home 과 End 는 불러온 범위의 처음과 끝으로 (입력 칸 안이거나 창, 메뉴가 떠 있으면 무시)
   - 삭제된 브랜치 이름 복원: `Merge branch 'X'` 커밋 제목 기준
   - 모든 브랜치 / 현재 브랜치 전환, 400개씩 더 불러오기
-  - 커밋 줄 우클릭 메뉴(두 화면 공통): 그 커밋의 로컬 branch checkout, 이 commit을 checkout(HEAD 분리, `switch --detach`), 현재 branch로 merge, 현재 branch를 이 commit 위로 rebase, 여기에 tag, 여기에서 새 branch, 현재 branch를 이 commit으로 reset(soft 또는 mixed, hard 는 없음), revert(`--no-edit`), cherry-pick, SHA 복사. 모두 명령을 보여 주는 확인 창 뒤 실행하고, merge, revert, cherry-pick 이 충돌로 멈추면 취소(`--abort`)할지 물음
+  - 커밋 줄 우클릭 메뉴(두 화면 공통): 그 커밋의 로컬 branch checkout, 이 commit을 checkout(HEAD 분리, `switch --detach`), 현재 branch로 merge, 현재 branch를 이 commit 위로 rebase, 여기에 tag, 여기에서 새 branch, 현재 branch를 이 commit으로 reset(soft 또는 mixed, hard 는 없음), revert(`--no-edit`), cherry-pick, SHA 복사. 모두 명령을 보여 주는 확인 창 뒤 실행하고, merge, revert, cherry-pick 이 충돌로 멈추면 취소(`--abort`)할지 물음. merge commit 에는 revert 와 cherry-pick 비활성(어느 부모 기준인지 정하는 `-m` 이 필요해 늘 실패). cherry-pick 할 변경이 이미 현재 branch 에 들어 있으면 충돌로 다루지 않고 멈춘 cherry-pick 을 정리한 뒤 알림
   - 멈춘 작업 띠(두 화면 공통, `OpBanner`): merge, rebase, cherry-pick, revert 가 충돌로 멈춰 있으면 히스토리 위에 띠가 뜸 (앱 밖 터미널에서 멈춘 것도 같음). 버튼은 변경 보기, 계속(`--continue`), 건너뛰기(`--skip`, merge 에는 없음), 취소(`--abort`). 충돌 파일이 남아 있으면 빨강 바탕에 계속이 잠기고, 모두 stage 되면 초록 바탕으로 바뀜. 건너뛰기와 취소는 명령을 보여 주는 확인 창 뒤 실행
     - 판정: Rust `repo_state` 가 git 폴더의 표시 파일(`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `rebase-merge`, `rebase-apply`)을 봄. 충돌 파일 수는 `git status` 의 unmerged 짝(`UU`, `AA`, `DU` 등)
     - 계속은 편집기를 띄우지 않고 준비된 메시지를 그대로 씀 (모든 git 호출에 `GIT_EDITOR=true`)
@@ -70,7 +70,8 @@
   - 일치 강조, Enter / Shift+Enter 이동
 - 상세 패널: 전체 메시지, 부모, 자식 이동, 파일별 +/−. 노멀 화면은 히스토리 옆에 나란히(400px), 심플 화면은 히스토리 위를 덮고 기본 너비는 절반(200px, 히스토리 폭은 그대로이고 선택 알림은 `--ga-side` 만큼 비켜섬). 두 화면 모두 왼쪽 가장자리를 끌어 너비 조절(더블클릭은 기본값, `ga.side.width` 와 `ga.side.simple.width` 저장). 파일을 누르면 변경사항 시트와 같은 변경 내용 패널이 상세 패널 왼쪽으로 펼쳐짐(통합 또는 나란히 보기, 줄 번호, 너비 조절, 같은 파일을 다시 누르거나 Esc 로 닫기). 파일 우클릭 메뉴: blame(그 commit 시점의 내용으로), 이 파일 기록 보기, 이 commit 의 내용으로 파일 되돌리기(확인 후 `git checkout <commit> -- <파일>`. 그 파일의 commit 하지 않은 변경은 사라지고 되돌린 내용은 stage 됨. 그 commit 이 지운 파일이면 지우기 직전의 내용으로 되살릴지 다시 물음: `git checkout <commit>^ -- <파일>`), 경로 복사
 - 비교 창(`CompareModal`): commit 줄 우클릭 메뉴의 "선택한 commit과 비교"(지금 고른 commit 과 우클릭한 commit. 목록에서 아래쪽인 옛 commit 이 이전, 위쪽이 이후)와 "작업 폴더와 비교"(그 commit 과 작업 폴더의 지금 내용. 새 파일은 빠짐), branch 우클릭 메뉴(로컬, 원격)의 "현재 branch와 비교"(현재 branch 가 이전, 그 branch 가 이후. `git diff <현재> <그 branch>`)로 엶. 왼쪽에 달라진 파일 목록과 줄 수 합계(`git diff --no-renames --numstat A [B]`), 오른쪽에 고른 파일의 변경 내용(상세 패널과 같은 코드 뷰, 통합 또는 나란히). 열면 첫 파일이 바로 보임. 이름이 바뀐 파일은 삭제 하나와 추가 하나로 나옴. Esc 나 어두운 바깥으로 닫음
-- 충돌 파일의 자리: 충돌이 풀리지 않은 파일은 stage 안 됨 쪽에만 한 줄로 나옴(빨간 느낌표). stage(`git add`)가 "해결했음" 표시. stage 됨 쪽에 두지 않는 까닭: unstage(`restore --staged`)가 index 의 충돌 기록을 지워 충돌이 없는 것처럼 보이게 만들기 때문
+- 충돌 파일의 자리: 충돌이 풀리지 않은 파일은 stage 안 됨 쪽에만 한 줄로 나옴(빨간 느낌표). stage(`git add`)가 "해결했음" 표시. stage 됨 쪽에 두지 않는 까닭: unstage(`git reset -- <파일>`)가 index 의 충돌 기록을 지워 충돌이 없는 것처럼 보이게 만들기 때문. 충돌 파일의 변경 내용은 내 쪽(HEAD)과 견줘 보여 주고(`git diff --ours`), 줄이나 hunk 단위 stage 버튼은 없음
+- unstage 는 `git reset -q -- <파일>`: commit 이 아직 없는 저장소에서도 됨. stage 된 이름 변경은 옛 경로와 새 경로를 함께 풀어 이름 변경 전체가 풀림
 - 충돌 표시 확인: 멈춘 작업의 "계속"과 commit 전에, 충돌 표시(`<<<<<<<`, `>>>>>>>`)가 남은 파일이 있는지 봄(`git diff [--cached] --name-only -G…`. commit 은 stage 한 파일만, "계속"은 stage 하지 않은 파일까지). 남았으면 파일 목록과 함께 진행할지 물음 (충돌을 고치지 않고 stage 하면 git 은 그 표시째로 commit 하므로)
 - 충돌 해결 창(`ConflictModal`): 충돌 파일 우클릭 메뉴의 충돌 해결 → "구간별로 고르기…" 로 엶(두 화면 공통). 파일의 충돌 표시(`<<<<<<<`, `=======`, `>>>>>>>`)를 읽어 충돌마다 위쪽 내용과 아래쪽 내용을 나란히 쌓아 보여 주고(머리에는 표시 줄에 적힌 이름, 예: `HEAD`, branch 이름. rebase 중에도 git 이 적은 그대로), "이쪽 사용" 또는 "둘 다 사용"(위쪽 먼저)으로 고름. 고르지 않은 쪽은 흐려짐. 충돌 사이의 그대로인 줄은 앞뒤 3줄만 보이고 나머지는 접힘. 모두 고르면 "해결하고 stage" 가 켜지고, 누르면 파일을 고쳐 쓴 뒤 `git add`. 화면은 고른 쪽의 번호만 보내고 Rust(`resolve_conflict`)가 파일을 바이트 그대로 고쳐서 CP949, CRLF 파일도 그대로 맞음(diff3 방식의 원본 구간은 버림). 그사이 파일이 바뀌어 충돌 수가 다르면 거부. 충돌 표시가 없는 충돌(한쪽에서 지움, 바이너리)은 안내만 보이고 메뉴의 파일 전체 고르기를 씀
 - blame 창(`BlameModal`): 파일의 줄마다 그 줄을 마지막으로 고친 commit 을 보여 줌(`git blame --porcelain [commit] -- 파일`). 변경 파일 우클릭 메뉴(두 화면 모두, 작업 폴더의 지금 내용 기준. 새 파일과 삭제된 파일은 꺼짐)와 commit 상세의 파일 우클릭 메뉴(그 commit 기준)에서 엶. 창 전체를 덮고 Esc 나 어두운 바깥으로 닫음. 왼쪽 칸에 짧은 해시, 작성자, 날짜를 적는데, 같은 commit 이 이어지는 줄은 한 묶음으로 첫 줄에만 적고 묶음마다 바탕을 번갈아 칠함. 칸에 마우스를 올리면 commit 제목, 시각, 전체 해시. 칸을 누르면 창을 닫고 히스토리에서 그 commit 을 고름(지금 불려 온 commit 일 때만). 아직 commit 하지 않은 줄은 "commit 안 됨". 칸을 우클릭하면 "이 commit 직전의 내용으로 blame"으로 그 줄을 그보다 앞서 고친 commit 을 따라갈 수 있고(직전 판은 blame 출력의 `previous` 줄이 알려 주는 부모 commit 과 그때의 파일 이름이라, 그 commit 이 파일 이름을 바꿨어도 옛 이름으로 따라감. 그 commit 이 파일을 처음 만들었으면 꺼짐), 머리의 "← 뒤로" 로 보던 판에 돌아옴
@@ -82,11 +83,11 @@
   - 로컬: 원격 대비 push↑, pull↓ 수, 원격 삭제됨 표시, 현재 브랜치 배지 (지도 너비가 240px 아래로 좁아지면 배지는 숨고 줄 배경색만 남음. 추적, 로컬만 칩은 그대로 두고 이름이 줄어듦)
   - 원격 추적 표시: 추적 중 = 하늘색 ☁ 칩(같은 이름이면 "추적", 다르면 원격 이름), 추적 없음 = 점선 칩 안에 노트북 아이콘 (글자 없음, 툴팁에 설명)
   - 변경이 겹칠 때의 전환: 로컬 branch 로 전환(`git switch`)이 작업 중인 변경과 겹쳐 거부되면, 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음(`git stash push -u` → `git switch` → `git stash pop`). 꺼내다 충돌하면 충돌 파일이 변경에 나오고 넣어 둔 변경은 stash 목록에 그대로 남음. 전환이 다시 실패하면 넣은 변경을 바로 되돌려 놓음
-  - HEAD 가 분리된 채 만든 commit: 어느 branch, tag, 원격 branch 에도 속하지 않는 commit 이 HEAD 에 있을 때 다른 곳으로 전환(branch, tag, commit checkout)하려 하면, 전환하면 그 commit 은 reflog 에서만 찾을 수 있다고 먼저 물음(`git log -1 HEAD --not --branches --tags --remotes`. git 은 경고만 찍고 전환함)
+  - HEAD 가 분리된 채 만든 commit: 어느 branch, tag, 원격 branch 에도 속하지 않는 commit 이 HEAD 에 있을 때 다른 곳으로 전환(branch, tag, commit checkout)하려 하면, 전환하면 그 commit 은 reflog 에서만 찾을 수 있다고 먼저 물음(`git log -1 HEAD --not --branches --tags --remotes`. git 은 경고만 찍고 전환함). branch 창에서 다른 commit 을 기준으로 새 branch 를 만들며 전환할 때도 같음. 옮겨 갈 곳에서 지금 commit 에 닿으면 묻지 않음
   - worktree: 다른 worktree 에서 checkout 중인 로컬 branch 에는 `worktree` 배지(마우스를 올리면 그 폴더 경로. `for-each-ref` 의 `%(worktreepath)`). 그런 branch 는 git 이 checkout 을 거부하므로 우클릭 메뉴의 checkout 은 꺼지고 "worktree 열기 (경로)" 가 맨 위에 나와 그 폴더를 저장소로 엶. 더블클릭 등으로 checkout 을 시도해 거부되면 오류 창이 이유를 알려 줌
   - worktree 구역: worktree 가 둘 이상인 저장소에만 지도의 넷째 구역으로 나옴(`git worktree list --porcelain`, 두 화면 공통). 줄마다 폴더 이름과 거기서 checkout 중인 branch(HEAD 분리면 짧은 해시), 지금 연 폴더에는 "현재", 폴더가 없어진 것에는 "폴더 없음". 클릭은 그 branch 의 commit 으로 이동, 더블클릭은 그 폴더를 저장소로 엶. 우클릭 메뉴: worktree 열기, 탐색기에서 보기, 경로 복사, worktree 제거(`git worktree remove`. commit 하지 않은 변경이나 추적하지 않는 파일이 있어 git 이 거부하면 한 번 더 묻고 `--force`. 주 worktree 와 지금 연 폴더는 꺼짐. 제거한 폴더는 열린 저장소 목록에서도 빠짐), 폴더가 없어진 것은 기록 정리(`git worktree prune`)
   - 새 worktree(`WorktreeDialog`): 로컬 branch 우클릭 메뉴의 "새 worktree 로 열기…" (현재 branch 와 이미 다른 worktree 에서 checkout 중인 branch 는 꺼짐). 저장 위치(기본은 지금 저장소 폴더의 상위 폴더)와 폴더 이름(기본 `<저장소 이름>-<branch>`)을 정하면 `git worktree add <폴더> <branch>` 를 실행하고 그 폴더를 저장소로 엶. 새 branch 로 만들려면 먼저 branch 창에서 checkout 을 끄고 branch 를 만든 뒤 이 메뉴를 씀
-  - 우클릭 메뉴(로컬): 체크아웃, 이 브랜치에서 새 브랜치(브랜치 창이 기준을 채운 채로 열림, 추적 설정 없음), 현재 브랜치로 병합, 재배치(rebase, 충돌 시 취소 제안), Fetch, 가져오기, 푸시하기(추적됨), 푸시 하기…, 원격 브랜치 추적(하위 메뉴, 추적 해제), 이름 변경, 삭제(병합 안 됐으면 강제 삭제 재확인). 현재 브랜치는 체크아웃, 병합, 재배치, 삭제 비활성
+  - 우클릭 메뉴(로컬): 체크아웃, 이 브랜치에서 새 브랜치(브랜치 창이 기준을 채운 채로 열림, 추적 설정 없음), 현재 브랜치로 병합, 재배치(rebase, 충돌 시 취소 제안), Fetch, 가져오기, 푸시하기(추적됨), 푸시 하기…, 원격 브랜치 추적(하위 메뉴, 추적 해제. 추적하던 원격 branch 가 지워졌을 때도 해제할 수 있음), 이름 변경, 삭제(병합 안 됐으면 강제 삭제 재확인. 여러 개를 지울 때는 거부된 branch 만 다시 지움). tag 와 이름이 같은 branch 도 그대로 다룸. 현재 브랜치는 체크아웃, 병합, 재배치, 삭제 비활성
   - 우클릭 메뉴(원격): 추적 로컬 브랜치로 체크아웃, 이 브랜치에서 새 브랜치, 병합, 재배치, Fetch, 원격 서버에서 삭제
   - 원격: 최상위 폴더 = 원격 이름(`origin`)
   - 태그: 전체 표시, 접두어 폴더로 묶음
@@ -202,14 +203,18 @@ node src/split.check.ts  # 나란히 보기 줄 짝짓기, 줄 안의 바뀐 부
 ## 안전장치
 - 클론 주소 검사: `ext::`, `fd::` 전송 방식, `-` 로 시작하는 주소 거부
 - git 호출은 비차단: 클론, fetch 중에도 화면 응답
-- Rust `git` 명령: 서브커맨드 허용 목록만 실행, `-c`, `--upload-pack`, `--exec`, `--config`, `reset --hard` 거부, 빈 저장소 경로 거부
+- Rust `git` 명령: 서브커맨드 허용 목록만 실행, `-c`, `reset --hard` 거부, 빈 저장소 경로 거부
+  - 명령을 실행하는 옵션(`--upload-pack`, `--receive-pack`, `--exec`, `--config`)과 저장소 밖 파일을 쓰고 읽는 옵션(`--output`, `diff --no-index`, `--file`, `-F`, `--template`, `--contents`, `--pathspec-from-file`) 거부. git 은 긴 옵션을 앞부분만 써도 받으므로(`--exe`) 줄여 쓴 것도 함께 거부
+  - 넘긴 경로는 패턴이 아니라 글자 그대로 봄(`GIT_LITERAL_PATHSPECS=1`): 이름에 `[ ]`, `*`, `?` 가 든 파일을 폐기, stage 할 때 비슷한 이름의 다른 파일이 함께 걸리지 않음
+  - `safe.bareRepository=explicit`: 받아 온 저장소 안에 들어 있는 bare 저장소 폴더는 저장소로 다루지 않음
+  - 경로가 아주 많은 호출(수백 개 파일을 한 번에 stage, 폐기 등)은 명령줄 한도를 넘지 않게 경로를 표준 입력으로 넘김
   - `remote`: 목록, `add`, `set-url`, `remove` 만, 주소는 클론과 같은 검사
   - `clean`: `clean -f -- <파일>` 만 (폴더, 무시 파일 일괄 삭제 금지)
   - `rm`: `rm --cached -- <파일>` 만 (작업 폴더 파일 삭제 금지)
   - `worktree`: `list --porcelain`, `add <폴더> <branch>`, `remove [--force] <폴더>`, `prune` 만
   - `ls-files`, `check-ignore`: 읽기 전용 (무시 목록 창이 씀)
   - `config` 는 허용 목록에 없음. 커밋 작성자는 `user.name`, `user.email` 두 키만 다루는 전용 명령으로 읽고 씀
-- 파일 열기, 탐색기, .gitignore 명령: 저장소 밖 경로 거부, 실행 파일(.exe, .bat, .cmd, .ps1 등)은 '열기'로 실행하지 않음, 무시 패턴은 한 줄만(줄바꿈과 `..` 거부, 중복 줄은 추가 안 함)
+- 파일 열기, 탐색기, .gitignore 명령: 저장소 밖 경로 거부(`..`, 절대 경로, `C:x` 같은 드라이브 상대 경로), 실행 파일(.exe, .bat, .cmd, .ps1, .py, .jar, .url 등. 이름 끝에 점이나 공백을 붙인 것 포함)은 '열기'로 실행하지 않음, 파일 삭제와 충돌 해결은 `.git` 폴더 안을 건드리지 않음(`.git.`, `GIT~1` 같은 다른 표기 포함), 무시 패턴은 한 줄만(줄바꿈과 `..` 거부, 중복 줄은 추가 안 함)
   - `rebase`: 대화형(`-i`), 명령 실행(`-x`) 거부. `GIT_MERGE_AUTOEDIT=no` 로 병합 메시지 편집기 안 띄움
 - 파일 읽기: 저장소 밖 경로(`..`, 절대 경로) 거부
 - 모든 git 호출에 `GIT_OPTIONAL_LOCKS=0`: 읽기 명령이 `.git/index` 를 다시 쓰지 않아 감시(`watch_repo`) 무한 반복 방지

@@ -22,6 +22,7 @@ type Props = {
   startName?: string; // 새 branch 이름 칸의 처음 값 (원격 branch 더블클릭: 원격 branch 이름)
   exec: Exec;
   done: Done;
+  leaveOk?: (to: string) => Promise<boolean>; // 분리된 HEAD 에서 다른 곳으로 전환할 때: 어느 branch 에도 없는 commit 을 떠나도 되는지
   onClose: () => void;
 };
 
@@ -35,7 +36,7 @@ export default function BranchDialog(p: Props) {
   return tab === 'new' ? <NewBranch {...p} tabs={tabs} /> : <DeleteBranches {...p} tabs={tabs} />;
 }
 
-function NewBranch({ branch, remotes, startHash, startRef = '', startName = '', exec, onClose, tabs }: Props & { tabs: ReactNode }) {
+function NewBranch({ branch, remotes, startHash, startRef = '', startName = '', exec, leaveOk, onClose, tabs }: Props & { tabs: ReactNode }) {
   const [name, setName] = useState(startName);
   const [from, setFrom] = useState<'head' | 'commit'>(startRef || startHash ? 'commit' : 'head');
   const [hash, setHash] = useState(startRef || startHash.slice(0, 10));
@@ -47,6 +48,7 @@ function NewBranch({ branch, remotes, startHash, startRef = '', startName = '', 
     if (e) return setErr(t(e));
     if (from === 'commit' && !hash.trim()) return setErr(t('commit을 입력하세요'));
     const start = from === 'commit' ? [hash.trim()] : [];
+    if (checkout && start.length && leaveOk && !(await leaveOk(start[0]))) return;
     setBusy(true);
     // --no-track: 원격 브랜치를 기준으로 삼아도 새 브랜치가 그 원격 브랜치를 추적하지 않게 함 (이름이 다른 브랜치로 잘못 push 하는 것 방지)
     // 단, 원격 branch 를 같은 이름의 로컬 branch 로 따는 경우에는 추적(--track): 만든 뒤 pull 과 push 가 바로 됨
@@ -97,7 +99,9 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
     if (loc.length) {
       let r = await tryGit(repo, ['branch', force ? '-D' : '-d', ...loc]);
       // 병합 안 된 브랜치: 강제 삭제 다시 묻기
-      if (!r.ok && !force && /not fully merged/.test(r.err) && confirm(`${t('merge되지 않은 commit이 있는 branch가 있습니다. 강제로 삭제할까요?')}\n\n${r.err}`)) r = await tryGit(repo, ['branch', '-D', ...loc]);
+      // git 은 지울 수 있는 것은 이미 지웠음: 거부된 것만 다시 지움 (전부 다시 넘기면 이미 없는 branch 때문에 실패로 끝남)
+      const kept = [...(r.ok ? '' : r.err).matchAll(/branch '(.+?)' is not fully merged/g)].map((m) => m[1]);
+      if (!r.ok && !force && kept.length && confirm(`${t('merge되지 않은 commit이 있는 branch가 있습니다. 강제로 삭제할까요?')}\n\n${kept.join('\n')}`)) r = await tryGit(repo, ['branch', '-D', ...kept]);
       if (!r.ok) { ok = false; setErr(r.err); }
     }
     const byRemote = new Map<string, string[]>();

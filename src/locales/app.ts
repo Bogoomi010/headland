@@ -69,7 +69,6 @@ export default {
     '변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.': 'Discard {n} changes? This cannot be undone.',
     '새 파일 {n}개는 디스크에서 삭제됩니다.': '{n} new files will be deleted from disk.',
     '변경 {n}개 폐기': 'Discarded {n} changes',
-    '새 파일 {n}개 삭제': 'Deleted {n} new files',
     '삭제할 파일이 없습니다': 'No files to delete',
     '파일 {n}개를 디스크에서 삭제할까요? 되돌릴 수 없습니다.': 'Delete {n} files from disk? This cannot be undone.',
     '파일 {n}개 삭제': 'Deleted {n} files',
@@ -188,6 +187,7 @@ export default {
     '작업은 끝났지만, 잠시 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': 'The operation finished, but taking the temporarily stored changes back out ran into conflicts. Resolve the conflicted files in Changes.',
     'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'The worktree record was removed, but the folder was not deleted completely. Delete what is left of the folder yourself in Explorer.',
     'commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}': 'Commit {hash} is the one that deleted this file, so the file is not in it.\nBring it back with the content from just before the deletion?\n\ngit checkout {hash}^ -- {path}',
+    '이 commit의 변경은 이미 현재 branch에 들어 있어 가져올 것이 없습니다.': 'The change in this commit is already on the current branch, so there is nothing to bring in.',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -256,7 +256,6 @@ export default {
     '변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.': '{n} 件の変更を破棄しますか？元に戻せません。',
     '새 파일 {n}개는 디스크에서 삭제됩니다.': '新規ファイル {n} 件はディスクから削除されます。',
     '변경 {n}개 폐기': '{n} 件の変更を破棄しました',
-    '새 파일 {n}개 삭제': '新規ファイル {n} 件を削除しました',
     '삭제할 파일이 없습니다': '削除するファイルがありません',
     '파일 {n}개를 디스크에서 삭제할까요? 되돌릴 수 없습니다.': 'ファイル {n} 件をディスクから削除しますか？元に戻せません。',
     '파일 {n}개 삭제': 'ファイル {n} 件を削除しました',
@@ -375,6 +374,7 @@ export default {
     '작업은 끝났지만, 잠시 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': '処理は終わりましたが、一時的に入れておいた変更を取り出すときに競合しました。変更で競合ファイルを解決してください。',
     'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'worktree の記録は削除されましたが、フォルダーは完全には削除されませんでした。残ったフォルダーはエクスプローラーで直接削除してください。',
     'commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}': 'commit {hash} はこのファイルを削除した commit なので、その中にファイルがありません。\n削除直前の内容で復元しますか？\n\ngit checkout {hash}^ -- {path}',
+    '이 commit의 변경은 이미 현재 branch에 들어 있어 가져올 것이 없습니다.': 'この commit の変更はすでに現在の branch に入っているため、取り込むものがありません。',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -443,7 +443,6 @@ export default {
     '변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.': '要丢弃 {n} 个更改吗？此操作无法撤销。',
     '새 파일 {n}개는 디스크에서 삭제됩니다.': '{n} 个新文件将从磁盘中删除。',
     '변경 {n}개 폐기': '已丢弃 {n} 个更改',
-    '새 파일 {n}개 삭제': '已删除 {n} 个新文件',
     '삭제할 파일이 없습니다': '没有可删除的文件',
     '파일 {n}개를 디스크에서 삭제할까요? 되돌릴 수 없습니다.': '要从磁盘删除 {n} 个文件吗？此操作无法撤销。',
     '파일 {n}개 삭제': '已删除 {n} 个文件',
@@ -562,5 +561,6 @@ export default {
     '작업은 끝났지만, 잠시 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': '操作已完成，但取出临时存放的更改时发生了冲突。请在更改中解决冲突文件。',
     'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'worktree 记录已删除，但文件夹没有删除干净。请在资源管理器中手动删除剩下的文件夹。',
     'commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}': 'commit {hash} 是删除此文件的 commit，其中没有该文件。\n要用删除前的内容恢复它吗？\n\ngit checkout {hash}^ -- {path}',
+    '이 commit의 변경은 이미 현재 branch에 들어 있어 가져올 것이 없습니다.': '此 commit 的更改已在当前 branch 中，没有可取入的内容。',
   },
 } satisfies LocalePart;

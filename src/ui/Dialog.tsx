@@ -105,6 +105,7 @@ function gitErrorHint(msg: string): string {
     return t('추적하지 않는 같은 이름의 파일이 있습니다. 옮기거나 지운 뒤 다시 하세요.');
   if (/rejected[\s\S]*(fetch first|non-fast-forward)/i.test(msg))
     return t('원격에 내 쪽에 없는 commit이 있습니다. pull 로 먼저 받은 뒤 push 하세요.');
+  if (/no such ref was fetched/i.test(msg)) return t('추적하던 원격 branch가 없습니다 (원격에서 지워졌거나 이름이 바뀜). branch 우클릭 메뉴의 원격 branch 추적에서 다른 원격 branch를 고르거나 추적을 해제하세요.');
   if (/divergent branches|Need to specify how to reconcile/i.test(msg))
     return t('로컬과 원격이 갈라졌습니다. pull 을 다시 누르면 merge 와 rebase 중에서 고를 수 있습니다.');
   if (/already (used by worktree|checked out) at/i.test(msg)) return t('이 branch는 다른 worktree 에서 checkout 중입니다. branch 목록의 우클릭 메뉴에서 그 worktree 를 열 수 있습니다.');
@@ -112,7 +113,7 @@ function gitErrorHint(msg: string): string {
   if (/is now empty|No changes - did you forget to use 'git add'/i.test(msg)) return t('충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 히스토리 위 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.');
   if (/pathspec .* did not match/i.test(msg)) return t('그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).');
   if (/do not have the initial commit yet|does not have any commits yet/i.test(msg)) return t('아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.');
-  if (/must be run in a work tree/i.test(msg)) return t('작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.');
+  if (/must be run in a work tree|cannot use bare repository/i.test(msg)) return t('작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.');
   if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경에서 충돌 파일을 해결하세요. merge 나 rebase 가 멈춘 것이면 히스토리 위의 띠에서 계속하거나 취소할 수 있습니다.');
   // 아래 인증 안내의 'Permission denied' 보다 먼저: 파일을 못 쓴 오류에도 그 글자가 들어 있음
   if (/index\.lock|Another git process seems to be running/i.test(msg)) return t('다른 git 작업이 실행 중입니다. 끝난 뒤 다시 하세요. 실행 중인 git 이 없는데도 되풀이되면 저장소의 .git 폴더에 남은 index.lock 파일을 지우세요.');

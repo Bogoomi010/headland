@@ -1,6 +1,7 @@
 // git status / numstat / diff 출력 파싱 (순수 로직)
 // xy: 충돌 파일만. git status 의 두 글자 (UU = 양쪽이 고침, UD = 상대가 지움, DU = 내가 지움, AA = 양쪽이 추가 …)
-export type Entry = { file: string; code: string; untracked: boolean; xy?: string };
+// from: stage 된 이름 변경(R)의 옛 경로
+export type Entry = { file: string; code: string; untracked: boolean; xy?: string; from?: string };
 export type Stat = { add: number; del: number } | 'bin';
 export type StatMap = Map<string, Stat>;
 // conflicts: 충돌이 풀리지 않은 파일 (merge, rebase, cherry-pick 이 멈춘 동안)
@@ -18,16 +19,29 @@ export function parseStatus(raw: string): { staged: Entry[]; unstaged: Entry[]; 
     const e = f[i];
     if (e.length < 4) continue;
     const x = e[0], y = e[1], file = e.slice(3);
-    if (x === 'R' || x === 'C' || y === 'R' || y === 'C') i++; // 원본 경로 필드 소비
+    const orig = x === 'R' || x === 'C' || y === 'R' || y === 'C' ? f[++i] : undefined; // 원본 경로 필드 소비
     if (x === '?') { unstaged.push({ file, code: '?', untracked: true }); continue; }
     if (x === '!') continue;
     // 충돌 파일은 stage 안 됨 쪽에만 한 줄: stage(git add)가 해결 표시. staged 쪽에 두면 unstage(restore --staged)가 index 의 충돌 기록을 지워
     // 충돌이 없는 것처럼 보이고, 그대로 계속하면 상대 쪽 변경이 빠진 commit 이 됨
     if (UNMERGED.has(x + y)) { conflicts.push(file); unstaged.push({ file, code: 'U', untracked: false, xy: x + y }); continue; }
-    if (x !== ' ') staged.push({ file, code: x, untracked: false });
+    if (x !== ' ') staged.push(x === 'R' && orig ? { file, code: x, untracked: false, from: orig } : { file, code: x, untracked: false });
     if (y !== ' ') unstaged.push({ file, code: y, untracked: false });
   }
   return { staged, unstaged, conflicts };
+}
+
+// 이름을 바꾼 파일은 옛 경로도 함께 넘겨야 이름 변경 전체가 풀리거나 되돌려짐 (새 경로만 넘기면 옛 파일은 '삭제'로 stage 된 채 남음)
+export function withFrom(files: string[], staged: Entry[]): string[] {
+  const from = new Map(staged.flatMap((e) => (e.from ? [[e.file, e.from] as const] : [])));
+  return files.flatMap((f) => (from.has(f) ? [f, from.get(f)!] : [f]));
+}
+// stage 해제. restore --staged 는 commit 이 없는 저장소에서 실패(HEAD 가 없음)하므로 어디서나 되는 reset 으로
+export const unstageArgs = (files: string[], staged: Entry[]) => ['reset', '-q', '--', ...withFrom(files, staged)];
+// 폐기하면 디스크에서 없어지는 파일: 추적 안 된 파일과 stage 만 된 새 파일 (stage 한 뒤 또 고쳐서 '수정'으로 보이는 줄도 포함)
+export function goneOnDiscard(es: Entry[], staged: Entry[]): Entry[] {
+  const added = new Set(staged.filter((s) => s.code === 'A').map((s) => s.file));
+  return es.filter((e) => e.untracked || e.code === 'A' || added.has(e.file));
 }
 
 // git diff --numstat -z: `add\tdel\tpath\0`, 이름 변경/복사는 `add\tdel\t\0old\0new\0` (새 경로 기준)

@@ -1,6 +1,6 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
-import { inlineMarks, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit } from './lib/changes.ts';
+import { goneOnDiscard, inlineMarks, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit, unstageArgs } from './lib/changes.ts';
 
 // 충돌 구간: Rust resolve_markers 의 검사와 같은 입력. 충돌 밖의 ======= 는 보통 글자, 원본 구간은 버림
 assert.deepEqual(parseConflicts('top\r\n<<<<<<< HEAD\r\nA1\r\n||||||| base\r\nO\r\n=======\r\nB1\r\nB2\r\n>>>>>>> side\r\ntitle\n=======\n<<<<<<< HEAD\nA2\n=======\n>>>>>>> side\nend'), [
@@ -34,6 +34,15 @@ assert.deepEqual(parseReflog('aaa\x1fHEAD@{1765360000}\x1freset: moving to HEAD~
   { hash: 'bbb', n: 1, time: 1765350000, action: 'commit: two', subject: 'two' },
 ]);
 assert.deepEqual(parseReflog(''), []);
+
+// 이름 변경: 옛 경로를 기억해 stage 해제와 폐기에 함께 넘김. stage 한 새 파일을 또 고친 줄(AM)도 폐기하면 없어지는 파일
+{
+  const st = parseStatus(['RM new.txt', 'old.txt', 'AM add.txt', ' M e.txt', ''].join('\0'));
+  assert.deepEqual(st.staged.map((e) => `${e.file}:${e.code}:${e.from ?? ''}`), ['new.txt:R:old.txt', 'add.txt:A:']);
+  assert.deepEqual(st.unstaged.map((e) => `${e.file}:${e.code}`), ['new.txt:M', 'add.txt:M', 'e.txt:M']);
+  assert.deepEqual(unstageArgs(['new.txt', 'add.txt'], st.staged), ['reset', '-q', '--', 'new.txt', 'old.txt', 'add.txt']);
+  assert.deepEqual(goneOnDiscard(st.unstaged, st.staged).map((e) => e.file), ['add.txt']);
+}
 
 // 충돌 파일: XY 가 unmerged 짝인 것만 (그냥 추가, 수정은 아님)
 {

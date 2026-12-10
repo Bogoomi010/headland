@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { invoke } from '@tauri-apps/api/core';
 import { sortFiles, extOf, type SortKey, type SortState } from '../sort';
 import { lsGet, lsSet, type Git } from '../lib/git';
-import type { Changes, Entry, Stat, StatMap } from '../lib/changes';
+import { unstageArgs, type Changes, type Entry, type Stat, type StatMap } from '../lib/changes';
 import Badge, { type BadgeVariant } from '../ui/Badge';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
@@ -158,7 +158,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
 
   // 옮기기: commit에 포함 쪽 파일은 unstage, 작업 중 쪽 파일은 stage
   const move = async (fromStaged: boolean, files: string[]) => {
-    if (files.length && (await git(fromStaged ? ['restore', '--staged', '--', ...files] : ['add', '--', ...files])) !== null) await onReload();
+    if (files.length && (await git(fromStaged ? unstageArgs(files, changes?.staged ?? []) : ['add', '--', ...files])) !== null) await onReload();
   };
   // 체크 선택과 끌기 (심플 화면과 같은 훅)
   const { sel: checks, setSel: setChecks, checkedIn, onRowDown, dragged, dragging, checkCell, zoneCheck, zoneCls, dragLabel } = useFileChecks(rows, move);
@@ -188,7 +188,8 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
     (async () => {
       const { file, staged } = sel;
       const key = selKey;
-      const untracked = !staged && !!rowsRef.current.find((r) => r.file === file && !r.staged)?.e.untracked;
+      const entry = rowsRef.current.find((r) => r.file === file && r.staged === staged)?.e;
+      const untracked = !staged && !!entry?.untracked;
       let data: DiffData | null = null;
       if (untracked) {
         let text: string | null = null;
@@ -197,7 +198,8 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
           ? { key, kind: 'msg', text: file.endsWith('/') ? t('새 폴더입니다. 안의 파일은 올린 뒤 확인할 수 있습니다.') : t('내용을 표시할 수 없습니다. 바이너리이거나 UTF-8이 아닌 파일입니다.') }
           : textData(key, text);
       } else {
-        const out = await git(staged ? ['diff', '--cached', '--', file] : ['diff', '--', file]);
+        // 충돌 파일은 내 쪽(HEAD) 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임
+        const out = await git(staged ? ['diff', '--cached', '--', file] : entry?.code === 'U' ? ['diff', '--ours', '--', file] : ['diff', '--', file]);
         if (out !== null) data = diffData(key, out);
       }
       if (live && data) setDiff(data);
@@ -242,7 +244,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
   // 우클릭: 체크한 줄이면 그 카드에서 체크한 것 전부, 아니면 그 줄 하나 (체크는 건드리지 않음)
   const onRowMenu = (ev: MouseEvent, r: Row) => onFileMenu(ev, checks.has(r.key) ? checkedIn(r.staged).map((x) => x.e) : [r.e], r.staged);
   const all = async (staged: boolean) => {
-    if ((await git(staged ? ['restore', '--staged', '--', '.'] : ['add', '-A'])) !== null) await onReload();
+    if ((await git(staged ? ['reset', '-q'] : ['add', '-A'])) !== null) await onReload();
   };
 
   // 그림, HTML, PDF 미리보기: 무엇과 무엇을 나란히 볼지
@@ -273,7 +275,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
       title={t('변경사항')}
       onClose={onClose}
       left={sel && <DiffPanel file={sel.file} staged={sel.staged} data={diff} preview={preview} onClose={() => setSel(null)}
-        onPick={rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e.untracked ? undefined : (picked, total, drop) => onLines(sel.file, sel.staged, picked, total, drop)} />}
+        onPick={/[?U]/.test(rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e.code ?? '?') ? undefined : (picked, total, drop) => onLines(sel.file, sel.staged, picked, total, drop)} />}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div ref={zonesRef} className={`flex-1 overflow-y-auto px-5 pb-4 ${dragging ? 'cursor-grabbing' : ''}`}>

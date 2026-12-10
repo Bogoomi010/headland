@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { Git } from '../lib/git';
-import type { Changes, Entry } from '../lib/changes';
+import { unstageArgs, type Changes, type Entry } from '../lib/changes';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import ContextMenu, { type MenuItem } from '../ui/ContextMenu';
@@ -68,7 +68,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
       const el = boxRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(rowKey(fromStaged, f))}"]`);
       return el ? [{ ghost: el.cloneNode(true) as HTMLElement, from: el.getBoundingClientRect(), key: rowKey(!fromStaged, f) }] : [];
     });
-    run(fromStaged ? ['restore', '--staged', '--', ...files] : ['add', '--', ...files]);
+    run(fromStaged ? unstageArgs(files, changes?.staged ?? []) : ['add', '--', ...files]);
   };
   useLayoutEffect(() => {
     const fl = flip.current;
@@ -114,7 +114,8 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
         try { text = await invoke<string>('read_repo_file', { repo, rel: file }); } catch { text = null; }
         data = text === null ? { key, kind: 'msg', text: t('내용을 표시할 수 없습니다. 바이너리이거나 UTF-8이 아닌 파일입니다.') } : textData(key, text);
       } else {
-        const out = await git(side ? ['diff', '--cached', '--', file] : ['diff', '--', file]);
+        // 충돌 파일은 내 쪽(HEAD) 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임
+        const out = await git(side ? ['diff', '--cached', '--', file] : cur.e.code === 'U' ? ['diff', '--ours', '--', file] : ['diff', '--', file]);
         if (out !== null) data = diffData(key, out);
       }
       if (live && data) setDiff(data);
@@ -250,7 +251,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           ]}
         />
       )}
-      {cur && <DiffModal file={cur.e.file} staged={side} data={diff} icon={<StatusIcon code={cur.e.code} label={statusLabel(cur.e.code)} />} onClose={() => setOpen(null)} onPick={cur.e.untracked ? undefined : (picked, total, drop) => onLines(cur.e.file, side, picked, total, drop)} />}
+      {cur && <DiffModal file={cur.e.file} staged={side} data={diff} icon={<StatusIcon code={cur.e.code} label={statusLabel(cur.e.code)} />} onClose={() => setOpen(null)} onPick={cur.e.untracked || cur.e.code === 'U' ? undefined : (picked, total, drop) => onLines(cur.e.file, side, picked, total, drop)} />}
     </>
   );
 }
