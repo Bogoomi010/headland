@@ -1,6 +1,9 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
-import { parseDiff, toSplit } from './lib/changes.ts';
+import { parseDiff, parseStatus, toSplit } from './lib/changes.ts';
+
+// 충돌 파일: XY 가 unmerged 짝인 것만 (그냥 추가, 수정은 아님)
+assert.deepEqual(parseStatus(['UU a.txt', 'AA b.txt', 'DU c.txt', 'A  d.txt', ' M e.txt', '?? f.txt', ''].join('\0')).conflicts, ['a.txt', 'b.txt', 'c.txt']);
 
 const d = parseDiff(['@@ -1,4 +1,5 @@ fn', ' a', '-b', '-c', '+B', '+C', '+D', ' e', '-f', '\\ No newline at end of file'].join('\n'));
 const s = toSplit(d.rows);

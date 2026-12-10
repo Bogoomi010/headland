@@ -8,7 +8,7 @@ import type { Git } from '../lib/git';
 import type { Changes, Entry } from '../lib/changes';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
-import ContextMenu from '../ui/ContextMenu';
+import ContextMenu, { type MenuItem } from '../ui/ContextMenu';
 import PathLabel from '../ui/PathLabel';
 import StatusIcon from '../ui/StatusIcon';
 import { SwapIcon } from '../ui/icons';
@@ -36,10 +36,11 @@ type Props = {
   onDiscard: (es: Entry[]) => void; // 고른 파일의 변경 폐기 (확인은 받는 쪽에서)
   onDelete: (es: Entry[]) => void; // 고른 파일을 디스크에서 삭제
   onIgnore: (es: Entry[]) => void; // 고른 새 파일을 .gitignore 에 추가
+  resolveMenu: (file: string) => MenuItem[]; // 충돌 파일이면 한쪽 내용으로 정하는 메뉴 (아니면 빈 목록)
   onLines: (file: string, staged: boolean, picked: number[], total: number) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
 };
 
-export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, onLines }: Props) {
+export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, resolveMenu, onLines }: Props) {
   // 화면에 놓인 순서(왼쪽 Unstaged 먼저)와 같게: Shift 범위 선택이 이 순서를 따름
   const rows = useMemo<Row[]>(() => [...toRows(false, changes?.unstaged ?? []), ...toRows(true, changes?.staged ?? [])], [changes]);
   const stagedN = changes?.staged.length ?? 0;
@@ -226,6 +227,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           items={[
             ...(toStage.length ? [{ label: mN > 1 ? t('stage ({n}개)', { n: toStage.length }) : t('stage'), onClick: () => move(false, toStage) }] : []),
             ...(toUnstage.length ? [{ label: mN > 1 ? t('unstage ({n}개)', { n: toUnstage.length }) : t('unstage'), onClick: () => move(true, toUnstage) }] : []),
+            ...(mN === 1 ? resolveMenu(mEs[0].file) : []),
             { sep: true },
             // 새 파일만 고른 경우에만 (추적 중인 파일은 무시해도 계속 추적됨)
             { label: mN > 1 ? t('.gitignore 에 추가 ({n}개)', { n: mN }) : t('.gitignore 에 추가'), disabled: !mEs.every((e) => e.untracked), onClick: () => onIgnore(mEs) },

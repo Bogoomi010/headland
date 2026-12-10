@@ -1,5 +1,5 @@
 // 커밋 그래프: SVG 한 장(선/점) + 행 div(ref 알약, 제목, 작성자, 시간). 행은 memo 로 필요한 것만 다시 그림
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Search } from '../lib/useCommitSearch';
 import { laneGap, pillMax, type Edge, type Row } from '../graph';
@@ -121,6 +121,7 @@ type Props = Omit<Opts, 'date' | 'pills' | 'tight'> & {
   bar?: HTMLElement | null;
   marks?: Map<string, Mark>;
   onMenu?: (e: MouseEvent, hash: string) => void; // 줄 우클릭 메뉴
+  banner?: ReactNode; // 히스토리 바로 위에 놓는 띠 (멈춰 있는 작업)
 };
 
 export default function GraphView(p: Props) {
@@ -373,6 +374,7 @@ export default function GraphView(p: Props) {
     <main className="ga-bg relative flex min-w-0 flex-1 flex-col">
       {/* 좁아지면 검색 묶음이 다음 줄로 내려감 (오른쪽 상세 패널 밑으로 삐져나가지 않게). 심플 화면에서는 위 테두리로 옮겨 그림 */}
       {simple ? p.bar && createPortal(head, p.bar) : head}
+      {p.banner}
       <div ref={scrollRef} className={`relative flex-1 scroll-pb-(--ga-under) overflow-auto pb-[calc(var(--ga-under,0px)+5rem)] ${simple ? 'pt-1.5' : ''}`} onClick={clearOnBlank} onScroll={onScroll}>
         <div className="relative">
           <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width={W} height={rows.length * ROW_H + ROW_H / 2}>

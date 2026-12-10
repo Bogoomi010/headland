@@ -1,0 +1,27 @@
+// 멈춰 있는 작업(merge, rebase, cherry-pick, revert) 띠: 히스토리 위에 놓여 계속, 건너뛰기, 취소를 앱 안에서 함
+// 충돌이 남아 있으면 빨강 바탕에 계속이 잠기고, 모두 풀리면 초록 바탕으로 바뀜
+import Button from '../ui/Button';
+import { t } from '../i18n';
+
+export type Op = '' | 'merge' | 'rebase' | 'cherry-pick' | 'revert';
+export type OpHow = 'continue' | 'skip' | 'abort';
+
+type Props = { op: Exclude<Op, ''>; conflicts: number; busy: boolean; onChanges: () => void; onRun: (how: OpHow) => void };
+
+export default function OpBanner({ op, conflicts, busy, onChanges, onRun }: Props) {
+  return (
+    <div role="status" data-op={op} className={`flex flex-none flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-2 text-caption text-ink ${conflicts ? 'bg-danger-subtle' : 'bg-success-subtle'}`}>
+      <span className="min-w-0 flex-[1_1_14rem]">
+        <b className="mr-2 whitespace-nowrap">{t('{op} 진행 중', { op })}</b>
+        <span className="text-gray">{conflicts ? t('충돌 파일 {n}개를 해결한 뒤 stage하세요.', { n: conflicts }) : t('충돌이 남아 있지 않습니다. 계속을 누르면 이어서 진행합니다.')}</span>
+      </span>
+      <span className="flex flex-none flex-wrap items-center gap-1.5">
+        <Button size="xs" variant="white" onClick={onChanges}>{t('변경 보기')}</Button>
+        <Button size="xs" variant="primary" disabled={busy || conflicts > 0} title={`git ${op} --continue`} onClick={() => onRun('continue')}>{t('계속')}</Button>
+        {/* merge 에는 건너뛸 commit 이 없음 */}
+        {op !== 'merge' && <Button size="xs" variant="white" disabled={busy} title={`git ${op} --skip`} onClick={() => onRun('skip')}>{t('건너뛰기')}</Button>}
+        <Button size="xs" variant="danger" disabled={busy} title={`git ${op} --abort`} onClick={() => onRun('abort')}>{t('취소')}</Button>
+      </span>
+    </div>
+  );
+}

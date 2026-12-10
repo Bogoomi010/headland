@@ -2,11 +2,16 @@
 export type Entry = { file: string; code: string; untracked: boolean };
 export type Stat = { add: number; del: number } | 'bin';
 export type StatMap = Map<string, Stat>;
-export type Changes = { staged: Entry[]; unstaged: Entry[]; statS: StatMap; statU: StatMap };
+// conflicts: 충돌이 풀리지 않은 파일 (merge, rebase, cherry-pick 이 멈춘 동안)
+export type Changes = { staged: Entry[]; unstaged: Entry[]; statS: StatMap; statU: StatMap; conflicts: string[] };
 
-export function parseStatus(raw: string): { staged: Entry[]; unstaged: Entry[] } {
+// git 이 충돌(unmerged)로 표시하는 XY 짝: 어느 한쪽이 U 이거나 양쪽이 함께 추가, 삭제
+const UNMERGED = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
+
+export function parseStatus(raw: string): { staged: Entry[]; unstaged: Entry[]; conflicts: string[] } {
   const staged: Entry[] = [];
   const unstaged: Entry[] = [];
+  const conflicts: string[] = [];
   const f = raw.split('\0');
   for (let i = 0; i < f.length; i++) {
     const e = f[i];
@@ -15,10 +20,11 @@ export function parseStatus(raw: string): { staged: Entry[]; unstaged: Entry[] }
     if (x === 'R' || x === 'C' || y === 'R' || y === 'C') i++; // 원본 경로 필드 소비
     if (x === '?') { unstaged.push({ file, code: '?', untracked: true }); continue; }
     if (x === '!') continue;
+    if (UNMERGED.has(x + y)) conflicts.push(file);
     if (x !== ' ') staged.push({ file, code: x, untracked: false });
     if (y !== ' ') unstaged.push({ file, code: y, untracked: false });
   }
-  return { staged, unstaged };
+  return { staged, unstaged, conflicts };
 }
 
 // git diff --numstat -z: `add\tdel\tpath\0`, 이름 변경/복사는 `add\tdel\t\0old\0new\0` (새 경로 기준)

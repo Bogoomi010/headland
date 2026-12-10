@@ -21,6 +21,7 @@ import { SimpleTop, SimpleBottom } from './components/SimpleFrame';
 import { useDragWidth } from './ui/useDragWidth';
 import { useMedia } from './ui/useMedia';
 import DetailPanel from './components/DetailPanel';
+import OpBanner, { type Op, type OpHow } from './components/OpBanner';
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
 import BranchDialog from './components/BranchDialog';
@@ -62,6 +63,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [commits, setCommits] = useState<Commit[]>([]);
   const [changes, setChanges] = useState<Changes | null>(null);
   const [stashes, setStashes] = useState<Stash[]>([]);
+  const [op, setOp] = useState<Op>(''); // 충돌 등으로 멈춰 있는 작업 (히스토리 위 띠)
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
   // 상세 패널 너비: 화면마다 따로 기억 (심플은 히스토리를 덮으므로 기본이 절반)
   const sideS = useDragWidth('ga.side.simple.width', 200, 160, () => window.innerWidth - 240);
@@ -117,7 +119,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       git(['diff', '--cached', '--numstat', '-z'], true),
     ]);
     if (raw === null) return;
-    const { staged, unstaged } = parseStatus(raw);
+    const { staged, unstaged, conflicts } = parseStatus(raw);
     const fresh = unstaged.filter((e) => e.untracked);
     const statU = parseNumstat(numU), statS = parseNumstat(numS);
     // ponytail: 새 파일이 2000개를 넘으면 줄 수 계산을 건너뜀 (필요하면 상한을 올릴 것)
@@ -127,7 +129,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         fresh.forEach((e, i) => statU.set(e.file, counts[i] == null ? 'bin' : { add: counts[i]!, del: 0 }));
       } catch { /* 줄 수 없이 표시 */ }
     }
-    setChanges({ staged, unstaged, statS, statU });
+    setChanges({ staged, unstaged, statS, statU, conflicts });
   }, [git]);
 
   const loadStashes = useCallback(async () => {
@@ -170,6 +172,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     prevBranch.current = { repo: r, name: b || (pb.repo === r ? pb.name : '') };
     if (changed) setBfx((x) => ({ ...x, tick: x.tick + 1, from: pb.name }));
     setBranch(b);
+    invoke<Op>('repo_state', { repo: r }).then(setOp, () => setOp(''));
     setTags(lines(await git(['tag', '--sort=-v:refname'])));
     await loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요
     await Promise.all([loadChanges(), loadStashes(), loadLog()]);
@@ -509,7 +512,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const r = await tryGit(repo, ['rebase', onto]);
     if (r.ok) { setStatus(t('{onto} 위로 rebase 완료', { onto })); await refresh(); return; }
     setStatus(t('rebase 실패: {err}', { err: r.err }), true);
-    if (/CONFLICT|could not apply/.test(r.err) && confirm(t('충돌로 rebase가 멈췄습니다.\n\n{err}\n\nrebase를 취소(rebase --abort)할까요? 취소하지 않으면 충돌을 고친 뒤 터미널에서 git rebase --continue 로 이어가야 합니다.', { err: r.err.slice(0, 600) }))) {
+    if (/CONFLICT|could not apply/.test(r.err) && confirm(t('충돌로 rebase가 멈췄습니다.\n\n{err}\n\nrebase를 취소(rebase --abort)할까요? 취소하지 않으면 충돌 파일을 해결한 뒤 히스토리 위의 계속을 누르세요.', { err: r.err.slice(0, 600) }))) {
       await exec(['rebase', '--abort'], t('rebase 취소함'));
     } else await refresh();
   };
@@ -598,6 +601,17 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     ];
     setMenu({ x: ev.clientX, y: ev.clientY, items });
   };
+  // 충돌 파일을 한쪽 내용으로 정하고 stage (두 화면의 파일 메뉴 공통). 충돌 파일이 아니면 빈 목록
+  // rebase 중에는 git 의 ours, theirs 가 뒤바뀜: ours = 올라탈 쪽, theirs = 옮기고 있는 내 commit. 그래서 라벨을 따로 둠
+  const resolveMenu = (f: string): MenuItem[] => {
+    if (!changes?.conflicts.includes(f)) return [];
+    const pick = (side: 'ours' | 'theirs', label: string): MenuItem => ({ label, onClick: () => {
+      if (confirm(`${t("'{path}' 의 충돌을 아래 내용으로 정하고 stage할까요?", { path: f })}\n${label}\n\ngit checkout --${side} -- ${f}`)) exec(['checkout', `--${side}`, '--', f], label).then((ok) => ok && exec(['add', '--', f], t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) })));
+    } });
+    return [{ label: t('충돌 해결'), sub: op === 'rebase'
+      ? [pick('theirs', t('내 commit 쪽 사용 (옮기는 commit)')), pick('ours', t('기준 쪽 사용 (올라탈 branch)'))]
+      : [pick('ours', t('내 것 사용 (현재 branch)')), pick('theirs', t('상대 것 사용 (가져온 branch)'))] }];
+  };
   const onFileMenu = (ev: Pt, es: Entry[], staged: boolean) => {
     if (es.length > 1) return onFilesMenu(ev, es, staged);
     const e = es[0];
@@ -626,10 +640,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ...(!e.untracked && e.code !== 'A' ? [{ label: t('추적 중지 (파일은 남김)'), onClick: () => {
         if (confirm(t("'{path}' 의 추적을 중지할까요?\n\n파일은 그대로 남고 저장소에서만 빠집니다. commit하면 다른 사람에게는 삭제로 보입니다. 다시 생기지 않게 하려면 .gitignore 에도 추가하세요.\n\ngit rm --cached -- {path}", { path: f }))) exec(['rm', '--cached', '--', f], t('{file} 추적 중지', { file: base }));
       } } as MenuItem] : []),
-      ...(e.code === 'U' ? [{ label: t('충돌 해결'), sub: [
-        { label: t('내 것 사용 (현재 branch)'), onClick: () => { if (confirm(t("'{path}' 를 내 쪽(현재 branch) 내용으로 정하고 올릴까요?", { path: f }))) exec(['checkout', '--ours', '--', f], t('내 것 사용')).then((ok) => ok && exec(['add', '--', f], t('{file} 충돌 해결 (내 것)', { file: base }))); } },
-        { label: t('상대 것 사용 (가져온 branch)'), onClick: () => { if (confirm(t("'{path}' 를 상대(가져온 branch) 내용으로 정하고 올릴까요?", { path: f }))) exec(['checkout', '--theirs', '--', f], t('상대 것 사용')).then((ok) => ok && exec(['add', '--', f], t('{file} 충돌 해결 (상대 것)', { file: base }))); } },
-      ] } as MenuItem] : []),
+      ...resolveMenu(f),
       { sep: true },
       { label: t('이 파일 기록 보기'), onClick: () => { setSheet(null); search.onMode('file'); search.onQ(f); } },
     ];
@@ -697,9 +708,23 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const r = await tryGit(repo, [cmd, ...args]);
     if (r.ok) return done(t('{cmd} 완료', { cmd }));
     setStatus(t('{cmd} 실패: {err}', { cmd, err: r.err }), true);
-    if (/conflict|could not apply/i.test(r.err) && confirm(t('충돌로 {cmd} 가 멈췄습니다.\n\n{err}\n\n취소({cmd} --abort)할까요? 취소하지 않으면 변경에서 충돌 파일을 고친 뒤 commit하세요.', { cmd, err: r.err.slice(0, 600) }))) {
+    if (/conflict|could not apply/i.test(r.err) && confirm(t('충돌로 {cmd} 가 멈췄습니다.\n\n{err}\n\n취소({cmd} --abort)할까요? 취소하지 않으면 충돌 파일을 해결한 뒤 히스토리 위의 계속을 누르세요.', { cmd, err: r.err.slice(0, 600) }))) {
       await exec([cmd, '--abort'], t('{cmd} 취소함', { cmd }));
     } else await refresh();
+  };
+  // 멈춰 있는 작업을 잇거나(continue), 지금 commit 을 건너뛰거나(skip), 그만둠(abort). 다시 충돌로 멈추면 git 원문을 보여 주고 띠는 남음
+  const [opBusy, setOpBusy] = useState(false);
+  const runOp = async (how: OpHow) => {
+    if (!op) return;
+    const ask = how === 'abort' ? t('{op} 을(를) 취소하고 시작하기 전 상태로 되돌릴까요?', { op }) : how === 'skip' ? t('지금 멈춘 commit을 건너뛸까요? 그 commit의 변경은 들어가지 않습니다.') : '';
+    if (ask && !confirm(`${ask}\n\ngit ${op} --${how}`)) return;
+    setOpBusy(true);
+    setStatus(t('{cmd} 중...', { cmd: op }));
+    const r = await tryGit(repo, [op, `--${how}`]);
+    setOpBusy(false);
+    if (r.ok) setStatus(how === 'abort' ? t('{cmd} 취소함', { cmd: op }) : t('{cmd} 완료', { cmd: op }));
+    else setStatus(t('{cmd} 실패: {err}', { cmd: `${op} --${how}`, err: r.err }), true);
+    await refresh({ auto: true });
   };
   // 히스토리 줄 우클릭 메뉴 (SourceTree 메뉴에서 이 앱이 허용하는 명령만. reset --hard, 대화형 rebase, 패치, 아카이브는 없음)
   const onCommitMenu = (ev: Pt, hash: string) => {
@@ -932,6 +957,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           bar={simple ? barHost : undefined}
           marks={simple ? marks : undefined}
           onMenu={onCommitMenu}
+          banner={op && <OpBanner op={op} conflicts={changes?.conflicts.length ?? 0} busy={opBusy} onChanges={() => openSheet('changes')} onRun={runOp} />}
         />
         {/* 상세 패널: 노멀 화면은 히스토리 옆에 나란히(기본 400px), 심플 화면은 히스토리 위를 덮음(기본 너비는 창 너비를 따라 200~420px). 왼쪽 가장자리를 끌어 너비 조절 */}
         {/* 좁은 창(under)은 옆에 둘 자리가 없어 히스토리 아래쪽을 덮음: 히스토리는 제 너비를 그대로 쓰고 상세도 창 너비를 다 씀 */}
@@ -968,7 +994,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         </Dialog>
       )}
       {repo && sheet === 'changes' && simple && (
-        <SimpleChanges repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} onClose={() => setLeaving(true)} leaving={leaving} onGone={() => { setLeaving(false); closeSheet(); }} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} />
+        <SimpleChanges repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} onClose={() => setLeaving(true)} leaving={leaving} onGone={() => { setLeaving(false); closeSheet(); }} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} resolveMenu={resolveMenu} />
       )}
       {repo && sheet === 'changes' && !simple && (
         <ChangesSheet repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />

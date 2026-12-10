@@ -475,7 +475,8 @@ fn git_command() -> Command {
     let mut cmd = Command::new("git");
     // GIT_OPTIONAL_LOCKS=0: status 같은 읽기 명령이 .git/index 를 다시 쓰지 않게 해 감시 루프를 막음
     // GIT_MERGE_AUTOEDIT=no: merge 가 메시지 편집기를 띄우지 않고 기본 메시지 사용
-    cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_OPTIONAL_LOCKS", "0").env("GIT_MERGE_AUTOEDIT", "no").arg("-c").arg("core.quotepath=false");
+    // GIT_EDITOR=true: 멈춘 작업을 잇는 명령(merge, rebase, cherry-pick, revert 의 --continue)이 편집기를 기다리지 않고 준비된 메시지를 그대로 씀
+    cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_OPTIONAL_LOCKS", "0").env("GIT_MERGE_AUTOEDIT", "no").env("GIT_EDITOR", "true").arg("-c").arg("core.quotepath=false");
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
     // ssh 가 키 passphrase 등을 숨은 콘솔에서 묻고 영원히 기다리지 않게 Bonsai 입력 창으로 묻게 함
@@ -672,6 +673,27 @@ fn resolve_git_dir(work: &Path) -> PathBuf {
         }
     }
     dot
+}
+
+/// 끝나지 않고 멈춰 있는 작업 ("" = 없음). git status 가 보는 것과 같은 표시 파일로 판정.
+// ponytail: rebase-apply 는 git am 도 쓰지만 rebase 로 봄 (앱에서 am 을 하지 않음)
+fn op_state(git_dir: &Path) -> &'static str {
+    if git_dir.join("rebase-merge").is_dir() || git_dir.join("rebase-apply").is_dir() {
+        "rebase"
+    } else if git_dir.join("MERGE_HEAD").is_file() {
+        "merge"
+    } else if git_dir.join("CHERRY_PICK_HEAD").is_file() {
+        "cherry-pick"
+    } else if git_dir.join("REVERT_HEAD").is_file() {
+        "revert"
+    } else {
+        ""
+    }
+}
+
+#[tauri::command]
+fn repo_state(repo: String) -> &'static str {
+    op_state(&resolve_git_dir(Path::new(&repo)))
 }
 
 /// 저장소(.git 과 작업 폴더) 감시 시작. 이전 감시는 중지. 변경 시 `repo-changed` 이벤트 발생.
@@ -991,7 +1013,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, background, set_background, take_install_reset, delete_files, stage_lines, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, background, set_background, take_install_reset, delete_files, stage_lines, repo_state, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
@@ -1086,6 +1108,38 @@ mod tests {
         assert!(apply_lines(&d, "f.txt", false, vec![1], 3).is_err());
         let total = git(&["diff", "--", "f.txt"]).lines().skip_while(|l| !l.starts_with("@@")).count();
         assert!(apply_lines(&d, "f.txt", false, vec![1], total).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn stopped_merge_continues_without_editor() {
+        let dir = std::env::temp_dir().join(format!("ga_op_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        let git = |args: &[&str]| git_in(&d, args).output().unwrap().status.success();
+        let write = |text: &str| std::fs::write(dir.join("f.txt"), text).unwrap();
+        assert!(git(&["init", "-q", "-b", "main"]));
+        for (k, v) in [("user.name", "t"), ("user.email", "t@t"), ("core.autocrlf", "false")] { assert!(git(&["config", k, v])); }
+        write("base\n");
+        assert!(git(&["add", "."]) && git(&["commit", "-q", "-m", "base"]));
+        assert!(git(&["switch", "-q", "--create", "side"]));
+        write("side\n");
+        assert!(git(&["commit", "-q", "-am", "side"]) && git(&["switch", "-q", "main"]));
+        write("main\n");
+        assert!(git(&["commit", "-q", "-am", "main"]));
+        let state = || op_state(&resolve_git_dir(&dir));
+        assert_eq!(state(), "");
+        assert!(!git(&["merge", "side"])); // 충돌로 멈춤
+        assert_eq!(state(), "merge");
+        write("both\n");
+        assert!(git(&["add", "f.txt"]));
+        assert!(git(&["merge", "--continue"])); // 편집기를 기다리지 않고 끝남
+        assert_eq!(state(), "");
+        // rebase 도 같은 식: 멈추면 rebase, --abort 뒤에는 없음
+        assert!(!git(&["rebase", "HEAD~1", "side"]) || state() == "");
+        if state() == "rebase" { assert!(git(&["rebase", "--abort"])); }
+        assert_eq!(state(), "");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
