@@ -1,8 +1,8 @@
 // 커밋 그래프: SVG 한 장(선/점) + 행 div(ref 알약, 제목, 작성자, 시간). 행은 memo 로 필요한 것만 다시 그림
-import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { Search } from '../lib/useCommitSearch';
-import type { Edge, Row } from '../graph';
+import { laneGap, pillMax, type Edge, type Row } from '../graph';
 import { fmtDate, laneVar, relTime } from '../lib/git';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
@@ -12,9 +12,9 @@ import Segmented from '../ui/Segmented';
 import { t } from '../i18n';
 
 const ROW_H = 30;
-const LANE_W = 18;
 const PAD = 14;
-const laneX = (lane: number) => PAD + lane * LANE_W + LANE_W / 2;
+// lw: 레인 간격 (graph.ts 의 laneGap). 반올림: 간격이 홀수여도 2px 선이 픽셀에 딱 맞게
+const laneX = (lane: number, lw: number) => Math.round(PAD + lane * lw + lw / 2);
 
 export type FocusInfo = { set: Set<string>; label: string; anc: number; desc: number };
 export type ScrollReq = { hash: string; n: number; fx?: boolean }; // fx: 브랜치 지도에서 이동 → 도착 후 레인 비추기 + 행 물들이기
@@ -22,14 +22,14 @@ type Beam = { hash: string; chain: Set<string>; p0: Map<string, string>; tint: s
 // 심플 화면의 동그라미 모양: w = 커밋 안 한 변경, u = push 안 한 커밋, i = pull 안 한 커밋 (원격에만 있음)
 export type Mark = 'w' | 'u' | 'i';
 
-type Opts = { branch: string; remotes: Set<string>; colorOf: (name: string) => string; date: boolean }; // date: 시간을 '3분 전' 대신 날짜와 시각으로 (심플 화면)
+type Opts = { branch: string; remotes: Set<string>; colorOf: (name: string) => string; date: boolean; pills: number; tight: boolean }; // date: 시간을 '3분 전' 대신 날짜와 시각으로 (심플 화면). pills: 줄에 보일 알약 개수. tight: 글 칸이 좁아 시각 칸을 숨김
 
-const EdgeRow = memo(function EdgeRow({ row, i, dim, dash }: { row: Row; i: number; dim: string; dash: string }) {
+const EdgeRow = memo(function EdgeRow({ row, i, lw, dim, dash }: { row: Row; i: number; lw: number; dim: string; dash: string }) {
   const y = i * ROW_H + ROW_H / 2;
   return (
     <g>
       {row.edges.map((e, k) => {
-        const x0 = laneX(e.fromLane), x1 = laneX(e.toLane), y1 = y + ROW_H;
+        const x0 = laneX(e.fromLane, lw), x1 = laneX(e.toLane, lw), y1 = y + ROW_H;
         const d = x0 === x1 ? `M${x0} ${y}V${y1}` : `M${x0} ${y}C${x0} ${y + ROW_H * 0.6} ${x1} ${y1 - ROW_H * 0.6} ${x1} ${y1}`;
         return (
           <path
@@ -47,8 +47,8 @@ const EdgeRow = memo(function EdgeRow({ row, i, dim, dash }: { row: Row; i: numb
   );
 });
 
-const DotRow = memo(function DotRow({ row, i, head, dim, mark }: { row: Row; i: number; head: boolean; dim: boolean; mark?: Mark }) {
-  const cx = laneX(row.lane), cy = i * ROW_H + ROW_H / 2;
+const DotRow = memo(function DotRow({ row, i, lw, head, dim, mark }: { row: Row; i: number; lw: number; head: boolean; dim: boolean; mark?: Mark }) {
+  const cx = laneX(row.lane, lw), cy = i * ROW_H + ROW_H / 2;
   const col = laneVar(row.color);
   return (
     <g data-mark={mark} className={`transition-opacity ${dim ? 'opacity-[0.18]' : ''}`}>
@@ -64,9 +64,9 @@ const DotRow = memo(function DotRow({ row, i, head, dim, mark }: { row: Row; i: 
   );
 });
 
-// 줄에 보이는 ref: HEAD 자체는 빼고, 로컬 branch, 원격 branch, tag 순서로
-const shownRefs = (refs: string[], remotes: Set<string>) => {
-  const rank = (n: string) => (n.startsWith('tag: ') ? 2 : remotes.has(n) ? 1 : 0);
+// 줄에 보이는 ref: HEAD 자체는 빼고, 현재 branch, 로컬 branch, 원격 branch, tag 순서로 (개수가 넘쳐 뒤쪽이 +N 으로 묶여도 현재 branch 는 남게)
+const shownRefs = (refs: string[], remotes: Set<string>, cur = '') => {
+  const rank = (n: string) => (n === cur ? -1 : n.startsWith('tag: ') ? 2 : remotes.has(n) ? 1 : 0);
   return refs.filter((n) => n !== 'HEAD' && !n.endsWith('/HEAD')).sort((a, b) => rank(a) - rank(b));
 };
 // 말풍선(줄에 마우스를 올려 두면 뜸)을 줄 위에 띄울 때 필요한 높이. 이보다 위쪽 여백이 좁은 맨 위쪽 줄에서는 아래에 띄움
@@ -76,7 +76,9 @@ type Tip = { i: number; below: boolean; left: number; width: number };
 const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint, soft, o }: { row: Row; i: number; W: number; sel: boolean; hit: boolean; dim: boolean; flash: number; tint?: string; soft?: boolean; o: Opts }) {
   const c = row.commit;
   const hasHead = c.refs.includes('HEAD');
-  const refs = shownRefs(c.refs, o.remotes);
+  const all = shownRefs(c.refs, o.remotes, hasHead ? o.branch : '');
+  // ref 가 많은 commit: 앞의 몇 개만 알약으로, 나머지는 +N (이름은 툴팁). 다 보이면 알약이 두어 글자씩으로 쪼그라들어 아무것도 못 읽음
+  const refs = all.slice(0, o.pills), more = all.slice(o.pills);
   return (
     <div
       data-i={i}
@@ -89,16 +91,17 @@ const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint,
           <span className="flex-none rounded-full bg-neutral-subtle px-2 text-small leading-[18px] whitespace-nowrap text-warn">{t('HEAD (분리됨)')}</span>
         )}
         {refs.map((n) => <RefPill key={n} name={n} colorOf={o.colorOf} remotes={o.remotes} current={hasHead && n === o.branch} />)}
+        {more.length > 0 && <span title={more.map((n) => n.replace(/^tag: /, '')).join(', ')} className="flex-none rounded-full bg-neutral-subtle px-1.5 text-small leading-[18px] text-gray">+{more.length}</span>}
       </span>
       <span data-subj className={`min-w-0 flex-1 truncate ${row.isMerge || soft ? 'text-gray' : ''}`}>{c.subject}</span>
       {c.author ? <Avatar name={c.author} /> : <span className="size-5 flex-none" />}
-      {/* 커밋 안 한 변경 줄(작성자 없음)은 날짜 대신 '방금'. 목록이 좁으면(25rem 아래) 시각 칸을 숨겨 메시지에 자리를 줌 (시각은 상세 패널과 말풍선에 있음) */}
-      <span className={`${o.date ? 'w-27' : 'w-18.5'} flex-none text-right text-small text-silver @max-[25rem]/rows:hidden`} title={o.date ? relTime(c.time) : c.hash.slice(0, 7)}>{o.date && c.author ? fmtDate(c.time, true) : relTime(c.time)}</span>
+      {/* 커밋 안 한 변경 줄(작성자 없음)은 날짜 대신 '방금'. 글 칸이 좁으면(o.tight) 시각 칸을 숨겨 메시지에 자리를 줌 (시각은 상세 패널과 말풍선에 있음) */}
+      <span className={`${o.date ? 'w-27' : 'w-18.5'} flex-none text-right text-small text-silver ${o.tight ? 'hidden' : ''}`} title={o.date ? relTime(c.time) : c.hash.slice(0, 7)}>{o.date && c.author ? fmtDate(c.time, true) : relTime(c.time)}</span>
     </div>
   );
 });
 
-type Props = Omit<Opts, 'date'> & {
+type Props = Omit<Opts, 'date' | 'pills' | 'tight'> & {
   rows: Row[];
   maxLanes: number;
   headHash: string | null;
@@ -122,11 +125,15 @@ type Props = Omit<Opts, 'date'> & {
 
 export default function GraphView(p: Props) {
   const { rows, maxLanes, headHash, selected, focus, scrollReq, onSelect, onHover } = p;
-  const W = PAD * 2 + maxLanes * LANE_W;
+  // 목록 너비: 레인 간격과 줄의 알약 개수를 여기에 맞춤 (branch 가 많아도 메시지 자리가 남게)
+  const [listW, setListW] = useState(0);
+  const lw = laneGap(listW, maxLanes, PAD);
+  const W = PAD * 2 + maxLanes * lw;
+  const textW = listW - W; // 글 칸: 알약, 메시지, 작성자, 시각
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const { search } = p;
-  const o = useMemo<Opts>(() => ({ branch: p.branch, remotes: p.remotes, colorOf: p.colorOf, date: p.bar !== undefined }), [p.branch, p.remotes, p.colorOf, p.bar !== undefined]);
+  const o = useMemo<Opts>(() => ({ branch: p.branch, remotes: p.remotes, colorOf: p.colorOf, date: p.bar !== undefined, pills: pillMax(textW), tight: textW < 330 }), [p.branch, p.remotes, p.colorOf, p.bar !== undefined, pillMax(textW), textW < 330]);
 
   // 포커스(조상+자손) 밖은 흐리게. 선은 양끝이 모두 포커스 안이거나 불러온 범위 밖으로 나가는 경우만 진하게
   // 검색 중이면 일치한 커밋이 포커스를 대신함 (검색이 선택 포커스보다 우선)
@@ -190,6 +197,15 @@ export default function GraphView(p: Props) {
 
   // 브랜치 전환: HEAD 행이 안 보이면 가운데로 스크롤 + 행 하이라이트 한 번 (1.2초 뒤 제거)
   const scrollRef = useRef<HTMLDivElement>(null);
+  // layout effect: 첫 그림 전에 너비를 알아야 줄 간격이 한 번 출렁이지 않음
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+    setListW(box.clientWidth);
+    const ro = new ResizeObserver(() => setListW(box.clientWidth));
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, []);
   const [flash, setFlash] = useState(0);
   const headRef = useRef(headHash);
   headRef.current = headHash;
@@ -266,7 +282,7 @@ export default function GraphView(p: Props) {
   };
   useEffect(() => () => window.clearTimeout(tipTimer.current), []);
   const tipRow = tip ? rows[tip.i] : undefined;
-  const tipRefs = tipRow ? shownRefs(tipRow.commit.refs, p.remotes) : [];
+  const tipRefs = tipRow ? shownRefs(tipRow.commit.refs, p.remotes, tipRow.commit.refs.includes('HEAD') ? p.branch : '') : [];
   // 심플 화면의 위 띠가 좁으면(520px 아래) 검색 묶음을 아이콘 하나로 접고, 누르면 아래로 펼침. 넓을 때는 sOpen 이 켜져 있어도 그대로 한 줄
   const [sOpen, setSOpen] = useState(false);
   const sbarRef = useRef<HTMLDivElement>(null);
@@ -358,11 +374,10 @@ export default function GraphView(p: Props) {
       {/* 좁아지면 검색 묶음이 다음 줄로 내려감 (오른쪽 상세 패널 밑으로 삐져나가지 않게). 심플 화면에서는 위 테두리로 옮겨 그림 */}
       {simple ? p.bar && createPortal(head, p.bar) : head}
       <div ref={scrollRef} className={`relative flex-1 scroll-pb-(--ga-under) overflow-auto pb-[calc(var(--ga-under,0px)+5rem)] ${simple ? 'pt-1.5' : ''}`} onClick={clearOnBlank} onScroll={onScroll}>
-        {/* @container/rows: 줄들이 목록 너비에 맞춰 칸을 줄임 */}
-        <div className="@container/rows relative">
+        <div className="relative">
           <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width={W} height={rows.length * ROW_H + ROW_H / 2}>
-            <g>{rows.map((r, i) => <EdgeRow key={r.commit.hash} row={r} i={i} dim={edgeDim[i]} dash={edgeDash[i]} />)}</g>
-            <g>{rows.map((r, i) => <DotRow key={r.commit.hash} row={r} i={i} head={r.commit.hash === headHash} dim={dotDim[i]} mark={marks?.get(r.commit.hash)} />)}</g>
+            <g>{rows.map((r, i) => <EdgeRow key={r.commit.hash} row={r} i={i} lw={lw} dim={edgeDim[i]} dash={edgeDash[i]} />)}</g>
+            <g>{rows.map((r, i) => <DotRow key={r.commit.hash} row={r} i={i} lw={lw} head={r.commit.hash === headHash} dim={dotDim[i]} mark={marks?.get(r.commit.hash)} />)}</g>
           </svg>
           <div
             ref={listRef}
@@ -383,11 +398,13 @@ export default function GraphView(p: Props) {
               style={{ left: tip.left, width: tip.width, ...(tip.below ? { top: (tip.i + 1) * ROW_H + 8 } : { bottom: (rows.length - tip.i) * ROW_H + 8 }) }}
               className="pointer-events-none absolute z-10 animate-fade rounded-card border border-line bg-surface px-3 py-2 shadow-subtle"
             >
-              <i aria-hidden style={{ left: Math.max(14, Math.min(tip.width - 14, laneX(tipRow.lane) - tip.left)) }} className={`absolute -ml-1.25 size-2.5 rotate-45 border-line bg-surface ${tip.below ? '-top-1.5 border-t border-l' : '-bottom-1.5 border-r border-b'}`} />
+              <i aria-hidden style={{ left: Math.max(14, Math.min(tip.width - 14, laneX(tipRow.lane, lw) - tip.left)) }} className={`absolute -ml-1.25 size-2.5 rotate-45 border-line bg-surface ${tip.below ? '-top-1.5 border-t border-l' : '-bottom-1.5 border-r border-b'}`} />
               <div className="line-clamp-2 font-semibold wrap-break-word">{tipRow.commit.subject}</div>
               {tipRefs.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.25">
-                  {tipRefs.map((n) => <RefPill key={n} name={n} colorOf={p.colorOf} remotes={p.remotes} current={n === p.branch && tipRow.commit.refs.includes('HEAD')} />)}
+                  {/* 8개까지만: 더 많으면 말풍선이 창 위로 넘침. 전부는 상세 패널에 */}
+                  {tipRefs.slice(0, 8).map((n) => <RefPill key={n} name={n} colorOf={p.colorOf} remotes={p.remotes} current={n === p.branch && tipRow.commit.refs.includes('HEAD')} />)}
+                  {tipRefs.length > 8 && <span className="rounded-full bg-neutral-subtle px-1.5 text-small leading-[18px] text-gray">+{tipRefs.length - 8}</span>}
                 </div>
               )}
               {tipRow.commit.author && (

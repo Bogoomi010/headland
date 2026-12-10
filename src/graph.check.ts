@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { parseLog, layout, reachable, descendants, pickOwnerRef, type Commit } from './graph.ts';
+import { parseLog, layout, reachable, descendants, pickOwnerRef, type Commit, laneGap, pillMax } from './graph.ts';
 
 const rec = (h: string, p: string, d: string, s: string) => `${h}\x1f${p}\x1f${d}\x1f${s}\x1f김\x1f1700000000\x1e\n`;
 const parsed = parseLog(rec('c3', 'c2', 'HEAD -> develop, tag: v1, origin/develop', '[A]_셋') + rec('c2', 'c1', '', '둘') + rec('c1', '', 'tag: v0', '하나'));
@@ -66,4 +66,12 @@ assert.deepEqual([...reachable(dia, 'A')].sort(), ['A', 'R']);
 assert.deepEqual([...reachable(dia, 'M')].sort(), ['A', 'B', 'M', 'R']);
 assert.deepEqual([...descendants(dia, 'B')].sort(), ['B', 'M']);
 assert.deepEqual([...descendants(dia, 'R')].sort(), ['A', 'B', 'M', 'R']);
+// 레인 간격: 자리가 넉넉하면 18, 레인이 많으면 목록 너비의 40% 안에 들어오게, 4 아래로는 안 내려감, 너비를 모르면 18
+assert.equal(laneGap(1920, 5, 14), 18);
+assert.equal(laneGap(960, 18, 14), 18);
+assert.equal(laneGap(396, 18, 14), 7);
+assert.ok(14 * 2 + 18 * laneGap(396, 18, 14) <= 396 * 0.4);
+assert.equal(laneGap(396, 200, 14), 4);
+assert.equal(laneGap(0, 18, 14), 18);
+assert.deepEqual([238, 400, 600, 1500].map(pillMax), [1, 2, 3, 4]);
 console.log('graph.check OK');

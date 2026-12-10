@@ -139,3 +139,13 @@ export function descendants(commits: Commit[], fromHash: string): Set<string> {
   for (const c of commits) for (const p of c.parents) kids.set(p, [...(kids.get(p) ?? []), c.hash]);
   return walk(fromHash, (h) => kids.get(h) ?? []);
 }
+
+// ---------- branch 가 많을 때의 히스토리 줄 ----------
+
+/** 레인 간격(px): 평소 18. 레인이 많아 레인 칸이 목록 너비의 40% 를 넘으면 그 안에 들어오게 좁힘. pad 는 레인 칸의 좌우 여백 */
+// ponytail: 4px 아래로는 안 좁힘 (420px 창에서 레인 30개쯤부터 레인 칸이 40% 를 넘음). 거기까지 쓰게 되면 레인 칸만 옆으로 스크롤하게 바꿀 것
+export const laneGap = (listW: number, lanes: number, pad: number) =>
+  (listW > 0 ? Math.max(4, Math.min(18, Math.floor((listW * 0.4 - pad * 2) / Math.max(1, lanes)))) : 18);
+
+/** 줄에 알약으로 보일 ref 개수: 글 칸(목록 너비에서 레인 칸을 뺀 것)이 좁을수록 적게. 넘는 것은 +N 으로 묶음 (전부는 말풍선과 상세 패널에) */
+export const pillMax = (textW: number) => (textW < 300 ? 1 : textW < 560 ? 2 : textW < 900 ? 3 : 4);

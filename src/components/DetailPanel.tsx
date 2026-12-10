@@ -102,7 +102,7 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
         <span className="min-w-0 truncate font-medium">{c.author}</span>
         <span className="whitespace-nowrap text-gray">{fmtDate(c.time, true)}</span>
       </div>
-      <div className="mb-2.5 flex flex-wrap gap-1.25">
+      <div className="mb-2.5 flex max-h-30 flex-wrap gap-1.25 overflow-y-auto">
         {refs.map((r) => <RefPill key={r} name={r} colorOf={colorOf} remotes={remotes} current={c.refs.includes('HEAD') && r === branch} />)}
       </div>
       <Relation label={t('부모')} hashes={c.parents} loaded={loaded} onSelect={(h) => onSelect(h, true)} />
