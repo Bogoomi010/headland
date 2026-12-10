@@ -5,7 +5,7 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import Preview, { type PreviewKind, type Src } from './Preview';
-import { parseDiff, toSplit, type DRow } from '../lib/changes';
+import { inlineMarks, parseDiff, toSplit, type DRow } from '../lib/changes';
 import { lsGet, lsSet } from '../lib/git';
 import Badge, { type BadgeVariant } from '../ui/Badge';
 import Button from '../ui/Button';
@@ -41,10 +41,15 @@ const Hunk = ({ r, className = '', action }: { r: DRow; className?: string; acti
   </div>
 );
 
+// 줄 글자: 짝지은 줄에서 바뀐 부분만 더 진하게 (lib/changes 의 inlineMarks)
+const lineText = (r: DRow, m?: [number, number]) => (!m || m[0] === m[1] ? r.s || ' '
+  : <>{r.s.slice(0, m[0])}<span className={r.t === 'add' ? 'bg-add-hl' : 'bg-del-hl'}>{r.s.slice(m[0], m[1])}</span>{r.s.slice(m[1])}</>);
+
 // 부분 stage 용: 고른 줄(rows 의 번호), 줄 번호 쪽을 눌렀을 때, 구간 머리에 놓을 버튼
 type PickProps = { pick?: Set<number>; onLine?: (i: number, shift: boolean) => void; hunkBtn?: (i: number) => ReactNode };
 
 const Lines = memo(function Lines({ rows, note, pick, onLine, hunkBtn }: { rows: DRow[]; note: string } & PickProps) {
+  const marks = useMemo(() => inlineMarks(rows), [rows]);
   return (
     <div className="min-w-max">
       {rows.map((r, i) => {
@@ -65,7 +70,7 @@ const Lines = memo(function Lines({ rows, note, pick, onLine, hunkBtn }: { rows:
             {onLine && r.t !== 'ctx'
               ? <span role="checkbox" aria-checked={on} title={t('줄 번호를 눌러 줄 선택 (Shift 는 범위)')} onClick={(ev) => onLine(i, ev.shiftKey)} className={`flex flex-none cursor-pointer ${on ? 'bg-brand-subtle' : 'hover:bg-fill'}`}>{gutter}</span>
               : gutter}
-            <span className="pr-4">{r.s || ' '}</span>
+            <span className="pr-4">{lineText(r, marks.get(r))}</span>
           </div>
         );
       })}
@@ -77,13 +82,14 @@ const Lines = memo(function Lines({ rows, note, pick, onLine, hunkBtn }: { rows:
 // 나란히: 왼쪽 = 이전(옛 줄 번호), 오른쪽 = 이후(새 줄 번호). 반쪽이 좁아 긴 줄은 접어서 보여 줌
 const Split = memo(function Split({ rows, note, hunkBtn }: { rows: DRow[]; note: string; hunkBtn?: PickProps['hunkBtn'] }) {
   const sr = useMemo(() => toSplit(rows), [rows]);
+  const marks = useMemo(() => inlineMarks(rows), [rows]);
   const side = (r: DRow | undefined, left: boolean) => {
     const bg = !r ? 'bg-fill/60 diff-hatch' : r.t === 'del' ? 'bg-del-bg' : r.t === 'add' ? 'bg-add-bg' : '';
     const num = r ? (left ? r.o : r.n) : undefined;
     return (
       <>
         <span className={`min-h-5 pr-2 text-right text-silver select-none ${bg}`}>{num ?? ''}</span>
-        <span className={`min-h-5 pr-3 whitespace-pre-wrap break-all ${bg} ${left ? 'border-r border-line' : ''}`}>{r ? r.s || ' ' : ''}</span>
+        <span className={`min-h-5 pr-3 whitespace-pre-wrap break-all ${bg} ${left ? 'border-r border-line' : ''}`}>{r ? lineText(r, marks.get(r)) : ''}</span>
       </>
     );
   };

@@ -174,6 +174,8 @@ export default {
     '넣어 둔 변경은 stash 목록에 그대로 있습니다.': 'The stashed changes are still in the stash list.',
     "'{path}' 은(는) 이쪽에서 지운 파일입니다. 파일을 지우는 것으로 충돌을 해결할까요?": "'{path}' was deleted on this side. Resolve the conflict by deleting the file?",
     '충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일이 있습니다. 충돌을 마저 해결하지 않고 진행하면 잘못된 내용이 commit됩니다. 그래도 진행할까요?': 'Some files still contain conflict markers (<<<<<<<, >>>>>>>). Going on without finishing the conflicts commits the wrong content. Go on anyway?',
+    '작업 중인 변경이 있어서 pull 하지 못했습니다.\n변경을 잠시 stash에 넣고 pull 한 뒤 다시 꺼낼까요?\n\ngit {cmd}': 'Could not pull because of changes in progress.\nPut the changes in a stash for a moment, pull, then take them back out?\n\ngit {cmd}',
+    'pull 은 끝났지만, 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': 'The pull finished, but taking the stored changes back out ran into conflicts. Resolve the conflicted files in Changes.',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -347,6 +349,8 @@ export default {
     '넣어 둔 변경은 stash 목록에 그대로 있습니다.': '入れておいた変更は stash 一覧にそのまま残っています。',
     "'{path}' 은(는) 이쪽에서 지운 파일입니다. 파일을 지우는 것으로 충돌을 해결할까요?": '「{path}」はこちら側で削除されたファイルです。ファイルを削除して競合を解決しますか？',
     '충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일이 있습니다. 충돌을 마저 해결하지 않고 진행하면 잘못된 내용이 commit됩니다. 그래도 진행할까요?': '競合マーカー (<<<<<<<, >>>>>>>) が残っているファイルがあります。競合を解決しきらずに進めると、誤った内容が commit されます。それでも進めますか？',
+    '작업 중인 변경이 있어서 pull 하지 못했습니다.\n변경을 잠시 stash에 넣고 pull 한 뒤 다시 꺼낼까요?\n\ngit {cmd}': '作業中の変更があるため pull できませんでした。\n変更をいったん stash に入れ、pull してから取り出しますか？\n\ngit {cmd}',
+    'pull 은 끝났지만, 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': 'pull は終わりましたが、入れておいた変更を取り出すときに競合しました。変更で競合ファイルを解決してください。',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -520,5 +524,7 @@ export default {
     '넣어 둔 변경은 stash 목록에 그대로 있습니다.': '放入的更改仍保留在 stash 列表中。',
     "'{path}' 은(는) 이쪽에서 지운 파일입니다. 파일을 지우는 것으로 충돌을 해결할까요?": '“{path}”在这一方已被删除。要通过删除该文件来解决冲突吗？',
     '충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일이 있습니다. 충돌을 마저 해결하지 않고 진행하면 잘못된 내용이 commit됩니다. 그래도 진행할까요?': '仍有文件包含冲突标记 (<<<<<<<, >>>>>>>)。未解决完冲突就继续会 commit 错误的内容。仍要继续吗？',
+    '작업 중인 변경이 있어서 pull 하지 못했습니다.\n변경을 잠시 stash에 넣고 pull 한 뒤 다시 꺼낼까요?\n\ngit {cmd}': '由于有进行中的更改，无法 pull。\n要先把更改放入 stash，pull 之后再取出吗？\n\ngit {cmd}',
+    'pull 은 끝났지만, 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': 'pull 已完成，但取出暂存的更改时发生了冲突。请在更改中解决冲突文件。',
   },
 } satisfies LocalePart;

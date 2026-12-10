@@ -31,6 +31,8 @@
   --color-danger-subtle: rgba(217, 45, 75, 0.12);
   --color-add-bg: rgba(20, 158, 97, 0.1);
   --color-del-bg: rgba(217, 45, 75, 0.08);
+  --color-add-hl: rgba(20, 158, 97, 0.28);
+  --color-del-hl: rgba(217, 45, 75, 0.24);
 
   /* 그래프 레인 100색 (lib/git.ts laneVar): 색상은 인덱스마다 황금각으로 흩고, 채도, 밝기만 테마별로 */
   --lane-s: 68%;
@@ -106,6 +108,8 @@
   --color-danger-subtle: rgba(217, 45, 75, 0.12);
   --color-add-bg: rgba(20, 158, 97, 0.1);
   --color-del-bg: rgba(217, 45, 75, 0.08);
+  --color-add-hl: rgba(20, 158, 97, 0.28);
+  --color-del-hl: rgba(217, 45, 75, 0.24);
   --lane-s: 68%;
   --lane-l: 46%;
   --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.03);
@@ -138,6 +142,8 @@
   --color-danger-subtle: rgba(242, 84, 110, 0.16);
   --color-add-bg: rgba(47, 191, 127, 0.12);
   --color-del-bg: rgba(242, 84, 110, 0.12);
+  --color-add-hl: rgba(47, 191, 127, 0.34);
+  --color-del-hl: rgba(242, 84, 110, 0.34);
   --lane-s: 78%;
   --lane-l: 64%;
   --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.35);

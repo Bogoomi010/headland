@@ -751,7 +751,31 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // 갈라졌으면(양쪽에 서로 없는 commit) 합치는 방법을 고르는 창으로
     if (curTrack.track.ahead > 0 && curTrack.track.behind > 0) return setDlg({ k: 'pull' });
     if (!confirm(t('pull 할까요? ({upstream} 에서 commit {n}개)\n\ngit pull', { upstream: curTrack.upstream, n: curTrack.track.behind }))) return;
-    await netExec('pull', ['pull'], t('{upstream} pull 중…', { upstream: curTrack.upstream }), t('pull 완료'));
+    await pullRun([]);
+  };
+  // pull 실행. 작업 중인 변경 때문에 거부되면 그 변경을 잠시 stash 에 넣고 pull 할지 물음 (git 의 --autostash: pull 뒤에 git 이 다시 꺼냄)
+  // 꺼내다 충돌하면 git 은 넣어 둔 변경을 stash 목록에 남기고도 성공(종료 코드 0)으로 끝남: stash 머리가 바뀌었는지로 앎
+  const pullRun = async (extra: string[]) => {
+    if (netBusy.current || !curTrack?.upstream) return;
+    netBusy.current = true;
+    setToast(null);
+    setNet({ kind: 'pull', text: t('{upstream} pull 중…', { upstream: curTrack.upstream }) });
+    await autoRun.current; // 자동 fetch 가 돌고 있으면 끝난 뒤에
+    const stashTop = async () => { const s = await tryGit(repo, ['rev-parse', '-q', '--verify', 'refs/stash']); return s.ok ? s.out.trim() : ''; };
+    let r = await tryGit(repo, ['pull', ...extra]);
+    let kept = false;
+    const auto = ['pull', ...extra, '--autostash'];
+    if (!r.ok && /would be overwritten by merge|cannot pull with rebase/i.test(r.err) && confirm(t('작업 중인 변경이 있어서 pull 하지 못했습니다.\n변경을 잠시 stash에 넣고 pull 한 뒤 다시 꺼낼까요?\n\ngit {cmd}', { cmd: auto.join(' ') }))) {
+      const before = await stashTop();
+      r = await tryGit(repo, auto);
+      kept = r.ok && (await stashTop()) !== before;
+    }
+    netBusy.current = false;
+    setNet(null);
+    if (!r.ok) setStatus(t('{cmd} 실패: {err}', { cmd: 'git pull', err: r.err }), true);
+    else if (kept) setStatus(t('{cmd} 실패: {err}', { cmd: 'git stash pop', err: `${t('pull 은 끝났지만, 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.')}\n\n${t('넣어 둔 변경은 stash 목록에 그대로 있습니다.')}` }), true);
+    else { setStatus(t('pull 완료')); setToast({ text: t('pull 완료'), n: Date.now() }); }
+    await refresh(r.ok ? undefined : { auto: true });
   };
   // 충돌로 멈출 수 있는 명령(merge, revert, cherry-pick): 실패하면 원문을 보여 주고, 충돌이면 취소(--abort)할지 물음
   const runOrAbort = async (cmd: 'merge' | 'revert' | 'cherry-pick', args: string[]) => {
@@ -1120,7 +1144,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       {repo && dlg?.k === 'discard' && <DiscardDialog entries={discardEntries} exec={exec} onClose={closeDlg} />}
       {repo && dlg?.k === 'pull' && curTrack?.upstream && (
         <PullDialog upstream={curTrack.upstream} ahead={curTrack.track.ahead} behind={curTrack.track.behind} onClose={closeDlg}
-          onPull={(how) => { const up = curTrack.upstream; closeDlg(); netExec('pull', ['pull', how === 'rebase' ? '--rebase' : '--no-rebase'], t('{upstream} pull 중…', { upstream: up }), t('pull 완료')); }} />
+          onPull={(how) => { closeDlg(); pullRun([how === 'rebase' ? '--rebase' : '--no-rebase']); }} />
       )}
       {repo && blame && (
         <BlameModal key={`${blame.rev}:${blame.file}`} git={git} file={blame.file} rev={blame.rev} loaded={(h) => commits.some((c) => c.hash === h)} onClose={() => setBlame(null)}

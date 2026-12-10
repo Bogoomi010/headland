@@ -154,6 +154,34 @@ export function toSplit(rows: DRow[]): SplitRow[] {
   return out;
 }
 
+// 줄 안에서 바뀐 부분 [시작, 끝): 지운 줄 묶음 바로 뒤에 같은 수의 추가 줄 묶음이 오면 차례로 짝지어, 앞뒤의 같은 글자를 뺀 가운데를 돌려줌
+// 같은 글자가 절반에 못 미치면(다른 줄로 바뀐 것) 표시하지 않음. 들여쓰기는 같은 글자로 세지 않음
+// ponytail: 앞뒤 공통 부분만 뺌 (한 줄에서 두 군데가 바뀌면 그 사이도 칠함). 단어 단위로 나누려면 LCS 로 교체
+export function inlineMarks(rows: DRow[]): Map<DRow, [number, number]> {
+  const m = new Map<DRow, [number, number]>();
+  const lo = (c: string | undefined) => !!c && c >= '\udc00' && c <= '\udfff'; // 서로게이트 짝의 뒤쪽 (짝 가운데를 자르지 않게)
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].t !== 'del') continue;
+    let d = i, a: number;
+    while (d < rows.length && rows[d].t === 'del') d++;
+    for (a = d; a < rows.length && rows[a].t === 'add';) a++;
+    if (d - i === a - d) for (let k = 0; k < d - i; k++) {
+      const x = rows[i + k].s, y = rows[d + k].s;
+      let p = 0, q = 0;
+      while (p < x.length && p < y.length && x[p] === y[p]) p++;
+      if (lo(x[p]) || lo(y[p])) p--;
+      while (q < x.length - p && q < y.length - p && x[x.length - 1 - q] === y[y.length - 1 - q]) q++;
+      if (q && (lo(x[x.length - q]) || lo(y[y.length - q]))) q--;
+      const same = Math.max(0, p - /^\s*/.exec(x)![0].length) + q;
+      if (same * 2 < Math.max(x.trim().length, y.trim().length)) continue;
+      m.set(rows[i + k], [p, x.length - q]);
+      m.set(rows[d + k], [p, y.length - q]);
+    }
+    i = a - 1;
+  }
+  return m;
+}
+
 // .gitignore 패턴: 맨 앞 # 또는 ! 와 글롭 문자(* ? [ ] \)는 문자 그대로가 되게 역슬래시
 export const ignoreEsc = (s: string) => s.replace(/[*?[\]\\]/g, '\\$&').replace(/^[#!]/, '\\$&');
 // 확장자 (대소문자 그대로, .gitignore 처럼 점으로 시작하는 이름은 확장자 없음)

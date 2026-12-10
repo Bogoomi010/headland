@@ -1,6 +1,6 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
-import { parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit } from './lib/changes.ts';
+import { inlineMarks, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit } from './lib/changes.ts';
 
 // 충돌 구간: Rust resolve_markers 의 검사와 같은 입력. 충돌 밖의 ======= 는 보통 글자, 원본 구간은 버림
 assert.deepEqual(parseConflicts('top\r\n<<<<<<< HEAD\r\nA1\r\n||||||| base\r\nO\r\n=======\r\nB1\r\nB2\r\n>>>>>>> side\r\ntitle\n=======\n<<<<<<< HEAD\nA2\n=======\n>>>>>>> side\nend'), [
@@ -52,4 +52,13 @@ const bc = s[2]; assert.ok(bc.kind === 'pair' && bc.l?.o === 2 && bc.r?.n === 2)
 assert.deepEqual(toSplit(parseDiff('@@ -0,0 +1,2 @@\n+x\n+y').rows).filter((x) => x.kind === 'pair').map((x) => x.kind === 'pair' && [!!x.l, x.r?.s]), [[false, 'x'], [false, 'y']]);
 // 추가 뒤에 다시 삭제가 오면 따로 짝지음
 assert.deepEqual(toSplit([{ t: 'add', n: 1, s: 'A' }, { t: 'del', o: 1, s: 'z' }]).map((x) => x.kind === 'pair' && `${x.l?.s ?? '_'}|${x.r?.s ?? '_'}`), ['_|A', 'z|_']);
+// 줄 안에서 바뀐 부분: 같은 수의 지운 줄과 추가 줄만 짝지음, 닮지 않은 줄과 수가 다른 묶음은 표시 없음
+{
+  const rs = parseDiff('@@ -1,4 +1,5 @@\n-  foo(a, b);\n-const x = 1;\n+  foo(a, b, c);\n+let y = compute();\n ctx\n-one\n+one\n+two').rows;
+  const mk = inlineMarks(rs);
+  const cut = (i: number) => { const r = mk.get(rs[i]); return r ? rs[i].s.slice(r[0], r[1]) : null; };
+  assert.deepEqual([1, 2, 3, 4, 6, 7, 8].map(cut), ['', null, ', c', null, null, null, null]);
+  const emo = inlineMarks([{ t: 'del', o: 1, s: 'say \u{1F600} hi there' }, { t: 'add', n: 1, s: 'say \u{1F601} hi there' }]);
+  assert.deepEqual([...emo.values()], [[4, 6], [4, 6]]);
+}
 console.log('split ok');
