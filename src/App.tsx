@@ -61,6 +61,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [bfx, setBfx] = useState({ tick: 0, settle: 0, from: '' });
   const [commitFx, setCommitFx] = useState(0); // commit 직후 그래프의 새 HEAD 행 강조
   const prevBranch = useRef({ repo: '', name: '' });
+  const squashSeen = useRef({ repo: '', text: '' }); // 이미 메시지 칸에 채워 본 SQUASH_MSG (지운 뒤 다시 채우지 않게)
   const [tags, setTags] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [rail, setRail] = useState<Rail>({ local: [], remote: [], worktrees: [] });
@@ -189,6 +190,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (changed) setBfx((x) => ({ ...x, tick: x.tick + 1, from: pb.name }));
     setBranch(b);
     invoke<Op>('repo_state', { repo: r }).then(setOp, () => setOp(''));
+    // merge --squash 뒤: git 이 준비해 둔 메시지(가져온 commit 들의 목록)를 빈 commit 메시지 칸에 한 번만 채움
+    invoke<string>('squash_msg', { repo: r }).then((m) => {
+      const seen = squashSeen.current;
+      squashSeen.current = { repo: r, text: m };
+      if (m && !(seen.repo === r && seen.text === m)) setMsg((cur) => (cur.trim() ? cur : m.trimEnd()));
+    }, () => {});
     setTags(lines(await git(['tag', '--sort=-v:refname'], auto)));
     await loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요
     await Promise.all([loadChanges(), loadStashes(), loadLog()]);
@@ -355,7 +362,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       if (live.current.repo && Date.now() - watch.current.last > 2000) requestRefresh('git');
     };
     window.addEventListener('focus', onFocus);
-    return () => { gone = true; off?.(); window.removeEventListener('focus', onFocus); };
+    // F5, Ctrl+R: 저장소 새로고침 (main.tsx 가 웹뷰의 '페이지 다시 불러오기' 대신 이 이벤트를 보냄)
+    const onKey = () => { if (live.current.repo) requestRefresh('git'); };
+    window.addEventListener('ga-refresh', onKey);
+    return () => { gone = true; off?.(); window.removeEventListener('focus', onFocus); window.removeEventListener('ga-refresh', onKey); };
   }, [requestRefresh]);
 
   // ---------- 선택 / 포커스 ----------

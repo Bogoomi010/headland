@@ -17,6 +17,16 @@ document.addEventListener('contextmenu', (e) => {
   if (!editable && !window.getSelection()?.toString()) e.preventDefault();
 });
 
+// 웹뷰의 브라우저 단축키 중 앱에 맞지 않는 것 끄기: F5 와 Ctrl+R 은 화면을 통째로 다시 불러와 쓰던 commit 메시지와 열린 창이 사라짐
+// (대신 저장소를 새로고침), Ctrl+P 는 인쇄 창, F7 은 캐럿 브라우징을 켤지 묻는 창
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  const reload = e.key === 'F5' || (e.ctrlKey && k === 'r');
+  if (!reload && !(e.ctrlKey && k === 'p') && e.key !== 'F7') return;
+  e.preventDefault();
+  if (reload && !e.repeat) window.dispatchEvent(new Event('ga-refresh'));
+}, true);
+
 // 언어를 바꾸면 앱을 다시 그림(key). 열린 저장소 탭은 localStorage 에서 다시 열림
 // ponytail: 통째로 다시 마운트 — memo 된 행까지 새 문구로 바뀌는 가장 단순한 방법. 바꾸는 일이 드물어 감수
 // 화면 종류(심플, 노멀)는 설정 메뉴의 토글로 바꿈. 상태와 훅은 두 화면이 같아서 다시 마운트하지 않고 배치만 바뀜
