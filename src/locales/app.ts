@@ -159,6 +159,7 @@ export default {
     "tag '{name}' 을(를) 삭제할까요? 이 PC 의 tag 만 지워지고 원격 서버의 tag 는 그대로입니다.": "Delete tag '{name}'? Only the tag on this PC is removed; the tag on the remote server stays.",
     'tag {name} 삭제': 'Deleted tag {name}',
     "원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.": "Delete tag '{name}' from the remote server {remote}?\nThis takes effect for everyone right away.",
+    'git 저장소가 아닌 폴더입니다. 이 폴더에 새 저장소를 만들까요?\n\n{path}\n\ngit init': 'This folder is not a git repository. Create a new repository in it?\n\n{path}\n\ngit init',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -317,6 +318,7 @@ export default {
     "tag '{name}' 을(를) 삭제할까요? 이 PC 의 tag 만 지워지고 원격 서버의 tag 는 그대로입니다.": 'tag「{name}」を削除しますか？この PC の tag だけが削除され、リモートサーバーの tag はそのままです。',
     'tag {name} 삭제': 'tag {name} を削除',
     "원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.": 'リモートサーバー {remote} から tag「{name}」を削除しますか？\n他の人にもすぐに反映されます。',
+    'git 저장소가 아닌 폴더입니다. 이 폴더에 새 저장소를 만들까요?\n\n{path}\n\ngit init': 'このフォルダーは git リポジトリではありません。このフォルダーに新しいリポジトリを作りますか？\n\n{path}\n\ngit init',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -475,5 +477,6 @@ export default {
     "tag '{name}' 을(를) 삭제할까요? 이 PC 의 tag 만 지워지고 원격 서버의 tag 는 그대로입니다.": '要删除 tag“{name}”吗？只会删除本机的 tag，远程服务器上的 tag 保持不变。',
     'tag {name} 삭제': '已删除 tag {name}',
     "원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.": '要从远程服务器 {remote} 删除 tag“{name}”吗？\n这会立即对其他人生效。',
+    'git 저장소가 아닌 폴더입니다. 이 폴더에 새 저장소를 만들까요?\n\n{path}\n\ngit init': '此文件夹不是 git 仓库。要在此文件夹中创建新仓库吗？\n\n{path}\n\ngit init',
   },
 } satisfies LocalePart;

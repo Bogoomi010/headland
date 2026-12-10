@@ -590,7 +590,20 @@ async fn repo_root(path: String) -> Result<String, String> {
         if path.trim().is_empty() {
             return Err("경로가 비어 있습니다".to_string());
         }
+        existing_dir(&path)?; // 없는 폴더는 "저장소가 아님"과 구별 (화면이 저장소가 아닌 폴더에만 새 저장소를 권함)
         let out = finish(git_in(&path, ["rev-parse", "--show-toplevel"])).map_err(|_| format!("git 저장소가 아닙니다: {path}"))?;
+        Ok(normalize_path(out.trim()))
+    })
+    .await
+}
+
+/// 폴더에 새 저장소를 만들고(git init) 그 루트 경로를 반환. 화면은 repo_root 가 "저장소가 아님"이라고 한 폴더에만 부름.
+#[tauri::command]
+async fn git_init(path: String) -> Result<String, String> {
+    blocking(move || {
+        existing_dir(&path)?;
+        finish(git_in(&path, ["init"]))?;
+        let out = finish(git_in(&path, ["rev-parse", "--show-toplevel"]))?;
         Ok(normalize_path(out.trim()))
     })
     .await
@@ -1013,7 +1026,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, background, set_background, take_install_reset, delete_files, stage_lines, repo_state, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, background, set_background, take_install_reset, delete_files, stage_lines, repo_state, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
@@ -1140,6 +1153,23 @@ mod tests {
         assert!(!git(&["rebase", "HEAD~1", "side"]) || state() == "");
         if state() == "rebase" { assert!(git(&["rebase", "--abort"])); }
         assert_eq!(state(), "");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn init_makes_a_repo_only_in_an_existing_folder() {
+        let dir = std::env::temp_dir().join(format!("ga_init_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let d = dir.to_string_lossy().to_string();
+        use tauri::async_runtime::block_on as run;
+        assert_eq!(run(repo_root(d.clone())).unwrap_err(), format!("폴더가 없습니다: {d}"));
+        assert!(run(git_init(d.clone())).is_err());
+        std::fs::create_dir_all(&dir).unwrap();
+        // 임시 폴더가 다른 저장소 안에 있지 않을 때만 "저장소가 아님"이 나옴
+        if let Err(e) = run(repo_root(d.clone())) { assert_eq!(e, format!("git 저장소가 아닙니다: {d}")); }
+        let root = run(git_init(d.clone())).unwrap();
+        assert_eq!(run(repo_root(d.clone())).unwrap(), root);
+        assert!(dir.join(".git").is_dir());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -2,11 +2,10 @@
 // 저장소를 보는 중에 "저장소 열기, clone" 을 누르면 열림. 메인 창을 누르면 닫히고(메인이 opener-close 를 보냄), 고른 저장소는 메인 창에 넘김(opener-open)
 // 최근 저장소 목록은 두 창이 같은 localStorage 를 씀. 목록에서 빼면 메인 창에 알림(opener-recent)
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import StartScreen from './components/StartScreen';
-import { loadRecent, saveRecent, samePath } from './lib/repos';
+import { loadRecent, rootOrInit, saveRecent, samePath } from './lib/repos';
 import { inView, loadView, useRepoAuthors } from './lib/authors';
 import { t } from './i18n';
 
@@ -29,7 +28,7 @@ export default function OpenerWindow() {
   // 저장소가 맞는지 여기서 먼저 확인: 아니면 이 창에 오류를 보이고 열어 둠. 맞으면 메인 창에 넘기고 닫음
   const onOpen = async (path: string) => {
     try {
-      const root = (await invoke<string>('repo_root', { path: path.trim() })).trim();
+      const root = await rootOrInit(path.trim());
       await emitTo('main', 'opener-open', root);
       close();
       return true;

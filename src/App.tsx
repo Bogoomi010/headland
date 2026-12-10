@@ -5,7 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { parseLog, layout, reachable, descendants, type Commit } from './graph';
 import { runGit, tryGit, lines, laneVar, lsGet, lsSet, type Git } from './lib/git';
-import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, samePath, type RepoTab } from './lib/repos';
+import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, type RepoTab } from './lib/repos';
 import { parseStatus, parseNumstat, ignoreEsc, extName, type Changes, type Entry } from './lib/changes';
 import { parseStashList, type Stash } from './lib/stash';
 import { useCommitSearch } from './lib/useCommitSearch';
@@ -152,12 +152,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const loadLog = useCallback(async () => {
     const { allBranches: all, limit: n } = live.current;
     const args = ['log', ...(all ? ['--exclude=refs/stash', '--all'] : []), '--topo-order', '-n', String(n), LOG_FMT, ...(all ? [] : ['HEAD'])];
-    const out = await git(args);
-    if (out === null) return;
-    const cs = parseLog(out);
+    // 갓 만든 저장소(commit 이 아직 없음)는 git log 가 실패함: 오류 창 없이 빈 히스토리로 둠
+    const r = await tryGit(live.current.repo, args);
+    if (!r.ok && !/does not have any commits yet|bad default revision|unknown revision/.test(r.err)) { setStatus(t('git {cmd} 실패', { cmd: 'log' }) + ': ' + r.err, true); return; }
+    const cs = parseLog(r.ok ? r.out : '');
     setCommits(cs);
     setSelectedHash((h) => (h && !cs.some((c) => c.hash === h) ? null : h));
-  }, [git]);
+  }, [setStatus]);
 
   // auto: 파일 감시에 의한 자동 새로고침 (상태줄·워크플로 입력은 건드리지 않음)
   const refresh = useCallback(async (opts?: { auto?: boolean }) => {
@@ -235,7 +236,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (!input) return false;
     let root: string;
     try {
-      root = (await invoke<string>('repo_root', { path: input })).trim();
+      root = await rootOrInit(input);
     } catch (e) {
       setStatus(String(e).trim(), true);
       return false;

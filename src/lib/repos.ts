@@ -1,7 +1,20 @@
 // 열린 저장소 탭·최근 저장소 저장 (localStorage)
+import { invoke } from '@tauri-apps/api/core';
 import { lsGet, lsSet } from './git';
+import { t } from '../i18n';
 
 export type RepoTab = { path: string; name: string };
+
+// 폴더가 속한 저장소의 루트. 저장소가 아닌 폴더면 새 저장소(git init)를 만들지 묻고, 취소하면 원래 오류를 던짐 (없는 폴더는 묻지 않음)
+export async function rootOrInit(path: string): Promise<string> {
+  try {
+    return (await invoke<string>('repo_root', { path })).trim();
+  } catch (e) {
+    const notRepo = String(e).startsWith('git 저장소가 아닙니다'); // i18n-ok: Rust 오류 문장과 맞춤
+    if (!notRepo || !confirm(t('git 저장소가 아닌 폴더입니다. 이 폴더에 새 저장소를 만들까요?\n\n{path}\n\ngit init', { path }))) throw e;
+    return (await invoke<string>('git_init', { path })).trim();
+  }
+}
 
 const RECENT_MAX = 10;
 
