@@ -61,6 +61,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [bfx, setBfx] = useState({ tick: 0, settle: 0, from: '' });
   const [commitFx, setCommitFx] = useState(0); // commit 직후 그래프의 새 HEAD 행 강조
   const prevBranch = useRef({ repo: '', name: '' });
+  const drafts = useRef(new Map<string, string>()); // 저장소 경로 → 쓰다 만 commit 메시지 (앱을 끄면 사라짐)
   const squashSeen = useRef({ repo: '', text: '' }); // 이미 메시지 칸에 채워 본 SQUASH_MSG (지운 뒤 다시 채우지 않게)
   const [tags, setTags] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -284,6 +285,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       tab = { path: root, name: repoName(root) };
       setTabs([...live.current.tabs, tab]);
     }
+    // commit 메시지 초안은 저장소마다 따로: 다른 저장소로 넘어가면 쓰던 글을 그 저장소 몫으로 두고, 돌아오면 되살림 (안 그러면 A 에서 쓰던 메시지가 B 의 commit 에 들어감)
+    const prev = live.current.repo;
+    if (!samePath(prev, root)) setMsg((cur) => { if (prev) drafts.current.set(prev, cur); return drafts.current.get(root) ?? ''; });
     live.current.repo = root;
     setRepo(root);
     watch.current.pending = null;
