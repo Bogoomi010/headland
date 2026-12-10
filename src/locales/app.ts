@@ -187,6 +187,7 @@ export default {
     '지금 HEAD 는 어느 branch 에도 속하지 않은 commit({hash})에 있습니다. 다른 곳으로 전환하면 이 commit은 reflog 에서만 찾을 수 있습니다.\n남기려면 취소한 뒤 branch 창에서 이 자리에 새 branch를 만드세요.\n\n그래도 전환할까요?': 'HEAD is on a commit ({hash}) that belongs to no branch. After switching elsewhere, this commit can only be found in the reflog.\nTo keep it, cancel and create a new branch here from the branch window.\n\nSwitch anyway?',
     '작업은 끝났지만, 잠시 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': 'The operation finished, but taking the temporarily stored changes back out ran into conflicts. Resolve the conflicted files in Changes.',
     'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'The worktree record was removed, but the folder was not deleted completely. Delete what is left of the folder yourself in Explorer.',
+    'commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}': 'Commit {hash} is the one that deleted this file, so the file is not in it.\nBring it back with the content from just before the deletion?\n\ngit checkout {hash}^ -- {path}',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -373,6 +374,7 @@ export default {
     '지금 HEAD 는 어느 branch 에도 속하지 않은 commit({hash})에 있습니다. 다른 곳으로 전환하면 이 commit은 reflog 에서만 찾을 수 있습니다.\n남기려면 취소한 뒤 branch 창에서 이 자리에 새 branch를 만드세요.\n\n그래도 전환할까요?': 'HEAD はどの branch にも属さない commit ({hash}) にあります。別の場所に切り替えると、この commit は reflog でしか見つけられなくなります。\n残すには、キャンセルして branch ウィンドウでこの位置に新しい branch を作ってください。\n\nそれでも切り替えますか？',
     '작업은 끝났지만, 잠시 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': '処理は終わりましたが、一時的に入れておいた変更を取り出すときに競合しました。変更で競合ファイルを解決してください。',
     'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'worktree の記録は削除されましたが、フォルダーは完全には削除されませんでした。残ったフォルダーはエクスプローラーで直接削除してください。',
+    'commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}': 'commit {hash} はこのファイルを削除した commit なので、その中にファイルがありません。\n削除直前の内容で復元しますか？\n\ngit checkout {hash}^ -- {path}',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -559,5 +561,6 @@ export default {
     '지금 HEAD 는 어느 branch 에도 속하지 않은 commit({hash})에 있습니다. 다른 곳으로 전환하면 이 commit은 reflog 에서만 찾을 수 있습니다.\n남기려면 취소한 뒤 branch 창에서 이 자리에 새 branch를 만드세요.\n\n그래도 전환할까요?': 'HEAD 当前位于不属于任何 branch 的 commit ({hash})。切换到别处后，这个 commit 只能在 reflog 中找到。\n要保留它，请取消后在 branch 窗口中在此位置新建 branch。\n\n仍要切换吗？',
     '작업은 끝났지만, 잠시 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': '操作已完成，但取出临时存放的更改时发生了冲突。请在更改中解决冲突文件。',
     'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'worktree 记录已删除，但文件夹没有删除干净。请在资源管理器中手动删除剩下的文件夹。',
+    'commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}': 'commit {hash} 是删除此文件的 commit，其中没有该文件。\n要用删除前的内容恢复它吗？\n\ngit checkout {hash}^ -- {path}',
   },
 } satisfies LocalePart;

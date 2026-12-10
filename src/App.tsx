@@ -1147,9 +1147,18 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
               onFileMenu={(ev, file) => setMenu({ x: ev.clientX, y: ev.clientY, items: [
                 { label: 'blame', onClick: () => setBlame({ file, rev: selected.hash }) },
                 { label: t('이 파일 기록 보기'), onClick: () => { search.onMode('file'); search.onQ(file); } },
-                { label: t('이 commit의 내용으로 파일 되돌리기…'), onClick: () => {
+                { label: t('이 commit의 내용으로 파일 되돌리기…'), onClick: async () => {
                   const h = selected.hash.slice(0, 10);
-                  if (confirm(t("작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}", { path: file, hash: h }))) exec(['checkout', selected.hash, '--', file], t('{file} 되돌림', { file: file.slice(file.lastIndexOf('/') + 1) }));
+                  if (!confirm(t("작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}", { path: file, hash: h }))) return;
+                  let r = await tryGit(repo, ['checkout', selected.hash, '--', file]);
+                  // 그 commit 이 지운 파일은 그 commit 안에 없음: 지우기 직전(부모 commit)의 내용으로 되살릴지 물음
+                  if (!r.ok && /pathspec .* did not match/.test(r.err)) {
+                    if (!confirm(t("commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}", { path: file, hash: h }))) return;
+                    r = await tryGit(repo, ['checkout', `${selected.hash}^`, '--', file]);
+                  }
+                  if (r.ok) setStatus(t('{file} 되돌림', { file: file.slice(file.lastIndexOf('/') + 1) }));
+                  else setStatus(t('{cmd} 실패: {err}', { cmd: 'git checkout', err: r.err }), true);
+                  await refresh({ auto: true });
                 } },
                 { label: t('경로 복사'), onClick: () => copy(file, t('경로 복사됨: {path}', { path: file })) },
               ] })} />

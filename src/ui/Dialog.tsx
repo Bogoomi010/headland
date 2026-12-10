@@ -111,6 +111,7 @@ function gitErrorHint(msg: string): string {
   // 충돌을 한쪽으로만 해결해 남는 변경이 없으면 --continue 가 거부됨: 건너뛰기로 넘어가야 함
   if (/is now empty|No changes - did you forget to use 'git add'/i.test(msg)) return t('충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 히스토리 위 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.');
   if (/pathspec .* did not match/i.test(msg)) return t('그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).');
+  if (/do not have the initial commit yet|does not have any commits yet/i.test(msg)) return t('아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.');
   if (/must be run in a work tree/i.test(msg)) return t('작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.');
   if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경에서 충돌 파일을 해결하세요. merge 나 rebase 가 멈춘 것이면 히스토리 위의 띠에서 계속하거나 취소할 수 있습니다.');
   // 아래 인증 안내의 'Permission denied' 보다 먼저: 파일을 못 쓴 오류에도 그 글자가 들어 있음

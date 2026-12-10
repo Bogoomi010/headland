@@ -230,6 +230,7 @@ export default {
     '이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.': 'Checks this branch out into a separate folder. Your work in the current folder stays as it is, and you can work on this branch in that folder.',
     '원격 branch가 삭제된 로컬 branch가 {n}개 있습니다. 서버에서 merge가 끝나 지워진 작업일 수 있습니다.': 'Local branches whose remote branch was deleted: {n}. They may be work that was merged and deleted on the server.',
     '{n}개 선택': 'Select {n}',
+    '아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.': 'This cannot be done in a repository with no commits yet. Make the first commit first.',
   },
   ja: {
     '취소': 'キャンセル',
@@ -451,6 +452,7 @@ export default {
     '이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.': 'この branch を別のフォルダーに checkout しておきます。今のフォルダーの作業はそのままに、そのフォルダーでこの branch を作業できます。',
     '원격 branch가 삭제된 로컬 branch가 {n}개 있습니다. 서버에서 merge가 끝나 지워진 작업일 수 있습니다.': 'リモート branch が削除されたローカル branch が {n} 個あります。サーバーで merge が終わって削除された作業かもしれません。',
     '{n}개 선택': '{n} 個選択',
+    '아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.': 'まだ commit が 1 つもないリポジトリではできない操作です。先に最初の commit を作ってください。',
   },
   zh: {
     '취소': '取消',
@@ -672,5 +674,6 @@ export default {
     '이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.': '将此 branch checkout 到另一个文件夹。当前文件夹的工作保持不变，可以在那个文件夹中处理此 branch。',
     '원격 branch가 삭제된 로컬 branch가 {n}개 있습니다. 서버에서 merge가 끝나 지워진 작업일 수 있습니다.': '有 {n} 个本地 branch 的远程 branch 已被删除。它们可能是在服务器上 merge 完成后被删除的工作。',
     '{n}개 선택': '选择 {n} 个',
+    '아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.': '在还没有任何 commit 的仓库中无法执行此操作。请先创建第一个 commit。',
   },
 } satisfies LocalePart;
