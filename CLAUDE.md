@@ -10,6 +10,6 @@
 2. 작업 유형별
    - 화면 문구, 번역: `RULES/ui-text-rules.md`
    - 빌드, 버전, 릴리스, 패치 노트: `RULES/build-release-rules.md`
-   - 실제 앱 시험(dev 창, 배포본): `RULES/test-rules.md`
+   - 실제 앱 시험(Hyper-V VM): `RULES/test-rules.md`
 
 `RULES/` 에 규칙 문서를 추가하거나 지우면 이 목록도 같은 작업에서 고칩니다.
