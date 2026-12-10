@@ -359,7 +359,7 @@ export default function GraphView(p: Props) {
               value={search.q}
               spellCheck={false}
               aria-label={t('commit 검색')}
-              placeholder={search.mode === 'text' ? t('commit 검색 — 메시지, 작성자, 해시') : t('파일 경로 — 예: src/App.tsx')}
+              placeholder={search.mode === 'text' ? t('commit 검색 — 메시지, 작성자, 해시') : search.mode === 'file' ? t('파일 경로 — 예: src/App.tsx') : t('코드 — 이 글자를 넣거나 뺀 commit')}
               onChange={(e) => search.onQ(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') { e.preventDefault(); search.onStep(e.shiftKey ? -1 : 1); }
@@ -382,7 +382,7 @@ export default function GraphView(p: Props) {
             label={t('검색 대상')}
             value={search.mode}
             onChange={search.onMode}
-            items={[{ key: 'text', label: t('내용') }, { key: 'file', label: t('파일') }]}
+            items={[{ key: 'text', label: t('내용') }, { key: 'file', label: t('파일') }, { key: 'code', label: t('코드') }]}
           />
         </div>
       </div>

@@ -109,6 +109,8 @@ export default {
     '다른 worktree 에서 checkout 중: {path}': 'Checked out in another worktree: {path}',
     'hunk 폐기': 'Discard hunk',
     '선택한 줄 폐기 ({n})': 'Discard selected lines ({n})',
+    '코드 — 이 글자를 넣거나 뺀 commit': 'Code: commits that added or removed this text',
+    '코드': 'Code',
   },
   ja: {
     '적용': '適用',
@@ -211,6 +213,8 @@ export default {
     '다른 worktree 에서 checkout 중: {path}': '別の worktree で checkout 中: {path}',
     'hunk 폐기': 'hunk を破棄',
     '선택한 줄 폐기 ({n})': '選択した行を破棄 ({n})',
+    '코드 — 이 글자를 넣거나 뺀 commit': 'コード: この文字列を追加または削除した commit',
+    '코드': 'コード',
   },
   zh: {
     '적용': '应用',
@@ -313,5 +317,7 @@ export default {
     '다른 worktree 에서 checkout 중: {path}': '已在另一个 worktree 中 checkout：{path}',
     'hunk 폐기': '丢弃 hunk',
     '선택한 줄 폐기 ({n})': '丢弃所选行 ({n})',
+    '코드 — 이 글자를 넣거나 뺀 commit': '代码：添加或删除此文本的 commit',
+    '코드': '代码',
   },
 } satisfies LocalePart;

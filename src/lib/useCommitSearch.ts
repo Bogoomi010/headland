@@ -1,10 +1,12 @@
-// 그래프 커밋 검색 상태: 내용(메시지, 작성자, 해시)은 불러온 커밋에서, 파일은 git log 로 찾음. layout 은 다시 하지 않음
+// 그래프 커밋 검색 상태: 내용(메시지, 작성자, 해시)은 불러온 커밋에서, 파일과 코드는 git log 로 찾음. layout 은 다시 하지 않음
+// 코드: 그 글자의 개수가 달라진(넣거나 뺀) commit (git log -S)
+// ponytail: -S 는 기록 전체의 변경 내용을 훑어 큰 저장소에서 느림. 입력이 멈추고 0.5초 뒤에 한 번만 실행. 더 느리면 Enter 로만 찾게 바꿀 것
 import { useEffect, useMemo, useState } from 'react';
 import type { Commit, Row } from '../graph';
 import { matchCommits } from '../search';
 import { lines, type Git } from './git';
 
-export type SearchMode = 'text' | 'file';
+export type SearchMode = 'text' | 'file' | 'code';
 export type Search = {
   q: string;
   mode: SearchMode;
@@ -26,18 +28,19 @@ export function useCommitSearch({ commits, rows, git, limit, allBranches, select
   const [fileHits, setFileHits] = useState<{ key: string; hashes: Set<string> } | null>(null);
 
   useEffect(() => {
-    const t = window.setTimeout(() => setApplied(q.trim()), mode === 'text' ? 150 : 300);
+    const t = window.setTimeout(() => setApplied(q.trim()), mode === 'text' ? 150 : mode === 'file' ? 300 : 500);
     return () => clearTimeout(t);
   }, [q, mode]);
 
-  const fileKey = mode === 'file' && applied ? `${allBranches ? 1 : 0}|${limit}|${applied}` : '';
+  const fileKey = mode !== 'text' && applied ? `${mode}|${allBranches ? 1 : 0}|${limit}|${applied}` : '';
   useEffect(() => {
     if (!fileKey) return;
     let live = true;
-    const path = applied.split(String.fromCharCode(92)).join('/');
+    const what = mode === 'code' ? [`-S${applied}`] : [];
+    const where = mode === 'file' ? ['--', applied.split(String.fromCharCode(92)).join('/')] : [];
     const args = allBranches
-      ? ['log', '--exclude=refs/stash', '--all', '--format=%H', '-n', String(limit), '--', path]
-      : ['log', '--format=%H', '-n', String(limit), 'HEAD', '--', path];
+      ? ['log', '--exclude=refs/stash', '--all', '--format=%H', '-n', String(limit), ...what, ...where]
+      : ['log', '--format=%H', '-n', String(limit), ...what, 'HEAD', ...where];
     git(args).then((out) => { if (live && out !== null) setFileHits({ key: fileKey, hashes: new Set(lines(out)) }); });
     return () => { live = false; };
   }, [fileKey, commits]);
