@@ -66,8 +66,9 @@ assert.deepEqual(toSplit([{ t: 'add', n: 1, s: 'A' }, { t: 'del', o: 1, s: 'z' }
 // worktree 목록: 주 worktree, branch 가 있는 것, HEAD 분리, 폴더가 없어진 것
 assert.deepEqual(
   parseWorktrees('worktree C:/r/main\nHEAD aaa\nbranch refs/heads/main\n\nworktree C:/r/w a\nHEAD bbb\nbranch refs/heads/feat/x\n\nworktree C:/r/d\nHEAD ccc\ndetached\n\nworktree C:/r/gone\nHEAD ddd\nbranch refs/heads/o\nprunable gitdir file points to non-existent location\n\n'),
-  [{ path: 'C:\\r\\main', head: 'aaa', branch: 'main', prunable: false }, { path: 'C:\\r\\w a', head: 'bbb', branch: 'feat/x', prunable: false },
-    { path: 'C:\\r\\d', head: 'ccc', branch: '', prunable: false }, { path: 'C:\\r\\gone', head: 'ddd', branch: 'o', prunable: true }],
+  [{ path: 'C:\\r\\main', head: 'aaa', branch: 'main', prunable: false, main: true }, { path: 'C:\\r\\w a', head: 'bbb', branch: 'feat/x', prunable: false, main: false },
+    { path: 'C:\\r\\d', head: 'ccc', branch: '', prunable: false, main: false }, { path: 'C:\\r\\gone', head: 'ddd', branch: 'o', prunable: true, main: false }],
 );
-assert.deepEqual(parseWorktrees('worktree C:/r/bare.git\nbare\n\n'), []);
+// bare 저장소: 그 묶음은 빠지고, 딸린 worktree 는 주 worktree 가 아님 (제거할 수 있음)
+assert.deepEqual(parseWorktrees('worktree C:/r/bare.git\nbare\n\nworktree C:/r/w\nHEAD aaa\nbranch refs/heads/main\n\n').map((w) => w.main), [false]);
 console.log('split ok');

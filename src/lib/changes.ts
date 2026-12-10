@@ -154,16 +154,16 @@ export function toSplit(rows: DRow[]): SplitRow[] {
   return out;
 }
 
-// git worktree list --porcelain: 빈 줄로 나뉜 묶음마다 worktree 하나. 첫 묶음이 주 worktree (bare 저장소는 뺌)
-// branch '' = HEAD 분리, prunable = 폴더가 없어진 worktree. 경로는 Windows 식(\)으로
-export type Worktree = { path: string; head: string; branch: string; prunable: boolean };
+// git worktree list --porcelain: 빈 줄로 나뉜 묶음마다 worktree 하나. 첫 묶음이 주 worktree (bare 저장소의 그 묶음은 작업 폴더가 없어 뺌)
+// branch '' = HEAD 분리, prunable = 폴더가 없어진 worktree, main = 주 worktree. 경로는 Windows 식(\)으로
+export type Worktree = { path: string; head: string; branch: string; prunable: boolean; main: boolean };
 export function parseWorktrees(raw: string): Worktree[] {
-  return raw.split(/\r?\n\r?\n/).flatMap((b) => {
+  return raw.split(/\r?\n\r?\n/).flatMap((b, i) => {
     const ls = b.split(/\r?\n/);
     const get = (k: string) => { const l = ls.find((x) => x === k || x.startsWith(k + ' ')); return l === undefined ? null : l.slice(k.length + 1); };
     const path = get('worktree');
     if (!path || get('bare') !== null) return [];
-    return [{ path: path.replace(/\//g, '\\'), head: get('HEAD') ?? '', branch: (get('branch') ?? '').replace(/^refs\/heads\//, ''), prunable: get('prunable') !== null }];
+    return [{ path: path.replace(/\//g, '\\'), head: get('HEAD') ?? '', branch: (get('branch') ?? '').replace(/^refs\/heads\//, ''), prunable: get('prunable') !== null, main: i === 0 }];
   });
 }
 

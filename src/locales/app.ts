@@ -175,7 +175,6 @@ export default {
     "'{path}' 은(는) 이쪽에서 지운 파일입니다. 파일을 지우는 것으로 충돌을 해결할까요?": "'{path}' was deleted on this side. Resolve the conflict by deleting the file?",
     '충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일이 있습니다. 충돌을 마저 해결하지 않고 진행하면 잘못된 내용이 commit됩니다. 그래도 진행할까요?': 'Some files still contain conflict markers (<<<<<<<, >>>>>>>). Going on without finishing the conflicts commits the wrong content. Go on anyway?',
     '작업 중인 변경이 있어서 pull 하지 못했습니다.\n변경을 잠시 stash에 넣고 pull 한 뒤 다시 꺼낼까요?\n\ngit {cmd}': 'Could not pull because of changes in progress.\nPut the changes in a stash for a moment, pull, then take them back out?\n\ngit {cmd}',
-    'pull 은 끝났지만, 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': 'The pull finished, but taking the stored changes back out ran into conflicts. Resolve the conflicted files in Changes.',
     '{name} 을(를) 새 worktree 로 열기…': 'Open {name} in a new worktree…',
     "'{path}' worktree 를 제거할까요?\n그 폴더가 지워집니다. branch와 commit은 그대로 남습니다.": "Remove the worktree '{path}'?\nThat folder is deleted. The branch and its commits stay.",
     '이 worktree 에 commit하지 않은 변경이나 추적하지 않는 파일이 있습니다. 그래도 제거하면 그 내용은 사라집니다. 제거할까요?': 'This worktree has uncommitted changes or untracked files. Removing it anyway loses them. Remove it?',
@@ -185,6 +184,9 @@ export default {
     'worktree 기록 정리함': 'Worktree records cleaned up',
     'worktree 제거…': 'Remove worktree…',
     'worktree 만듦: {path}': 'Worktree created: {path}',
+    '지금 HEAD 는 어느 branch 에도 속하지 않은 commit({hash})에 있습니다. 다른 곳으로 전환하면 이 commit은 reflog 에서만 찾을 수 있습니다.\n남기려면 취소한 뒤 branch 창에서 이 자리에 새 branch를 만드세요.\n\n그래도 전환할까요?': 'HEAD is on a commit ({hash}) that belongs to no branch. After switching elsewhere, this commit can only be found in the reflog.\nTo keep it, cancel and create a new branch here from the branch window.\n\nSwitch anyway?',
+    '작업은 끝났지만, 잠시 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': 'The operation finished, but taking the temporarily stored changes back out ran into conflicts. Resolve the conflicted files in Changes.',
+    'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'The worktree record was removed, but the folder was not deleted completely. Delete what is left of the folder yourself in Explorer.',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -359,7 +361,6 @@ export default {
     "'{path}' 은(는) 이쪽에서 지운 파일입니다. 파일을 지우는 것으로 충돌을 해결할까요?": '「{path}」はこちら側で削除されたファイルです。ファイルを削除して競合を解決しますか？',
     '충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일이 있습니다. 충돌을 마저 해결하지 않고 진행하면 잘못된 내용이 commit됩니다. 그래도 진행할까요?': '競合マーカー (<<<<<<<, >>>>>>>) が残っているファイルがあります。競合を解決しきらずに進めると、誤った内容が commit されます。それでも進めますか？',
     '작업 중인 변경이 있어서 pull 하지 못했습니다.\n변경을 잠시 stash에 넣고 pull 한 뒤 다시 꺼낼까요?\n\ngit {cmd}': '作業中の変更があるため pull できませんでした。\n変更をいったん stash に入れ、pull してから取り出しますか？\n\ngit {cmd}',
-    'pull 은 끝났지만, 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': 'pull は終わりましたが、入れておいた変更を取り出すときに競合しました。変更で競合ファイルを解決してください。',
     '{name} 을(를) 새 worktree 로 열기…': '{name} を新しい worktree で開く…',
     "'{path}' worktree 를 제거할까요?\n그 폴더가 지워집니다. branch와 commit은 그대로 남습니다.": "worktree '{path}' を削除しますか？\nそのフォルダーは削除されます。branch と commit はそのまま残ります。",
     '이 worktree 에 commit하지 않은 변경이나 추적하지 않는 파일이 있습니다. 그래도 제거하면 그 내용은 사라집니다. 제거할까요?': 'この worktree には commit していない変更や追跡していないファイルがあります。それでも削除するとその内容は失われます。削除しますか？',
@@ -369,6 +370,9 @@ export default {
     'worktree 기록 정리함': 'worktree の記録を整理しました',
     'worktree 제거…': 'worktree を削除…',
     'worktree 만듦: {path}': 'worktree を作成しました: {path}',
+    '지금 HEAD 는 어느 branch 에도 속하지 않은 commit({hash})에 있습니다. 다른 곳으로 전환하면 이 commit은 reflog 에서만 찾을 수 있습니다.\n남기려면 취소한 뒤 branch 창에서 이 자리에 새 branch를 만드세요.\n\n그래도 전환할까요?': 'HEAD はどの branch にも属さない commit ({hash}) にあります。別の場所に切り替えると、この commit は reflog でしか見つけられなくなります。\n残すには、キャンセルして branch ウィンドウでこの位置に新しい branch を作ってください。\n\nそれでも切り替えますか？',
+    '작업은 끝났지만, 잠시 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': '処理は終わりましたが、一時的に入れておいた変更を取り出すときに競合しました。変更で競合ファイルを解決してください。',
+    'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'worktree の記録は削除されましたが、フォルダーは完全には削除されませんでした。残ったフォルダーはエクスプローラーで直接削除してください。',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -543,7 +547,6 @@ export default {
     "'{path}' 은(는) 이쪽에서 지운 파일입니다. 파일을 지우는 것으로 충돌을 해결할까요?": '“{path}”在这一方已被删除。要通过删除该文件来解决冲突吗？',
     '충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일이 있습니다. 충돌을 마저 해결하지 않고 진행하면 잘못된 내용이 commit됩니다. 그래도 진행할까요?': '仍有文件包含冲突标记 (<<<<<<<, >>>>>>>)。未解决完冲突就继续会 commit 错误的内容。仍要继续吗？',
     '작업 중인 변경이 있어서 pull 하지 못했습니다.\n변경을 잠시 stash에 넣고 pull 한 뒤 다시 꺼낼까요?\n\ngit {cmd}': '由于有进行中的更改，无法 pull。\n要先把更改放入 stash，pull 之后再取出吗？\n\ngit {cmd}',
-    'pull 은 끝났지만, 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': 'pull 已完成，但取出暂存的更改时发生了冲突。请在更改中解决冲突文件。',
     '{name} 을(를) 새 worktree 로 열기…': '在新 worktree 中打开 {name}…',
     "'{path}' worktree 를 제거할까요?\n그 폴더가 지워집니다. branch와 commit은 그대로 남습니다.": "要移除 worktree '{path}' 吗？\n该文件夹会被删除。branch 和 commit 会保留。",
     '이 worktree 에 commit하지 않은 변경이나 추적하지 않는 파일이 있습니다. 그래도 제거하면 그 내용은 사라집니다. 제거할까요?': '此 worktree 中有未 commit 的更改或未跟踪的文件。仍然移除会丢失这些内容。要移除吗？',
@@ -553,5 +556,8 @@ export default {
     'worktree 기록 정리함': '已清理 worktree 记录',
     'worktree 제거…': '移除 worktree…',
     'worktree 만듦: {path}': '已创建 worktree: {path}',
+    '지금 HEAD 는 어느 branch 에도 속하지 않은 commit({hash})에 있습니다. 다른 곳으로 전환하면 이 commit은 reflog 에서만 찾을 수 있습니다.\n남기려면 취소한 뒤 branch 창에서 이 자리에 새 branch를 만드세요.\n\n그래도 전환할까요?': 'HEAD 当前位于不属于任何 branch 的 commit ({hash})。切换到别处后，这个 commit 只能在 reflog 中找到。\n要保留它，请取消后在 branch 窗口中在此位置新建 branch。\n\n仍要切换吗？',
+    '작업은 끝났지만, 잠시 넣어 둔 변경을 다시 꺼내다 충돌했습니다. 변경에서 충돌 파일을 해결하세요.': '操作已完成，但取出临时存放的更改时发生了冲突。请在更改中解决冲突文件。',
+    'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'worktree 记录已删除，但文件夹没有删除干净。请在资源管理器中手动删除剩下的文件夹。',
   },
 } satisfies LocalePart;

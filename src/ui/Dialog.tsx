@@ -118,7 +118,7 @@ function gitErrorHint(msg: string): string {
   if (/dubious ownership/i.test(msg)) return t('이 폴더의 소유자가 지금 Windows 사용자와 달라서 git 이 거부했습니다. 오류 내용에 적힌 git config --global --add safe.directory 명령을 터미널에서 한 번 실행하면 열립니다.');
   if (/refusing to merge unrelated histories/i.test(msg)) return t('두 쪽에 공통 조상 commit이 없습니다 (서로 다른 저장소에서 시작한 기록). 이 앱에서는 합칠 수 없습니다.');
   if (/Filename too long/i.test(msg)) return t('경로가 Windows 의 길이 제한(260자)을 넘습니다. 저장소를 더 짧은 경로로 옮기거나, 터미널에서 git config --global core.longpaths true 를 실행하세요.');
-  if (/unable to unlink|Unlink of file|unable to (create|write) file|Device or resource busy/i.test(msg)) return t('다른 프로그램이 파일을 쓰고 있어 바꾸지 못했습니다. 그 파일을 연 프로그램(편집기, 실행 중인 빌드 등)을 닫은 뒤 다시 하세요.');
+  if (/unable to unlink|Unlink of file|unable to (create|write) file|failed to delete|Device or resource busy/i.test(msg)) return t('다른 프로그램이 파일을 쓰고 있어 바꾸지 못했습니다. 그 파일을 연 프로그램(편집기, 실행 중인 빌드 등)을 닫은 뒤 다시 하세요.');
   if (/Repository not found|does not appear to be a git repository/i.test(msg)) return t('원격 주소에서 저장소를 찾지 못했습니다. 저장소 설정의 원격 주소가 맞는지, 그 저장소를 볼 권한이 있는지 확인하세요.');
   if (/Permission denied \(publickey/i.test(msg)) return t('서버가 이 PC 의 SSH 키를 모릅니다. 공개 키를 서버에 등록한 뒤 다시 하세요.');
   if (/Authentication failed|could not read Username|Permission denied|terminal prompts disabled/i.test(msg))

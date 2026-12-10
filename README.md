@@ -82,6 +82,7 @@
   - 로컬: 원격 대비 push↑, pull↓ 수, 원격 삭제됨 표시, 현재 브랜치 배지 (지도 너비가 240px 아래로 좁아지면 배지는 숨고 줄 배경색만 남음. 추적, 로컬만 칩은 그대로 두고 이름이 줄어듦)
   - 원격 추적 표시: 추적 중 = 하늘색 ☁ 칩(같은 이름이면 "추적", 다르면 원격 이름), 추적 없음 = 점선 칩 안에 노트북 아이콘 (글자 없음, 툴팁에 설명)
   - 변경이 겹칠 때의 전환: 로컬 branch 로 전환(`git switch`)이 작업 중인 변경과 겹쳐 거부되면, 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음(`git stash push -u` → `git switch` → `git stash pop`). 꺼내다 충돌하면 충돌 파일이 변경에 나오고 넣어 둔 변경은 stash 목록에 그대로 남음. 전환이 다시 실패하면 넣은 변경을 바로 되돌려 놓음
+  - HEAD 가 분리된 채 만든 commit: 어느 branch, tag, 원격 branch 에도 속하지 않는 commit 이 HEAD 에 있을 때 다른 곳으로 전환(branch, tag, commit checkout)하려 하면, 전환하면 그 commit 은 reflog 에서만 찾을 수 있다고 먼저 물음(`git log -1 HEAD --not --branches --tags --remotes`. git 은 경고만 찍고 전환함)
   - worktree: 다른 worktree 에서 checkout 중인 로컬 branch 에는 `worktree` 배지(마우스를 올리면 그 폴더 경로. `for-each-ref` 의 `%(worktreepath)`). 그런 branch 는 git 이 checkout 을 거부하므로 우클릭 메뉴의 checkout 은 꺼지고 "worktree 열기 (경로)" 가 맨 위에 나와 그 폴더를 저장소로 엶. 더블클릭 등으로 checkout 을 시도해 거부되면 오류 창이 이유를 알려 줌
   - worktree 구역: worktree 가 둘 이상인 저장소에만 지도의 넷째 구역으로 나옴(`git worktree list --porcelain`, 두 화면 공통). 줄마다 폴더 이름과 거기서 checkout 중인 branch(HEAD 분리면 짧은 해시), 지금 연 폴더에는 "현재", 폴더가 없어진 것에는 "폴더 없음". 클릭은 그 branch 의 commit 으로 이동, 더블클릭은 그 폴더를 저장소로 엶. 우클릭 메뉴: worktree 열기, 탐색기에서 보기, 경로 복사, worktree 제거(`git worktree remove`. commit 하지 않은 변경이나 추적하지 않는 파일이 있어 git 이 거부하면 한 번 더 묻고 `--force`. 주 worktree 와 지금 연 폴더는 꺼짐. 제거한 폴더는 열린 저장소 목록에서도 빠짐), 폴더가 없어진 것은 기록 정리(`git worktree prune`)
   - 새 worktree(`WorktreeDialog`): 로컬 branch 우클릭 메뉴의 "새 worktree 로 열기…" (현재 branch 와 이미 다른 worktree 에서 checkout 중인 branch 는 꺼짐). 저장 위치(기본은 지금 저장소 폴더의 상위 폴더)와 폴더 이름(기본 `<저장소 이름>-<branch>`)을 정하면 `git worktree add <폴더> <branch>` 를 실행하고 그 폴더를 저장소로 엶. 새 branch 로 만들려면 먼저 branch 창에서 checkout 을 끄고 branch 를 만든 뒤 이 메뉴를 씀
@@ -112,7 +113,7 @@
   - 여러 파일 우클릭 메뉴: 올리기 또는 내리기, 경로 복사(줄마다 하나), 변경 폐기, 무시(전부 새 파일일 때: 각 파일 또는 같은 확장자), 추적 중지(전부 추적 파일일 때). 선택 밖 줄을 우클릭하면 그 한 줄만
 - 원격: fetch(`--prune`), pull ↓N(확인 후 `git pull`), push ↑N, 강제 push 없음
   - 갈라진 branch 의 pull: 로컬과 원격에 서로 없는 commit 이 있으면(push 할 것과 pull 할 것이 모두 있음) 확인 창 대신 방법을 고르는 창(`PullDialog`)이 뜸. merge(`git pull --no-rebase`) 또는 rebase(`git pull --rebase`), 고른 값은 다음 기본값(`ga.pull.how`). git 은 방법이 정해져 있지 않으면 갈라진 pull 을 거부하므로 설정 없이도 되게 함. 충돌로 멈추면 히스토리 위의 멈춘 작업 띠에서 이어 감
-  - 작업 중인 변경이 있을 때의 pull: 작업 중인 변경 때문에 pull 이 거부되면(겹치는 파일을 고쳤거나, rebase 방식인데 commit 하지 않은 변경이 있음) 변경을 잠시 stash 에 넣고 pull 한 뒤 다시 꺼낼지 물음(`git pull --autostash`, 넣고 꺼내는 일은 git 이 함). 꺼내다 충돌하면 충돌 파일이 변경에 나오고 넣어 둔 변경은 stash 목록에 그대로 남음
+  - 작업 중인 변경이 있을 때의 pull: 작업 중인 변경 때문에 pull 이 거부되면(겹치는 파일을 고쳤거나, rebase 방식인데 commit 하지 않은 변경이 있음) 변경을 잠시 stash 에 넣고 pull 한 뒤 다시 꺼낼지 물음(`git pull --autostash`, 넣고 꺼내는 일은 git 이 함). 꺼내다 충돌하면 충돌 파일이 변경에 나오고 넣어 둔 변경은 stash 목록에 그대로 남으며 그 사실을 알림(git 은 이때도 성공으로 끝나므로 stash 목록의 머리가 바뀌었는지로 앎. pull 이 충돌로 멈춘 경우에는 git 이 꺼내기를 뒤이은 commit 이나 "계속" 때로 미루므로 그때도 같은 확인을 함). 추적하지 않는 파일이 겹쳐 거부된 pull 은 이 방법으로 풀리지 않아 묻지 않음
   - push 창: 원격 브랜치 선택(추적 중이면 기본 선택, 없으면 빈값) / 같은 이름으로 새로 만들기 / 다른 이름으로 새로 만들기(이름 검사)
   - 새로 만들면 추적 연결(`-u`), 기존 원격 브랜치를 고르면 추적은 그대로
 - 스태시: 목록, 파일, diff, 적용(`stash apply`, 작업 폴더에만 되살리고 목록에는 남음), 제거(`stash drop`), 새 스태시(추적 안 된 파일 포함 선택). pop 버튼은 없음
