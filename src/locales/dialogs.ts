@@ -228,6 +228,8 @@ export default {
     '새 worktree': 'New worktree',
     'worktree 만들기': 'Create worktree',
     '이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.': 'Checks this branch out into a separate folder. Your work in the current folder stays as it is, and you can work on this branch in that folder.',
+    '원격 branch가 삭제된 로컬 branch가 {n}개 있습니다. 서버에서 merge가 끝나 지워진 작업일 수 있습니다.': '{n} local branches have lost their remote branch. They may be work that was merged and deleted on the server.',
+    '{n}개 선택': 'Select {n}',
   },
   ja: {
     '취소': 'キャンセル',
@@ -447,6 +449,8 @@ export default {
     '새 worktree': '新しい worktree',
     'worktree 만들기': 'worktree を作成',
     '이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.': 'この branch を別のフォルダーに checkout しておきます。今のフォルダーの作業はそのままに、そのフォルダーでこの branch を作業できます。',
+    '원격 branch가 삭제된 로컬 branch가 {n}개 있습니다. 서버에서 merge가 끝나 지워진 작업일 수 있습니다.': 'リモート branch が削除されたローカル branch が {n} 個あります。サーバーで merge が終わって削除された作業かもしれません。',
+    '{n}개 선택': '{n} 個選択',
   },
   zh: {
     '취소': '取消',
@@ -666,5 +670,7 @@ export default {
     '새 worktree': '新建 worktree',
     'worktree 만들기': '创建 worktree',
     '이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.': '将此 branch checkout 到另一个文件夹。当前文件夹的工作保持不变，可以在那个文件夹中处理此 branch。',
+    '원격 branch가 삭제된 로컬 branch가 {n}개 있습니다. 서버에서 merge가 끝나 지워진 작업일 수 있습니다.': '有 {n} 个本地 branch 的远程 branch 已被删除。它们可能是在服务器上 merge 完成后被删除的工作。',
+    '{n}개 선택': '选择 {n} 个',
   },
 } satisfies LocalePart;

@@ -120,7 +120,7 @@
 - 상단 바 (SourceTree 툴바 기준, 높이 64px): 큰 아이콘 위에 이름, 개수는 오른쪽 위 배지, 원격 작업 중에는 아이콘 자리에 스피너와 "fetch 중"
   - 묶음: fetch, pull, push | 변경, 스태시 | 브랜치, 병합, 태그, reflog, 폐기 | 무시 목록, 저장소 설정, 탐색기, 터미널
   - 아이콘: `src/ui/icons.tsx` 인라인 SVG (16 격자, currentColor)
-  - 브랜치 창: 새 브랜치(작업 사본 부모 / 명시된 커밋 — 그래프 선택 커밋 자동 채움, 새 브랜치 체크아웃), 브랜치 삭제(로컬, 원격 다중 선택, 강제 삭제, 현재 브랜치 제외)
+  - 브랜치 창: 새 브랜치(작업 사본 부모 / 명시된 커밋 — 그래프 선택 커밋 자동 채움, 새 브랜치 체크아웃), 브랜치 삭제(로컬, 원격 다중 선택, 강제 삭제, 현재 브랜치 제외. 추적하던 원격 branch 가 서버에서 지워진 로컬 branch 에는 "원격 삭제됨" 표시가 붙고, 그런 branch 가 있으면 목록 위의 버튼으로 한 번에 고름)
   - 병합: 로컬, 원격 브랜치를 현재 브랜치로, `--no-ff` 선택, commit 하나로 합쳐 가져오기(`--squash`: merge commit 없이 가져올 branch 의 변경 전체를 stage 만 함. 직접 commit 하면 commit 하나가 됨. `--no-ff` 와 함께 쓸 수 없어 켜면 그 체크가 잠김. 합쳐 가져오다 충돌하면 취소는 `reset --merge`), 충돌 시 병합 취소(`merge --abort`) 버튼
   - 태그: HEAD 또는 명시된 커밋, 메시지 입력 시 주석 태그, 만든 뒤 origin push 선택
   - reflog(`ReflogDialog`, 심플 화면은 더 보기 메뉴): HEAD 가 거쳐 온 기록을 최근 300개까지 보여 줌(`git log -g --date=unix`). 줄마다 번호(`HEAD@{n}` 의 n), 한 일(`reset: moving to …`, `commit (amend): …` 등), 그때, 짧은 해시. reset, rebase, amend 로 branch 에서 빠진 commit 도 여기에 남아 있어, 줄을 고르고 "여기에서 새 branch…" 를 누르면 그 commit 에서 새 branch 창이 열려 되살릴 수 있음. SHA 복사, 히스토리에서 보기(지금 불려 온 commit 일 때만)

@@ -5,6 +5,7 @@ import { tryGit } from '../lib/git';
 import { branchNameError, splitRemote } from '../push';
 import Dialog, { Choice, fieldCls } from '../ui/Dialog';
 import Badge from '../ui/Badge';
+import Button from '../ui/Button';
 import { t } from '../i18n';
 
 export type Exec = (args: string[], okMsg: string) => Promise<boolean>; // git 실행 → 성공 시 보고 + 새로고침
@@ -80,7 +81,9 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const rows = [...locals.map((l) => ({ name: l.name, remote: false })), ...remotes.map((r) => ({ name: r, remote: true }))];
+  const rows = [...locals.map((l) => ({ name: l.name, remote: false, gone: l.track.gone })), ...remotes.map((r) => ({ name: r, remote: true, gone: false }))];
+  // 추적하던 원격 branch 가 서버에서 지워진 로컬 branch (fetch --prune 뒤에 드러남): 정리 후보라 한 번에 고르게 함
+  const gone = rows.filter((r) => r.gone && r.name !== branch).map((r) => r.name);
   const toggle = (n: string) => setSel((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else x.add(n); return x; });
 
   const submit = async () => {
@@ -109,6 +112,12 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
   return (
     <Dialog title={t('branch')} width={520} onClose={onClose} onSubmit={submit} submitLabel={`${t('branch 삭제')}${sel.size ? ` (${sel.size})` : ''}`} danger busy={busy}>
       {tabs}
+      {gone.length > 0 && (
+        <div className="flex items-center gap-2 text-small text-gray">
+          <span className="min-w-0 flex-1">{t('원격 branch가 삭제된 로컬 branch가 {n}개 있습니다. 서버에서 merge가 끝나 지워진 작업일 수 있습니다.', { n: gone.length })}</span>
+          <Button size="xs" className="flex-none" onClick={() => setSel((s) => new Set([...s, ...gone]))}>{t('{n}개 선택', { n: gone.length })}</Button>
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto rounded-btn border border-line">
         {rows.map((r) => {
           const cur = !r.remote && r.name === branch;
@@ -118,6 +127,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
               <input type="checkbox" disabled={cur} checked={sel.has(r.name)} onChange={() => toggle(r.name)} className="accent-(--color-danger)" />
               <span className="min-w-0 flex-1 truncate text-ink">{r.name}</span>
               {cur && <Badge variant="brand">{t('현재')}</Badge>}
+              {r.gone && <Badge variant="neutral" className="flex-none text-silver">{t('원격 삭제됨')}</Badge>}
               <span className="w-8 flex-none text-right text-small text-gray">{r.remote ? t('원격') : t('로컬')}</span>
             </label>
           );
