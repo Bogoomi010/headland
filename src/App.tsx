@@ -676,11 +676,21 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     } else if (kind === 'tag') {
       // tag 이름은 늘 refs/tags/<이름> 으로 넘김: branch 와 이름이 같거나 '-' 로 시작해도 다른 ref 나 옵션으로 읽히지 않게
       const ref = 'refs/tags/' + name;
+      // 원격 이름: 원격 branch 가 하나도 없는 저장소는 origin 으로 봄
+      const found = [...new Set(rail.remote.map((x) => splitRemote(x).remote))];
+      const rs = found.length ? found : ['origin'];
+      const pushTag = (remote: string) => { if (confirm(`${t('tag {name} 을(를) {remote} 에 push할까요?', { name, remote })}\n\ngit push ${remote} ${ref}`)) netExec('push', ['push', remote, ref], t('{target} 로 push 중…', { target: `${remote}/${name}` }), t('push 완료')); };
+      const dropTag = (remote: string) => { if (confirm(`${t("원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.", { name, remote })}\n\ngit push ${remote} --delete ${ref}`)) netExec('push', ['push', remote, '--delete', ref], t('{target} 로 push 중…', { target: `${remote}/${name}` }), t('{name} 삭제', { name })); };
       items = [
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
         { label: t('{name} checkout (HEAD 분리)', { name }), onClick: () => { if (confirm(`${t('branch 가 아니라 tag {name} 을(를) checkout할까요? HEAD 가 분리됩니다.', { name })}\n\ngit switch --detach ${ref}`)) exec(['switch', '--detach', ref], t('{name} checkout', { name })); } },
         { sep: true },
+        // 원격이 하나면 바로, 여럿이면 하위 메뉴에서 고름
+        rs.length === 1 ? { label: t('{remote} 에 push', { remote: rs[0] }), onClick: () => pushTag(rs[0]) } : { label: t('push'), sub: rs.map((r): MenuItem => ({ label: r, onClick: () => pushTag(r) })) },
         { label: t('tag 이름 복사'), onClick: () => copy(name, t('tag 이름 복사됨: {name}', { name })) },
+        { sep: true },
+        { label: t('{name} 삭제', { name }), danger: true, onClick: () => { if (confirm(`${t("tag '{name}' 을(를) 삭제할까요? 이 PC 의 tag 만 지워지고 원격 서버의 tag 는 그대로입니다.", { name })}\n\ngit tag -d ${name}`)) exec(['tag', '-d', '--', name], t('tag {name} 삭제', { name })); } },
+        rs.length === 1 ? { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, onClick: () => dropTag(rs[0]) } : { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, sub: rs.map((r): MenuItem => ({ label: r, danger: true, onClick: () => dropTag(r) })) },
       ];
     } else {
       const { remote: rn, branch: rb } = splitRemote(name);

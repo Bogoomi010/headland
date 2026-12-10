@@ -154,6 +154,11 @@ export default {
     '기준 쪽 사용 (올라탈 branch)': 'Use the base (the branch rebased onto)',
     '마지막 commit 수정 완료': 'Last commit amended',
     '마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?': 'The last commit is already on {upstream}. Amending it makes your branch diverge from the remote, and pushing again needs a force push (this app has no force push).\n\nAmend anyway?',
+    '{remote} 에 push': 'Push to {remote}',
+    'tag {name} 을(를) {remote} 에 push할까요?': 'Push tag {name} to {remote}?',
+    "tag '{name}' 을(를) 삭제할까요? 이 PC 의 tag 만 지워지고 원격 서버의 tag 는 그대로입니다.": "Delete tag '{name}'? Only the tag on this PC is removed; the tag on the remote server stays.",
+    'tag {name} 삭제': 'Deleted tag {name}',
+    "원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.": "Delete tag '{name}' from the remote server {remote}?\nThis takes effect for everyone right away.",
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -307,6 +312,11 @@ export default {
     '기준 쪽 사용 (올라탈 branch)': '基準側を使用（乗せる先の branch）',
     '마지막 commit 수정 완료': '直前の commit を修正しました',
     '마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?': '直前の commit はすでに {upstream} にあります。修正するとリモートと食い違い、再度 push するには強制 push が必要です（このアプリに強制 push はありません）。\n\nそれでも修正しますか？',
+    '{remote} 에 push': '{remote} に push',
+    'tag {name} 을(를) {remote} 에 push할까요?': 'tag {name} を {remote} に push しますか？',
+    "tag '{name}' 을(를) 삭제할까요? 이 PC 의 tag 만 지워지고 원격 서버의 tag 는 그대로입니다.": 'tag「{name}」を削除しますか？この PC の tag だけが削除され、リモートサーバーの tag はそのままです。',
+    'tag {name} 삭제': 'tag {name} を削除',
+    "원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.": 'リモートサーバー {remote} から tag「{name}」を削除しますか？\n他の人にもすぐに反映されます。',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -460,5 +470,10 @@ export default {
     '기준 쪽 사용 (올라탈 branch)': '使用基准一侧（要变基到的 branch）',
     '마지막 commit 수정 완료': '已修改上一个 commit',
     '마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?': '上一个 commit 已经在 {upstream} 上。修改后会与远程不一致，再次 push 需要强制 push（本应用没有强制 push）。\n\n仍要修改吗？',
+    '{remote} 에 push': 'push 到 {remote}',
+    'tag {name} 을(를) {remote} 에 push할까요?': '要将 tag {name} push 到 {remote} 吗？',
+    "tag '{name}' 을(를) 삭제할까요? 이 PC 의 tag 만 지워지고 원격 서버의 tag 는 그대로입니다.": '要删除 tag“{name}”吗？只会删除本机的 tag，远程服务器上的 tag 保持不变。',
+    'tag {name} 삭제': '已删除 tag {name}',
+    "원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.": '要从远程服务器 {remote} 删除 tag“{name}”吗？\n这会立即对其他人生效。',
   },
 } satisfies LocalePart;

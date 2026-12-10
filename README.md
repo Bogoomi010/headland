@@ -75,7 +75,7 @@
   - 원격: 최상위 폴더 = 원격 이름(`origin`)
   - 태그: 전체 표시, 접두어 폴더로 묶음
     - 클릭: 그 commit 으로 이동. 불러온 범위 밖이면 지금 보기와 같은 순서로 위치를 세어(`git log --format=%H`) 필요한 만큼 한 번에 불러온 뒤 이동, 1000개 넘게 더 불러와야 하면 먼저 물음(불러온 수는 저장소를 바꿀 때까지 남음). "현재 branch" 보기에서 닿지 않는 tag 는 안내만
-    - 우클릭 메뉴: 이 tag 에서 새 branch…(branch 창 기준 칸에 `refs/tags/<이름>`), checkout (HEAD 분리, 확인 창), tag 이름 복사
+    - 우클릭 메뉴: 이 tag 에서 새 branch…(branch 창 기준 칸에 `refs/tags/<이름>`), checkout (HEAD 분리, 확인 창), 원격에 push(`git push <원격> refs/tags/<이름>`), tag 이름 복사, 삭제(`git tag -d`, 이 PC 의 tag 만), 원격 서버에서 삭제(`git push <원격> --delete refs/tags/<이름>`). 원격이 여럿이면 push 와 원격 삭제는 하위 메뉴에서 원격을 고름. 모두 명령을 보여 주는 확인 창 뒤 실행
     - tag 는 늘 `refs/tags/<이름>` 으로 git 에 넘김: branch 와 이름이 같거나 `-` 로 시작하는 tag(예: `-f`)가 다른 ref 나 옵션으로 읽히지 않게
 - 변경사항
   - 커밋에 포함(스테이징) / 작업 중 두 구역, 파일·전체 올리기·내리기
