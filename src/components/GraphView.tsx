@@ -64,11 +64,19 @@ const DotRow = memo(function DotRow({ row, i, head, dim, mark }: { row: Row; i: 
   );
 });
 
+// 줄에 보이는 ref: HEAD 자체는 빼고, 로컬 branch, 원격 branch, tag 순서로
+const shownRefs = (refs: string[], remotes: Set<string>) => {
+  const rank = (n: string) => (n.startsWith('tag: ') ? 2 : remotes.has(n) ? 1 : 0);
+  return refs.filter((n) => n !== 'HEAD' && !n.endsWith('/HEAD')).sort((a, b) => rank(a) - rank(b));
+};
+// 말풍선(줄에 마우스를 올려 두면 뜸)을 줄 위에 띄울 때 필요한 높이. 이보다 위쪽 여백이 좁은 맨 위쪽 줄에서는 아래에 띄움
+const TIP_ROOM = 116;
+type Tip = { i: number; below: boolean; left: number; width: number };
+
 const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint, soft, o }: { row: Row; i: number; W: number; sel: boolean; hit: boolean; dim: boolean; flash: number; tint?: string; soft?: boolean; o: Opts }) {
   const c = row.commit;
   const hasHead = c.refs.includes('HEAD');
-  const rank = (n: string) => (n.startsWith('tag: ') ? 2 : o.remotes.has(n) ? 1 : 0);
-  const refs = c.refs.filter((n) => n !== 'HEAD' && !n.endsWith('/HEAD')).sort((a, b) => rank(a) - rank(b));
+  const refs = shownRefs(c.refs, o.remotes);
   return (
     <div
       data-i={i}
@@ -82,7 +90,7 @@ const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint,
         )}
         {refs.map((n) => <RefPill key={n} name={n} colorOf={o.colorOf} remotes={o.remotes} current={hasHead && n === o.branch} />)}
       </span>
-      <span className={`min-w-0 flex-1 truncate ${row.isMerge || soft ? 'text-gray' : ''}`} title={c.subject}>{c.subject}</span>
+      <span data-subj className={`min-w-0 flex-1 truncate ${row.isMerge || soft ? 'text-gray' : ''}`}>{c.subject}</span>
       {c.author ? <Avatar name={c.author} /> : <span className="size-5 flex-none" />}
       {/* 커밋 안 한 변경 줄(작성자 없음)은 날짜 대신 '방금' */}
       <span className={`${o.date ? 'w-27' : 'w-18.5'} flex-none text-right text-small text-silver`} title={o.date ? relTime(c.time) : c.hash.slice(0, 7)}>{o.date && c.author ? fmtDate(c.time, true) : relTime(c.time)}</span>
@@ -223,6 +231,29 @@ export default function GraphView(p: Props) {
   };
 
   const simple = p.bar !== undefined;
+
+  // 말풍선: 줄에 마우스를 잠깐 올려 두면 그 commit 의 메시지, ref, 작성자, 시각, hash 를 줄 위에 띄움.
+  // 창이 좁아 메시지가 잘린(또는 아예 안 보이는) 줄에서만 뜸
+  const [tip, setTip] = useState<Tip | null>(null);
+  const tipTimer = useRef(0);
+  const tipAt = useRef(-1);
+  const hoverTip = (target: EventTarget | null) => {
+    const el = target instanceof Element ? target.closest<HTMLElement>('[data-i]') : null;
+    const i = el ? Number(el.dataset.i) : -1;
+    if (i === tipAt.current) return;
+    tipAt.current = i;
+    window.clearTimeout(tipTimer.current);
+    setTip(null);
+    if (!el) return;
+    tipTimer.current = window.setTimeout(() => {
+      const subj = el.querySelector<HTMLElement>('[data-subj]'), box = scrollRef.current;
+      if (!subj || !box || subj.scrollWidth <= subj.clientWidth) return;
+      setTip({ i, below: i * ROW_H - box.scrollTop < TIP_ROOM, left: box.scrollLeft + 10, width: Math.min(box.clientWidth - 20, 440) });
+    }, 300);
+  };
+  useEffect(() => () => window.clearTimeout(tipTimer.current), []);
+  const tipRow = tip ? rows[tip.i] : undefined;
+  const tipRefs = tipRow ? shownRefs(tipRow.commit.refs, p.remotes) : [];
   // 심플 화면의 위 띠가 좁으면(520px 아래) 검색 묶음을 아이콘 하나로 접고, 누르면 아래로 펼침. 넓을 때는 sOpen 이 켜져 있어도 그대로 한 줄
   const [sOpen, setSOpen] = useState(false);
   const sbarRef = useRef<HTMLDivElement>(null);
@@ -324,13 +355,38 @@ export default function GraphView(p: Props) {
             className="relative"
             onClick={(ev) => { const h = hashAt(ev.target); if (h) onSelect(h); }}
             onContextMenu={(ev) => { const h = hashAt(ev.target); if (h && p.onMenu) { ev.preventDefault(); p.onMenu(ev, h); } }}
-            onMouseOver={(ev) => onHover(hashAt(ev.target))}
-            onMouseLeave={() => onHover(null)}
+            onMouseOver={(ev) => { onHover(hashAt(ev.target)); hoverTip(ev.target); }}
+            onMouseLeave={() => { onHover(null); hoverTip(null); }}
           >
             {rows.map((r, i) => (
               <GraphRow key={r.commit.hash} row={r} i={i} W={W} sel={r.commit.hash === selected} hit={search.active && search.matches.has(r.commit.hash)} dim={dotDim[i]} flash={r.commit.hash === beam?.hash ? beam.n : r.commit.hash === headHash ? flash : 0} tint={r.commit.hash === beam?.hash ? beam.tint : undefined} soft={marks?.get(r.commit.hash) === 'w' || marks?.get(r.commit.hash) === 'i'} o={o} />
             ))}
           </div>
+          {tip && tipRow && (
+            // 줄 위(맨 위쪽 줄은 아래)에 보이는 폭에 맞춰 띄우고, 꼬리가 그 commit 의 점을 가리킴. 누를 것이 없어 마우스는 그대로 통과
+            <div
+              role="tooltip"
+              style={{ left: tip.left, width: tip.width, ...(tip.below ? { top: (tip.i + 1) * ROW_H + 8 } : { bottom: (rows.length - tip.i) * ROW_H + 8 }) }}
+              className="pointer-events-none absolute z-10 animate-fade rounded-card border border-line bg-surface px-3 py-2 shadow-subtle"
+            >
+              <i aria-hidden style={{ left: Math.max(14, Math.min(tip.width - 14, laneX(tipRow.lane) - tip.left)) }} className={`absolute -ml-1.25 size-2.5 rotate-45 border-line bg-surface ${tip.below ? '-top-1.5 border-t border-l' : '-bottom-1.5 border-r border-b'}`} />
+              <div className="line-clamp-2 font-semibold wrap-break-word">{tipRow.commit.subject}</div>
+              {tipRefs.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap gap-1.25">
+                  {tipRefs.map((n) => <RefPill key={n} name={n} colorOf={p.colorOf} remotes={p.remotes} current={n === p.branch && tipRow.commit.refs.includes('HEAD')} />)}
+                </div>
+              )}
+              {tipRow.commit.author && (
+                <div className="mt-1.5 flex items-center gap-1.5 text-small text-gray">
+                  <Avatar name={tipRow.commit.author} />
+                  <span className="min-w-0 truncate">{tipRow.commit.author}</span>
+                  <span className="flex-1" />
+                  <span className="flex-none">{relTime(tipRow.commit.time)}</span>
+                  <span className="flex-none font-mono text-silver">{tipRow.commit.hash.slice(0, 7)}</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
         <div className="p-4 text-center">
           {p.hasMore && !simple && <Button variant="outline" onClick={p.onMore}>{t('더 불러오기')}</Button>}
