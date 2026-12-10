@@ -1,12 +1,13 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import OpenerWindow from './OpenerWindow';
-import { dockSide, loadUi, showSimple, subscribeUi } from './lib/uiMode';
+import { listen } from '@tauri-apps/api/event';
+import { dockSide, loadUi, showSimple, subscribeUi, type DockSide } from './lib/uiMode';
 import { loadBackground, resetOnInstall } from './lib/background';
 import './styles.css';
 import { applyTheme, getTheme } from './lib/theme';
-import { getLang, subscribeLang } from './i18n';
+import { getLang, subscribeLang, t } from './i18n';
 
 applyTheme(getTheme());
 
@@ -32,8 +33,32 @@ function Root() {
   );
 }
 
-// 따로 뜨는 저장소 열기 창 (메인 창이 ?win=opener 로 엶): 화면 종류, 배경 그림, 설치 뒤 되돌리기는 메인 창의 일이라 하지 않음
-if (new URLSearchParams(location.search).get('win') === 'opener') {
+// 붙을 자리 미리 보기 창 (dock.rs 가 ?win=ghost 로 만들어 숨겨 두고, Bonsai 창을 끄는 동안 붙을 자리에 띄움).
+// 투명한 창 전체가 "놓으면 Bonsai 가 차지할 자리" 이고, 탐색기 창과 맞닿을 변은 빛 띠 (styles.css 의 dock-ghost)
+function Ghost() {
+  const [side, setSide] = useState<DockSide>('');
+  useEffect(() => {
+    const un = listen<DockSide>('dock-aim', (e) => setSide(e.payload));
+    // 메인 창에서 언어를 바꾸면 이 창도 새 문구로
+    const onStore = (e: StorageEvent) => { if (e.key === 'ga.lang') location.reload(); };
+    window.addEventListener('storage', onStore);
+    return () => { un.then((f) => f()); window.removeEventListener('storage', onStore); };
+  }, []);
+  if (!side) return null;
+  const name = { left: t('왼쪽에 붙음'), right: t('오른쪽에 붙음'), top: t('위에 붙음'), bottom: t('아래에 붙음') }[side];
+  return (
+    <div className="dock-ghost" data-side={side}>
+      <div>{name}<small>{side === 'left' || side === 'right' ? t('세로 패널') : t('가로 띠')}</small></div>
+    </div>
+  );
+}
+
+const win = new URLSearchParams(location.search).get('win');
+if (win === 'ghost') {
+  document.documentElement.classList.add('ghost-win');
+  createRoot(document.getElementById('root')!).render(<Ghost />);
+} else if (win === 'opener') {
+  // 따로 뜨는 저장소 열기 창 (메인 창이 ?win=opener 로 엶): 화면 종류, 배경 그림, 설치 뒤 되돌리기는 메인 창의 일이라 하지 않음
   createRoot(document.getElementById('root')!).render(<OpenerWindow />);
 } else {
   // 설치 직후의 설정 되돌리기는 화면이 값을 읽기 전에 끝내야 해서 함께 기다림

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ghost",
+  "description": "Capability for the dock preview window (label: ghost)",
+  "windows": ["ghost"],
+  "permissions": ["core:default"]
+}

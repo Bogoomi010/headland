@@ -1,4 +1,5 @@
-//! 탐색기 창에 붙기: Bonsai 창을 끌어 탐색기 폴더 창 위에 놓으면 (어느 폴더를 보고 있든) 창의 가까운 변에 붙음.
+//! 탐색기 창에 붙기: Bonsai 창을 끌어 탐색기 폴더 창 위나 바로 옆에 놓으면 (어느 폴더를 보고 있든) 창의 가까운 변에 붙음.
+//! 끄는 동안에는 놓으면 붙을 자리를 미리 보기 창으로 보여 줌.
 //! 탐색기 창이 git 저장소 안의 폴더를 보고 있으면 그 저장소를 엶. 붙은 뒤 탐색기에서 다른 저장소의 폴더로 옮겨도 따라 엶.
 //! 좌우에 붙으면 세로 패널(탐색기 창과 같은 높이), 위아래에 붙으면 가로 띠(탐색기 창과 같은 너비)가 됨.
 //! 붙어 있는 동안 탐색기 창을 따라 움직이고(자리, 크기, 최소화, 앞뒤 순서), Bonsai 창을 끌어 다른 곳에 놓으면 떨어져 원래 크기로 돌아감.
@@ -34,6 +35,8 @@ const MIN_DOCKED: [(f64, f64); 2] = [(360.0, 100.0), (200.0, 100.0)];
 const MIN_FREE: (f64, f64) = (360.0, 360.0);
 /// 놓은 자리에서 붙을 자리로 미끄러져 들어가는 시간. styles.css 의 fx-dock 과 같게.
 const GLIDE: Duration = Duration::from_millis(240);
+/// Bonsai 창이 탐색기 창 가장자리에 이만큼 안으로 다가오면 (커서가 탐색기 창 밖에 있어도) 붙음.
+const NEAR: i32 = 24;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Side { Left, Right, Top, Bottom }
@@ -68,6 +71,7 @@ thread_local! {
     static MAIN: Cell<HWND> = Cell::new(HWND::default());
     static DRAG: Cell<Option<RECT>> = const { Cell::new(None) }; // 끌기(또는 크기 조절)를 시작한 순간의 창 자리. 끝나면 비움
     static DOCK: Cell<Option<Dock>> = const { Cell::new(None) };
+    static AIM: Cell<Option<(HWND, Side)>> = const { Cell::new(None) }; // 끄는 중: 미리 보기 창이 지금 가리키는 탐색기 창과 변
     static SLIDE: Cell<Option<(RECT, Instant)>> = const { Cell::new(None) }; // 미끄러져 들어가는 중: 출발한 창 자리와 시각
     static ROOT: RefCell<String> = const { RefCell::new(String::new()) }; // 붙은 탐색기 창을 따라 마지막으로 연 저장소 (같은 저장소를 다시 열지 않으려고)
     static LOOK: Cell<u64> = const { Cell::new(0) }; // 폴더 확인 순번: 늦게 끝난 옛 확인이 새 결과를 덮지 않게 함
@@ -85,6 +89,23 @@ pub fn start(app: &tauri::AppHandle) {
     unsafe {
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MOVESIZEEND, None, Some(on_own), pid, 0, WINEVENT_OUTOFCONTEXT);
         SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, None, Some(on_own), pid, 0, WINEVENT_OUTOFCONTEXT);
+    }
+    // 미리 보기 창은 끄는 도중에 만들면 끌기가 멈칫하므로, 앱이 뜨고 조금 뒤에 만들어 숨겨 둠
+    // ponytail: 쓰지 않는 동안에도 webview 하나를 차지함. 아까우면 직접 그리는 창(GDI)으로
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(2));
+        make_ghost(&app);
+    });
+}
+
+/// 미리 보기 창을 만들어 숨겨 둠: 클릭이 통과하는 투명한 창이고 내용은 화면(main.tsx 의 Ghost)이 그림.
+/// 메인 창이 주인이라 늘 메인 창 바로 위에 뜨고 메인 창과 함께 닫힘.
+fn make_ghost(app: &tauri::AppHandle) {
+    let Some(main) = app.get_webview_window("main") else { return };
+    let Ok(b) = tauri::WebviewWindowBuilder::new(app, "ghost", tauri::WebviewUrl::App("index.html?win=ghost".into())).parent(&main) else { return };
+    if let Ok(w) = b.title("Bonsai").transparent(true).decorations(false).shadow(false).resizable(false).skip_taskbar(true).focused(false).visible(false).build() {
+        let _ = w.set_ignore_cursor_events(true);
     }
 }
 
@@ -106,8 +127,9 @@ unsafe extern "system" fn on_own(_: HWINEVENTHOOK, event: u32, hwnd: HWND, id_ob
         EVENT_SYSTEM_MOVESIZEEND => on_drop(),
         // Bonsai 를 앞으로 꺼내면 붙은 탐색기 창도 바로 뒤로 따라옴
         EVENT_SYSTEM_FOREGROUND => if let Some(d) = DOCK.get() { stack(ours, d.explorer) },
-        // 사용자가 끌거나 크기를 조절하는 중이 아닌데 자리가 바뀜(최대화했다 되돌림 등): 붙은 자리로 다시 맞춤
-        EVENT_OBJECT_LOCATIONCHANGE => if DRAG.get().is_none() { sync() },
+        // 끄는 중: 지금 놓으면 붙을 자리를 미리 보여 줌.
+        // 끌거나 크기를 조절하는 중이 아닌데 자리가 바뀜(최대화했다 되돌림 등): 붙은 자리로 다시 맞춤
+        EVENT_OBJECT_LOCATIONCHANGE => if DRAG.get().is_some() { preview(aim()) } else { sync() },
         _ => {}
     }
 }
@@ -172,23 +194,39 @@ fn set_min(size: (f64, f64)) {
     }
 }
 
-/// 커서 아래에서 맨 앞에 있는 창이 탐색기 폴더 창이면 그 창. 다른 창이 가리고 있으면 None.
-fn explorer_at(pt: POINT) -> Option<HWND> {
+/// 화면에 실제로 보이는 다른 프로그램의 창을 앞에 있는 것부터.
+/// 건너뜀: Bonsai 자신의 창, 숨은 창, 클릭이 통과하는 덧씌움 창, 다른 가상 데스크톱 등에 가려진(cloaked) 창
+fn tops() -> impl Iterator<Item = HWND> {
     let pid = std::process::id();
     // SAFETY: 창 핸들을 읽기만 함
-    let mut next = unsafe { GetTopWindow(None) }.ok();
-    while let Some(h) = next {
-        next = unsafe { GetWindow(h, GW_HWNDNEXT) }.ok();
+    std::iter::successors(unsafe { GetTopWindow(None) }.ok(), |&h| unsafe { GetWindow(h, GW_HWNDNEXT) }.ok()).filter(move |&h| unsafe {
         let mut owner = 0u32;
-        unsafe { GetWindowThreadProcessId(h, Some(&mut owner)) };
-        let ex_style = unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32;
-        // 건너뜀: Bonsai 자신의 창, 숨은 창, 클릭이 통과하는 덧씌움 창, 다른 가상 데스크톱 등에 가려진(cloaked) 창
-        if owner == pid || !unsafe { IsWindowVisible(h) }.as_bool() || ex_style & WS_EX_TRANSPARENT.0 != 0 || dwm::<u32>(h, DWMWA_CLOAKED).is_some_and(|c| c != 0) { continue; }
-        if frame(h).is_some_and(|r| pt.x >= r.left && pt.x < r.right && pt.y >= r.top && pt.y < r.bottom) {
-            return (class(h) == "CabinetWClass").then_some(h);
-        }
-    }
-    None
+        GetWindowThreadProcessId(h, Some(&mut owner));
+        owner != pid && IsWindowVisible(h).as_bool() && GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT.0 == 0 && !dwm::<u32>(h, DWMWA_CLOAKED).is_some_and(|c| c != 0)
+    })
+}
+
+/// 그 점에서 맨 앞에 있는 창이 탐색기 폴더 창이면 그 창. 다른 창이 가리고 있으면 None.
+fn explorer_at(pt: POINT) -> Option<HWND> {
+    tops().find(|&h| frame(h).is_some_and(|r| pt.x >= r.left && pt.x < r.right && pt.y >= r.top && pt.y < r.bottom)).filter(|&h| class(h) == "CabinetWClass")
+}
+
+/// 두 창이 n 픽셀 안으로 가까운지 (겹쳐 있어도 가까운 것).
+fn near(a: &RECT, b: &RECT, n: i32) -> bool {
+    a.left <= b.right + n && b.left <= a.right + n && a.top <= b.bottom + n && b.top <= a.bottom + n
+}
+
+/// 창 안쪽에서 그 점에 가장 가까운 점.
+fn clamp(pt: POINT, r: &RECT) -> POINT {
+    POINT { x: pt.x.clamp(r.left, (r.right - 1).max(r.left)), y: pt.y.clamp(r.top, (r.bottom - 1).max(r.top)) }
+}
+
+/// 끌고 온 Bonsai 창(ours: 보이는 테두리)을 놓으면 붙을 탐색기 폴더 창: 커서 아래의 창, 없으면 Bonsai 창이 n 픽셀 안으로 다가간 창.
+/// 커서에서 가장 가까운 쪽이 다른 창에 가려진 탐색기 창은 치지 않음: 보이지 않는 창에 붙지 않게.
+fn explorer_near(pt: POINT, ours: &RECT, n: i32) -> Option<HWND> {
+    explorer_at(pt).or_else(|| {
+        tops().filter(|&h| class(h) == "CabinetWClass").find(|&h| frame(h).is_some_and(|e| near(&e, ours, n) && explorer_at(clamp(pt, &e)) == Some(h)))
+    })
 }
 
 /// 탐색기 창이 지금 보여 주는 폴더 경로. 내 PC 같은 가상 폴더면 None.
@@ -267,9 +305,46 @@ fn moved(from: &RECT, now: &RECT) -> bool {
     size(from) == size(now) && (from.left, from.top) != (now.left, now.top)
 }
 
-/// 메인 창을 끌거나 크기 조절한 것이 끝남. 끌어 놓은 것이면: 커서 아래가 탐색기 폴더 창이면 붙고, 아니면 (붙어 있었다면) 떨어짐.
+/// 끄는 중인 창을 지금 놓으면 붙을 탐색기 창과 변. 끄는 중이 아니거나(크기 조절 포함) 붙을 곳이 없으면 None.
+/// 미리 보기와 실제로 붙기가 이것 하나를 같이 써서, 보여 준 자리와 붙는 자리가 늘 같음.
+fn aim() -> Option<(HWND, Side)> {
+    let ours = MAIN.get();
+    if !moved(&DRAG.get()?, &win_rect(ours)?) { return None; }
+    let mut pt = POINT::default();
+    // SAFETY: pt 는 유효한 POINT
+    unsafe { GetCursorPos(&mut pt) }.ok()?;
+    let ex = explorer_near(pt, &frame(ours)?, px(NEAR, ours))?;
+    let side = dock_side(&frame(ex)?, &work_area(ex), px(PANEL_W, ex), px(BAR_H, ex), pt)?;
+    Some((ex, side))
+}
+
+/// 그 변에 붙을 때의 두께: 이미 같은 모양(세로, 가로)으로 붙어 있었으면 사용자가 맞춰 둔 두께, 아니면 기본.
+fn thickness(side: Side, ex: HWND) -> i32 {
+    DOCK.get().filter(|o| o.side.flat() == side.flat()).map_or(px(if side.flat() { BAR_H } else { PANEL_W }, ex), |o| o.size)
+}
+
+/// 미리 보기 창을 붙을 자리에 띄우거나(Some) 숨김(None). 가리키는 곳이 그대로면 아무 일도 없음.
+fn preview(hit: Option<(HWND, Side)>) {
+    // 미리 보기 창이 아직 없으면(앱이 막 뜸) 기억하지 않고 다음 움직임에 다시 해 봄
+    let Some(ghost) = APP.get().and_then(|a| a.get_webview_window("ghost")) else { return };
+    let Ok(g) = ghost.hwnd() else { return };
+    if AIM.replace(hit) == hit { return; }
+    let _ = ghost.emit_to("ghost", "dock-aim", hit.map_or("", |(_, side)| side.name()));
+    let at = hit.and_then(|(ex, side)| Some(target(side, thickness(side, ex), None, &frame(ex)?, &work_area(ex))));
+    // SAFETY: 창 핸들만 넘김. 활성화하지 않아 끌기를 방해하지 않음
+    unsafe {
+        match at {
+            Some(t) => { let _ = SetWindowPos(HWND(g.0 as _), None, t.left, t.top, t.right - t.left, t.bottom - t.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW); }
+            None => { let _ = ShowWindow(HWND(g.0 as _), SW_HIDE); }
+        }
+    }
+}
+
+/// 메인 창을 끌거나 크기 조절한 것이 끝남. 끌어 놓은 것이면: 미리 보기가 가리키던 곳에 붙고, 붙을 곳이 없으면 (붙어 있었다면) 떨어짐.
 fn on_drop() {
     let ours = MAIN.get();
+    let hit = aim();
+    preview(None);
     let (Some(from), Some(now)) = (DRAG.take(), win_rect(ours)) else { return };
     if !moved(&from, &now) {
         // 붙은 채 크기를 조절함: 맞춘 두께는 기억하고 나머지는 탐색기 창에 다시 맞춤
@@ -282,11 +357,8 @@ fn on_drop() {
         }
         return;
     }
-    let mut pt = POINT::default();
-    // SAFETY: pt 는 유효한 POINT
-    if unsafe { GetCursorPos(&mut pt) }.is_err() { return; }
-    match explorer_at(pt) {
-        Some(ex) => dock(ex, pt),
+    match hit {
+        Some((ex, side)) => dock(ex, side),
         None => undock(),
     }
 }
@@ -313,16 +385,13 @@ fn look(ex: HWND) {
     });
 }
 
-fn dock(ex: HWND, pt: POINT) {
+fn dock(ex: HWND, side: Side) {
     let ours = MAIN.get();
-    let (Some(e), Some(r)) = (frame(ex), win_rect(ours)) else { return }; // 탐색기 창이 그새 닫힘
-    let (w, h) = (px(PANEL_W, ex), px(BAR_H, ex));
-    let Some(side) = dock_side(&e, &work_area(ex), w, h, pt) else { return undock() };
+    let Some(r) = win_rect(ours) else { return };
     let old = DOCK.get();
     if let Some(o) = old { unhook(o); }
     let back = old.map_or((r.right - r.left, r.bottom - r.top), |o| o.back);
-    // 이미 같은 모양(세로, 가로)으로 붙어 있다가 다시 놓은 것이면 사용자가 맞춰 둔 두께를 유지
-    let size = old.filter(|o| o.side.flat() == side.flat()).map_or(if side.flat() { h } else { w }, |o| o.size);
+    let size = thickness(side, ex);
     let mut pid = 0u32;
     // SAFETY: pid 는 유효한 u32
     unsafe { GetWindowThreadProcessId(ex, Some(&mut pid)) };
@@ -450,8 +519,23 @@ mod tests {
         assert_eq!(side(&rc(0, 0, 1501, 1040), 1400, 500), None);
         // 최대화(작업 영역을 꽉 채움): 붙지 않음
         assert_eq!(side(&WORK, 960, 500), None);
+        // 커서가 탐색기 창 밖(Bonsai 창을 옆에 가져다 댐): 커서가 넘어간 쪽
+        assert_eq!(side(&ex, 1400, 550), Some(Side::Right));
+        assert_eq!(side(&ex, 1000, 900), Some(Side::Bottom));
         // 왼쪽에 둘째 모니터가 있어 좌표가 음수인 작업 영역
         assert_eq!(dock_side(&rc(-1900, 300, -1300, 800), &rc(-1920, 0, 0, 1040), 420, 200, pt(-1850, 550)), Some(Side::Right));
+    }
+
+    #[test]
+    fn near_is_within_reach() {
+        let ex = rc(700, 300, 1300, 800);
+        assert!(near(&rc(1320, 400, 1700, 700), &ex, 24)); // 오른쪽으로 20 떨어짐
+        assert!(!near(&rc(1325, 400, 1700, 700), &ex, 24)); // 25 떨어짐
+        assert!(near(&rc(900, 500, 1100, 600), &ex, 24)); // 겹침
+        assert!(!near(&rc(1310, 830, 1700, 1000), &ex, 24)); // 옆으로는 가깝지만 아래로 멂
+        // 가려졌는지 볼 점: 커서에서 가장 가까운 탐색기 창 안쪽 점
+        assert_eq!(clamp(pt(1500, 100), &ex), pt(1299, 300));
+        assert_eq!(clamp(pt(1000, 500), &ex), pt(1000, 500));
     }
 
     #[test]
