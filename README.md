@@ -209,7 +209,7 @@ node src/split.check.ts  # 나란히 보기 줄 짝짓기, 줄 안의 바뀐 부
 - Rust `git` 명령: 서브커맨드 허용 목록만 실행, `-c`, `reset --hard` 거부, 빈 저장소 경로 거부
   - 명령을 실행하는 옵션(`--upload-pack`, `--receive-pack`, `--exec`, `--config`)과 저장소 밖 파일을 쓰고 읽는 옵션(`--output`, `diff --no-index`, `--file`, `-F`, `--template`, `--contents`, `--pathspec-from-file`) 거부. git 은 긴 옵션을 앞부분만 써도 받으므로(`--exe`) 줄여 쓴 것도 함께 거부
   - 넘긴 경로는 패턴이 아니라 글자 그대로 봄(`--` 뒤에 경로를 넘기는 호출에 `GIT_LITERAL_PATHSPECS=1`): 이름에 `[ ]`, `*`, `?` 가 든 파일을 폐기, stage 할 때 비슷한 이름의 다른 파일이 함께 걸리지 않음
-  - 출력 형식을 바꾸는 사용자 git 설정은 호출마다 고정: `log.showSignature`(서명 확인 줄이 commit 목록에 섞임), `color.ui`, `color.diff`(`always` 면 색 코드가 섞여 변경 내용이 비어 보임), `diff.noprefix`, `diff.mnemonicPrefix`(줄 단위 stage 의 패치가 어긋남)
+  - 출력 형식을 바꾸는 사용자 git 설정은 호출마다 고정: `log.showSignature`(서명 확인 줄이 commit 목록에 섞임), `color.ui`, `color.diff`(`always` 면 색 코드가 섞여 변경 내용이 비어 보임), `diff.noprefix`, `diff.mnemonicPrefix`(줄 단위 stage 의 패치가 어긋남). 외부 diff 도구(`diff.external`, 예: difftastic)는 `git diff` 호출마다 `--no-ext-diff` 로 끔
   - `safe.bareRepository=explicit`: 받아 온 저장소 안에 들어 있는 bare 저장소 폴더는 저장소로 다루지 않음
   - 경로가 아주 많은 호출(수백 개 파일을 한 번에 stage, 폐기 등)은 명령줄 한도를 넘지 않게 경로를 표준 입력으로 넘김. 아주 긴 commit 메시지(`merge --squash` 뒤 git 이 준비한 commit 목록 등)도 표준 입력으로 넘김
   - `remote`: 목록, `add`, `set-url`, `remove` 만, 주소는 클론과 같은 검사

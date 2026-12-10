@@ -548,7 +548,15 @@ fn git_command() -> Command {
 /// `git -C <폴더> <인자...>` 명령.
 fn git_in<S: AsRef<std::ffi::OsStr>>(dir: &str, args: impl IntoIterator<Item = S>) -> Command {
     let mut cmd = git_command();
-    cmd.arg("-C").arg(dir).args(args);
+    cmd.arg("-C").arg(dir);
+    for (i, a) in args.into_iter().enumerate() {
+        cmd.arg(&a);
+        // 사용자가 외부 diff 도구(diff.external, 예: difftastic)를 쓰면 `git diff` 가 그 도구의 출력을 내 화면도 줄 단위 stage 도 읽지 못함.
+        // 설정으로는 끌 수 없어(빈 값은 실행 오류) diff 호출마다 옵션으로 끔
+        if i == 0 && a.as_ref() == "diff" {
+            cmd.arg("--no-ext-diff");
+        }
+    }
     cmd
 }
 
@@ -1597,7 +1605,7 @@ mod tests {
         git(&["init", "-q"]);
         git(&["config", "core.autocrlf", "false"]);
         // 출력 형식을 바꾸는 사용자 설정이 있어도 됨 (호출마다 고정)
-        for (k, v) in [("color.ui", "always"), ("color.diff", "always"), ("diff.noprefix", "true"), ("log.showSignature", "true")] { git(&["config", k, v]); }
+        for (k, v) in [("color.ui", "always"), ("color.diff", "always"), ("diff.noprefix", "true"), ("log.showSignature", "true"), ("diff.external", "echo EXT")] { git(&["config", k, v]); }
         // index 의 마지막 줄 b 에 줄바꿈이 없음: 그 뒤의 c 만 stage 하면 b 에 줄바꿈이 붙고 c 가 따로 들어감 (bc 로 이어 붙지 않음)
         write("a\nb");
         git(&["add", "f.txt"]);
