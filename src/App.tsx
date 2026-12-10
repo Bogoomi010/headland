@@ -802,7 +802,21 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   const doSwitch = async (name: string) => {
     if (!confirm(t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name }))) return;
-    if ((await git(['switch', name])) !== null) await refresh();
+    const r = await tryGit(repo, ['switch', name]);
+    if (r.ok) return void (await refresh());
+    const fail = (cmd: string, err: string) => setStatus(t('{cmd} 실패: {err}', { cmd, err }), true);
+    // 작업 중인 변경이 겹쳐서 거부되면: 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음. 꺼내다 충돌하면 stash 는 목록에 그대로 남음 (git stash pop 의 동작)
+    if (!/would be overwritten by checkout/i.test(r.err) || !confirm(t("작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\ngit switch {name}\ngit stash pop", { name }))) return fail('git switch', r.err);
+    const st = await tryGit(repo, ['stash', 'push', '-u']);
+    if (!st.ok) return fail('git stash', st.err);
+    if (/No local changes to save/i.test(st.out)) return fail('git switch', r.err); // 넣은 것이 없으면 여기서 멈춤 (아래의 pop 이 전에 넣어 둔 다른 stash 를 꺼내지 않게)
+    const sw = await tryGit(repo, ['switch', name]);
+    // 전환이 또 실패하면 넣어 둔 변경을 바로 되돌려 놓음
+    const pop = await tryGit(repo, ['stash', 'pop']);
+    if (!sw.ok) fail('git switch', sw.err);
+    else if (!pop.ok) fail('git stash pop', `${pop.err}\n\n${t('넣어 둔 변경은 stash 목록에 그대로 있습니다.')}`);
+    else setStatus(t('{name} checkout', { name }));
+    await refresh({ auto: true });
   };
   // 마지막 commit 수정(amend): 켜면 빈 메시지 칸에 마지막 commit 메시지를 채움 (끄면 손대지 않은 경우만 비움)
   // HEAD 가 바뀌면(commit, branch 전환, 저장소 전환) 꺼짐. 멈춘 작업 중에는 git 이 amend 를 거부하므로 잠금

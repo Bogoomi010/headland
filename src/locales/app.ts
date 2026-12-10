@@ -170,6 +170,8 @@ export default {
     'worktree 열기 ({path})': 'Open worktree ({path})',
     "'{path}' 에서 고른 줄 {n}개의 변경을 폐기할까요?\n되돌릴 수 없습니다.": "Discard the changes on the {n} selected lines in '{path}'?\nThis cannot be undone.",
     '구간별로 고르기…': 'Pick per conflict…',
+    "작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\ngit switch {name}\ngit stash pop": "Could not switch because your uncommitted changes overlap with '{name}'.\nStash the changes, switch, and then bring them back?\n\ngit stash push -u\ngit switch {name}\ngit stash pop",
+    '넣어 둔 변경은 stash 목록에 그대로 있습니다.': 'The stashed changes are still in the stash list.',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -339,6 +341,8 @@ export default {
     'worktree 열기 ({path})': 'worktree を開く ({path})',
     "'{path}' 에서 고른 줄 {n}개의 변경을 폐기할까요?\n되돌릴 수 없습니다.": '「{path}」で選んだ {n} 行の変更を破棄しますか？\n元に戻せません。',
     '구간별로 고르기…': '競合ごとに選ぶ…',
+    "작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\ngit switch {name}\ngit stash pop": '作業中の変更が「{name}」の内容と重なっているため切り替えられませんでした。\n変更を stash に入れて切り替えたあと、取り出しますか？\n\ngit stash push -u\ngit switch {name}\ngit stash pop',
+    '넣어 둔 변경은 stash 목록에 그대로 있습니다.': '入れておいた変更は stash 一覧にそのまま残っています。',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -508,5 +512,7 @@ export default {
     'worktree 열기 ({path})': '打开 worktree ({path})',
     "'{path}' 에서 고른 줄 {n}개의 변경을 폐기할까요?\n되돌릴 수 없습니다.": '要丢弃“{path}”中所选 {n} 行的更改吗？\n此操作无法撤销。',
     '구간별로 고르기…': '逐处选择…',
+    "작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\ngit switch {name}\ngit stash pop": '未提交的更改与“{name}”的内容重叠，无法切换。\n要先将更改放入 stash，切换后再取出吗？\n\ngit stash push -u\ngit switch {name}\ngit stash pop',
+    '넣어 둔 변경은 stash 목록에 그대로 있습니다.': '放入的更改仍保留在 stash 列表中。',
   },
 } satisfies LocalePart;
