@@ -66,8 +66,12 @@ switch ($Cmd) {
             # conhost --headless: 콘솔 창 없이 돌림 (콘솔 창이 뜨면 시험하는 창을 가리고 포커스를 가져감)
             $arg = if ($nowait) { '--headless cmd /c C:\ga\run.cmd' } else { '--headless cmd /c C:\ga\run.cmd > C:\ga\run.out 2>&1 & call echo %^errorlevel% > C:\ga\run.code' }
             $task = New-ScheduledTaskAction -Execute conhost.exe -Argument $arg
-            Register-ScheduledTask ga-run -Action $task -Principal (New-ScheduledTaskPrincipal -UserId tester -LogonType Interactive) -Force | Out-Null
-            Start-ScheduledTask ga-run
+            # 띄워 두는 것(ga-app)은 작업이 계속 돌고 있으므로, 기다리는 명령(ga-run)과 이름을 달리함 (도는 작업을 다시 등록하면 멈춤).
+            # 먼저 띄운 앱은 꺼지지 않으니, 다시 띄우기 전에 앱을 닫을 것
+            $name = if ($nowait) { 'ga-app' } else { 'ga-run' }
+            Stop-ScheduledTask $name -ErrorAction SilentlyContinue
+            Register-ScheduledTask $name -Action $task -Principal (New-ScheduledTaskPrincipal -UserId tester -LogonType Interactive) -Force | Out-Null
+            Start-ScheduledTask $name
             if ($nowait) { return }
             $end = (Get-Date).AddSeconds($timeout)
             while (-not (Test-Path C:\ga\run.code)) { if ((Get-Date) -gt $end) { throw "시간 초과: $line" }; Start-Sleep -Milliseconds 300 }
