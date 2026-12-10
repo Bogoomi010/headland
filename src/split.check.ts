@@ -60,6 +60,8 @@ assert.deepEqual(toSplit([{ t: 'add', n: 1, s: 'A' }, { t: 'del', o: 1, s: 'z' }
   assert.deepEqual([1, 2, 3, 4, 6, 7, 8].map(cut), ['', null, ', c', null, null, null, null]);
   const emo = inlineMarks([{ t: 'del', o: 1, s: 'say \u{1F600} hi there' }, { t: 'add', n: 1, s: 'say \u{1F601} hi there' }]);
   assert.deepEqual([...emo.values()], [[4, 6], [4, 6]]);
+  // 줄 끝만 다른 짝
+  assert.deepEqual([...inlineMarks([{ t: 'del', o: 1, s: 'same\r' }, { t: 'add', n: 1, s: 'same' }]).values()], [[0, 0, true], [0, 0, true]]);
 }
 // worktree 목록: 주 worktree, branch 가 있는 것, HEAD 분리, 폴더가 없어진 것
 assert.deepEqual(

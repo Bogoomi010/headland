@@ -113,6 +113,7 @@ export default {
     '코드': 'Code',
     '전체 {total}줄 중 앞 {n}줄 표시': 'Showing the first {n} of {total} lines',
     '{n}줄 더 보기': 'Show {n} more lines',
+    '줄 끝만 바뀐 줄 (CRLF, LF)': 'Only the line ending changed (CRLF, LF)',
   },
   ja: {
     '적용': '適用',
@@ -219,6 +220,7 @@ export default {
     '코드': 'コード',
     '전체 {total}줄 중 앞 {n}줄 표시': '全 {total} 行のうち先頭 {n} 行を表示',
     '{n}줄 더 보기': 'さらに {n} 行表示',
+    '줄 끝만 바뀐 줄 (CRLF, LF)': '行末だけが変わった行 (CRLF, LF)',
   },
   zh: {
     '적용': '应用',
@@ -325,5 +327,6 @@ export default {
     '코드': '代码',
     '전체 {total}줄 중 앞 {n}줄 표시': '共 {total} 行，显示前 {n} 行',
     '{n}줄 더 보기': '再显示 {n} 行',
+    '줄 끝만 바뀐 줄 (CRLF, LF)': '仅行尾发生变化的行 (CRLF, LF)',
   },
 } satisfies LocalePart;

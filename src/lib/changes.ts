@@ -169,9 +169,11 @@ export function parseWorktrees(raw: string): Worktree[] {
 
 // 줄 안에서 바뀐 부분 [시작, 끝): 지운 줄 묶음 바로 뒤에 같은 수의 추가 줄 묶음이 오면 차례로 짝지어, 앞뒤의 같은 글자를 뺀 가운데를 돌려줌
 // 같은 글자가 절반에 못 미치면(다른 줄로 바뀐 것) 표시하지 않음. 들여쓰기는 같은 글자로 세지 않음
+// 셋째 값 true: 짝의 차이가 줄 끝(CRLF, LF)뿐인 줄. 화면에서는 두 줄이 똑같아 보이므로 따로 표시하게 알려 줌
 // ponytail: 앞뒤 공통 부분만 뺌 (한 줄에서 두 군데가 바뀌면 그 사이도 칠함). 단어 단위로 나누려면 LCS 로 교체
-export function inlineMarks(rows: DRow[]): Map<DRow, [number, number]> {
-  const m = new Map<DRow, [number, number]>();
+export type InlineMark = [number, number, boolean?];
+export function inlineMarks(rows: DRow[]): Map<DRow, InlineMark> {
+  const m = new Map<DRow, InlineMark>();
   const lo = (c: string | undefined) => !!c && c >= '\udc00' && c <= '\udfff'; // 서로게이트 짝의 뒤쪽 (짝 가운데를 자르지 않게)
   for (let i = 0; i < rows.length; i++) {
     if (rows[i].t !== 'del') continue;
@@ -180,6 +182,7 @@ export function inlineMarks(rows: DRow[]): Map<DRow, [number, number]> {
     for (a = d; a < rows.length && rows[a].t === 'add';) a++;
     if (d - i === a - d) for (let k = 0; k < d - i; k++) {
       const x = rows[i + k].s, y = rows[d + k].s;
+      if (x !== y && x.replace(/\r$/, '') === y.replace(/\r$/, '')) { m.set(rows[i + k], [0, 0, true]); m.set(rows[d + k], [0, 0, true]); continue; }
       let p = 0, q = 0;
       while (p < x.length && p < y.length && x[p] === y[p]) p++;
       if (lo(x[p]) || lo(y[p])) p--;
