@@ -129,9 +129,22 @@ unsafe extern "system" fn on_own(_: HWINEVENTHOOK, event: u32, hwnd: HWND, id_ob
         EVENT_SYSTEM_FOREGROUND => if let Some(d) = DOCK.get() { stack(ours, d.explorer) },
         // 끄는 중: 지금 놓으면 붙을 자리를 미리 보여 줌.
         // 끌거나 크기를 조절하는 중이 아닌데 자리가 바뀜(최대화했다 되돌림 등): 붙은 자리로 다시 맞춤
-        EVENT_OBJECT_LOCATIONCHANGE => if DRAG.get().is_some() { preview(aim()) } else { sync() },
+        EVENT_OBJECT_LOCATIONCHANGE => if DRAG.get().is_some() { preview(aim()) } else { wake(); sync() },
         _ => {}
     }
+}
+
+/// 붙은 탐색기 창이 최소화된 동안 Bonsai 만 다시 꺼냄(작업 표시줄, 시작 메뉴): 탐색기 창도 같이 꺼냄.
+/// 이것이 없으면 sync 가 탐색기 창을 따라 Bonsai 를 도로 최소화해서, 잠깐 보였다가 사라짐.
+fn wake() {
+    let Some(d) = DOCK.get() else { return };
+    let ours = MAIN.get();
+    // SAFETY: 창 핸들만 넘김. 사라진 창이면 실패할 뿐
+    unsafe {
+        if !IsIconic(d.explorer).as_bool() || IsIconic(ours).as_bool() { return; }
+        let _ = ShowWindow(d.explorer, SW_SHOWNOACTIVATE);
+    }
+    stack(ours, d.explorer);
 }
 
 unsafe extern "system" fn on_explorer(_: HWINEVENTHOOK, event: u32, hwnd: HWND, id_object: i32, _: i32, _: u32, _: u32) {
