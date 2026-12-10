@@ -634,7 +634,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       // 이름 바꾼 파일의 옛 경로에 그사이 새 파일을 만들어 두었으면: 그 내용을 덮어쓰지 않게 index 만 되돌림 (옛 파일의 '수정'으로 남음)
       const fresh = new Set((changes?.unstaged ?? []).filter((e) => e.untracked).map((e) => e.file));
       const paths = withFrom(tracked, changes?.staged ?? []);
-      const keep = paths.filter((p) => fresh.has(p) && !tracked.includes(p));
+      const keep = paths.filter((p) => fresh.has(p) && !tracked.includes(p) && !untracked.includes(p)); // 그 새 파일까지 폐기하라고 골랐으면 남기지 않음
       let r = await tryGit(repo, ['restore', '--source=HEAD', '--staged', '--worktree', '--', ...paths.filter((p) => !keep.includes(p))]);
       if (r.ok && keep.length) r = await tryGit(repo, ['reset', '-q', '--', ...keep]);
       // commit 이 없는 저장소: 되돌릴 commit 이 없으므로 stage 를 풀고 새 파일로 지움
@@ -940,7 +940,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const r = await tryGit(repo, [op, `--${how}`]);
     setOpBusy(false);
     // 해결한 결과가 지금 내용과 같아 commit 할 것이 없는 cherry-pick, revert: 계속으로는 끝나지 않으므로 건너뛰어 마침 (작업 중인 다른 변경은 그대로)
-    if (!r.ok && how === 'continue' && (op === 'cherry-pick' || op === 'revert') && /is now empty|nothing (added )?to commit|no changes added to commit/i.test(r.err) && (await tryGit(repo, [op, '--skip'])).ok) {
+    // 단, 그 commit 이 건드린 파일에 stage 하지 않은 변경이 있으면 건너뛰지 않음: 해결해 놓고 unstage 만 한 것이라 건너뛰면 해결한 내용이 commit 없이 남음
+    const emptied = async () => {
+      const touched = await git(['show', '--name-only', '--format=', op === 'revert' ? 'REVERT_HEAD' : 'CHERRY_PICK_HEAD'], true);
+      const loose = await git(['diff', '--name-only'], true);
+      return touched !== null && loose !== null && !lines(loose).some((f) => lines(touched).includes(f));
+    };
+    if (!r.ok && how === 'continue' && (op === 'cherry-pick' || op === 'revert') && /is now empty|nothing (added )?to commit|no changes added to commit/i.test(r.err) && (await emptied()) && (await tryGit(repo, [op, '--skip'])).ok) {
       await refresh({ auto: true });
       return setStatus(t('해결한 결과가 현재 내용과 같아 새 commit 없이 마쳤습니다.'));
     }

@@ -85,10 +85,9 @@ fn validate(args: &[String]) -> Result<(), String> {
     let takes_msg = matches!(first.as_str(), "commit" | "tag" | "merge") || (first == "stash" && args.get(1).is_some_and(|a| a == "push"));
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        if a == "--" {
-            break; // 뒤는 모두 경로 (`-F.txt` 같은 파일 이름을 옵션으로 보지 않음)
-        }
-        let short = takes_msg && a.starts_with('-') && !a.starts_with("--");
+        // `--` 뒤도 계속 검사함: pull 은 `--` 뒤 인자를 fetch 로 넘기고, 값을 받는 옵션(--trailer, -o 등)은 `--` 를 값으로 삼켜 그 뒤가 다시 옵션이 됨
+        // -F 는 stash push 에는 없는 옵션이라 보지 않음 (고른 파일만 stash 할 때 `-F.txt` 같은 파일 이름이 막히지 않게)
+        let short = takes_msg && first != "stash" && a.starts_with('-') && !a.starts_with("--");
         if blocked_option(first, a) || (short && a.contains('F')) {
             return Err(format!("허용되지 않은 옵션: {a}"));
         }
@@ -96,6 +95,14 @@ fn validate(args: &[String]) -> Result<(), String> {
         if takes_msg && (a == "-m" || a == "-am") {
             it.next();
         }
+    }
+    // diff 에 저장소 밖 경로 둘을 주면 git 이 --no-index 처럼 동작해 그 파일들의 내용을 보여 줌: 절대 경로와 .. 을 거부 (rev 의 `a..b` 는 경로 조각이 아님)
+    let outside = |a: &String| {
+        let b = a.as_bytes();
+        a.starts_with(['/', '\\']) || (b.len() > 1 && b[1] == b':' && b[0].is_ascii_alphabetic()) || a.split(['/', '\\']).any(|c| c == "..")
+    };
+    if first == "diff" && args.iter().skip(1).any(outside) {
+        return Err("저장소 밖 경로는 비교할 수 없습니다".into());
     }
     if first == "reset" && args.iter().any(|a| a == "--hard") {
         return Err("reset --hard 는 허용되지 않습니다".into());
@@ -1555,7 +1562,8 @@ mod tests {
         // 줄여 쓴 긴 옵션(git 은 겹치지 않는 앞부분만으로 받음), 저장소 밖 파일을 쓰고 읽는 옵션
         for bad in [
             "rebase --exe=calc HEAD~1", "fetch --upload-pa=calc .", "pull --upload-pack=calc", "push --rece=calc", "push --exec=calc", "log --conf", "log --output=.git/config", "log --out=x",
-            "log -m --output=x", "commit -aSm --file=../x", "merge -Sm --file=../x side", "diff --no-index -- a b", "diff --no-ind a b", "commit -F C:/x", "commit -aF C:/x", "commit -Fm x", "tag -F x v1", "blame --contents x f", "commit --template=x", "add --pathspec-from-file=x",
+            "log -m --output=x", "pull -- --upload-pack=calc .", "fetch -o -- --upload-pack=calc .", "push -o -- --receive-pack=calc . main:refs/heads/x", "merge --into-name -- -F x side", "commit --trailer -- -F x",
+            "log --author -- --output=x", "diff -- C:/a C:/b", "diff ../a ../b", "diff -- /etc/a /etc/b", "commit -aSm --file=../x", "merge -Sm --file=../x side", "diff --no-index -- a b", "diff --no-ind a b", "commit -F C:/x", "commit -aF C:/x", "commit -Fm x", "tag -F x v1", "blame --contents x f", "commit --template=x", "add --pathspec-from-file=x",
         ] {
             assert!(v(bad).is_err(), "{bad}");
         }
@@ -1563,7 +1571,7 @@ mod tests {
         for good in [
             "check-ignore -v --no-index -- a", "merge --no-ff side", "log --format=%H --follow -- a", "checkout --theirs -- a", "switch --track origin/x", "rebase --continue", "restore --source=HEAD --staged --worktree -- a",
             "ls-files -o --exclude-standard --directory --no-empty-directory", "push origin --delete x", "pull --no-rebase --autostash", "log -g --date=unix -n 5 HEAD", "tag --sort=-v:refname", "branch --unset-upstream",
-            "log --topo-order --source --all", "stash push -u -- a", "stash push -u -- -F.txt --output", "fetch --prune --tags", "commit --amend -m --exec", "stash push -m --output -u", "tag -a -m -F v1",
+            "log --topo-order --source --all", "stash push -u -- a", "stash push -u -- -F.txt", "diff HEAD~1..HEAD -- src/a.txt", "diff --cached --numstat -z", "fetch --prune --tags", "commit --amend -m --exec", "stash push -m --output -u", "tag -a -m -F v1",
         ] {
             assert!(v(good).is_ok(), "{good}");
         }

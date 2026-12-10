@@ -211,7 +211,7 @@ node src/split.check.ts  # 나란히 보기 줄 짝짓기, 줄 안의 바뀐 부
 - 클론 주소 검사: `ext::`, `fd::` 전송 방식, `-` 로 시작하는 주소 거부
 - git 호출은 비차단: 클론, fetch 중에도 화면 응답
 - Rust `git` 명령: 서브커맨드 허용 목록만 실행, `-c`, `reset --hard` 거부, 빈 저장소 경로 거부
-  - 명령을 실행하는 옵션(`--upload-pack`, `--receive-pack`, `--exec`, `--config`)과 저장소 밖 파일을 쓰고 읽는 옵션(`--output`, `diff --no-index`, `--file`, `-F`, `--template`, `--contents`, `--pathspec-from-file`) 거부. git 은 긴 옵션을 앞부분만 써도 받으므로(`--exe`) 줄여 쓴 것도 함께 거부
+  - 명령을 실행하는 옵션(`--upload-pack`, `--receive-pack`, `--exec`, `--config`)과 저장소 밖 파일을 쓰고 읽는 옵션(`--output`, `diff --no-index`, `--file`, `-F`, `--template`, `--contents`, `--pathspec-from-file`) 거부. git 은 긴 옵션을 앞부분만 써도 받으므로(`--exe`) 줄여 쓴 것도 함께 거부. `--` 뒤의 인자도 똑같이 검사(git 은 `pull -- --upload-pack=…` 처럼 `--` 뒤를 다시 옵션으로 읽는 경우가 있음). `diff` 에 절대 경로나 `..` 이 든 경로를 주는 것도 거부(저장소 밖 파일 둘을 주면 `--no-index` 처럼 동작해 그 내용을 보여 줌)
   - 넘긴 경로는 패턴이 아니라 글자 그대로 봄(`--` 뒤에 경로를 넘기는 호출에 `GIT_LITERAL_PATHSPECS=1`): 이름에 `[ ]`, `*`, `?` 가 든 파일을 폐기, stage 할 때 비슷한 이름의 다른 파일이 함께 걸리지 않음
   - 출력 형식을 바꾸는 사용자 git 설정은 호출마다 고정: `log.showSignature`(서명 확인 줄이 commit 목록에 섞임), `log.decorate`(`full` 이면 branch, tag 이름이 `refs/heads/…` 로 나옴), `column.ui`(`always` 면 tag 목록이 한 줄로 묶여 나옴), `color.ui`, `color.diff`(`always` 면 색 코드가 섞여 변경 내용이 비어 보임), `diff.noprefix`, `diff.mnemonicPrefix`(줄 단위 stage 의 패치가 어긋남). 외부 diff 도구(`diff.external`, 예: difftastic)는 `git diff` 호출마다 `--no-ext-diff` 로 끔
   - `safe.bareRepository=explicit`: 받아 온 저장소 안에 들어 있는 bare 저장소 폴더는 저장소로 다루지 않음
