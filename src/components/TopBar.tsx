@@ -138,7 +138,7 @@ function Tool({ icon, label, title, onClick, disabled, busy, count = 0 }: {
       aria-busy={busy}
       disabled={disabled && !busy}
       onClick={busy ? undefined : onClick}
-      className="relative flex min-w-13 flex-none flex-col items-center justify-center gap-1 rounded-btn px-1.5 py-1.5 @max-[65rem]/top:min-w-9 text-ink transition-colors enabled:hover:bg-fill enabled:active:bg-neutral-subtle disabled:cursor-default disabled:opacity-35"
+      className="relative flex min-w-13 flex-none flex-col items-center justify-center gap-1 rounded-btn px-1.5 py-1.5 @max-[65rem]/top:min-w-9 @max-[42rem]/top:min-w-8! @max-[42rem]/top:px-1! text-ink transition-colors enabled:hover:bg-fill enabled:active:bg-neutral-subtle disabled:cursor-default disabled:opacity-35"
     >
       {busy ? <span className="fx-spin text-brand" style={{ width: 18, height: 18 }} /> : <span className="text-brand">{icon}</span>}
       <span className={`text-[11px] leading-3.5 whitespace-nowrap @max-[65rem]/top:hidden ${busy ? 'text-brand' : ''}`}>{busy ? t('{label} 중', { label }) : label}</span>
