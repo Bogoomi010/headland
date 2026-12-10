@@ -126,7 +126,8 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
 }
 
 // ---------- 태그 ----------
-export function TagDialog({ startHash, locals, exec, onClose }: { startHash: string; locals: string[]; exec: Exec; onClose: () => void }) {
+// remote: 만든 tag 를 push 할 원격 (등록된 첫 원격, 없으면 '')
+export function TagDialog({ startHash, locals, remote, exec, onClose }: { startHash: string; locals: string[]; remote: string; exec: Exec; onClose: () => void }) {
   const [name, setName] = useState('');
   const [from, setFrom] = useState<'head' | 'commit'>(startHash ? 'commit' : 'head');
   const [target, setTarget] = useState(startHash.slice(0, 10));
@@ -141,7 +142,7 @@ export function TagDialog({ startHash, locals, exec, onClose }: { startHash: str
     const n = name.trim();
     setBusy(true);
     let ok = await exec(['tag', ...(msg.trim() ? ['-a', '-m', msg.trim()] : []), n, ...(from === 'commit' ? [target.trim()] : [])], t('tag {n} 만듦', { n }));
-    if (ok && push) ok = await exec(['push', 'origin', `refs/tags/${n}`], t('tag {n} push 완료', { n }));
+    if (ok && push) ok = await exec(['push', remote, `refs/tags/${n}`], t('tag {n} push 완료', { n }));
     setBusy(false);
     if (ok) onClose();
   };
@@ -158,9 +159,9 @@ export function TagDialog({ startHash, locals, exec, onClose }: { startHash: str
       <label className="text-small text-gray">{t('메시지 (선택, 입력하면 주석 tag)')}
         <input value={msg} onChange={(e) => setMsg(e.target.value)} className={`${fieldCls} mt-1`} />
       </label>
-      <label className="flex items-center gap-2 text-caption text-ink">
-        <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} className="accent-(--color-brand)" />{t('만든 뒤 origin 에 push')}
-      </label>
+      {remote && <label className="flex items-center gap-2 text-caption text-ink">
+        <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} className="accent-(--color-brand)" />{t('만든 뒤 {remote} 에 push', { remote })}
+      </label>}
       {err && <div className="text-small text-danger">{err}</div>}
     </Dialog>
   );

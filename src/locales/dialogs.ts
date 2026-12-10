@@ -47,7 +47,6 @@ export default {
     '명시된 commit': 'Specified commit',
     'commit 해시, branch': 'Commit hash, branch',
     '메시지 (선택, 입력하면 주석 tag)': 'Message (optional, creates an annotated tag)',
-    '만든 뒤 origin 에 push': 'Push to origin after creating',
     // 폐기
     '변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.': 'Discard {n} changes? This cannot be undone.',
     '새 파일 {n}개는 삭제됩니다.': '{n} new files will be deleted.',
@@ -231,6 +230,7 @@ export default {
     '{n}개 선택': 'Select {n}',
     '아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.': 'This cannot be done in a repository with no commits yet. Make the first commit first.',
     '추적하던 원격 branch가 없습니다 (원격에서 지워졌거나 이름이 바뀜). branch 우클릭 메뉴의 원격 branch 추적에서 다른 원격 branch를 고르거나 추적을 해제하세요.': 'The remote branch this branch was tracking no longer exists (deleted or renamed on the remote). In the branch right-click menu, under Track remote branch, pick another remote branch or stop tracking.',
+    '만든 뒤 {remote} 에 push': 'Push to {remote} after creating',
   },
   ja: {
     '취소': 'キャンセル',
@@ -273,7 +273,6 @@ export default {
     '명시된 commit': '指定した commit',
     'commit 해시, branch': 'commit ハッシュ、branch',
     '메시지 (선택, 입력하면 주석 tag)': 'メッセージ (任意、入力すると注釈付き tag)',
-    '만든 뒤 origin 에 push': '作成後に origin へ push',
     '변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.': '{n} 件の変更を破棄しますか？元に戻せません。',
     '새 파일 {n}개는 삭제됩니다.': '新規ファイル {n} 件は削除されます。',
     '변경 {n}개 폐기': '{n} 件の変更を破棄しました',
@@ -453,6 +452,7 @@ export default {
     '{n}개 선택': '{n} 個選択',
     '아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.': 'まだ commit が 1 つもないリポジトリではできない操作です。先に最初の commit を作ってください。',
     '추적하던 원격 branch가 없습니다 (원격에서 지워졌거나 이름이 바뀜). branch 우클릭 메뉴의 원격 branch 추적에서 다른 원격 branch를 고르거나 추적을 해제하세요.': '追跡していたリモート branch がありません (リモートで削除または名前変更)。branch の右クリックメニューの「リモート branch を追跡」で別のリモート branch を選ぶか、追跡を解除してください。',
+    '만든 뒤 {remote} 에 push': '作成後に {remote} へ push',
   },
   zh: {
     '취소': '取消',
@@ -495,7 +495,6 @@ export default {
     '명시된 commit': '指定的 commit',
     'commit 해시, branch': 'commit 哈希，branch',
     '메시지 (선택, 입력하면 주석 tag)': '消息 (可选，填写后创建附注 tag)',
-    '만든 뒤 origin 에 push': '创建后 push 到 origin',
     '변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.': '要丢弃 {n} 个更改吗？此操作无法撤销。',
     '새 파일 {n}개는 삭제됩니다.': '{n} 个新文件将被删除。',
     '변경 {n}개 폐기': '已丢弃 {n} 个更改',
@@ -675,5 +674,6 @@ export default {
     '{n}개 선택': '选择 {n} 个',
     '아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.': '在还没有任何 commit 的仓库中无法执行此操作。请先创建第一个 commit。',
     '추적하던 원격 branch가 없습니다 (원격에서 지워졌거나 이름이 바뀜). branch 우클릭 메뉴의 원격 branch 추적에서 다른 원격 branch를 고르거나 추적을 해제하세요.': '所跟踪的远程 branch 已不存在（在远程被删除或重命名）。请在 branch 右键菜单的“跟踪远程 branch”中选择其他远程 branch，或取消跟踪。',
+    '만든 뒤 {remote} 에 push': '创建后 push 到 {remote}',
   },
 } satisfies LocalePart;

@@ -754,7 +754,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: isCur || !branch, onClick: () => doRebase(ref) },
         { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: branch || 'HEAD', target: ref }) },
         { sep: true },
-        fetchItem(r?.remote ?? rail.names[0] ?? 'origin'),
+        { ...fetchItem(r?.remote ?? rail.names[0] ?? 'origin'), disabled: !rail.names.length }, // 등록된 원격이 없으면 받아 올 곳이 없음
         { label: up ? t('pull {upstream} (추적됨)', { upstream: up }) : t('pull (추적 중인 원격 없음)'), disabled: !up || !isCur, onClick: doPull },
         { label: up ? t('{upstream} 로 push (추적됨)', { upstream: up }) : t('push (추적 중인 원격 없음)'), disabled: !up, onClick: () => { if (r && confirm(t('{name} → {upstream} 로 push 할까요?\n\ngit push {remote} {name}:{branch}', { name, upstream: up, remote: r.remote, branch: r.branch }))) doPush(pushArgs(name, { kind: 'pick', remoteBranch: up }, r.remote, tags)); } },
         { label: t('push…'), onClick: () => setPushFor(name) },
@@ -825,7 +825,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { sep: true },
         fetchItem(rn),
         { sep: true },
-        { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, onClick: () => { if (confirm(t("원격 서버에서 '{name}' branch를 삭제할까요?\n다른 사람에게도 바로 반영되며 되돌리기 어렵습니다.\n\ngit push {remote} --delete {branch}", { name, remote: rn, branch: rb }))) exec(['push', rn, '--delete', rb], t('{name} 삭제', { name })); } },
+        { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, onClick: () => { if (confirm(t("원격 서버에서 '{name}' branch를 삭제할까요?\n다른 사람에게도 바로 반영되며 되돌리기 어렵습니다.\n\ngit push {remote} --delete {branch}", { name, remote: rn, branch: `refs/heads/${rb}` }))) exec(['push', rn, '--delete', `refs/heads/${rb}`], t('{name} 삭제', { name })); } },
       ];
     }
     setMenu({ x: e.clientX, y: e.clientY, items });
@@ -1256,7 +1256,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       {repo && dlg?.k === 'merge' && (
         <MergeDialog repo={repo} branch={branch} locals={rail.local.map((l) => l.name)} remotes={rail.remote} tags={tags} initial={dlg.src} exec={exec} done={done} onClose={closeDlg} />
       )}
-      {repo && dlg?.k === 'tag' && <TagDialog startHash={dlg.at ?? selectedHash ?? ''} locals={rail.local.map((l) => l.name)} exec={exec} onClose={closeDlg} />}
+      {repo && dlg?.k === 'tag' && <TagDialog startHash={dlg.at ?? selectedHash ?? ''} locals={rail.local.map((l) => l.name)} remote={rail.names[0] ?? ''} exec={exec} onClose={closeDlg} />}
       {repo && dlg?.k === 'discard' && <DiscardDialog entries={discardEntries} onDiscard={discardRun} onClose={closeDlg} />}
       {repo && dlg?.k === 'pull' && curTrack?.upstream && (
         <PullDialog upstream={curTrack.upstream} ahead={curTrack.track.ahead} behind={curTrack.track.behind} onClose={closeDlg}

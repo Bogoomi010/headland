@@ -111,7 +111,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
     }
     const byRemote = new Map<string, string[]>();
     for (const rb of rem) { const { remote, branch: b } = splitRemote(rb); byRemote.set(remote, [...(byRemote.get(remote) ?? []), b]); }
-    for (const [remote, bs] of byRemote) ok = (await exec(['push', remote, '--delete', ...bs], t('원격 branch {n}개 삭제', { n: bs.length }))) && ok;
+    for (const [remote, bs] of byRemote) ok = (await exec(['push', remote, '--delete', ...bs.map((b) => `refs/heads/${b}`)], t('원격 branch {n}개 삭제', { n: bs.length }))) && ok; // refs/heads/: 원격에 이름이 같은 tag 가 있어도 branch 만 지움
     if (ok) await done(t('branch {n}개 삭제', { n: loc.length + rem.length }));
     else await done('');
     setBusy(false);

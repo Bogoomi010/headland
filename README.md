@@ -89,7 +89,7 @@
   - worktree 구역: worktree 가 둘 이상인 저장소에만 지도의 넷째 구역으로 나옴(`git worktree list --porcelain`, 두 화면 공통). 줄마다 폴더 이름과 거기서 checkout 중인 branch(HEAD 분리면 짧은 해시), 지금 연 폴더에는 "현재", 폴더가 없어진 것에는 "폴더 없음". 클릭은 그 branch 의 commit 으로 이동, 더블클릭은 그 폴더를 저장소로 엶. 우클릭 메뉴: worktree 열기, 탐색기에서 보기, 경로 복사, worktree 제거(`git worktree remove`. commit 하지 않은 변경이나 추적하지 않는 파일이 있어 git 이 거부하면 한 번 더 묻고 `--force`. 주 worktree 와 지금 연 폴더는 꺼짐. 제거한 폴더는 열린 저장소 목록에서도 빠짐), 폴더가 없어진 것은 기록 정리(`git worktree prune`)
   - 새 worktree(`WorktreeDialog`): 로컬 branch 우클릭 메뉴의 "새 worktree 로 열기…" (현재 branch 와 이미 다른 worktree 에서 checkout 중인 branch 는 꺼짐). 저장 위치(기본은 지금 저장소 폴더의 상위 폴더)와 폴더 이름(기본 `<저장소 이름>-<branch>`)을 정하면 `git worktree add <폴더> <branch>` 를 실행하고 그 폴더를 저장소로 엶. 새 branch 로 만들려면 먼저 branch 창에서 checkout 을 끄고 branch 를 만든 뒤 이 메뉴를 씀
   - 우클릭 메뉴(로컬): 체크아웃, 이 브랜치에서 새 브랜치(브랜치 창이 기준을 채운 채로 열림, 추적 설정 없음), 현재 브랜치로 병합, 재배치(rebase, 충돌 시 취소 제안), Fetch, 가져오기, 푸시하기(추적됨), 푸시 하기…, 원격 브랜치 추적(하위 메뉴, 추적 해제. 추적하던 원격 branch 가 지워졌을 때도 해제할 수 있음), 이름 변경, 삭제(병합 안 됐으면 강제 삭제 재확인. 여러 개를 지울 때는 거부된 branch 만 다시 지움). tag 와 이름이 같은 branch 도 그대로 다룸. 현재 브랜치는 체크아웃, 병합, 재배치, 삭제 비활성
-  - 우클릭 메뉴(원격): 추적 로컬 브랜치로 체크아웃, 이 브랜치에서 새 브랜치, 병합, 재배치, Fetch, 원격 서버에서 삭제
+  - 우클릭 메뉴(원격): 추적 로컬 브랜치로 체크아웃, 이 브랜치에서 새 브랜치, 병합, 재배치, Fetch, 원격 서버에서 삭제(`git push <원격> --delete refs/heads/<이름>`. 원격에 이름이 같은 tag 가 있어도 branch 만 지움)
   - 원격: 최상위 폴더 = 원격 이름(`origin`)
   - 태그: 전체 표시, 접두어 폴더로 묶음
     - 클릭: 그 commit 으로 이동. 불러온 범위 밖이면 지금 보기와 같은 순서로 위치를 세어(`git log --format=%H`) 필요한 만큼 한 번에 불러온 뒤 이동, 1000개 넘게 더 불러와야 하면 먼저 물음(불러온 수는 저장소를 바꿀 때까지 남음). "현재 branch" 보기에서 닿지 않는 tag 는 안내만
@@ -124,7 +124,7 @@
   - 아이콘: `src/ui/icons.tsx` 인라인 SVG (16 격자, currentColor)
   - 브랜치 창: 새 브랜치(작업 사본 부모 / 명시된 커밋 — 그래프 선택 커밋 자동 채움, 새 브랜치 체크아웃), 브랜치 삭제(로컬, 원격 다중 선택, 강제 삭제, 현재 브랜치 제외. 추적하던 원격 branch 가 서버에서 지워진 로컬 branch 에는 "원격 삭제됨" 표시가 붙고, 그런 branch 가 있으면 목록 위의 버튼으로 한 번에 고름)
   - 병합: 로컬, 원격 브랜치를 현재 브랜치로, `--no-ff` 선택, commit 하나로 합쳐 가져오기(`--squash`: merge commit 없이 가져올 branch 의 변경 전체를 stage 만 함. 직접 commit 하면 commit 하나가 됨. git 이 준비해 둔 메시지(가져온 commit 들의 목록, `.git/SQUASH_MSG`)를 빈 commit 메시지 칸에 채워 줌. `--no-ff` 와 함께 쓸 수 없어 켜면 그 체크가 잠김. 합쳐 가져오다 충돌하면 취소는 `reset --merge`), 충돌 시 병합 취소(`merge --abort`) 버튼
-  - 태그: HEAD 또는 명시된 커밋, 메시지 입력 시 주석 태그, 만든 뒤 origin push 선택
+  - 태그: HEAD 또는 명시된 커밋, 메시지 입력 시 주석 태그, 만든 뒤 원격에 push 선택(등록된 첫 원격. 원격이 없으면 이 선택이 나오지 않음)
   - reflog(`ReflogDialog`, 심플 화면은 더 보기 메뉴): HEAD 가 거쳐 온 기록을 최근 300개까지 보여 줌(`git log -g --date=unix`). 줄마다 번호(`HEAD@{n}` 의 n), 한 일(`reset: moving to …`, `commit (amend): …` 등), 그때, 짧은 해시. reset, rebase, amend 로 branch 에서 빠진 commit 도 여기에 남아 있어, 줄을 고르고 "여기에서 새 branch…" 를 누르면 그 commit 에서 새 branch 창이 열려 되살릴 수 있음. SHA 복사, 히스토리에서 보기(지금 불려 온 commit 일 때만)
   - 폐기: 변경 파일 선택 → HEAD 상태로 되돌림. 추적 안 된 파일, 스테이징된 새 파일은 디스크에서 삭제(표시, 확인)
   - 무시 목록: 무시 파일을 앱 안에서 고치고 저장 (`IgnoreDialog`). 넣고 뺀 것은 저장을 눌러야 파일에 씀. 규칙 줄은 × 나 우클릭 메뉴(목록에서 제거, 추적 중지)로 빼고, 아래 후보 줄은 + 나 우클릭 메뉴(이 항목, 폴더 전체, 같은 확장자)로 넣음
