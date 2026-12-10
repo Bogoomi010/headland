@@ -961,7 +961,9 @@ fn pick_patch(diff: &[u8], picked: &std::collections::HashSet<usize>, total: usi
     Ok(out)
 }
 
-fn apply_lines(repo: &str, file: &str, staged: bool, picked: Vec<usize>, total: usize) -> Result<(), String> {
+/// discard = true: 작업 폴더 쪽 diff 에서 고른 줄만 작업 폴더에서 되돌림 (index 는 그대로). 작업 폴더에는 추가 줄이 모두 들어 있으므로 unstage 와 같은 패치를 --cached 없이 거꾸로 적용.
+// ponytail: 지운 파일의 일부 줄만 폐기하면(파일이 없어 고칠 데가 없음) git apply 가 거부함 (오류로 알림). 전부 고르면 파일이 되살아남
+fn apply_lines(repo: &str, file: &str, staged: bool, discard: bool, picked: Vec<usize>, total: usize) -> Result<(), String> {
     repo_file(repo, file)?;
     let run = |e: std::io::Error| format!("git 실행 실패: {e}");
     let mut args = vec!["diff"];
@@ -970,9 +972,13 @@ fn apply_lines(repo: &str, file: &str, staged: bool, picked: Vec<usize>, total: 
     }
     args.extend(["--", file]);
     let diff = git_in(repo, &args).output().map_err(run)?.stdout;
-    let patch = pick_patch(&diff, &picked.into_iter().collect(), total, staged)?;
-    let mut cmd = git_in(repo, ["apply", "--cached", "--whitespace=nowarn"]);
-    if staged {
+    let reverse = staged || discard;
+    let patch = pick_patch(&diff, &picked.into_iter().collect(), total, reverse)?;
+    let mut cmd = git_in(repo, ["apply", "--whitespace=nowarn"]);
+    if !discard {
+        cmd.arg("--cached");
+    }
+    if reverse {
         cmd.arg("--reverse");
     }
     let mut child = cmd.arg("-").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(run)?;
@@ -984,7 +990,13 @@ fn apply_lines(repo: &str, file: &str, staged: bool, picked: Vec<usize>, total: 
 /// 코드 뷰에서 고른 줄만 stage(staged = false) 하거나 unstage(staged = true).
 #[tauri::command]
 async fn stage_lines(repo: String, file: String, staged: bool, picked: Vec<usize>, total: usize) -> Result<(), String> {
-    blocking(move || apply_lines(&repo, &file, staged, picked, total)).await
+    blocking(move || apply_lines(&repo, &file, staged, false, picked, total)).await
+}
+
+/// 코드 뷰에서 고른 줄의 변경만 작업 폴더에서 폐기 (stage 하지 않은 변경만).
+#[tauri::command]
+async fn discard_lines(repo: String, file: String, picked: Vec<usize>, total: usize) -> Result<(), String> {
+    blocking(move || apply_lines(&repo, &file, false, true, picked, total)).await
 }
 
 /// 저장소 안의 파일을 디스크에서 지움 (폴더와 .git 안은 지우지 않음, 이미 없는 파일은 넘어감).
@@ -1026,7 +1038,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, background, set_background, take_install_reset, delete_files, stage_lines, repo_state, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, repo_state, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
@@ -1087,7 +1099,7 @@ mod tests {
             let out = if staged { git(&["diff", "--cached", "--", file]) } else { git(&["diff", "--", file]) };
             let body: Vec<&str> = out.lines().skip_while(|l| !l.starts_with("@@")).collect();
             let picked = want.iter().map(|w| body.iter().position(|l| l == w).unwrap()).collect();
-            apply_lines(&d, file, staged, picked, body.len()).unwrap();
+            apply_lines(&d, file, staged, false, picked, body.len()).unwrap();
         };
         git(&["init", "-q"]);
         git(&["config", "core.autocrlf", "false"]);
@@ -1118,9 +1130,48 @@ mod tests {
         pick("d.txt", false, &["-a", "-c"]);
         assert_eq!(git(&["ls-files", "d.txt"]), "");
         // 그사이 바뀐 diff (줄 수가 다름), 그대로인 줄을 고른 요청은 거부
-        assert!(apply_lines(&d, "f.txt", false, vec![1], 3).is_err());
+        assert!(apply_lines(&d, "f.txt", false, false, vec![1], 3).is_err());
         let total = git(&["diff", "--", "f.txt"]).lines().skip_while(|l| !l.starts_with("@@")).count();
-        assert!(apply_lines(&d, "f.txt", false, vec![1], total).is_err());
+        assert!(apply_lines(&d, "f.txt", false, false, vec![1], total).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn discard_lines_with_real_git() {
+        let dir = std::env::temp_dir().join(format!("ga_drop_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        let git = |args: &[&str]| {
+            let o = git_in(&d, args).output().unwrap();
+            assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8(o.stdout).unwrap()
+        };
+        let nums = |eol: &str, skip: &[(u32, &str)]| (1..=20).map(|n| skip.iter().find(|s| s.0 == n).map(|s| s.1.to_string()).unwrap_or(n.to_string()) + eol).collect::<String>();
+        let drop = |file: &str, want: &[&str]| {
+            let out = git(&["diff", "--", file]);
+            let body: Vec<&str> = out.lines().skip_while(|l| !l.starts_with("@@")).collect();
+            let picked = want.iter().map(|w| body.iter().position(|l| l == w).unwrap()).collect();
+            apply_lines(&d, file, false, true, picked, body.len()).unwrap();
+        };
+        let read = |file: &str| std::fs::read_to_string(dir.join(file)).unwrap();
+        git(&["init", "-q"]);
+        // Windows 의 흔한 설정: 저장소에는 LF, 작업 폴더에는 CRLF
+        git(&["config", "core.autocrlf", "true"]);
+        std::fs::write(dir.join("f.txt"), nums("\r\n", &[])).unwrap();
+        git(&["add", "."]);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"]);
+        std::fs::write(dir.join("f.txt"), nums("\r\n", &[(2, "two"), (15, "fifteen")])).unwrap();
+        // 둘째 구간만 폐기: 15 가 돌아오고 첫 구간의 변경과 CRLF 는 그대로. index 는 손대지 않음
+        drop("f.txt", &["-15", "+fifteen"]);
+        assert_eq!(read("f.txt"), nums("\r\n", &[(2, "two")]));
+        assert_eq!(git(&["diff", "--cached", "--name-only"]), "");
+        // 첫 구간에서 추가 줄만 폐기: 지운 줄(2)은 지운 채로 남고 two 만 빠짐
+        drop("f.txt", &["+two"]);
+        assert_eq!(read("f.txt"), nums("\r\n", &[(2, "")]).replacen("\r\n\r\n", "\r\n", 1));
+        // 남은 삭제 줄까지 폐기하면 변경이 없어짐
+        drop("f.txt", &["-2"]);
+        assert_eq!(git(&["status", "--porcelain"]), "");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

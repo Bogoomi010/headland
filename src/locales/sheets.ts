@@ -107,6 +107,8 @@ export default {
     'commit 수정': 'Amend commit',
     '새 commit을 만들지 않고 마지막 commit에 stage한 변경과 메시지를 덮어씁니다 (git commit --amend)': 'Replaces the last commit with the staged changes and this message instead of creating a new one (git commit --amend)',
     '다른 worktree 에서 checkout 중: {path}': 'Checked out in another worktree: {path}',
+    'hunk 폐기': 'Discard hunk',
+    '선택한 줄 폐기 ({n})': 'Discard selected lines ({n})',
   },
   ja: {
     '적용': '適用',
@@ -207,6 +209,8 @@ export default {
     'commit 수정': 'commit を修正',
     '새 commit을 만들지 않고 마지막 commit에 stage한 변경과 메시지를 덮어씁니다 (git commit --amend)': '新しい commit を作らず、直前の commit を stage した変更とメッセージで置き換えます (git commit --amend)',
     '다른 worktree 에서 checkout 중: {path}': '別の worktree で checkout 中: {path}',
+    'hunk 폐기': 'hunk を破棄',
+    '선택한 줄 폐기 ({n})': '選択した行を破棄 ({n})',
   },
   zh: {
     '적용': '应用',
@@ -307,5 +311,7 @@ export default {
     'commit 수정': '修改 commit',
     '새 commit을 만들지 않고 마지막 commit에 stage한 변경과 메시지를 덮어씁니다 (git commit --amend)': '不创建新的 commit，而是用已 stage 的更改和消息替换上一个 commit (git commit --amend)',
     '다른 worktree 에서 checkout 중: {path}': '已在另一个 worktree 中 checkout：{path}',
+    'hunk 폐기': '丢弃 hunk',
+    '선택한 줄 폐기 ({n})': '丢弃所选行 ({n})',
   },
 } satisfies LocalePart;

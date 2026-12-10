@@ -104,7 +104,7 @@ type Props = {
   preview?: { kind: PreviewKind; srcs: Src[]; onError: (e: unknown) => string }; // 그림, HTML, PDF 미리보기
   modal?: boolean; // 심플 화면: 옆에 붙는 패널이 아니라 감싼 자리를 가득 채움 (너비 조절 없음)
   icon?: ReactNode; // 머리 줄 맨 앞 (모달에서는 배지 대신 파일 상태 아이콘)
-  onPick?: (picked: number[], total: number) => void; // 부분 stage(staged 이면 unstage): 고른 줄의 번호(rows 기준)와 전체 줄 수
+  onPick?: (picked: number[], total: number, drop?: boolean) => void; // 부분 stage(staged 이면 unstage): 고른 줄의 번호(rows 기준)와 전체 줄 수. drop = stage 대신 그 줄의 변경을 폐기 (stage 안 된 쪽에서만)
 };
 
 // 심플 화면의 코드 뷰: 창 전체를 덮는 모달. 어두운 바깥을 누르거나 Esc 로 닫음
@@ -166,9 +166,16 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
     const idx: number[] = [];
     for (let k = h + 1; k < rows!.length && rows![k].t !== 'hunk'; k++) if (changed(k)) idx.push(k);
     return (
-      <button type="button" onClick={() => onPick!(idx, rows!.length)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-ink transition-colors hover:bg-brand-subtle">
-        {staged ? t('unstage hunk') : t('stage hunk')}
-      </button>
+      <>
+        <button type="button" onClick={() => onPick!(idx, rows!.length)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-ink transition-colors hover:bg-brand-subtle">
+          {staged ? t('unstage hunk') : t('stage hunk')}
+        </button>
+        {!staged && (
+          <button type="button" onClick={() => onPick!(idx, rows!.length, true)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-danger transition-colors hover:bg-danger-subtle">
+            {t('hunk 폐기')}
+          </button>
+        )}
+      </>
     );
   };
   // 쓸 수 있는 최대 폭: 이 패널의 오른쪽 끝(= 붙어 있는 시트나 상세 패널의 왼쪽 끝) - 왼쪽 여백
@@ -203,6 +210,11 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
         {!showPreview && rows && pick.size > 0 && (
           <Button size="xs" variant="primary" className="flex-none" onClick={() => onPick!([...pick].sort((a, b) => a - b), rows.length)}>
             {staged ? t('선택한 줄 unstage ({n})', { n: pick.size }) : t('선택한 줄 stage ({n})', { n: pick.size })}
+          </Button>
+        )}
+        {!showPreview && rows && pick.size > 0 && !staged && (
+          <Button size="xs" className="flex-none text-danger" onClick={() => onPick!([...pick].sort((a, b) => a - b), rows.length, true)}>
+            {t('선택한 줄 폐기 ({n})', { n: pick.size })}
           </Button>
         )}
         <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>

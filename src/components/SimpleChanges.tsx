@@ -43,7 +43,7 @@ type Props = {
   onStash: (es: Entry[]) => void; // 고른 파일만 stash
   onBlame: (file: string) => void; // 줄마다 마지막으로 고친 commit 보기
   resolveMenu: (file: string) => MenuItem[]; // 충돌 파일이면 한쪽 내용으로 정하는 메뉴 (아니면 빈 목록)
-  onLines: (file: string, staged: boolean, picked: number[], total: number) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
+  onLines: (file: string, staged: boolean, picked: number[], total: number, drop?: boolean) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
 };
 
 export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, amend, canAmend, onAmend, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, onStash, onBlame, resolveMenu, onLines }: Props) {
@@ -250,7 +250,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           ]}
         />
       )}
-      {cur && <DiffModal file={cur.e.file} staged={side} data={diff} icon={<StatusIcon code={cur.e.code} label={statusLabel(cur.e.code)} />} onClose={() => setOpen(null)} onPick={cur.e.untracked ? undefined : (picked, total) => onLines(cur.e.file, side, picked, total)} />}
+      {cur && <DiffModal file={cur.e.file} staged={side} data={diff} icon={<StatusIcon code={cur.e.code} label={statusLabel(cur.e.code)} />} onClose={() => setOpen(null)} onPick={cur.e.untracked ? undefined : (picked, total, drop) => onLines(cur.e.file, side, picked, total, drop)} />}
     </>
   );
 }

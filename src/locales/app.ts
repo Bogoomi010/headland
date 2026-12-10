@@ -168,6 +168,7 @@ export default {
     '{file} 되돌림': '{file} restored',
     '현재 branch와 {name} 비교': 'Compare current branch with {name}',
     'worktree 열기 ({path})': 'Open worktree ({path})',
+    "'{path}' 에서 고른 줄 {n}개의 변경을 폐기할까요?\n되돌릴 수 없습니다.": "Discard the changes on the {n} selected lines in '{path}'?\nThis cannot be undone.",
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -335,6 +336,7 @@ export default {
     '{file} 되돌림': '{file} を戻しました',
     '현재 branch와 {name} 비교': '現在の branch と {name} を比較',
     'worktree 열기 ({path})': 'worktree を開く ({path})',
+    "'{path}' 에서 고른 줄 {n}개의 변경을 폐기할까요?\n되돌릴 수 없습니다.": '「{path}」で選んだ {n} 行の変更を破棄しますか？\n元に戻せません。',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -502,5 +504,6 @@ export default {
     '{file} 되돌림': '已恢复 {file}',
     '현재 branch와 {name} 비교': '比较当前 branch 与 {name}',
     'worktree 열기 ({path})': '打开 worktree ({path})',
+    "'{path}' 에서 고른 줄 {n}개의 변경을 폐기할까요?\n되돌릴 수 없습니다.": '要丢弃“{path}”中所选 {n} 行的更改吗？\n此操作无法撤销。',
   },
 } satisfies LocalePart;

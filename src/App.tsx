@@ -539,10 +539,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const call = (cmd: string, what: string, args: Record<string, string>) =>
     invoke(cmd, { repo, ...args }).then(() => true, (err) => { setStatus(t('{what} 실패: {err}', { what, err: String(err) }), true); return false; });
   // 코드 뷰에서 고른 줄이나 hunk 만 stage(staged = false) 또는 unstage. 패치는 Rust 가 git diff 원본에서 만듦
-  const pickLines = (file: string, staged: boolean, picked: number[], total: number) =>
-    invoke('stage_lines', { repo, file, staged, picked, total })
-      .catch((err) => setStatus(t('{what} 실패: {err}', { what: staged ? t('unstage') : t('stage'), err: String(err) }), true))
+  // drop: stage 하지 않은 쪽에서 고른 줄의 변경을 작업 폴더에서 폐기 (되돌릴 수 없어 먼저 물음)
+  const pickLines = (file: string, staged: boolean, picked: number[], total: number, drop = false) => {
+    if (drop && !confirm(t("'{path}' 에서 고른 줄 {n}개의 변경을 폐기할까요?\n되돌릴 수 없습니다.", { path: file, n: picked.length }))) return;
+    invoke(drop ? 'discard_lines' : 'stage_lines', drop ? { repo, file, picked, total } : { repo, file, staged, picked, total })
+      .catch((err) => setStatus(t('{what} 실패: {err}', { what: drop ? t('폐기') : staged ? t('unstage') : t('stage'), err: String(err) }), true))
       .then(loadChanges);
+  };
   const copy = (text: string, okMsg: string) => navigator.clipboard.writeText(text).then(() => setStatus(okMsg), () => setStatus(t('경로 복사 실패'), true));
   const list = (xs: string[]) => xs.slice(0, 12).join('\n') + (xs.length > 12 ? '\n' + t('… 외 {n}개', { n: xs.length - 12 }) : '');
   // 같은 파일이 두 번 들어오면(일부만 stage 된 파일) 앞의 것 하나만
