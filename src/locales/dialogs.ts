@@ -212,6 +212,9 @@ export default {
     '{src} 의 변경을 stage했습니다. 변경에서 확인한 뒤 commit하세요.': 'Changes from {src} are staged. Review them under Changes, then commit.',
     'merge commit을 만들지 않습니다. 가져올 branch의 변경 전체가 stage된 채로 남고, 직접 commit하면 commit 하나가 됩니다.': 'No merge commit is created. All changes from the source branch stay staged, and committing them yourself makes a single commit.',
     'commit 하나로 합쳐 가져오기 (--squash)': 'Bring in as a single commit (--squash)',
+    '이전에 보던 판으로: {rev}': 'Back to the previous view: {rev}',
+    '← 뒤로': '← Back',
+    '이 commit 직전의 내용으로 blame': 'Blame as of just before this commit',
   },
   ja: {
     '취소': 'キャンセル',
@@ -415,6 +418,9 @@ export default {
     '{src} 의 변경을 stage했습니다. 변경에서 확인한 뒤 commit하세요.': '{src} の変更を stage しました。変更で確認してから commit してください。',
     'merge commit을 만들지 않습니다. 가져올 branch의 변경 전체가 stage된 채로 남고, 직접 commit하면 commit 하나가 됩니다.': 'merge commit は作成しません。取り込む branch の変更全体が stage されたまま残り、自分で commit すると 1 つの commit になります。',
     'commit 하나로 합쳐 가져오기 (--squash)': '1 つの commit にまとめて取り込む (--squash)',
+    '이전에 보던 판으로: {rev}': '前に見ていた版へ: {rev}',
+    '← 뒤로': '← 戻る',
+    '이 commit 직전의 내용으로 blame': 'この commit の直前の内容で blame',
   },
   zh: {
     '취소': '取消',
@@ -618,5 +624,8 @@ export default {
     '{src} 의 변경을 stage했습니다. 변경에서 확인한 뒤 commit하세요.': '已将 {src} 的更改 stage。请在更改中确认后 commit。',
     'merge commit을 만들지 않습니다. 가져올 branch의 변경 전체가 stage된 채로 남고, 직접 commit하면 commit 하나가 됩니다.': '不会创建 merge commit。来源 branch 的全部更改保持 stage 状态，自行 commit 后成为一个 commit。',
     'commit 하나로 합쳐 가져오기 (--squash)': '合并为一个 commit 引入 (--squash)',
+    '이전에 보던 판으로: {rev}': '返回之前查看的版本：{rev}',
+    '← 뒤로': '← 返回',
+    '이 commit 직전의 내용으로 blame': '以此 commit 之前的内容 blame',
   },
 } satisfies LocalePart;
