@@ -399,13 +399,17 @@ fn retarget_local_author(repo: &str, old: [&str; 2], new: Option<[&str; 2]>) -> 
         return Ok(false);
     }
     let keys = ["user.name", "user.email"];
-    if keys.map(|k| config_get(repo, &["--local"], k)) != old {
+    // 저장소 값이 하나라도 있고, 실제로 쓰이는 작성자(저장소 값, 없으면 전역 값)가 old 인 저장소.
+    // 이름이나 이메일 하나만 저장소에 둔 경우도 포함: 화면의 작성자 줄은 실제로 쓰이는 짝이라, 저장소 값끼리만 견주면 수정, 삭제가 말없이 아무 일도 안 함
+    let local = keys.map(|k| config_get(repo, &["--local"], k));
+    if local.iter().all(|v| v.is_empty()) || effective_author(repo).is_none_or(|e| e != old) {
         return Ok(false);
     }
     for (i, key) in keys.iter().enumerate() {
         match new {
-            Some(v) => finish(git_in(repo, ["config", "--local", key, v[i]]))?,
-            None => finish(git_in(repo, ["config", "--local", "--unset-all", key]))?,
+            Some(v) => drop(finish(git_in(repo, ["config", "--local", key, v[i]]))?),
+            None if !local[i].is_empty() => drop(finish(git_in(repo, ["config", "--local", "--unset-all", key]))?),
+            None => {}
         };
     }
     Ok(true)
@@ -786,11 +790,12 @@ enum Kind {
     Worktree,
 }
 
-/// 변경된 경로를 분류. 무시할 경로(objects, logs, hooks, info, *.lock, node_modules)는 None.
+/// 변경된 경로를 분류. 무시할 경로(objects, logs, hooks, info, fsmonitor--daemon, *.lock, node_modules)는 None.
+/// fsmonitor--daemon: git 의 내장 fsmonitor(core.fsmonitor=true)가 status, diff 마다 cookies 파일을 만들었다 지움. 변경으로 보면 새로고침이 새로고침을 불러 끝없이 돎
 fn classify(git_dir: &Path, work_dir: &Path, p: &Path) -> Option<Kind> {
     if let Ok(rel) = p.strip_prefix(git_dir) {
         let first = rel.components().next().and_then(|c| c.as_os_str().to_str()).unwrap_or("");
-        if matches!(first, "objects" | "logs" | "hooks" | "info") {
+        if matches!(first, "objects" | "logs" | "hooks" | "info" | "fsmonitor--daemon") {
             return None;
         }
         if p.extension().is_some_and(|e| e == "lock") {
@@ -808,6 +813,27 @@ fn classify(git_dir: &Path, work_dir: &Path, p: &Path) -> Option<Kind> {
 /// 저장소 감시기 상태 (한 번에 하나의 저장소만 감시).
 struct WatchState(Mutex<Option<Debouncer<RecommendedWatcher>>>);
 
+/// 경로의 `..`, `.` 조각을 글자로 정리 (submodule 의 `gitdir: ../.git/modules/x`). 정리하지 않으면 작업 폴더 안의 경로로 보여 감시하지 않게 되고, 감시 이벤트의 경로와도 맞지 않음
+fn tidy(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::CurDir => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// linked worktree 가 본 저장소와 함께 쓰는 git 폴더 (branch, tag, 설정이 여기에 적힘). git 폴더의 `commondir` 파일이 가리킴. 보통 저장소면 None
+fn common_git_dir(git_dir: &Path) -> Option<PathBuf> {
+    let c = PathBuf::from(std::fs::read_to_string(git_dir.join("commondir")).ok()?.trim());
+    Some(tidy(&if c.is_absolute() { c } else { git_dir.join(c) }))
+}
+
 /// `.git` 이 파일(워크트리/서브모듈)이면 `gitdir:` 가 가리키는 폴더를, 폴더면 그대로 반환.
 fn resolve_git_dir(work: &Path) -> PathBuf {
     let dot = work.join(".git");
@@ -815,7 +841,7 @@ fn resolve_git_dir(work: &Path) -> PathBuf {
         if let Ok(s) = std::fs::read_to_string(&dot) {
             if let Some(rest) = s.lines().find_map(|l| l.strip_prefix("gitdir:")) {
                 let g = PathBuf::from(rest.trim());
-                return if g.is_absolute() { g } else { work.join(g) };
+                return if g.is_absolute() { g } else { tidy(&work.join(g)) };
             }
         }
     }
@@ -856,10 +882,16 @@ fn watch_repo(app: tauri::AppHandle, state: tauri::State<WatchState>, path: Stri
     *slot = None;
     let work = PathBuf::from(&path);
     let git_dir = resolve_git_dir(&work);
-    let (w, g, emitted) = (work.clone(), git_dir.clone(), path.clone());
+    let common = common_git_dir(&git_dir);
+    let (w, g, cm, emitted) = (work.clone(), git_dir.clone(), common.clone(), path.clone());
+    // 본 저장소의 git 폴더에서 온 변경: 이 worktree 의 것이 아니면 같은 규칙으로 보되, 다른 worktree 의 폴더(worktrees/…)는 무시
+    let kind_of = move |p: &Path| match &cm {
+        Some(c) if !p.starts_with(&g) && p.starts_with(c) => if p.strip_prefix(c).is_ok_and(|r| r.starts_with("worktrees")) { None } else { classify(c, &w, p) },
+        _ => classify(&g, &w, p),
+    };
     let mut deb = new_debouncer(Duration::from_millis(300), move |res: DebounceEventResult| {
         let Ok(events) = res else { return };
-        let kinds: Vec<Kind> = events.iter().filter_map(|e| classify(&g, &w, &e.path)).collect();
+        let kinds: Vec<Kind> = events.iter().filter_map(|e| kind_of(&e.path)).collect();
         let kind = if kinds.contains(&Kind::Git) {
             "git"
         } else if !kinds.is_empty() {
@@ -871,8 +903,10 @@ fn watch_repo(app: tauri::AppHandle, state: tauri::State<WatchState>, path: Stri
     })
     .map_err(|e| format!("감시 시작 실패: {e}"))?;
     deb.watcher().watch(&work, RecursiveMode::Recursive).map_err(|e| format!("감시 시작 실패: {e}"))?;
-    if !git_dir.starts_with(&work) {
-        deb.watcher().watch(&git_dir, RecursiveMode::Recursive).map_err(|e| format!("감시 시작 실패: {e}"))?;
+    // 작업 폴더 밖의 git 폴더(worktree, submodule)도 감시. linked worktree 는 본 저장소의 git 폴더를 감시(이 worktree 의 git 폴더가 그 안에 있음)
+    let outer = common.unwrap_or(git_dir);
+    if !outer.starts_with(&work) {
+        deb.watcher().watch(&outer, RecursiveMode::Recursive).map_err(|e| format!("감시 시작 실패: {e}"))?;
     }
     *slot = Some(deb);
     Ok(())
@@ -928,6 +962,15 @@ fn set_ui_mode(app: tauri::AppHandle, window: tauri::WebviewWindow, mode: String
     if dock::docked() { return Ok(()); }
     fit_window(&window, mode);
     Ok(())
+}
+
+/// 화면이 dock-open 을 받지 않았음(창이 떠 있었음): 그 저장소를 연 것으로 기억하지 않게 해, 탐색기가 그 안에서 폴더를 옮기면 다시 열게 함
+#[tauri::command]
+fn dock_forget(app: tauri::AppHandle) {
+    #[cfg(windows)]
+    dock::forget(&app);
+    #[cfg(not(windows))]
+    let _ = app;
 }
 
 /// 가로 띠(탐색기 창의 위아래에 붙음)는 낮아서, 목록이나 창이 열려 있는 동안 창을 키움 (App.tsx 가 알림).
@@ -1258,7 +1301,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
@@ -1285,6 +1328,12 @@ mod tests {
         assert_eq!(config_get(&repo, &["--local"], "user.email"), "two@example.com");
         assert_eq!(retarget_local_author(&repo, ["Test Two", "two@example.com"], None), Ok(true));
         assert_eq!(config_get(&repo, &["--local"], "user.name"), "");
+        // 이메일만 저장소에 둔 경우: 실제로 쓰이는 짝(이름은 전역 값)으로 찾아 둘 다 새 값으로 씀
+        finish(git_in(&repo, ["config", "--local", "user.email", "part@example.com"])).unwrap();
+        let eff = effective_author(&repo).unwrap();
+        assert_eq!(retarget_local_author(&repo, [&eff[0], &eff[1]], Some(["Part", "p2@example.com"])), Ok(true));
+        assert_eq!(effective_author(&repo).unwrap(), ["Part", "p2@example.com"]);
+        assert_eq!(retarget_local_author(&repo, ["Part", "p2@example.com"], None), Ok(true));
         assert_eq!(retarget_local_author(&repo, ["", ""], Some(["X", "x@example.com"])), Ok(false)); // 저장소 값이 없는 저장소는 건드리지 않음
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1532,6 +1581,10 @@ mod tests {
         assert_eq!(c(".git/logs/HEAD"), None);
         assert_eq!(c("src/a.ts"), Some(Kind::Worktree));
         assert_eq!(c("node_modules/x/y.js"), None);
+        assert_eq!(c(".git/fsmonitor--daemon/cookies/123-1"), None); // git status 마다 생겼다 지워짐: 변경으로 보면 새로고침이 끝없이 돎
+        // submodule 의 상대 gitdir: 작업 폴더 밖으로 정리됨
+        assert_eq!(tidy(&Path::new("C:/r/sub").join("../.git/modules/sub")), Path::new("C:/r/.git/modules/sub"));
+        assert!(!tidy(&Path::new("C:/r/sub").join("../.git/modules/sub")).starts_with("C:/r/sub"));
     }
 
     #[test]

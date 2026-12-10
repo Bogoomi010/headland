@@ -2,7 +2,7 @@
 // Rust askpass.rs 가 'askpass' 로 질문을 보내고, 답(취소면 null)을 askpass_reply 로 돌려받음. 여러 개면 하나씩 차례로
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
 import Dialog, { fieldCls } from '../ui/Dialog';
 import { t } from '../i18n';
 
@@ -12,12 +12,15 @@ export default function AskpassDialog() {
   const [qs, setQs] = useState<Q[]>([]);
   useEffect(() => {
     const un = listen<Q>('askpass', (e) => setQs((q) => [...q, e.payload]));
-    return () => { un.then((f) => f()).catch(() => { /* 브라우저 미리보기 */ }); };
+    // 메인 창과 저장소 열기 창이 함께 띄움(clone 은 저장소 열기 창에서 함): 한쪽에서 답하면 다른 쪽 것은 닫음
+    const un2 = listen<number>('askpass-done', (e) => setQs((q) => q.filter((x) => x.id !== e.payload)));
+    return () => { for (const u of [un, un2]) u.then((f) => f()).catch(() => { /* 브라우저 미리보기 */ }); };
   }, []);
   const q = qs[0];
   if (!q) return null;
   const done = (answer: string | null) => {
     invoke('askpass_reply', { id: q.id, answer }).catch(() => {});
+    emit('askpass-done', q.id).catch(() => {});
     setQs((x) => x.slice(1));
   };
   return <Ask key={q.id} prompt={q.prompt} onDone={done} />;

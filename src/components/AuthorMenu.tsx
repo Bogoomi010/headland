@@ -71,7 +71,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
         if (asGlobal) await invoke('set_global_identity', a);
         // 전역을 바꾸면 그전 전역 작성자도 목록에 남겨 다시 고를 수 있게 함
         save(uniq([...list, ...(asGlobal && global.name && global.email ? [global] : []), a]));
-        if (asGlobal) onChange();
+        if (asGlobal) onChange(global, a); // 그전 전역 작성자로 보고 있었으면 새 전역 작성자로 옮겨 봄 (그대로 두면 저장소가 모두 가려짐)
       }
       setForm(null);
     } catch (e2) { fail(e2); }

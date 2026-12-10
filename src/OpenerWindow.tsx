@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import StartScreen from './components/StartScreen';
+import AskpassDialog from './components/AskpassDialog';
 import { loadRecent, rootOrInit, saveRecent, samePath } from './lib/repos';
 import { inView, loadView, useRepoAuthors } from './lib/authors';
 import { t, tx } from './i18n';
@@ -49,9 +50,11 @@ export default function OpenerWindow() {
     <div className="flex h-screen flex-col bg-surface text-ink">
       <div data-tauri-drag-region className="flex h-9 flex-none items-center border-b border-line pl-3 select-none">
         <span data-tauri-drag-region className="flex-1 self-stretch font-display text-[12.5px] leading-9 font-semibold">{t('저장소 열기')}</span>
-        <button type="button" title={t('닫기 (Esc)')} aria-label={t('닫기 (Esc)')} onClick={close} className="grid h-9 w-11.5 flex-none place-items-center text-ink transition-colors hover:bg-fill">✕</button>
+        <button type="button" title={t('닫기 (Esc)')} aria-label={t('닫기 (Esc)')} onClick={() => { if (!hold.current) close(); }} className="grid h-9 w-11.5 flex-none place-items-center text-ink transition-colors hover:bg-fill">✕</button>
       </div>
       <StartScreen win recent={recent.filter((p) => inView(authors, view, p))} report={(msg, err) => setNote({ msg: tx(msg), err: !!err })} onOpen={onOpen} onRemoveRecent={onRemoveRecent} onHold={(v) => { hold.current = v; }} />
+      {/* clone 중의 인증 질문(처음 보는 서버, passphrase): 메인 창에도 뜨지만 이 창에 가려지므로 여기에도 띄움 */}
+      <AskpassDialog />
       {note && <div role="status" className={`flex-none border-t border-line px-4 py-2 text-small break-all ${note.err ? 'text-danger' : 'text-gray'}`}>{note.msg}</div>}
     </div>
   );

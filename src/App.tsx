@@ -329,7 +329,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       getCurrentWindow().onFocusChanged(({ payload: on }) => { if (on) emitTo('opener', 'opener-close').catch(() => {}); }),
       listen<string>('opener-open', (e) => { openRepo(e.payload); }),
       // 붙어 있는 탐색기를 따라 여는 것: 창이 떠 있으면 받지 않음 (확인을 기다리는 동작이 다른 저장소에 적용되지 않게, 끌어다 놓기와 같음)
-      listen<string>('dock-open', (e) => { if (!document.querySelector('[role="dialog"]')) openRepo(e.payload); }),
+      listen<string>('dock-open', (e) => { if (!document.querySelector('[role="dialog"]')) openRepo(e.payload); else invoke('dock_forget').catch(() => {}); }), // 받지 않았으면 Rust 쪽 기억을 지워, 그 저장소 안에서 폴더를 옮길 때 다시 열리게
       listen('opener-recent', () => { const r = loadRecent(); live.current.recent = r; setRecentState(r); }),
     ];
     return () => { subs.forEach((s) => s.then((f) => f())); };
@@ -388,7 +388,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     };
     window.addEventListener('focus', onFocus);
     // F5, Ctrl+R: 저장소 새로고침 (main.tsx 가 웹뷰의 '페이지 다시 불러오기' 대신 이 이벤트를 보냄)
-    const onKey = () => { if (live.current.repo) requestRefresh('git'); };
+    // 감시도 다시 시작: 열어 둔 저장소 폴더를 바깥에서 지웠다 다시 만들면 감시가 말없이 끊김
+    const onKey = () => {
+      const r = live.current.repo;
+      if (!r) return;
+      invoke('watch_repo', { path: r }).then(() => { if (live.current.repo === r) setWatching(true); }, () => {});
+      requestRefresh('git');
+    };
     window.addEventListener('ga-refresh', onKey);
     return () => { gone = true; off?.(); window.removeEventListener('focus', onFocus); window.removeEventListener('ga-refresh', onKey); };
   }, [requestRefresh]);
@@ -482,7 +488,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     netBusy.current = true;
     setToast(null);
     setNet({ kind, text: doing });
+    const from = live.current.repo;
     await autoRun.current; // 자동 fetch 가 돌고 있으면 끝난 뒤에 (같은 ref 를 동시에 잠그지 않게)
+    if (live.current.repo !== from) { netBusy.current = false; setNet(null); return false; } // 기다리는 사이 저장소를 바꿨으면 그만둠: 확인한 push 가 다른 저장소에서 실행되지 않게
     const res = await exec(args, ok);
     netBusy.current = false;
     setNet(null);
@@ -1299,7 +1307,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       )}
       {errDlg && <ErrorDialog title={errDlg.title} body={errDlg.body} onClose={closeErr} onSshKey={(h) => { closeErr(); setSshDlg(h); }} />}
       {sshDlg !== null && <SshKeyDialog host={sshDlg} repo={repo} onClose={() => setSshDlg(null)} />}
-      <AskpassDialog />
       {ask && (
         <Dialog title={ask.title} danger submitLabel={ask.label} onClose={() => answer(false)} onSubmit={() => answer(true)}>
           <div className="text-caption whitespace-pre-line text-ink">{ask.text}</div>
@@ -1363,6 +1370,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         />
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />}
+      {/* 인증 창은 맨 뒤에 그림: 같은 z-index 는 나중 것이 위라서, branch 삭제나 tag push 처럼 창을 연 채 도는 작업의 창에 가려지지 않게 */}
+      <AskpassDialog />
     </div>
   );
 }

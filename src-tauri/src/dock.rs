@@ -109,6 +109,11 @@ fn make_ghost(app: &tauri::AppHandle) {
     }
 }
 
+/// 따라 연 저장소 기억을 지움 (명령 dock_forget): 화면이 그 저장소를 열지 않았을 때
+pub fn forget(app: &tauri::AppHandle) {
+    let _ = app.run_on_main_thread(|| drop(ROOT.take()));
+}
+
 /// 가로 띠를 키우거나 되돌림 (명령 dock_room). 세로 패널이거나 붙어 있지 않으면 기억만 하거나 아무 일도 없음.
 pub fn room(app: &tauri::AppHandle, on: bool) {
     let _ = app.run_on_main_thread(move || {

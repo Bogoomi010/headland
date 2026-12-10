@@ -90,7 +90,9 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
 
   const call = (f: (w: Win) => Promise<unknown>) => () => { try { const w = win(); if (w) f(w).catch(() => {}); } catch { /* 무시 */ } };
   // 창 고정: 다른 창들 위에 항상 띄움. 켠 상태는 저장하지 않아 앱을 다시 열면 꺼져 있음
+  // 처음 값은 창에 물음: 제목 표시줄이 다시 만들어져도(언어 변경, 화면 전환, 탐색기 위아래에 붙었다 떨어짐) 창은 고정된 채라 버튼이 어긋나지 않게
   const [pinned, setPinned] = useState(false);
+  useEffect(() => { try { win()?.isAlwaysOnTop().then(setPinned).catch(() => {}); } catch { /* 브라우저 미리보기 */ } }, []);
   const togglePin = () => { const v = !pinned; try { win()?.setAlwaysOnTop(v).then(() => setPinned(v)).catch(() => {}); } catch { /* 브라우저 미리보기 */ } };
   const setDark = (dark: boolean) => { const th: Theme = dark ? 'dark' : 'light'; setTheme(th); applyTheme(th); };
   const lang = getLang();
