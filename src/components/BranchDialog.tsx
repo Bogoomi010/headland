@@ -86,11 +86,13 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
   const rows = [...locals.map((l) => ({ name: l.name, remote: false, gone: l.track.gone })), ...remotes.map((r) => ({ name: r, remote: true, gone: false }))];
   // 추적하던 원격 branch 가 서버에서 지워진 로컬 branch (fetch --prune 뒤에 드러남): 정리 후보라 한 번에 고르게 함
   const gone = rows.filter((r) => r.gone && r.name !== branch).map((r) => r.name);
+  // 고른 것의 키: 로컬과 원격을 가름 (로컬 branch 이름이 `origin/foo` 처럼 원격 branch 와 같을 수 있음)
+  const id = (r: { name: string; remote: boolean }) => (r.remote ? 'r:' : 'l:') + r.name;
   const toggle = (n: string) => setSel((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else x.add(n); return x; });
 
   const submit = async () => {
-    const loc = rows.filter((r) => !r.remote && sel.has(r.name)).map((r) => r.name);
-    const rem = rows.filter((r) => r.remote && sel.has(r.name)).map((r) => r.name);
+    const loc = rows.filter((r) => !r.remote && sel.has(id(r))).map((r) => r.name);
+    const rem = rows.filter((r) => r.remote && sel.has(id(r))).map((r) => r.name);
     if (!loc.length && !rem.length) return setErr(t('지울 branch를 고르세요'));
     const msg = [loc.length && t('로컬 {n}개: {list}', { n: loc.length, list: loc.join(', ') }), rem.length && t('원격 {n}개 (서버에서 삭제): {list}', { n: rem.length, list: rem.join(', ') })].filter(Boolean).join('\n');
     if (!confirm(`${t('branch를 삭제할까요?')}${force ? ` ${t('(강제)')}` : ''}\n\n${msg}${rem.length ? `\n\n${t('원격 branch 삭제는 다른 사람에게도 바로 반영됩니다.')}` : ''}`)) return;
@@ -124,7 +126,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
       {gone.length > 0 && (
         <div className="flex items-center gap-2 text-small text-gray">
           <span className="min-w-0 flex-1">{t('원격 branch가 삭제된 로컬 branch가 {n}개 있습니다. 서버에서 merge가 끝나 지워진 작업일 수 있습니다.', { n: gone.length })}</span>
-          <Button size="xs" className="flex-none" onClick={() => setSel((s) => new Set([...s, ...gone]))}>{t('{n}개 선택', { n: gone.length })}</Button>
+          <Button size="xs" className="flex-none" onClick={() => setSel((s) => new Set([...s, ...gone.map((n) => 'l:' + n)]))}>{t('{n}개 선택', { n: gone.length })}</Button>
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto rounded-btn border border-line">
@@ -133,7 +135,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
           return (
             <label key={(r.remote ? 'r:' : 'l:') + r.name} title={cur ? t('현재 branch는 삭제할 수 없습니다') : r.name}
               className={`flex items-center gap-2 border-b border-line px-2.5 py-1.5 text-caption last:border-b-0 ${cur ? 'opacity-45' : 'cursor-pointer hover:bg-fill'}`}>
-              <input type="checkbox" disabled={cur} checked={sel.has(r.name)} onChange={() => toggle(r.name)} className="accent-(--color-danger)" />
+              <input type="checkbox" disabled={cur} checked={sel.has(id(r))} onChange={() => toggle(id(r))} className="accent-(--color-danger)" />
               <span className="min-w-0 flex-1 truncate text-ink">{r.name}</span>
               {cur && <Badge variant="brand">{t('현재')}</Badge>}
               {r.gone && <Badge variant="neutral" className="flex-none text-silver">{t('원격 삭제됨')}</Badge>}

@@ -17,6 +17,11 @@ export type DiffData =
   | { key: string; kind: 'msg'; text: string }
   | { key: string; kind: 'lines'; rows: DRow[]; note: string; add: number; del: number };
 
+// 새로 읽은 변경 내용이 보던 것과 같으면 보던 것을 그대로 둠: 파일 감시의 새로고침(창을 다시 볼 때, 빌드가 파일을 쓰는 동안)마다
+// 새 배열이 오면 고른 줄이 풀리고 "더 보기"로 펼친 줄이 접힘
+// ponytail: JSON 으로 견줌. 수만 줄짜리 변경을 열어 둔 채 새로고침이 잦아 느려지면 원본 출력을 함께 두고 그것을 견줄 것
+export const keepDiff = (old: DiffData | null, now: DiffData): DiffData => (old && JSON.stringify(old) === JSON.stringify(now) ? old : now);
+
 // 변경 내용 만들기 (변경사항 시트, 스태시 시트 공용). 새 파일은 전체를 추가 줄로
 export function textData(key: string, text: string): DiffData {
   if (text.includes('\0')) return { key, kind: 'msg', text: t('바이너리 파일입니다') };

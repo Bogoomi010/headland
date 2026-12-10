@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { Git } from '../lib/git';
-import { unstageArgs, type Changes, type Entry } from '../lib/changes';
+import { cachedArgs, noPick, unstageArgs, type Changes, type Entry } from '../lib/changes';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import ContextMenu, { type MenuItem } from '../ui/ContextMenu';
@@ -17,7 +17,7 @@ import AmendCheck from '../ui/AmendCheck';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
 import { t } from '../i18n';
 import { statusLabel } from './ChangesSheet';
-import { DiffModal, diffData, textData, type DiffData } from './DiffPanel';
+import { DiffModal, diffData, keepDiff, textData, type DiffData } from './DiffPanel';
 
 type Row = CheckRow;
 const toRows = (staged: boolean, es: Entry[]): Row[] =>
@@ -115,10 +115,10 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
         data = text === null ? { key, kind: 'msg', text: t('내용을 표시할 수 없습니다. 바이너리이거나 UTF-8이 아닌 파일입니다.') } : textData(key, text);
       } else {
         // 충돌 파일은 내 쪽(HEAD) 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임
-        const out = await git(side ? ['diff', '--cached', '--', file] : cur.e.code === 'U' ? ['diff', '--ours', '--', file] : ['diff', '--', file]);
+        const out = await git(side ? cachedArgs(cur.e, file) : cur.e.code === 'U' ? ['diff', '--ours', '--', file] : ['diff', '--', file]);
         if (out !== null) data = diffData(key, out);
       }
-      if (live && data) setDiff(data);
+      if (live && data) { const d = data; setDiff((old) => keepDiff(old, d)); }
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 고른 파일과 그 상태가 바뀔 때만
@@ -128,6 +128,8 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
   // Ctrl+A: 메시지 칸 밖에서는 모든 줄 체크
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // 위에 다른 창(blame, 충돌 해결, 확인이나 오류 창)이 떠 있으면 받지 않음 (코드 뷰는 data-diff-modal 이라 여기서 함께 걸림)
+      if (document.querySelector('[data-diff-modal]') || document.querySelectorAll('[role="dialog"]').length > 1) return;
       if (e.key === 'Escape') { if (sel.size) setSel(new Set()); else onClose(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !open && !(e.target instanceof Element && e.target.closest('textarea, input'))) {
         e.preventDefault();
@@ -251,7 +253,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           ]}
         />
       )}
-      {cur && <DiffModal file={cur.e.file} staged={side} data={diff} icon={<StatusIcon code={cur.e.code} label={statusLabel(cur.e.code)} />} onClose={() => setOpen(null)} onPick={cur.e.untracked || cur.e.code === 'U' ? undefined : (picked, total, drop) => onLines(cur.e.file, side, picked, total, drop)} />}
+      {cur && <DiffModal file={cur.e.file} staged={side} data={diff} icon={<StatusIcon code={cur.e.code} label={statusLabel(cur.e.code)} />} onClose={() => setOpen(null)} onPick={noPick(cur.e, side) ? undefined : (picked, total, drop) => onLines(cur.e.file, side, picked, total, drop)} />}
     </>
   );
 }

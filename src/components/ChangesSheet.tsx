@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { invoke } from '@tauri-apps/api/core';
 import { sortFiles, extOf, type SortKey, type SortState } from '../sort';
 import { lsGet, lsSet, type Git } from '../lib/git';
-import { unstageArgs, type Changes, type Entry, type Stat, type StatMap } from '../lib/changes';
+import { cachedArgs, noPick, unstageArgs, type Changes, type Entry, type Stat, type StatMap } from '../lib/changes';
 import Badge, { type BadgeVariant } from '../ui/Badge';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
@@ -17,7 +17,7 @@ import { useDragWidth } from '../ui/useDragWidth';
 import AmendCheck from '../ui/AmendCheck';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
 import { t, tc, tx } from '../i18n';
-import DiffPanel, { diffData, textData, type DiffData } from './DiffPanel';
+import DiffPanel, { diffData, keepDiff, textData, type DiffData } from './DiffPanel';
 import { previewKind, type Src } from './Preview';
 
 type Sel = { file: string; staged: boolean };
@@ -100,7 +100,7 @@ function FileRow({ e, k, staged, stat, cur, picked, check, onOpen, onDown, onTog
       data-cur={cur}
       data-key={k}
       data-picked={picked || undefined}
-      onClick={onOpen}
+      onClick={(ev) => { if (ev.detail < 2) onOpen(); }} // 더블클릭의 둘째 클릭은 치지 않음: 열었다가 바로 닫힘
       onPointerDown={onDown}
       onContextMenu={(ev) => { ev.preventDefault(); onMenu(ev); }}
       className={`group flex cursor-pointer items-center gap-2 rounded-chip px-2 py-1 transition-colors select-none ${cur ? 'bg-brand-subtle shadow-[inset_2px_0_0_var(--color-brand)]' : picked ? 'bg-brand-subtle/55 shadow-[inset_2px_0_0_color-mix(in_srgb,var(--color-brand)_55%,transparent)]' : 'hover:bg-fill'}`}
@@ -199,10 +199,10 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
           : textData(key, text);
       } else {
         // 충돌 파일은 내 쪽(HEAD) 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임
-        const out = await git(staged ? ['diff', '--cached', '--', file] : entry?.code === 'U' ? ['diff', '--ours', '--', file] : ['diff', '--', file]);
+        const out = await git(staged ? cachedArgs(entry, file) : entry?.code === 'U' ? ['diff', '--ours', '--', file] : ['diff', '--', file]);
         if (out !== null) data = diffData(key, out);
       }
-      if (live && data) setDiff(data);
+      if (live && data) { const d = data; setDiff((old) => keepDiff(old, d)); }
     })();
     return () => { live = false; };
   }, [selKey, changes]);
@@ -214,6 +214,8 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
   // 키보드: ↑/↓ 파일 이동, Esc 는 변경 내용 패널 닫기 → 체크 해제 → 시트 닫기, Ctrl+A 는 메시지 칸 밖에서 모든 줄 체크
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // 위에 다른 창(blame, 충돌 해결, 확인이나 오류 창)이 떠 있으면 받지 않음: 가려진 목록이 Ctrl+A 로 모두 체크되거나 선택이 옮겨 가지 않게
+      if (document.querySelector('[data-diff-modal]') || document.querySelectorAll('[role="dialog"]').length > 1) return;
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(e.target instanceof Element && e.target.closest('textarea, input, select'))) {
         if (!rows.length) return;
         e.preventDefault();
@@ -277,7 +279,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
       title={t('변경사항')}
       onClose={onClose}
       left={sel && <DiffPanel file={sel.file} staged={sel.staged} data={diff} preview={preview} onClose={() => setSel(null)}
-        onPick={/[?U]/.test(rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e.code ?? '?') ? undefined : (picked, total, drop) => onLines(sel.file, sel.staged, picked, total, drop)} />}
+        onPick={noPick(rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e, sel.staged) ? undefined : (picked, total, drop) => onLines(sel.file, sel.staged, picked, total, drop)} />}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div ref={zonesRef} className={`flex-1 overflow-y-auto px-5 pb-4 ${dragging ? 'cursor-grabbing' : ''}`}>

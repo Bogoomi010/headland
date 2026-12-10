@@ -149,7 +149,7 @@ fn open_terminal(path: String) -> Result<(), String> {
 // ponytail: 글자만 봄. 저장소 안의 바로가기 폴더(junction, symlink)를 거쳐 밖으로 나가는 경로는 못 막음. 필요해지면 canonicalize 한 뒤 저장소 경로로 시작하는지 볼 것
 fn repo_file(repo: &str, rel: &str) -> Result<PathBuf, String> {
     let r = Path::new(rel);
-    if repo.trim().is_empty() || rel.is_empty() || rel.contains("..") || rel.contains(':') || r.is_absolute() || rel.starts_with('/') || rel.starts_with('\\') {
+    if repo.trim().is_empty() || rel.is_empty() || rel.split(['/', '\\']).any(|c| c == "..") || rel.contains(':') || r.is_absolute() || rel.starts_with('/') || rel.starts_with('\\') {
         return Err("허용되지 않은 경로".into());
     }
     Ok(Path::new(repo).join(r))
@@ -527,7 +527,7 @@ async fn git_blob(repo: String, rev: String, rel: String) -> Result<tauri::ipc::
 /// 호출마다 고정하는 git 설정.
 /// core.quotepath: 한글 경로 그대로 출력. safe.bareRepository=explicit: 받아 온 저장소 안에 심어 둔 bare 저장소 폴더를 저장소로 열지 않음 (그 안의 config 가 명령을 실행할 수 있음).
 /// 나머지는 사용자 설정이 출력 형식을 바꿔 화면이 읽지 못하게 되는 것: 서명 확인 줄(log.showSignature), 긴 ref 이름(log.decorate=full 이면 %D 가 refs/heads/… 로 나옴), 여러 칸으로 묶인 목록(column.ui=always 면 tag 목록이 한 줄로 나옴), 색 코드(color.*), diff 경로 앞머리(diff.noprefix, diff.mnemonicPrefix. 줄 단위 stage 의 패치도 a/ b/ 를 전제로 함).
-const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "log.decorate=short", "column.ui=never", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false"];
+const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "log.decorate=short", "column.ui=never", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.context=3", "diff.interHunkContext=0"];
 
 /// `--` 뒤 경로를 패턴이 아니라 글자 그대로 보게 함 (안 그러면 `r[1].txt` 를 폐기할 때 `r1.txt` 도 함께 폐기됨).
 /// 경로를 넘기는 호출에만 검: 경로 없는 `stash push -u` 는 이 설정이 있으면 새 파일을 작업 폴더에 남기고, check-ignore 는 실행을 거부함.
@@ -576,7 +576,14 @@ fn decode(bytes: &[u8]) -> String {
     }
     bytes
         .split_inclusive(|&b| b == b'\n')
-        .map(|line| std::str::from_utf8(line).map(str::to_owned).unwrap_or_else(|_| ansi_to_string(line)))
+        .map(|line| {
+            std::str::from_utf8(line).map(str::to_owned).unwrap_or_else(|_| {
+                // 줄바꿈은 떼고 해석: 줄의 마지막 바이트가 2바이트 글자의 앞 바이트로 읽히면(다른 인코딩의 글자) 뒤의 줄바꿈까지 삼켜 다음 줄과 붙고,
+                // 줄 수가 어긋나 그 파일의 줄, hunk 고르기가 모두 실패함
+                let end = line.len() - line.iter().rev().take_while(|&&b| b == b'\n' || b == b'\r').count();
+                ansi_to_string(&line[..end]) + &String::from_utf8_lossy(&line[end..])
+            })
+        })
         .collect()
 }
 
@@ -1286,6 +1293,9 @@ mod tests {
     #[cfg(windows)]
     fn decode_mixed_encodings() {
         assert_eq!(decode("한글 utf8\n".as_bytes()), "한글 utf8\n");
+        // Latin-1 의 é(E9)로 끝나는 줄: 코드 페이지가 무엇이든 줄 수는 그대로여야 함
+        assert_eq!(decode(b"+caf\xE9\r\n+next\n").matches('\n').count(), 2);
+        assert!(decode(b"+caf\xE9\r\n+next\n").contains("\r\n+next\n"));
         // CP949 "한글" = C7 D1 B1 DB. 시스템 코드 페이지가 949 일 때만 의미 있는 검사
         unsafe extern "system" { fn GetACP() -> u32; }
         if unsafe { GetACP() } != 949 { return; }
@@ -1683,6 +1693,8 @@ mod tests {
     fn repo_file_and_gitignore() {
         assert!(repo_file("C:\\r", "src/a.txt").is_ok());
         assert!(repo_file("C:\\r", "../x").is_err());
+        assert!(repo_file("C:\\r", "a/..\\x").is_err());
+        assert!(repo_file("C:\\r", "app/[...slug]/a..b.tsx").is_ok()); // 이름 안의 .. 은 상위 경로가 아님
         assert!(repo_file("C:\\r", "C:\\x").is_err());
         assert!(repo_file("C:\\r", "/x").is_err());
         assert!(repo_file("C:\\r", "C:x").is_err()); // 드라이브 상대 경로

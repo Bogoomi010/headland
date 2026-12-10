@@ -612,11 +612,15 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     invoke(cmd, { repo, ...args }).then(() => true, (err) => { setStatus(t('{what} 실패: {err}', { what, err: String(err) }), true); return false; });
   // 코드 뷰에서 고른 줄이나 hunk 만 stage(staged = false) 또는 unstage. 패치는 Rust 가 git diff 원본에서 만듦
   // drop: stage 하지 않은 쪽에서 고른 줄의 변경을 작업 폴더에서 폐기 (되돌릴 수 없어 먼저 물음)
+  const picking = useRef(false); // 도는 중: 버튼을 거듭 누르면 둘째 호출은 이미 바뀐 내용에 대고 실패함
   const pickLines = (file: string, staged: boolean, picked: number[], total: number, drop = false) => {
+    if (picking.current) return;
     if (drop && !confirm(t("'{path}' 에서 고른 줄 {n}개의 변경을 폐기할까요?\n되돌릴 수 없습니다.", { path: file, n: picked.length }))) return;
+    picking.current = true;
     invoke(drop ? 'discard_lines' : 'stage_lines', drop ? { repo, file, picked, total } : { repo, file, staged, picked, total })
       .catch((err) => setStatus(t('{what} 실패: {err}', { what: drop ? t('폐기') : staged ? t('unstage') : t('stage'), err: String(err) }), true))
-      .then(loadChanges);
+      .then(loadChanges)
+      .finally(() => { picking.current = false; });
   };
   const copy = (text: string, okMsg: string) => navigator.clipboard.writeText(text).then(() => setStatus(okMsg), () => setStatus(t('경로 복사 실패'), true));
   const list = (xs: string[]) => xs.slice(0, 12).join('\n') + (xs.length > 12 ? '\n' + t('… 외 {n}개', { n: xs.length - 12 }) : '');
