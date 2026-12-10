@@ -213,7 +213,7 @@ fn reveal_path(repo: String, rel: String) -> Result<(), String> {
 #[tauri::command]
 fn add_gitignore(repo: String, pattern: String) -> Result<(), String> {
     let pat = pattern.trim();
-    if pat.is_empty() || pat.len() > 300 || pat.contains(['\n', '\r']) || pat.contains("..") {
+    if pat.is_empty() || pat.len() > 300 || pat.contains(['\n', '\r']) || pat.split('/').any(|c| c == "..") {
         return Err("허용되지 않은 무시 패턴".into());
     }
     let file = repo_file(&repo, ".gitignore")?;
@@ -1696,6 +1696,8 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join(".gitignore")).unwrap(), "a.log\n*.rej\n");
         assert!(add_gitignore(d.clone(), "a\nb".into()).is_err());
         assert!(add_gitignore(d.clone(), " ".into()).is_err());
+        assert!(add_gitignore(d.clone(), "../x".into()).is_err());
+        add_gitignore(d.clone(), "a..b.txt".into()).unwrap(); // 이름 안의 .. 은 경로 조각이 아님
         // 편집 창 저장: CRLF 와 BOM 은 원래 파일 그대로, 바깥에서 바뀐 파일은 덮어쓰지 않음
         let file = dir.join(".gitignore");
         let g = ".gitignore".to_string();

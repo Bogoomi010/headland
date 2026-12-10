@@ -64,7 +64,7 @@
     - 멈춘 작업이 있는 동안 막는 것: 다른 merge, rebase, cherry-pick, revert 시작, reset, stash 저장(전체, 고른 파일 모두). git 이 거부하며 내는 문장을 충돌로 읽어 취소를 권하거나(받아들이면 먼저 하던 작업의 해결 내용이 사라짐), reset 과 stash 가 멈춘 작업을 말없이 없애기 때문. rebase 가 멈춘 동안의 commit 버튼도 막고 계속을 안내함(여기서 commit 하면 옮기던 commit 의 작성자와 메시지가 바뀜)
     - 취소를 권하는 때: 이번 명령이 실제로 충돌로 멈췄을 때만(git 출력의 `CONFLICT (`, `Automatic merge failed`, `could not apply`, `could not revert`)
     - 해결한 결과가 지금 내용과 같아 commit 할 것이 없는 cherry-pick, revert 는 계속을 누르면 건너뛰어 마침(`--skip`, 작업 중인 다른 변경은 그대로). 되돌릴 변경이 이미 없는 revert 는 오류 대신 그렇다고 알림
-    - 사용자 git 설정(`rebase.autoStash`, `merge.autoStash`, `pull.autostash`)으로 넣어 둔 변경을 꺼내다 충돌한 경우에도, 변경이 stash 목록에 남아 있다고 알림
+    - 사용자 git 설정(`rebase.autoStash`, `merge.autoStash`, `pull.autostash`)으로 넣어 둔 변경을 꺼내다 충돌한 경우에도, 변경이 stash 목록에 남아 있다고 알림 (merge 창, branch 메뉴의 merge, rebase, pull 모두)
   - 브랜치 지도에서 클릭: 그 커밋으로 이동, 첫 부모 줄기 굵게, 나머지 흐리게 + 행 레인 색 물들이기 1.4초 (상세 패널은 안 열림)
   - 브랜치 지도에서 원격 branch 더블클릭: 원격 branch 이름이 채워진 새 branch 창(기준은 그 원격 branch). 이름을 그대로 두고 만들면 그 원격 branch 를 추적(`--track`), 이름을 바꾸면 추적하지 않음(`--no-track`)
 - 커밋 검색 (Ctrl+F)
