@@ -103,6 +103,9 @@ export default {
     '파일': 'File',
     '더 불러오기': 'Load more',
     '선택: {label} · 조상 {anc} · 자손 {desc}': 'Selected: {label}, ancestors {anc}, descendants {desc}',
+    '마지막 commit 수정 (amend)': 'Amend last commit',
+    'commit 수정': 'Amend commit',
+    '새 commit을 만들지 않고 마지막 commit에 stage한 변경과 메시지를 덮어씁니다 (git commit --amend)': 'Replaces the last commit with the staged changes and this message instead of creating a new one (git commit --amend)',
   },
   ja: {
     '적용': '適用',
@@ -199,6 +202,9 @@ export default {
     '파일': 'ファイル',
     '더 불러오기': 'さらに読み込む',
     '선택: {label} · 조상 {anc} · 자손 {desc}': '選択: {label}、祖先 {anc}、子孫 {desc}',
+    '마지막 commit 수정 (amend)': '直前の commit を修正 (amend)',
+    'commit 수정': 'commit を修正',
+    '새 commit을 만들지 않고 마지막 commit에 stage한 변경과 메시지를 덮어씁니다 (git commit --amend)': '新しい commit を作らず、直前の commit を stage した変更とメッセージで置き換えます (git commit --amend)',
   },
   zh: {
     '적용': '应用',
@@ -295,5 +301,8 @@ export default {
     '파일': '文件',
     '더 불러오기': '加载更多',
     '선택: {label} · 조상 {anc} · 자손 {desc}': '已选：{label}，祖先 {anc}，后代 {desc}',
+    '마지막 commit 수정 (amend)': '修改上一个 commit (amend)',
+    'commit 수정': '修改 commit',
+    '새 commit을 만들지 않고 마지막 commit에 stage한 변경과 메시지를 덮어씁니다 (git commit --amend)': '不创建新的 commit，而是用已 stage 的更改和消息替换上一个 commit (git commit --amend)',
   },
 } satisfies LocalePart;

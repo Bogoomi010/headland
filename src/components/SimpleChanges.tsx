@@ -13,6 +13,7 @@ import PathLabel from '../ui/PathLabel';
 import StatusIcon from '../ui/StatusIcon';
 import { SwapIcon } from '../ui/icons';
 import { useDragWidth } from '../ui/useDragWidth';
+import AmendCheck from '../ui/AmendCheck';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
 import { t } from '../i18n';
 import { statusLabel } from './ChangesSheet';
@@ -30,6 +31,9 @@ type Props = {
   git: Git;
   onReload: () => Promise<void>;
   onCommit: () => void;
+  amend: boolean; // 마지막 commit 수정(amend)으로 commit
+  canAmend: boolean;
+  onAmend: (on: boolean) => void;
   onClose: () => void; // 닫기 요청 (✕, Esc): 받는 쪽이 leaving 을 켜면 아래로 내려간 뒤 onGone
   leaving: boolean;
   onGone: () => void;
@@ -40,13 +44,14 @@ type Props = {
   onLines: (file: string, staged: boolean, picked: number[], total: number) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
 };
 
-export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, resolveMenu, onLines }: Props) {
+export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, amend, canAmend, onAmend, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, resolveMenu, onLines }: Props) {
   // 화면에 놓인 순서(왼쪽 Unstaged 먼저)와 같게: Shift 범위 선택이 이 순서를 따름
   const rows = useMemo<Row[]>(() => [...toRows(false, changes?.unstaged ?? []), ...toRows(true, changes?.staged ?? [])], [changes]);
   const stagedN = changes?.staged.length ?? 0;
   // commit 메시지 칸 높이: 메시지 줄의 위 경계를 끌어 조절 (기본 두 줄)
   const { width: msgH, handle: msgHandle } = useDragWidth('ga.msg.simple.height', 54, 54, () => window.innerHeight - 230, 'top');
   const fileN = useMemo(() => new Set(rows.map((r) => r.e.file)).size, [rows]);
+  const canCommit = !!msg.trim() && (stagedN > 0 || amend); // amend 는 메시지만 고칠 수도 있음
 
   const run = async (args: string[]) => { if ((await git(args)) !== null) await onReload(); };
   // 옮긴 파일이 반대쪽 카드로 날아가는 연출(FLIP): 카드가 overflow-hidden 이라 줄 자체를 움직이면 잘리므로,
@@ -213,9 +218,13 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
             style={{ height: msgH, maxHeight: 'calc(100vh - 230px)' }}
             placeholder={t('commit 메시지')}
             onChange={(e) => onMsg(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canCommit) { e.preventDefault(); onCommit(); } }}
             className="block min-w-0 flex-1 resize-none rounded-chip border border-line bg-canvas px-2.5 py-1.5 text-caption text-ink outline-none transition-colors placeholder:text-silver focus:border-brand"
           />
-          <Button variant="primary" className="flex-none" disabled={!msg.trim() || stagedN === 0} onClick={onCommit}>{t('commit ({n}개 파일)', { n: stagedN })}</Button>
+          <div className="flex flex-none flex-col gap-1.5">
+            <AmendCheck on={amend} can={canAmend} onChange={onAmend} />
+            <Button variant="primary" className="flex-1" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>{amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedN })}</Button>
+          </div>
         </div>
       </section>
       {dragLabel}

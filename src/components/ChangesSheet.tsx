@@ -14,6 +14,7 @@ import Sheet from '../ui/Sheet';
 import StatusIcon from '../ui/StatusIcon';
 import { SwapIcon } from '../ui/icons';
 import { useDragWidth } from '../ui/useDragWidth';
+import AmendCheck from '../ui/AmendCheck';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
 import { t, tc, tx } from '../i18n';
 import DiffPanel, { diffData, textData, type DiffData } from './DiffPanel';
@@ -128,6 +129,9 @@ type Props = {
   git: Git;
   onReload: () => Promise<void>;
   onCommit: () => void;
+  amend: boolean; // 마지막 commit 수정(amend)으로 commit
+  canAmend: boolean;
+  onAmend: (on: boolean) => void;
   onClose: () => void;
   onFileMenu: (ev: MouseEvent, es: Entry[], staged: boolean) => void; // 파일 우클릭 메뉴 (여러 개 선택 시 선택 전체)
   onLines: (file: string, staged: boolean, picked: number[], total: number) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
@@ -135,7 +139,7 @@ type Props = {
   onDelete: (es: Entry[]) => void; // 체크한 파일을 디스크에서 삭제
 };
 
-export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, onClose, onFileMenu, onLines, onDiscard, onDelete }: Props) {
+export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, amend, canAmend, onAmend, onClose, onFileMenu, onLines, onDiscard, onDelete }: Props) {
   // commit 메시지 칸 높이: 메시지 줄의 위 경계를 끌어 조절 (기본 네 줄)
   const { width: msgH, handle: msgHandle } = useDragWidth('ga.msg.height', 98, 54, () => window.innerHeight - 320, 'top');
   const [sort, setSort] = useState<SortState>(loadSort);
@@ -233,6 +237,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
   }, [rows, sel, checks, onClose]);
 
   const stagedCount = changes?.staged.length ?? 0;
+  const canCommit = !!msg.trim() && (stagedCount > 0 || amend); // amend 는 메시지만 고칠 수도 있음
 
   // 우클릭: 체크한 줄이면 그 카드에서 체크한 것 전부, 아니면 그 줄 하나 (체크는 건드리지 않음)
   const onRowMenu = (ev: MouseEvent, r: Row) => onFileMenu(ev, checks.has(r.key) ? checkedIn(r.staged).map((x) => x.e) : [r.e], r.staged);
@@ -356,10 +361,12 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
             style={{ height: msgH, maxHeight: 'calc(100vh - 320px)' }}
             placeholder={t('commit 메시지')}
             onChange={(e) => onMsg(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canCommit) { e.preventDefault(); onCommit(); } }}
             className="block w-full resize-none rounded-btn border border-line bg-canvas px-2.5 py-2 font-mono text-caption outline-none transition-colors focus:border-brand"
           />
-          <Button variant="primary" size="md" className="mt-2 w-full" disabled={!msg.trim() || stagedCount === 0} onClick={onCommit}>
-            {t('commit ({n}개 파일)', { n: stagedCount })}
+          <div className="mt-2"><AmendCheck on={amend} can={canAmend} onChange={onAmend} /></div>
+          <Button variant="primary" size="md" className="mt-2 w-full" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>
+            {amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedCount })}
           </Button>
         </div>
       </div>

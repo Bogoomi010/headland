@@ -152,6 +152,8 @@ export default {
     '{file} 충돌 해결': 'Resolved {file}',
     '내 commit 쪽 사용 (옮기는 commit)': 'Use my commit (the one being rebased)',
     '기준 쪽 사용 (올라탈 branch)': 'Use the base (the branch rebased onto)',
+    '마지막 commit 수정 완료': 'Last commit amended',
+    '마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?': 'The last commit is already on {upstream}. Amending it makes your branch diverge from the remote, and pushing again needs a force push (this app has no force push).\n\nAmend anyway?',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -303,6 +305,8 @@ export default {
     '{file} 충돌 해결': '{file} のコンフリクトを解決',
     '내 commit 쪽 사용 (옮기는 commit)': '自分の commit を使用（移している commit）',
     '기준 쪽 사용 (올라탈 branch)': '基準側を使用（乗せる先の branch）',
+    '마지막 commit 수정 완료': '直前の commit を修正しました',
+    '마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?': '直前の commit はすでに {upstream} にあります。修正するとリモートと食い違い、再度 push するには強制 push が必要です（このアプリに強制 push はありません）。\n\nそれでも修正しますか？',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -454,5 +458,7 @@ export default {
     '{file} 충돌 해결': '已解决 {file} 的冲突',
     '내 commit 쪽 사용 (옮기는 commit)': '使用我的 commit（正在移动的 commit）',
     '기준 쪽 사용 (올라탈 branch)': '使用基准一侧（要变基到的 branch）',
+    '마지막 commit 수정 완료': '已修改上一个 commit',
+    '마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?': '上一个 commit 已经在 {upstream} 上。修改后会与远程不一致，再次 push 需要强制 push（本应用没有强制 push）。\n\n仍要修改吗？',
   },
 } satisfies LocalePart;

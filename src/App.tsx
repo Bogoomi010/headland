@@ -760,11 +760,28 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (!confirm(t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name }))) return;
     if ((await git(['switch', name])) !== null) await refresh();
   };
+  // 마지막 commit 수정(amend): 켜면 빈 메시지 칸에 마지막 commit 메시지를 채움 (끄면 손대지 않은 경우만 비움)
+  // HEAD 가 바뀌면(commit, branch 전환, 저장소 전환) 꺼짐. 멈춘 작업 중에는 git 이 amend 를 거부하므로 잠금
+  const [amendOn, setAmendOn] = useState(false);
+  const amendFill = useRef('');
+  const canAmend = !!headHash && !op;
+  const amend = amendOn && canAmend;
+  useEffect(() => { setAmendOn(false); }, [repo, headHash]);
+  const setAmend = async (on: boolean) => {
+    setAmendOn(on);
+    if (!on) { if (msg === amendFill.current) setMsg(''); return; }
+    if (msg.trim()) return;
+    amendFill.current = ((await git(['log', '-1', '--format=%B'], true)) ?? '').replace(/\s+$/, '');
+    setMsg(amendFill.current);
+  };
   const doCommit = async () => {
-    if ((await git(['commit', '-m', msg.replace(/\s+$/, '')])) === null) return;
+    // 이미 원격에 있는 commit 을 고치면 해시가 달라져 원격과 갈라짐
+    if (amend && curTrack?.upstream && !curTrack.track.gone && curTrack.track.ahead === 0
+      && !confirm(t('마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?', { upstream: curTrack.upstream }))) return;
+    if ((await git(['commit', ...(amend ? ['--amend'] : []), '-m', msg.replace(/\s+$/, '')])) === null) return;
     setMsg('');
     if (simple) setLeaving(true); else setSheet(null); // commit 이 되면 변경 창을 닫음 (실패하면 위에서 return 하므로 열린 채 오류를 봄)
-    setStatus(t('commit 완료'));
+    setStatus(amend ? t('마지막 commit 수정 완료') : t('commit 완료'));
     await refresh();
     setCommitFx((n) => n + 1); // 히스토리에 새로 생긴 commit 행(HEAD)을 한 번 강조
   };
@@ -994,10 +1011,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         </Dialog>
       )}
       {repo && sheet === 'changes' && simple && (
-        <SimpleChanges repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} onClose={() => setLeaving(true)} leaving={leaving} onGone={() => { setLeaving(false); closeSheet(); }} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} resolveMenu={resolveMenu} />
+        <SimpleChanges repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} onClose={() => setLeaving(true)} leaving={leaving} onGone={() => { setLeaving(false); closeSheet(); }} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} resolveMenu={resolveMenu} />
       )}
       {repo && sheet === 'changes' && !simple && (
-        <ChangesSheet repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />
+        <ChangesSheet repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />
       )}
       {repo && sheet === 'stash' && (
         <StashSheet stashes={stashes} changeN={changeN} git={git} report={setStatus} onReload={reloadWork} onClose={closeSheet} />
