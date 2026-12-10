@@ -169,7 +169,7 @@ yarn tauri dev
 ## 구조
 | 위치 | 내용 |
 |---|---|
-| `src-tauri/src/lib.rs` | Rust 명령: `git`(허용 목록), `read_repo_file`, `line_counts`, `repo_root`, `git_clone`, `watch_repo`/`unwatch_repo`(파일 감시, `repo-changed` 이벤트), `open_folder`, `open_terminal`, `open_path`, `reveal_path`, `add_gitignore`, `read_gitignore`/`write_gitignore`(무시 목록 창, 무시 파일 여러 개), `ignore_hits`(패턴 줄마다 걸리는 항목), `repo_identity`/`set_repo_identity`(저장소별 커밋 작성자), `auto_fetch`, `read_repo_bytes`, `git_blob`(미리보기용 바이트, ArrayBuffer 로 전달), `ui_mode`/`set_ui_mode`(화면 종류 읽기, 저장과 창 크기 맞춤), `background`/`set_background`(배경 그림 읽기, 저장과 지우기) |
+| `src-tauri/src/lib.rs` | Rust 명령: `git`(허용 목록), `read_repo_file`, `line_counts`, `repo_root`, `git_clone`, `watch_repo`/`unwatch_repo`(파일 감시, `repo-changed` 이벤트), `open_folder`, `open_terminal`, `open_path`, `reveal_path`, `add_gitignore`, `read_gitignore`/`write_gitignore`(무시 목록 창, 무시 파일 여러 개), `ignore_hits`(패턴 줄마다 걸리는 항목), `repo_identity`/`set_repo_identity`(저장소별 커밋 작성자), `auto_fetch`, `read_repo_bytes`, `git_blob`(미리보기용 바이트, ArrayBuffer 로 전달), `ui_mode`/`set_ui_mode`(화면 종류 읽기, 저장과 창 크기 맞춤), `background`/`set_background`(배경 그림 읽기, 저장과 지우기), `stage_lines`/`discard_lines`(고른 줄만 stage, unstage, 폐기), `resolve_conflict`(충돌 구간을 고른 쪽으로 고쳐 쓰기), `repo_state`(멈춘 작업 판정), `delete_files` |
 | `src/lib/uiMode.ts` | 화면 종류의 현재 값과 구독 (타이틀바 토글과 `main.tsx` 가 씀) |
 | `src/lib/background.ts` | 배경 그림 읽어 적용하기, 바꾸기 (깔리는 자리는 `styles.css` 의 `.ga-bg`) |
 | `src/tree.ts` | 이름을 `/` 기준 폴더 트리로 묶기(자연 정렬, 폴더별 개수) |
@@ -181,7 +181,7 @@ yarn tauri dev
 | `src/locales/*.ts` | 영어, 일본어, 중국어 번역 (화면 묶음별 파일, `rust.ts` 는 Rust 오류 문장). 새 문구는 `t()` 로 감싸고 여기에 3개 언어 추가 |
 | `src/theme.css` | 디자인 토큰, 다크 모드 재정의 |
 | `src/App.tsx` | 앱 상태, git 호출 흐름 |
-| `src/components/` | 타이틀바, 상단 바(저장소 선택), 시작 화면, 브랜치 지도, 그래프, 상세, 변경사항, diff, 스태시, push, 브랜치, 병합/태그/폐기 창(`OpsDialogs`), 무시 목록 창(`IgnoreDialog`), 저장소 설정 창(`RepoSettings`), 심플 화면의 위아래 테두리(`SimpleFrame`) |
+| `src/components/` | 타이틀바, 상단 바(저장소 선택), 시작 화면, 브랜치 지도, 그래프, 상세, 변경사항, diff, 스태시, push, 브랜치, 병합/태그/폐기/pull/새 worktree 창(`OpsDialogs`), blame 창(`BlameModal`), 비교 창(`CompareModal`), 충돌 해결 창(`ConflictModal`), reflog 창(`ReflogDialog`), 무시 목록 창(`IgnoreDialog`), 저장소 설정 창(`RepoSettings`), 심플 화면의 위아래 테두리(`SimpleFrame`) |
 | `src/ui/` | 공용 부품: Button, Badge, Segmented, Sheet, Dialog(모달, 선택 카드, 한 줄 입력), ContextMenu, Switch, 아이콘 |
 | `src/lib/` | git 호출 래퍼, 상태 파싱, 테마, 검색 훅 |
 
@@ -196,7 +196,7 @@ node src/tree.check.ts
 node src/push.check.ts
 node src/tone.check.ts   # 배경 그림 위 글자색 톤 판정
 node src/i18n.check.ts   # 번역 누락, {자리} 불일치, 파일끼리 다른 번역, t() 밖에 남은 한국어 (일부러 둔 줄은 // i18n-ok)
-node src/split.check.ts  # 나란히 보기 줄 짝짓기
+node src/split.check.ts  # 나란히 보기 줄 짝짓기, 줄 안의 바뀐 부분, 상태, blame, 충돌 구간, reflog, worktree 목록 파싱
 ```
 
 ## 안전장치
