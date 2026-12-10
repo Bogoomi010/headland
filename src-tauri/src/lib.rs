@@ -65,19 +65,32 @@ fn validate_rebase(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// 명령을 실행하는 옵션(--upload-pack, --receive-pack, --exec, --config)과 저장소 밖 파일을 쓰고 읽는 옵션(--output, --no-index, --file, --template, --contents, --pathspec-from-file).
+const BLOCKED: &[&str] = &["--upload-pack", "--receive-pack", "--exec", "--config", "--output", "--no-index", "--file", "--template", "--contents", "--pathspec-from-file"];
+
+/// git 은 긴 옵션을 겹치지 않는 앞부분만 써도 받음 (--exe 는 --exec): 금지 옵션으로 시작하는 것과 금지 옵션의 앞부분인 것을 모두 막음.
+fn blocked_option(first: &str, a: &str) -> bool {
+    let name = a.split('=').next().unwrap_or(a);
+    // check-ignore --no-index 는 무시 목록 창이 씀 (index 를 보지 않고 무시 규칙만 확인. 파일 내용은 읽지 않음)
+    a == "-c" || (name.len() > 2 && name.starts_with("--") && BLOCKED.iter().any(|b| (first != "check-ignore" || *b != "--no-index") && (name.starts_with(b) || b.starts_with(name))))
+}
+
 fn validate(args: &[String]) -> Result<(), String> {
     let first = args.first().ok_or("명령이 비어 있습니다")?;
     if !ALLOWED.contains(&first.as_str()) {
         return Err(format!("허용되지 않은 git 명령: {first}"));
     }
-    for a in args {
-        if a == "-c"
-            || a.starts_with("--upload-pack")
-            || a.starts_with("--exec")
-            || a.starts_with("--receive-pack")
-            || a.starts_with("--config")
-        {
+    // commit, tag, merge, stash push 의 -m 은 늘 값을 받음: 바로 뒤는 메시지 글이라 옵션 검사에서 뺌 (log 의 -m 은 값이 없어 빼지 않음).
+    // 같은 명령의 -F <파일> 은 저장소 밖 파일을 메시지로 읽어 들이므로 막음
+    let takes_msg = matches!(first.as_str(), "commit" | "tag" | "merge") || (first == "stash" && args.get(1).is_some_and(|a| a == "push"));
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let short = takes_msg && a.starts_with('-') && !a.starts_with("--");
+        if blocked_option(first, a) || (short && a.contains('F')) {
             return Err(format!("허용되지 않은 옵션: {a}"));
+        }
+        if short && a.ends_with('m') {
+            it.next();
         }
     }
     if first == "reset" && args.iter().any(|a| a == "--hard") {
@@ -121,26 +134,45 @@ fn open_terminal(path: String) -> Result<(), String> {
     Ok(())
 }
 
-/// 저장소 안 상대 경로 → 절대 경로 (상위 경로, 절대 경로 거부).
+/// 저장소 안 상대 경로 → 절대 경로 (상위 경로, 절대 경로 거부. ':' 는 드라이브 상대 경로 `C:x` 와 파일의 다른 스트림 `a.txt:s` 라서 거부).
+// ponytail: 글자만 봄. 저장소 안의 바로가기 폴더(junction, symlink)를 거쳐 밖으로 나가는 경로는 못 막음. 필요해지면 canonicalize 한 뒤 저장소 경로로 시작하는지 볼 것
 fn repo_file(repo: &str, rel: &str) -> Result<PathBuf, String> {
     let r = Path::new(rel);
-    if repo.trim().is_empty() || rel.is_empty() || rel.contains("..") || r.is_absolute() || rel.starts_with('/') || rel.starts_with('\\') {
+    if repo.trim().is_empty() || rel.is_empty() || rel.contains("..") || rel.contains(':') || r.is_absolute() || rel.starts_with('/') || rel.starts_with('\\') {
         return Err("허용되지 않은 경로".into());
     }
     Ok(Path::new(repo).join(r))
 }
 
+/// 경로의 어느 단계든 .git 폴더인가. Windows 는 이름 끝의 점과 공백을 떼고, 8.3 짧은 이름(GIT~1)도 같은 폴더로 봄.
+fn in_git_dir(rel: &str) -> bool {
+    rel.split(['/', '\\']).any(|c| matches!(c.trim_end_matches(['.', ' ']).to_ascii_lowercase().as_str(), ".git" | "git~1"))
+}
+
+/// .git 안의 파일 위치 (worktree 에서는 .git 이 파일이라 git 에게 실제 위치를 물음).
+fn git_path(repo: &str, name: &str) -> Result<PathBuf, String> {
+    let p = PathBuf::from(finish(git_in(repo, ["rev-parse", "--git-path", name]))?.trim());
+    Ok(if p.is_absolute() { p } else { Path::new(repo).join(p) })
+}
+
 /// 바로 실행되는 형식은 '열기'로 실행하지 않음 (탐색기에서 보기로 대신).
-const RUNNABLE: &[&str] = &["exe", "com", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "msi", "msp", "scr", "lnk", "hta", "cpl", "reg", "pif"];
+const RUNNABLE: &[&str] = &[
+    "exe", "com", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "wsc", "sct", "msi", "msp", "msix", "appx", "scr", "lnk", "url", "scf", "hta", "cpl", "reg", "pif",
+    "chm", "jar", "msc", "py", "pyw", "application", "appref-ms", "settingcontent-ms", "diagcab",
+];
 
 /// 저장소 파일을 기본 프로그램으로 열기.
 #[tauri::command]
 fn open_path(repo: String, rel: String) -> Result<(), String> {
-    let p = repo_file(&repo, &rel)?;
+    let p = match rel.strip_prefix(".git/") {
+        Some(name @ ("config" | "info/exclude")) => git_path(&repo, name)?,
+        _ => repo_file(&repo, &rel)?,
+    };
     if !p.is_file() {
         return Err(format!("파일이 없습니다: {rel}"));
     }
-    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    // Windows 는 이름 끝의 점과 공백을 떼고 실행함 (a.cmd. 은 a.cmd)
+    let ext = Path::new(rel.trim_end_matches(['.', ' '])).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if RUNNABLE.contains(&ext.as_str()) {
         return Err(format!("실행 파일(.{ext})은 열지 않습니다. '탐색기에서 보기'를 쓰세요."));
     }
@@ -218,11 +250,9 @@ fn save_gitignore(file: &Path, raw: &str, text: &str) -> Result<(), String> {
 /// 무시 목록 창이 고칠 수 있는 파일: 저장소 안의 .gitignore 들(맨 위, 하위 폴더)과 커밋되지 않는 .git/info/exclude.
 fn ignore_file(repo: &str, rel: &str) -> Result<PathBuf, String> {
     if rel == ".git/info/exclude" {
-        // 워크트리에서는 .git 이 파일이라 git 에게 실제 위치를 물음
-        let p = PathBuf::from(finish(git_in(repo, ["rev-parse", "--git-path", "info/exclude"]))?.trim());
-        return Ok(if p.is_absolute() { p } else { Path::new(repo).join(p) });
+        return git_path(repo, "info/exclude");
     }
-    if rel.starts_with(".git/") || (rel != ".gitignore" && !rel.ends_with("/.gitignore")) {
+    if in_git_dir(rel) || (rel != ".gitignore" && !rel.ends_with("/.gitignore")) {
         return Err("허용되지 않은 경로".into());
     }
     repo_file(repo, rel)
@@ -259,6 +289,7 @@ async fn ignore_hits(repo: String) -> Result<Vec<(String, u32, String)>, String>
         paths.extend(list(&["ls-files", "-z", "-ci", "--exclude-standard"])?);
         // 경로가 많으면 명령줄 길이를 넘으므로 표준 입력으로 넘김. 쓰기는 다른 스레드에서: 출력 파이프가 차면 서로 기다리다 멈춤
         let mut child = git_in(&repo, ["check-ignore", "-z", "-v", "--no-index", "--stdin"])
+            .env_remove("GIT_LITERAL_PATHSPECS") // check-ignore 는 이 설정이 있으면 실행을 거부함
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -490,6 +521,9 @@ fn git_command() -> Command {
     // GIT_MERGE_AUTOEDIT=no: merge 가 메시지 편집기를 띄우지 않고 기본 메시지 사용
     // GIT_EDITOR=true: 멈춘 작업을 잇는 명령(merge, rebase, cherry-pick, revert 의 --continue)이 편집기를 기다리지 않고 준비된 메시지를 그대로 씀
     cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_OPTIONAL_LOCKS", "0").env("GIT_MERGE_AUTOEDIT", "no").env("GIT_EDITOR", "true").arg("-c").arg("core.quotepath=false");
+    // GIT_LITERAL_PATHSPECS=1: 넘긴 경로를 패턴이 아니라 글자 그대로 봄 (안 그러면 `r[1].txt` 를 폐기할 때 `r1.txt` 도 함께 폐기됨)
+    // safe.bareRepository=explicit: 받아 온 저장소 안에 심어 둔 bare 저장소 폴더를 저장소로 열지 않음 (그 안의 config 가 명령을 실행할 수 있음)
+    cmd.env("GIT_LITERAL_PATHSPECS", "1").arg("-c").arg("safe.bareRepository=explicit");
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
     // ssh 가 키 passphrase 등을 숨은 콘솔에서 묻고 영원히 기다리지 않게 Bonsai 입력 창으로 묻게 함
@@ -534,15 +568,45 @@ fn ansi_to_string(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
-/// 실행 결과를 성공 시 stdout, 실패 시 stderr(없으면 stdout)의 Err로 변환.
-fn finish(mut cmd: Command) -> Result<String, String> {
-    let out = cmd.output().map_err(|e| format!("git 실행 실패: {e}"))?;
+/// 실행 결과를 성공 시 stdout, 실패 시 stderr 와 stdout 의 Err로 변환.
+/// 충돌 안내(CONFLICT ...)는 stdout 으로 나오므로 stderr 가 있어도(pull 이 받아 온 내용, rerere 안내) 뒤에 붙여 함께 돌려줌.
+fn done(out: std::process::Output) -> Result<String, String> {
     let stdout = decode(&out.stdout);
     if out.status.success() {
-        Ok(stdout)
-    } else {
-        let stderr = decode(&out.stderr);
-        Err(if stderr.trim().is_empty() { stdout } else { stderr })
+        return Ok(stdout);
+    }
+    let stderr = decode(&out.stderr);
+    Err(match (stderr.trim().is_empty(), stdout.trim().is_empty()) {
+        (true, _) => stdout,
+        (_, true) => stderr,
+        _ => format!("{}\n{stdout}", stderr.trim_end()),
+    })
+}
+
+fn finish(mut cmd: Command) -> Result<String, String> {
+    done(cmd.output().map_err(|e| format!("git 실행 실패: {e}"))?)
+}
+
+/// 화면이 부른 git 실행. `--` 뒤 경로가 많아 명령줄 한도(Windows 약 32000자)를 넘을 호출은 경로를 stdin 으로 넘김 (clean 은 stdin 을 받지 않아 나눠 실행).
+fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
+    let mut cmd = git_in(repo, args);
+    // 무시 목록 창의 `:(glob)**/.gitignore` 만 패턴으로 씀 (Windows 파일 이름에는 ':' 가 없어 실제 파일과 겹치지 않음). check-ignore 는 이 설정이 있으면 실행을 거부함
+    if args[0] == "check-ignore" || args.iter().any(|a| a.starts_with(":(glob)")) {
+        cmd.env_remove("GIT_LITERAL_PATHSPECS");
+    }
+    let Some(dd) = args.iter().position(|a| a == "--").filter(|_| args.iter().map(|a| a.len() + 3).sum::<usize>() > 20000) else {
+        return finish(cmd);
+    };
+    let (head, paths) = (&args[..dd], &args[dd + 1..]);
+    match head[0].as_str() {
+        "clean" => paths.chunks(64).map(|c| finish(git_in(repo, head.iter().chain([&args[dd]]).chain(c)))).collect(),
+        "add" | "restore" | "reset" | "commit" | "stash" | "rm" | "checkout" => {
+            let run = |e: std::io::Error| format!("git 실행 실패: {e}");
+            let mut child = git_in(repo, head).args(["--pathspec-from-file=-", "--pathspec-file-nul"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
+            child.stdin.take().ok_or("git 실행 실패: stdin")?.write_all(paths.join("\0").as_bytes()).map_err(run)?;
+            done(child.wait_with_output().map_err(run)?)
+        }
+        _ => finish(cmd),
     }
 }
 
@@ -562,7 +626,7 @@ async fn git(repo: String, args: Vec<String>) -> Result<String, String> {
             return Err("저장소 경로가 비어 있습니다".to_string());
         }
         validate(&args)?;
-        finish(git_in(&repo, &args))
+        run_git(&repo, &args)
     })
     .await
 }
@@ -571,7 +635,9 @@ async fn git(repo: String, args: Vec<String>) -> Result<String, String> {
 #[tauri::command]
 async fn read_repo_file(repo: String, rel: String) -> Result<String, String> {
     blocking(move || {
-        let s = decode(&std::fs::read(repo_file(&repo, &rel)?).map_err(|e| e.to_string())?);
+        let p = repo_file(&repo, &rel)?;
+        preview_size_ok(std::fs::metadata(&p).map_err(|e| e.to_string())?.len())?;
+        let s = decode(&std::fs::read(p).map_err(|e| e.to_string())?);
         Ok(s.strip_prefix('\u{feff}').unwrap_or(&s).to_string())
     })
     .await
@@ -584,7 +650,9 @@ async fn line_counts(repo: String, files: Vec<String>) -> Result<Vec<Option<u32>
         Ok(files
             .iter()
             .map(|rel| {
-                let b = std::fs::read(repo_file(&repo, rel).ok()?).ok()?;
+                let p = repo_file(&repo, rel).ok()?;
+                preview_size_ok(std::fs::metadata(&p).ok()?.len()).ok()?; // 아주 큰 파일은 세지 않음
+                let b = std::fs::read(p).ok()?;
                 if b[..b.len().min(8000)].contains(&0) {
                     return None;
                 }
@@ -890,7 +958,8 @@ fn push_line(out: &mut Vec<u8>, parts: &[&[u8]]) {
 /// picked: 첫 @@ 줄을 0 으로 센 줄 번호 (화면의 줄 순서와 같음). 추가(+)나 삭제(-) 줄만 가리켜야 함. total: 화면이 본 줄 수.
 /// reverse = false: 작업 폴더 쪽 diff. 고른 줄을 index 에 넣음. 고르지 않은 삭제 줄은 그대로인 줄로 두고, 고르지 않은 추가 줄은 뺌.
 /// reverse = true: index 쪽 diff. git apply --reverse 로 고른 줄을 index 에서 뺌. 고르지 않은 추가 줄은 그대로인 줄로 두고, 고르지 않은 삭제 줄은 뺌.
-// ponytail: 파일 끝 줄바꿈이 달라진 곳(\ No newline at end of file)을 반만 고르면 git apply 가 거부함 (오류로 알림). 필요해지면 그 줄들을 묶어서만 고르게 할 것
+/// 파일 끝에 줄바꿈이 없는 줄(\ No newline at end of file) 뒤에 줄을 더 남기게 고르면, 그 줄에 줄바꿈을 붙이는 변경을 함께 넣음 (줄이 이어 붙지 않게).
+// ponytail: 그때 붙이는 줄바꿈은 LF. 저장소에 CRLF 그대로 넣는 파일(autocrlf 꺼짐)의 마지막 줄이면 그 줄만 LF 가 됨
 fn pick_patch(diff: &[u8], picked: &std::collections::HashSet<usize>, total: usize, reverse: bool) -> Result<Vec<u8>, String> {
     let stale = "변경 내용이 그사이 바뀌었습니다. 다시 고른 뒤 실행하세요.";
     let mut lines: Vec<&[u8]> = diff.split(|&b| b == b'\n').collect();
@@ -923,15 +992,15 @@ fn pick_patch(diff: &[u8], picked: &std::collections::HashSet<usize>, total: usi
     let mut i = 0;
     while i < body.len() {
         let (a, b, c, d, rest) = hunk_head(body[i]).ok_or("변경 구간 머리를 읽지 못했습니다")?;
-        let mut kept: Vec<u8> = Vec::new();
+        let mut ents: Vec<(u8, &[u8], Option<&[u8]>)> = Vec::new(); // 남길 줄: (부호, 내용, 뒤따르는 '\ No newline' 줄)
         let (mut old, mut new, mut any, mut last) = (0i64, 0i64, false, false);
         let mut j = i + 1;
         while j < body.len() && !body[j].starts_with(b"@@") {
             let l = body[j];
             match l.first() {
                 Some(b'\\') => {
-                    if last {
-                        push_line(&mut kept, &[l]); // 바로 앞 줄을 남겼을 때만 따라감
+                    if let (true, Some(e)) = (last, ents.last_mut()) {
+                        e.2 = Some(l); // 바로 앞 줄을 남겼을 때만 따라감
                     }
                 }
                 Some(&s) if s == b'+' || s == b'-' => {
@@ -939,10 +1008,10 @@ fn pick_patch(diff: &[u8], picked: &std::collections::HashSet<usize>, total: usi
                     last = true;
                     if picked.contains(&j) {
                         any = true;
-                        push_line(&mut kept, &[l]);
+                        ents.push((s, &l[1..], None));
                         if s == b'-' { old += 1 } else { new += 1 }
                     } else if in_index {
-                        push_line(&mut kept, &[b" ", &l[1..]]);
+                        ents.push((b' ', &l[1..], None));
                         old += 1;
                         new += 1;
                     } else {
@@ -951,7 +1020,7 @@ fn pick_patch(diff: &[u8], picked: &std::collections::HashSet<usize>, total: usi
                 }
                 _ => {
                     last = true;
-                    push_line(&mut kept, &[l]);
+                    ents.push((b' ', l.get(1..).unwrap_or(l), None));
                     old += 1;
                     new += 1;
                 }
@@ -968,7 +1037,25 @@ fn pick_patch(diff: &[u8], picked: &std::collections::HashSet<usize>, total: usi
                 (a, if new == 0 { at - 1 } else { at })
             };
             push_line(&mut out, &[format!("@@ -{os},{old} +{ns},{new} @@").as_bytes(), rest]);
-            out.extend_from_slice(&kept);
+            // '\ No newline' 표시는 그 쪽의 마지막 줄에만 붙을 수 있음. 일부만 골라 그 줄 뒤에 다른 줄이 남으면 git apply 가 두 줄을 한 줄로 이어 붙이므로:
+            // 패치가 만들어 내는 쪽의 줄이면 표시를 떼고, 그대로인 줄이면 '줄바꿈 없는 줄을 빼고 줄바꿈 있는 같은 줄을 넣는' 두 줄로 나눔
+            let made = if reverse { b'-' } else { b'+' };
+            let last_made = ents.iter().rposition(|e| e.0 == b' ' || e.0 == made);
+            for (k, &(s, text, mark)) in ents.iter().enumerate() {
+                match mark {
+                    Some(m) if Some(k) != last_made && s == b' ' => {
+                        push_line(&mut out, &[b"-", text]);
+                        if !reverse { push_line(&mut out, &[m]); }
+                        push_line(&mut out, &[b"+", text]);
+                        if reverse { push_line(&mut out, &[m]); }
+                    }
+                    Some(m) if Some(k) == last_made || s != made => {
+                        push_line(&mut out, &[&[s], text]);
+                        push_line(&mut out, &[m]);
+                    }
+                    _ => push_line(&mut out, &[&[s], text]),
+                }
+            }
             delta += new - old;
         }
         i = j;
@@ -1053,6 +1140,9 @@ fn resolve_markers(src: &[u8], picks: &[u8]) -> Result<Vec<u8>, String> {
 #[tauri::command]
 async fn resolve_conflict(repo: String, rel: String, picks: Vec<u8>) -> Result<(), String> {
     blocking(move || {
+        if in_git_dir(&rel) {
+            return Err("허용되지 않은 경로".into());
+        }
         let path = repo_file(&repo, &rel)?;
         let fixed = resolve_markers(&std::fs::read(&path).map_err(|e| e.to_string())?, &picks)?;
         std::fs::write(&path, fixed).map_err(|e| e.to_string())
@@ -1064,8 +1154,7 @@ async fn resolve_conflict(repo: String, rel: String, picks: Vec<u8>) -> Result<(
 // ponytail: 휴지통을 거치지 않고 바로 지움. 되살릴 길이 필요해지면 trash crate 로 바꿀 것
 fn remove_files(repo: &str, files: &[String]) -> Result<(), String> {
     for f in files {
-        let low = f.to_ascii_lowercase();
-        if low == ".git" || low.starts_with(".git/") || low.starts_with(".git\\") {
+        if in_git_dir(f) {
             return Err("허용되지 않은 경로".into());
         }
         match std::fs::remove_file(repo_file(repo, f)?) {
@@ -1372,6 +1461,101 @@ mod tests {
         assert!(v("rm -- a.txt").is_err());
         assert!(v("rm -r --cached -- dir").is_err());
         assert!(v("rm --cached --").is_err());
+        // 줄여 쓴 긴 옵션(git 은 겹치지 않는 앞부분만으로 받음), 저장소 밖 파일을 쓰고 읽는 옵션
+        for bad in [
+            "rebase --exe=calc HEAD~1", "fetch --upload-pa=calc .", "pull --upload-pack=calc", "push --rece=calc", "push --exec=calc", "log --conf", "log --output=.git/config", "log --out=x",
+            "log -m --output=x", "diff --no-index -- a b", "diff --no-ind a b", "commit -F C:/x", "commit -aF C:/x", "commit -Fm x", "tag -F x v1", "blame --contents x f", "commit --template=x", "add --pathspec-from-file=x",
+        ] {
+            assert!(v(bad).is_err(), "{bad}");
+        }
+        // 화면이 실제로 쓰는 옵션은 그대로 통과
+        for good in [
+            "check-ignore -v --no-index -- a", "merge --no-ff side", "log --format=%H --follow -- a", "checkout --theirs -- a", "switch --track origin/x", "rebase --continue", "restore --source=HEAD --staged --worktree -- a",
+            "ls-files -o --exclude-standard --directory --no-empty-directory", "push origin --delete x", "pull --no-rebase --autostash", "log -g --date=unix -n 5 HEAD", "tag --sort=-v:refname", "branch --unset-upstream",
+            "log --topo-order --source --all", "stash push -u -- a", "fetch --prune --tags", "commit --amend -m --exec", "stash push -m --output -u", "tag -a -m -F v1",
+        ] {
+            assert!(v(good).is_ok(), "{good}");
+        }
+        assert!(validate(&["commit", "-m", "- Fix: 목록으로 시작하는 메시지"].map(String::from)).is_ok());
+    }
+
+    #[test]
+    fn git_dir_paths() {
+        for p in [".git", ".git/HEAD", "./.git/HEAD", ".git./HEAD", ".GIT /config", "GIT~1/HEAD", "sub\\.git\\x"] {
+            assert!(in_git_dir(p), "{p}");
+        }
+        for p in [".gitignore", ".github/a.yml", "src/a.git.txt", "git/x"] {
+            assert!(!in_git_dir(p), "{p}");
+        }
+        assert!(remove_files("C:\\r", &["./.git/HEAD".into()]).is_err());
+    }
+
+    #[test]
+    fn literal_paths_and_many_paths() {
+        let dir = std::env::temp_dir().join(format!("ga_many_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("d")).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        finish(git_in(&d, ["init", "-q"])).unwrap();
+        let staged = || finish(git_in(&d, ["diff", "--cached", "--name-only"])).unwrap().lines().map(String::from).collect::<Vec<_>>();
+        let run = |head: &[&str], paths: &[String]| run_git(&d, &head.iter().map(|s| s.to_string()).chain(["--".to_string()]).chain(paths.iter().cloned()).collect::<Vec<_>>()).unwrap();
+        // 대괄호가 든 이름은 패턴이 아니라 그 파일 하나
+        for f in ["r1.txt", "r[1].txt"] { std::fs::write(dir.join(f), "x\n").unwrap(); }
+        run(&["add"], &["r[1].txt".to_string()]);
+        assert_eq!(staged(), ["r[1].txt"]);
+        run(&["rm", "--cached"], &["r[1].txt".to_string()]);
+        assert!(run_git(&d, &["check-ignore", "-v", "--no-index", "--", "r1.txt"].map(String::from)).is_err()); // 무시되지 않는 파일: 실행은 되고 종료 코드 1 (출력 없음)
+        assert_eq!(run_git(&d, &["check-ignore", "-v", "--no-index", "--", "r1.txt"].map(String::from)).unwrap_err().trim(), "");
+        // 명령줄 한도를 넘는 수의 파일: stage, stage 해제, 삭제가 모두 됨
+        let files: Vec<String> = (0..500).map(|i| format!("d/{i:04}_{}.txt", "x".repeat(40))).collect();
+        for f in &files { std::fs::write(dir.join(f), "x\n").unwrap(); }
+        run(&["add"], &files);
+        assert_eq!(staged().len(), 500);
+        run(&["rm", "--cached"], &files);
+        assert_eq!(staged().len(), 0);
+        run(&["clean", "-f"], &files);
+        assert_eq!(std::fs::read_dir(dir.join("d")).map(|r| r.count()).unwrap_or(0), 0);
+        assert!(dir.join("r1.txt").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn pick_lines_at_missing_final_newline() {
+        let dir = std::env::temp_dir().join(format!("ga_eol_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        let git = |args: &[&str]| {
+            let o = git_in(&d, args).output().unwrap();
+            assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8(o.stdout).unwrap()
+        };
+        let write = |text: &str| std::fs::write(dir.join("f.txt"), text).unwrap();
+        let pick = |staged: bool, want: &str| {
+            let out = git(if staged { &["diff", "--cached", "--", "f.txt"] } else { &["diff", "--", "f.txt"] });
+            let body: Vec<&str> = out.lines().skip_while(|l| !l.starts_with("@@")).collect();
+            apply_lines(&d, "f.txt", staged, false, vec![body.iter().position(|l| *l == want).unwrap()], body.len()).unwrap();
+        };
+        git(&["init", "-q"]);
+        git(&["config", "core.autocrlf", "false"]);
+        // index 의 마지막 줄 b 에 줄바꿈이 없음: 그 뒤의 c 만 stage 하면 b 에 줄바꿈이 붙고 c 가 따로 들어감 (bc 로 이어 붙지 않음)
+        write("a\nb");
+        git(&["add", "f.txt"]);
+        write("a\nb\nc\nd");
+        pick(false, "+c");
+        assert_eq!(git(&["show", ":f.txt"]), "a\nb\nc\n");
+        // 마지막 줄을 old 에서 new 로 바꾸고 new 만 stage: old 아래에 new 가 들어감
+        write("a\nold");
+        git(&["add", "f.txt"]);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"]);
+        write("a\nnew");
+        pick(false, "+new");
+        assert_eq!(git(&["show", ":f.txt"]), "a\nold\nnew");
+        // 같은 변경을 모두 stage 한 뒤 old 를 지운 것만 stage 해제: 역시 old 아래에 new
+        git(&["add", "f.txt"]);
+        pick(true, "-old");
+        assert_eq!(git(&["show", ":f.txt"]), "a\nold\nnew");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -1380,6 +1564,8 @@ mod tests {
         assert!(repo_file("C:\\r", "../x").is_err());
         assert!(repo_file("C:\\r", "C:\\x").is_err());
         assert!(repo_file("C:\\r", "/x").is_err());
+        assert!(repo_file("C:\\r", "C:x").is_err()); // 드라이브 상대 경로
+        assert!(repo_file("C:\\r", "a.txt:s").is_err());
         let dir = std::env::temp_dir().join(format!("ga_ignore_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let d = dir.to_string_lossy().to_string();
