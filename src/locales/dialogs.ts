@@ -195,6 +195,8 @@ export default {
     '아직 commit하지 않은 줄': 'Line not committed yet',
     'commit 안 됨': 'Not committed',
     '작업 폴더': 'Working tree',
+    '비교': 'Compare',
+    '두 쪽의 내용이 같습니다.': 'Both sides are identical.',
   },
   ja: {
     '취소': 'キャンセル',
@@ -381,6 +383,8 @@ export default {
     '아직 commit하지 않은 줄': 'まだ commit していない行',
     'commit 안 됨': '未 commit',
     '작업 폴더': '作業フォルダ',
+    '비교': '比較',
+    '두 쪽의 내용이 같습니다.': '両方の内容は同じです。',
   },
   zh: {
     '취소': '取消',
@@ -567,5 +571,7 @@ export default {
     '아직 commit하지 않은 줄': '尚未 commit 的行',
     'commit 안 됨': '未 commit',
     '작업 폴더': '工作目录',
+    '비교': '比较',
+    '두 쪽의 내용이 같습니다.': '两边内容相同。',
   },
 } satisfies LocalePart;

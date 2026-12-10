@@ -1,0 +1,76 @@
+// 비교 창: 두 commit 사이(또는 commit 과 작업 폴더 사이)에 달라진 파일 목록과 파일별 변경 내용. 창 전체를 덮고 Esc 나 어두운 바깥으로 닫음
+// ponytail: --no-renames 로 이름 바뀐 파일은 삭제 하나와 추가 하나로 보임 (목록의 경로를 그대로 git 에 넘기려고). 이름 추적이 필요해지면 -z 출력으로 바꿀 것
+import { useEffect, useRef, useState } from 'react';
+import Button from '../ui/Button';
+import PathLabel from '../ui/PathLabel';
+import DiffPanel, { diffData, type DiffData } from './DiffPanel';
+import { lines, type Git } from '../lib/git';
+import { t } from '../i18n';
+
+type Props = {
+  git: Git;
+  base: string; // 이전 쪽 commit
+  target: string; // 이후 쪽 commit. '' = 작업 폴더의 지금 내용 (새 파일은 빠짐)
+  onClose: () => void;
+};
+type FileRow = { file: string; bin: boolean; add: number; del: number };
+
+export default function CompareModal({ git, base, target, onClose }: Props) {
+  const range = target ? [base, target] : [base];
+  const [files, setFiles] = useState<FileRow[] | null>(null);
+  const [cur, setCur] = useState<string | null>(null);
+  const [diff, setDiff] = useState<DiffData | null>(null);
+  const want = useRef(''); // 마지막으로 누른 파일 (늦게 온 앞 파일의 결과는 버림)
+  const open = async (file: string) => {
+    want.current = file;
+    setCur(file);
+    setDiff(null);
+    const out = await git(['diff', '--no-renames', ...range, '--', file]);
+    if (out !== null && want.current === file) setDiff(diffData(`0:${file}`, out));
+  };
+  useEffect(() => {
+    let live = true;
+    git(['diff', '--no-renames', '--numstat', ...range]).then((out) => {
+      if (!live) return;
+      const fs = lines(out ?? '').map((l) => l.split('\t')).filter((p) => p.length >= 3).map(([a, d, ...rest]) => ({ file: rest.join('\t'), bin: a === '-', add: Number(a) || 0, del: Number(d) || 0 }));
+      setFiles(fs);
+      if (fs.length) open(fs[0].file);
+    });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 창을 열 때 한 번 (부모가 key 로 새로 만듦)
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    window.addEventListener('keydown', onKey, true); // 캡처 단계: 뒤에 있는 창이 같이 닫히지 않게
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+  const add = files?.reduce((s, f) => s + f.add, 0) ?? 0, del = files?.reduce((s, f) => s + f.del, 0) ?? 0;
+  return (
+    <div data-diff-modal className="fixed inset-x-0 top-(--ga-sheet-top) bottom-0 z-30 flex animate-fade gap-2.5 bg-black/45 p-3.5" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <section role="dialog" aria-modal="true" aria-label={t('비교')} className={`flex h-full w-72 flex-none flex-col overflow-hidden rounded-card border border-line bg-surface mid:w-52 ${cur ? 'slim:hidden' : 'slim:w-auto slim:flex-1'}`}>
+        <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
+          <b className="flex-none text-caption">{t('비교')}</b>
+          <span className="min-w-0 flex-1 truncate font-mono text-small text-gray" title={`git diff ${range.join(' ')}`}>{base.slice(0, 7)} → {target ? target.slice(0, 7) : t('작업 폴더')}</span>
+          <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
+        </div>
+        {files && files.length > 0 && (
+          <div className="flex items-center gap-2 px-3 pt-2.5 pb-1 text-micro font-semibold tracking-wide text-silver">
+            <span className="flex-1">{t('변경 파일 {n}개', { n: files.length })}</span>
+            <span className="font-mono font-normal"><span className="text-success">{`+${add}`}</span> <span className="text-danger">{`−${del}`}</span></span>
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+          {files === null && <div className="px-1.5 py-2 text-small text-gray">{t('불러오는 중…')}</div>}
+          {files?.length === 0 && <div className="px-1.5 py-2 text-small text-gray">{t('두 쪽의 내용이 같습니다.')}</div>}
+          {files?.map((f) => (
+            <button key={f.file} type="button" onClick={() => open(f.file)} className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur === f.file ? 'bg-fill' : ''}`}>
+              <PathLabel path={f.file} />
+              <span className="flex-none font-mono text-micro text-gray">{f.bin ? 'bin' : `+${f.add} −${f.del}`}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+      {cur && <DiffPanel file={cur} staged={false} data={diff} tag={{ text: target ? target.slice(0, 7) : t('작업 폴더'), variant: 'neutral' }} onClose={() => setCur(null)} modal />}
+    </div>
+  );
+}

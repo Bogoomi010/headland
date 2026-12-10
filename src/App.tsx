@@ -33,6 +33,7 @@ import Dialog, { PromptDialog, ErrorDialog } from './ui/Dialog';
 import StashSheet from './components/StashSheet';
 import StartScreen from './components/StartScreen';
 import BlameModal from './components/BlameModal';
+import CompareModal from './components/CompareModal';
 import PushDialog from './components/PushDialog';
 import ReflogDialog from './components/ReflogDialog';
 import AskpassDialog from './components/AskpassDialog';
@@ -494,6 +495,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [dlg, setDlg] = useState<Dlg | null>(null);
   const closeDlg = useCallback(() => setDlg(null), []);
   const [blame, setBlame] = useState<{ file: string; rev: string } | null>(null); // rev '' = 작업 폴더의 지금 내용
+  const [cmp, setCmp] = useState<{ base: string; target: string } | null>(null); // 비교 창. target '' = 작업 폴더
   const onAction = (a: TopAction) => {
     if (a === 'explorer' || a === 'terminal') {
       invoke(a === 'explorer' ? 'open_folder' : 'open_terminal', { path: repo }).catch((e) => setStatus(String(e), true));
@@ -774,6 +776,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       { label: t('이 commit을 revert…'), onClick: () => { if (ask(t('commit {hash} 의 변경을 되돌리는 새 commit을 만들까요?', { hash: h }), `git revert --no-edit ${h}`)) runOrAbort('revert', ['--no-edit', hash]); } },
       { label: t('이 commit을 cherry-pick'), disabled: here, onClick: () => { if (ask(t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h }), `git cherry-pick ${h}`)) runOrAbort('cherry-pick', [hash]); } },
       { sep: true },
+      // 목록은 새 것이 위: 아래쪽(옛) commit 을 이전, 위쪽 commit 을 이후로 놓음
+      { label: t('선택한 commit과 비교'), disabled: !selected || selected.hash === hash, onClick: () => { const [a, b] = [selected!.hash, hash].sort((x, y) => commits.findIndex((k) => k.hash === y) - commits.findIndex((k) => k.hash === x)); setCmp({ base: a, target: b }); } },
+      { label: t('작업 폴더와 비교'), onClick: () => setCmp({ base: hash, target: '' }) },
+      { sep: true },
       { label: t('SHA 복사'), onClick: () => copy(hash, t('SHA 복사됨: {hash}', { hash: h })) },
     ] });
   };
@@ -1011,6 +1017,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
             <DetailPanel key={selected.hash} commit={selected} commits={commits} remotes={remotes} branch={branch} colorOf={colorOf} git={git} report={setStatus} onSelect={select} modal={simple || under}
               onFileMenu={(ev, file) => setMenu({ x: ev.clientX, y: ev.clientY, items: [
                 { label: 'blame', onClick: () => setBlame({ file, rev: selected.hash }) },
+                { label: t('이 파일 기록 보기'), onClick: () => { search.onMode('file'); search.onQ(file); } },
+                { label: t('이 commit의 내용으로 파일 되돌리기…'), onClick: () => {
+                  const h = selected.hash.slice(0, 10);
+                  if (confirm(t("작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}", { path: file, hash: h }))) exec(['checkout', selected.hash, '--', file], t('{file} 되돌림', { file: file.slice(file.lastIndexOf('/') + 1) }));
+                } },
                 { label: t('경로 복사'), onClick: () => copy(file, t('경로 복사됨: {path}', { path: file })) },
               ] })} />
           )}
@@ -1064,6 +1075,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <BlameModal key={`${blame.rev}:${blame.file}`} git={git} file={blame.file} rev={blame.rev} loaded={(h) => commits.some((c) => c.hash === h)} onClose={() => setBlame(null)}
           onPick={(hash) => { setBlame(null); closeSheet(); select(hash, true); }} />
       )}
+      {repo && cmp && <CompareModal key={`${cmp.base}:${cmp.target}`} git={git} base={cmp.base} target={cmp.target} onClose={() => setCmp(null)} />}
       {repo && dlg?.k === 'reflog' && (
         <ReflogDialog git={git} loaded={(h) => commits.some((c) => c.hash === h)} onClose={closeDlg}
           onBranch={(hash) => setDlg({ k: 'branch', tab: 'new', at: hash })}

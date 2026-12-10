@@ -161,6 +161,11 @@ export default {
     "원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.": "Delete tag '{name}' from the remote server {remote}?\nThis takes effect for everyone right away.",
     'git 저장소가 아닌 폴더입니다. 이 폴더에 새 저장소를 만들까요?\n\n{path}\n\ngit init': 'This folder is not a git repository. Create a new repository in it?\n\n{path}\n\ngit init',
     'stash ({n}개)': 'Stash ({n})',
+    '선택한 commit과 비교': 'Compare with selected commit',
+    '작업 폴더와 비교': 'Compare with working tree',
+    '이 commit의 내용으로 파일 되돌리기…': 'Restore file to this commit…',
+    "작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}": "Restore '{path}' in the working tree to its content at commit {hash}?\n\nUncommitted changes to this file are lost, and the restored content is staged.\n\ngit checkout {hash} -- {path}",
+    '{file} 되돌림': '{file} restored',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -321,6 +326,11 @@ export default {
     "원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.": 'リモートサーバー {remote} から tag「{name}」を削除しますか？\n他の人にもすぐに反映されます。',
     'git 저장소가 아닌 폴더입니다. 이 폴더에 새 저장소를 만들까요?\n\n{path}\n\ngit init': 'このフォルダーは git リポジトリではありません。このフォルダーに新しいリポジトリを作りますか？\n\n{path}\n\ngit init',
     'stash ({n}개)': 'stash ({n} 件)',
+    '선택한 commit과 비교': '選択した commit と比較',
+    '작업 폴더와 비교': '作業フォルダと比較',
+    '이 commit의 내용으로 파일 되돌리기…': 'この commit の内容にファイルを戻す…',
+    "작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}": '作業フォルダの「{path}」を commit {hash} の内容に戻しますか？\n\nこのファイルの commit していない変更は失われ、戻した内容は stage されます。\n\ngit checkout {hash} -- {path}',
+    '{file} 되돌림': '{file} を戻しました',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -481,5 +491,10 @@ export default {
     "원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.": '要从远程服务器 {remote} 删除 tag“{name}”吗？\n这会立即对其他人生效。',
     'git 저장소가 아닌 폴더입니다. 이 폴더에 새 저장소를 만들까요?\n\n{path}\n\ngit init': '此文件夹不是 git 仓库。要在此文件夹中创建新仓库吗？\n\n{path}\n\ngit init',
     'stash ({n}개)': 'stash ({n} 个)',
+    '선택한 commit과 비교': '与所选 commit 比较',
+    '작업 폴더와 비교': '与工作目录比较',
+    '이 commit의 내용으로 파일 되돌리기…': '将文件恢复为此 commit 的内容…',
+    "작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}": '要将工作目录中的“{path}”恢复为 commit {hash} 的内容吗？\n\n此文件尚未 commit 的更改将丢失，恢复的内容会被 stage。\n\ngit checkout {hash} -- {path}',
+    '{file} 되돌림': '已恢复 {file}',
   },
 } satisfies LocalePart;
