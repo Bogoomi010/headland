@@ -1,9 +1,10 @@
-//! 탐색기 창에 붙기: Bonsai 창을 끌어 git 저장소 폴더를 보는 탐색기 창 위에 놓으면 그 저장소를 열고 창의 가까운 변에 붙음.
+//! 탐색기 창에 붙기: Bonsai 창을 끌어 탐색기 폴더 창 위에 놓으면 (어느 폴더를 보고 있든) 창의 가까운 변에 붙음.
+//! 탐색기 창이 git 저장소 안의 폴더를 보고 있으면 그 저장소를 엶. 붙은 뒤 탐색기에서 다른 저장소의 폴더로 옮겨도 따라 엶.
 //! 좌우에 붙으면 세로 패널(탐색기 창과 같은 높이), 위아래에 붙으면 가로 띠(탐색기 창과 같은 너비)가 됨.
 //! 붙어 있는 동안 탐색기 창을 따라 움직이고(자리, 크기, 최소화, 앞뒤 순서), Bonsai 창을 끌어 다른 곳에 놓으면 떨어져 원래 크기로 돌아감.
 //! 모든 상태와 훅 콜백은 메인 스레드(창 메시지 루프)에서만 다룸. 탐색기 폴더 읽기와 git 확인만 따로 스레드에서 함.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -68,6 +69,8 @@ thread_local! {
     static DRAG: Cell<Option<RECT>> = const { Cell::new(None) }; // 끌기(또는 크기 조절)를 시작한 순간의 창 자리. 끝나면 비움
     static DOCK: Cell<Option<Dock>> = const { Cell::new(None) };
     static SLIDE: Cell<Option<(RECT, Instant)>> = const { Cell::new(None) }; // 미끄러져 들어가는 중: 출발한 창 자리와 시각
+    static ROOT: RefCell<String> = const { RefCell::new(String::new()) }; // 붙은 탐색기 창을 따라 마지막으로 연 저장소 (같은 저장소를 다시 열지 않으려고)
+    static LOOK: Cell<u64> = const { Cell::new(0) }; // 폴더 확인 순번: 늦게 끝난 옛 확인이 새 결과를 덮지 않게 함
 }
 
 pub fn docked() -> bool { DOCKED.load(Ordering::Relaxed) }
@@ -116,6 +119,9 @@ unsafe extern "system" fn on_explorer(_: HWINEVENTHOOK, event: u32, hwnd: HWND, 
         EVENT_SYSTEM_FOREGROUND => stack(d.explorer, MAIN.get()),
         EVENT_OBJECT_DESTROY => undock(),
         EVENT_OBJECT_LOCATIONCHANGE => sync(),
+        // 창 제목이 바뀜: 다른 폴더로 옮겼거나 탭을 바꿈
+        // ponytail: 제목(폴더 이름)이 같은 다른 폴더로 옮기면 놓침. 문제 되면 탐색기의 탐색 이벤트(DWebBrowserEvents2)를 받게
+        EVENT_OBJECT_NAMECHANGE => look(d.explorer),
         _ => {}
     }
 }
@@ -261,7 +267,7 @@ fn moved(from: &RECT, now: &RECT) -> bool {
     size(from) == size(now) && (from.left, from.top) != (now.left, now.top)
 }
 
-/// 메인 창을 끌거나 크기 조절한 것이 끝남. 끌어 놓은 것이면: 커서 아래가 git 저장소를 보는 탐색기 창이면 붙고, 아니면 (붙어 있었다면) 떨어짐.
+/// 메인 창을 끌거나 크기 조절한 것이 끝남. 끌어 놓은 것이면: 커서 아래가 탐색기 폴더 창이면 붙고, 아니면 (붙어 있었다면) 떨어짐.
 fn on_drop() {
     let ours = MAIN.get();
     let (Some(from), Some(now)) = (DRAG.take(), win_rect(ours)) else { return };
@@ -279,22 +285,35 @@ fn on_drop() {
     let mut pt = POINT::default();
     // SAFETY: pt 는 유효한 POINT
     if unsafe { GetCursorPos(&mut pt) }.is_err() { return; }
-    let Some(ex) = explorer_at(pt) else { return undock() };
+    match explorer_at(pt) {
+        Some(ex) => dock(ex, pt),
+        None => undock(),
+    }
+}
+
+/// 붙은 탐색기 창이 지금 보는 폴더가 git 저장소 안이면 그 저장소를 엶 (붙은 직후와, 탐색기에서 다른 폴더로 옮겼을 때).
+/// 저장소가 아니거나 내 PC 같은 가상 폴더면 보던 것을 그대로 둠.
+fn look(ex: HWND) {
+    let n = LOOK.get() + 1;
+    LOOK.set(n);
     let ex = ex.0 as isize; // HWND 는 스레드를 넘지 못해 숫자로 넘김
     // 탐색기에 묻는 일(COM)과 git 실행은 창을 멈추지 않게 따로 함
     std::thread::spawn(move || {
-        let root = explorer_path(HWND(ex as _))
+        let Some(root) = explorer_path(HWND(ex as _))
             .and_then(|p| crate::finish(crate::git_in(&p, ["rev-parse", "--show-toplevel"])).ok())
-            .map(|o| crate::normalize_path(o.trim()));
+            .map(|o| crate::normalize_path(o.trim()))
+        else { return };
         let Some(app) = APP.get() else { return };
-        let _ = app.run_on_main_thread(move || match root {
-            Some(root) => dock(HWND(ex as _), pt, &root),
-            None => undock(),
+        let _ = app.run_on_main_thread(move || {
+            // 버림: 그새 더 새 확인이 시작됨, 떨어졌거나 다른 창에 붙음, 같은 저장소 안에서 폴더만 옮김
+            if LOOK.get() != n || DOCK.get().is_none_or(|d| d.explorer.0 as isize != ex) || ROOT.with_borrow(|r| *r == root) { return; }
+            ROOT.set(root.clone());
+            let _ = app.emit_to("main", "opener-open", root); // 저장소 열기 창이 쓰는 것과 같은 입구
         });
     });
 }
 
-fn dock(ex: HWND, pt: POINT, root: &str) {
+fn dock(ex: HWND, pt: POINT) {
     let ours = MAIN.get();
     let (Some(e), Some(r)) = (frame(ex), win_rect(ours)) else { return }; // 탐색기 창이 그새 닫힘
     let (w, h) = (px(PANEL_W, ex), px(BAR_H, ex));
@@ -310,13 +329,14 @@ fn dock(ex: HWND, pt: POINT, root: &str) {
     // SAFETY: 콜백은 프로세스가 끝날 때까지 살아 있는 함수이고, 이 스레드(메인)의 메시지 루프에서 불림
     // ponytail: 탐색기 프로세스가 낸 이벤트만 받음. 다른 프로그램이 탐색기 창을 옮기면 다음 이벤트까지 늦게 따라감, 문제 되면 전역 훅으로
     let hook = |min, max| unsafe { SetWinEventHook(min, max, None, Some(on_explorer), pid, 0, WINEVENT_OUTOFCONTEXT) };
-    let hooks = [hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), hook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE)];
+    let hooks = [hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), hook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_NAMECHANGE)];
     set_min(MIN_DOCKED[side.flat() as usize]);
     DOCK.set(Some(Dock { explorer: ex, side, size, tall: false, back, hooks, min: false }));
     DOCKED.store(true, Ordering::Relaxed);
     let Some(app) = APP.get() else { return };
     let _ = app.emit_to("main", "dock", side.name());
-    let _ = app.emit_to("main", "opener-open", root); // 저장소 열기 창이 쓰는 것과 같은 입구
+    ROOT.take(); // 새로 붙었으면 보던 저장소와 같아도 다시 엶
+    look(ex);
     // 놓은 자리에서 붙을 자리로 미끄러져 들어감: 끝날 때까지 짧은 간격으로 자리를 다시 잡음
     SLIDE.set(Some((r, Instant::now())));
     sync();
