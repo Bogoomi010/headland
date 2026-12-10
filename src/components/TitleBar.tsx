@@ -157,7 +157,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
           </svg>
         </button>
         {open && (
-          <div className="absolute top-full right-0 z-20 w-65 rounded-card border border-line bg-surface p-3.5 shadow-subtle">
+          <div className="absolute top-full right-0 z-20 max-h-[calc(100vh-3rem)] w-65 overflow-y-auto rounded-card border border-line bg-surface p-3.5 shadow-subtle slim:fixed slim:top-9 slim:right-3 slim:max-w-[calc(100vw-1.5rem)]">
             <div className="mb-2.5 text-small text-gray">{t('설정')}</div>
             <div className="flex items-center justify-between gap-3">
               <div>

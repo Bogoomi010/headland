@@ -272,8 +272,8 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div ref={zonesRef} className={`flex-1 overflow-y-auto px-5 pb-4 ${dragging ? 'cursor-grabbing' : ''}`}>
-          <div className="sticky top-0 z-2 -mx-5 mb-3 flex items-center gap-2 border-b border-line bg-surface px-5 py-2.5">
-            <span className="text-small font-semibold text-gray">{t('⇅ 정렬 기준')}</span>
+          <div className="sticky top-0 z-2 -mx-5 mb-3 flex flex-wrap items-center gap-2 border-b border-line bg-surface px-5 py-2.5">
+            <span className="text-small font-semibold whitespace-nowrap text-gray">{t('⇅ 정렬 기준')}</span>
             <Segmented
               label={t('정렬 기준')}
               value={sort.key}

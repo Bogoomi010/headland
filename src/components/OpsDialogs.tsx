@@ -200,9 +200,10 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
           })}
       </div>
       <div className="mt-1 text-small font-semibold text-gray">{t('원격 추가')}</div>
-      <div className="flex gap-2">
+      {/* 좁은 창에서는 주소 칸과 버튼이 다음 줄로 내려감 */}
+      <div className="flex flex-wrap gap-2">
         <input value={name} spellCheck={false} placeholder={t('이름 (upstream)')} onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} w-36 flex-none`} />
-        <input value={url} spellCheck={false} placeholder={t('https://… 또는 git@…:…')} onChange={(e) => { setUrl(e.target.value); setErr(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} className={`${fieldCls} flex-1`} />
+        <input value={url} spellCheck={false} placeholder={t('https://… 또는 git@…:…')} onChange={(e) => { setUrl(e.target.value); setErr(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} className={`${fieldCls} min-w-0 flex-[1_1_12rem]`} />
         <Button variant="primary" onClick={add}>{t('추가')}</Button>
       </div>
       {err && <div className="text-small whitespace-pre-wrap text-danger">{err}</div>}

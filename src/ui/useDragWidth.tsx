@@ -1,6 +1,7 @@
 // 패널 가장자리를 끌어 너비 조절: 시트와 변경 내용 패널은 왼쪽 가장자리(왼쪽으로 끌면 넓어짐), 브랜치 지도는 오른쪽 가장자리
 // commit 메시지 줄은 위 가장자리(위로 끌면 높아짐, 이때 width 는 높이)
 // 더블클릭은 기본값, 키보드 ←/→(높이는 ↑/↓) 16px, 크기는 localStorage 에 저장
+// auto: 사용자가 크기를 정한 적이 없음(또는 더블클릭으로 기본값으로 돌림). 쓰는 쪽이 이때 창 크기에 맞춘 너비를 줄 수 있음
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { lsGet, lsSet } from '../lib/git';
 import { t } from '../i18n';
@@ -11,11 +12,12 @@ export function useDragWidth(key: string, def: number, min: number, max: () => n
   const at = (e: { clientX: number; clientY: number }) => (top ? e.clientY : e.clientX);
   const clamp = (w: number) => Math.min(Math.max(min, max()), Math.max(min, Math.round(w)));
   const [width, setWidth] = useState(() => { const n = Number(lsGet(key)); return lsGet(key) && Number.isFinite(n) ? clamp(n) : def; });
+  const [auto, setAuto] = useState(() => !lsGet(key));
   const [dragging, setDragging] = useState(false);
   const wRef = useRef(width);
   const drag = useRef<{ x: number; w: number } | null>(null);
   const setW = (w: number) => { wRef.current = w; setWidth(w); };
-  const commit = (w: number) => { setW(w); lsSet(key, String(w)); };
+  const commit = (w: number) => { setW(w); lsSet(key, String(w)); setAuto(false); };
 
   const handle = (
     <div
@@ -38,12 +40,14 @@ export function useDragWidth(key: string, def: number, min: number, max: () => n
       onPointerMove={(e) => { if (drag.current) setW(clamp(drag.current.w + dir * (at(e) - drag.current.x))); }}
       onPointerUp={end}
       onPointerCancel={end}
-      onDoubleClick={() => commit(def)}
+      onDoubleClick={() => { setW(def); lsSet(key, ''); setAuto(true); }}
       onKeyDown={(e: KeyboardEvent) => {
         const fwd = top ? 'ArrowDown' : 'ArrowRight';
         if (e.key !== fwd && e.key !== (top ? 'ArrowUp' : 'ArrowLeft')) return;
         e.preventDefault();
-        commit(clamp(wRef.current + (e.key === fwd ? dir : -dir) * 16));
+        // 끌 때와 같이 화면에 보이는 폭에서 시작 (auto 나 CSS min() 이면 저장값과 다름)
+        const shown = top ? 0 : e.currentTarget.parentElement?.getBoundingClientRect().width;
+        commit(clamp((shown ? Math.round(shown) : wRef.current) + (e.key === fwd ? dir : -dir) * 16));
       }}
       className={`group absolute z-10 flex outline-none ${top ? 'inset-x-0 -top-[3px] h-[6px] cursor-row-resize items-center' : `inset-y-0 w-[6px] cursor-col-resize justify-center ${side === 'left' ? '-left-[3px]' : '-right-[3px]'}`}`}
     >
@@ -59,5 +63,5 @@ export function useDragWidth(key: string, def: number, min: number, max: () => n
     document.body.style.userSelect = '';
     commit(wRef.current);
   }
-  return { width, handle, dragging };
+  return { width, handle, dragging, auto };
 }

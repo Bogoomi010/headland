@@ -172,13 +172,14 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
     );
   };
   // 쓸 수 있는 최대 폭: 이 패널의 오른쪽 끝(= 붙어 있는 시트나 상세 패널의 왼쪽 끝) - 왼쪽 여백
+  // 좁은 창(mid)은 시트 옆에 설 자리가 없어 시트를 덮음. 닫으면 시트로 돌아감
   const box = useRef<HTMLElement>(null);
   const { width, handle } = useDragWidth('ga.diff.width', 820, 280, () => (box.current?.getBoundingClientRect().right ?? window.innerWidth - 560) - 48);
   return (
     <section
       ref={box}
       style={modal ? undefined : { width: `min(${width}px, calc(100vw - var(--sheet-w, 560px) - 48px))` }}
-      className={modal ? 'relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface' : 'relative flex h-full min-w-70 flex-none animate-slide flex-col border-l border-line bg-surface'}
+      className={modal ? 'relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface' : 'relative flex h-full min-w-70 flex-none animate-slide flex-col border-l border-line bg-surface mid:absolute mid:inset-0 mid:z-10 mid:w-auto! mid:min-w-0 mid:[&>[role=separator]]:hidden'}
     >
       {!modal && handle}
       <div className={`flex items-center gap-2.5 border-b border-line px-4 ${modal ? 'py-2.5' : 'py-3.5'}`}>

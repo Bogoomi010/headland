@@ -8,8 +8,8 @@ import { t } from '../i18n';
 
 export default function Sheet({ title, onClose, left, children }: { title: string; onClose: () => void; left?: ReactNode; children: ReactNode }) {
   const { width, handle } = useDragWidth('ga.sheet.width', 560, 420, () => window.innerWidth - 120);
-  // 창이 작아져도 넘치지 않게 CSS 로 한 번 더 제한
-  const w = `min(${width}px, calc(100vw - 120px))`;
+  // 창이 작아져도 넘치지 않게 CSS 로 한 번 더 제한. 왼쪽에 120px 은 남기되(눌러서 닫는 곳), 그러면 400px 도 안 되는 좁은 창에서는 창 너비까지 씀
+  const w = `min(${width}px, max(100vw - 120px, min(100vw, 400px)))`;
   return (
     <div
       style={{ ['--sheet-w' as string]: w } as CSSProperties}

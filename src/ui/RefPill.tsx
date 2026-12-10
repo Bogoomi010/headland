@@ -6,14 +6,15 @@ import { t } from '../i18n';
 
 type Props = { name: string; colorOf: (n: string) => string; remotes: Set<string>; current?: boolean };
 
-const BASE = 'inline-flex max-w-55 flex-none items-center gap-1 whitespace-nowrap rounded-full px-2 text-small leading-[18px]';
+// 자리가 모자라면 줄어들며 이름을 말줄임 (아이콘과 '현재' 표시는 그대로). 여러 개면 긴 것이 더 많이 줄어듦
+const BASE = 'inline-flex max-w-55 min-w-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-small leading-[18px]';
 
 export default function RefPill({ name, colorOf, remotes, current = false }: Props) {
   if (name.startsWith('tag: ')) {
     return (
       <span className={`${BASE} bg-tag-subtle text-tag`} title={name}>
         <TagIcon size={11} />
-        <span className="truncate">{name.slice(5)}</span>
+        <span className="min-w-[2ch] truncate">{name.slice(5)}</span>
       </span>
     );
   }
@@ -26,8 +27,8 @@ export default function RefPill({ name, colorOf, remotes, current = false }: Pro
       className={`${BASE} text-(--c) ${remote ? 'bg-[var(--pill-base,transparent)] ring-1 ring-[color-mix(in_srgb,var(--c)_55%,transparent)]' : 'bg-[color-mix(in_srgb,var(--c)_16%,var(--pill-base,transparent))]'}`}
     >
       {remote && <CloudIcon size={11} />}
-      <span className="truncate">{name}</span>
-      {current && <span className="rounded-badge bg-(--c) px-1.5 text-[10px] leading-3.5 font-bold text-white">{t('현재')}</span>}
+      <span className="min-w-[2ch] truncate">{name}</span>
+      {current && <span className="flex-none rounded-badge bg-(--c) px-1.5 text-[10px] leading-3.5 font-bold text-white">{t('현재')}</span>}
     </span>
   );
 }

@@ -19,6 +19,7 @@ import BranchRail, { type Rail } from './components/BranchRail';
 import GraphView, { type FocusInfo, type Mark, type ScrollReq } from './components/GraphView';
 import { SimpleTop, SimpleBottom } from './components/SimpleFrame';
 import { useDragWidth } from './ui/useDragWidth';
+import { useMedia } from './ui/useMedia';
 import DetailPanel from './components/DetailPanel';
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
@@ -66,6 +67,18 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const sideS = useDragWidth('ga.side.simple.width', 200, 160, () => window.innerWidth - 240);
   const sideN = useDragWidth('ga.side.width', 400, 280, () => window.innerWidth - 480);
   const side = simple ? sideS : sideN;
+  // 상세 패널을 옆에 둘 자리가 없는 창(심플 520px, 노멀 900px 아래)에서는 히스토리 아래쪽에 깖. 가로 띠는 빼고 (styles.css 의 slim, mid 와 같은 숫자)
+  const slim = useMedia('(max-width: 520px)');
+  const mid = useMedia('(max-width: 900px)');
+  const under = !bar && (simple ? slim : mid);
+  // 가로 띠: 좁은 탐색기 창에서는 조작 버튼이 한 줄에 다 안 들어가 두 줄로 나눔 (윗줄 48px, 아랫줄 56px)
+  // ponytail: 400px 아래로는 윗줄 버튼이 다시 겹침. 그만큼 좁은 탐색기 창에 붙여 쓰게 되면 범위 버튼을 더 보기 메뉴로 옮길 것
+  const tight = useMedia('(max-width: 780px)');
+  const barTwo = bar && tight;
+  const barH = barTwo ? '104px' : '56px';
+  const UNDER_H = 'calc(45vh - 40px)';
+  // 심플 화면: 너비를 끌어 정한 적이 없으면 창 너비를 따라감 (넓은 창에서 200px 에 갇히지 않게)
+  const sideW = simple && side.auto ? 'clamp(200px, 26vw, 420px)' : `${side.width}px`;
   const [hoverHash, setHoverHash] = useState<string | null>(null);
   const [allBranches, setAllBranches] = useState(true);
   const [limit, setLimit] = useState(PAGE);
@@ -842,18 +855,19 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     <div
       // --ga-top, --ga-right, --ga-bottom: 커밋 상세의 변경 내용 패널이 덮을 영역 (위 테두리 아래, 상세 패널 왼쪽, 아래 테두리 위)
       // 가로 띠는 제목 표시줄이 없고 조작 줄(56px) 하나가 맨 위에 있음: 시트도 그 아래부터 덮음 (--ga-sheet-top)
-      style={{ ...(bar ? { '--ga-top': '56px', '--ga-sheet-top': '56px', '--ga-right': '413px', '--ga-bottom': '0px' } : simple ? { '--ga-top': '84px', '--ga-right': '413px', '--ga-bottom': '56px' } : { '--ga-right': `${side.width}px` }), ...dockVars } as CSSProperties}
-      className={`grid h-screen min-w-0 grid-cols-[minmax(0,1fr)] ${bar ? 'grid-rows-[56px_1fr]' : simple ? 'grid-rows-[36px_48px_1fr_auto]' : 'grid-rows-[36px_64px_1fr_auto]'} ${dock ? 'fx-dock-in' : ''}`}
+      style={{ ...(bar ? { '--ga-top': barH, '--ga-sheet-top': barH, '--ga-right': '413px', '--ga-bottom': '0px' } : simple ? { '--ga-top': '84px', '--ga-right': '413px', '--ga-bottom': '56px' } : { '--ga-right': `${side.width}px` }), ...dockVars } as CSSProperties}
+      className={`grid h-screen min-w-0 grid-cols-[minmax(0,1fr)] ${bar ? (barTwo ? 'grid-rows-[104px_1fr]' : 'grid-rows-[56px_1fr]') : simple ? 'grid-rows-[36px_48px_1fr_auto]' : 'grid-rows-[36px_auto_1fr_auto]'} ${dock ? 'fx-dock-in' : ''}`}
     >
       {bar && (
         // 가로 띠: 왼쪽 손잡이를 끌어 옮기면 탐색기 창에서 떨어짐
-        <div className="flex min-w-0 items-center bg-canvas">
+        // 두 줄일 때: 윗줄은 손잡이와 위 조작, 아랫줄은 아래 조작과 닫기
+        <div className={`min-w-0 bg-canvas ${barTwo ? 'grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] grid-rows-[48px_56px]' : 'flex items-center'}`}>
           <div data-tauri-drag-region title="Bonsai" className="grid h-full w-10 flex-none place-items-center">
             <img src={appIcon} alt="" width={16} height={16} draggable={false} className="pointer-events-none" />
           </div>
-          <div className="min-w-0 flex-1">{simpleTop}</div>
-          {repo && <div className="min-w-0 flex-1">{simpleBottom}</div>}
-          <button type="button" title={t('닫기')} aria-label={t('닫기')} onClick={() => { getCurrentWindow().close().catch(() => {}); }} className="grid h-full w-10 flex-none place-items-center text-gray transition-colors hover:bg-danger hover:text-white">✕</button>
+          <div className={barTwo ? 'col-span-2 min-w-0' : 'min-w-0 flex-1'}>{simpleTop}</div>
+          {repo && <div className={barTwo ? 'col-span-2 min-w-0' : 'min-w-0 flex-1'}>{simpleBottom}</div>}
+          <button type="button" title={t('닫기')} aria-label={t('닫기')} onClick={() => { getCurrentWindow().close().catch(() => {}); }} className="col-start-3 grid h-full w-10 flex-none place-items-center text-gray transition-colors hover:bg-danger hover:text-white">✕</button>
         </div>
       )}
       {!bar && <TitleBar authorMenu={<AuthorMenu view={view} repo={repo || null} repoAuthor={repoAuthor ?? null} authors={authors} repos={repoPaths} onView={switchAuthor} onChange={authorsChanged} />} autoMin={autoMin} onAutoMin={setAutoMin} onSshKeys={() => setSshDlg('')} />}
@@ -889,12 +903,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         />
       )}
       {/* 심플 화면: 가운데가 그림(히스토리). 테두리 색 위에 흰 판으로 얹음 */}
-      {/* --ga-side: 심플 화면의 상세 패널이 히스토리를 덮는 너비. 히스토리의 선택 알림이 그만큼 비켜섬 */}
+      {/* --ga-side, --ga-under: 상세 패널이 히스토리를 덮는 너비(심플 화면)와 높이(좁은 창). 히스토리의 선택 알림과 스크롤 여백이 그만큼 비켜섬 */}
       <div
-        style={simple && selected ? ({ ['--ga-side' as string]: `${side.width}px` } as CSSProperties) : undefined}
-        className={!repo ? 'hidden' : simple ? `relative mx-3 flex min-h-0 overflow-hidden rounded-chip border border-line bg-surface ${bar ? 'mb-3' : ''}` : 'flex min-h-0'}
+        style={!selected ? undefined : under ? ({ ['--ga-under' as string]: UNDER_H } as CSSProperties) : simple ? ({ ['--ga-side' as string]: sideW } as CSSProperties) : undefined}
+        className={!repo ? 'hidden' : simple ? `mx-3 flex min-h-0 overflow-hidden rounded-chip border border-line bg-surface ${bar ? 'mb-3' : ''}` : 'flex min-h-0'}
       >
         {!simple && branchRail}
+        <div className="relative flex min-h-0 min-w-0 flex-1">
         <GraphView
           rows={rows}
           maxLanes={maxLanes}
@@ -918,14 +933,20 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           marks={simple ? marks : undefined}
           onMenu={onCommitMenu}
         />
-        {/* 상세 패널: 노멀 화면은 히스토리 옆에 나란히(기본 400px), 심플 화면은 히스토리 위를 덮고 기본 너비는 절반(200px). 왼쪽 가장자리를 끌어 너비 조절 */}
-        <div data-room={selected ? '' : undefined} style={{ width: selected ? side.width : 0 }} className={`${side.dragging ? '' : 'transition-[width] duration-200'} ${simple ? 'absolute inset-y-0 right-0 z-10' : 'relative flex-none'}`}>
-          {selected && side.handle}
-        <aside className={`h-full overflow-x-hidden overflow-y-auto bg-surface ${selected ? `${simple ? 'px-3' : 'px-4'} border-l border-line pt-3.5 pb-6` : ''}`}>
+        {/* 상세 패널: 노멀 화면은 히스토리 옆에 나란히(기본 400px), 심플 화면은 히스토리 위를 덮음(기본 너비는 창 너비를 따라 200~420px). 왼쪽 가장자리를 끌어 너비 조절 */}
+        {/* 좁은 창(under)은 옆에 둘 자리가 없어 히스토리 아래쪽을 덮음: 히스토리는 제 너비를 그대로 쓰고 상세도 창 너비를 다 씀 */}
+        <div
+          data-room={selected ? '' : undefined}
+          style={under ? { height: selected ? UNDER_H : 0 } : { width: selected ? sideW : 0 }}
+          className={`${side.dragging ? '' : 'transition-[width,height] duration-200'} ${under ? 'absolute inset-x-0 bottom-0 z-10' : simple ? 'absolute inset-y-0 right-0 z-10 max-w-[calc(100%-10rem)]' : 'relative flex-none'}`}
+        >
+          {selected && !under && side.handle}
+        <aside className={`h-full overflow-x-hidden overflow-y-auto bg-surface ${selected ? `${simple ? 'px-3' : 'px-4'} ${under ? 'border-t' : 'border-l'} border-line pt-3.5 pb-6` : ''}`}>
           {selected && (
-            <DetailPanel key={selected.hash} commit={selected} commits={commits} remotes={remotes} branch={branch} colorOf={colorOf} git={git} report={setStatus} onSelect={select} modal={simple} />
+            <DetailPanel key={selected.hash} commit={selected} commits={commits} remotes={remotes} branch={branch} colorOf={colorOf} git={git} report={setStatus} onSelect={select} modal={simple || under} />
           )}
         </aside>
+        </div>
         </div>
       </div>
       {bar ? null : simple && repo ? simpleBottom : status && (

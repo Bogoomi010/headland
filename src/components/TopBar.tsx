@@ -40,7 +40,7 @@ function BranchPill({ cur, tick, from }: { cur: CurBranch; tick: number; from: s
       key={tick}
       title={cur.name}
       style={{ ['--c' as string]: cur.color }}
-      className={`inline-flex max-w-60 flex-none items-center gap-1.5 self-center truncate rounded-full bg-[color-mix(in_srgb,var(--c)_16%,transparent)] px-2.5 text-small leading-5.5 text-(--c) ${fx ? 'fx-pill-glow' : ''}`}
+      className={`inline-flex max-w-60 min-w-0 items-center gap-1.5 self-center truncate rounded-full @max-[44rem]/top:hidden bg-[color-mix(in_srgb,var(--c)_16%,transparent)] px-2.5 text-small leading-5.5 text-(--c) ${fx ? 'fx-pill-glow' : ''}`}
     >
       <i className="size-1.5 flex-none rounded-full bg-(--c)" />
       <span className="relative flex min-w-0 overflow-hidden">
@@ -66,7 +66,7 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
   const curTab = active ? tabs.find((t) => samePath(t.path, active)) : undefined;
   const pick = (f: () => void) => { setOpen(false); f(); };
   return (
-    <div ref={box} className="relative flex min-w-0 flex-[0_1_auto] items-center">
+    <div ref={box} className="relative flex min-w-16 items-center">
       <button
         type="button"
         aria-haspopup="true"
@@ -81,7 +81,7 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
         <ChevronIcon size={12} className={`text-gray transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />
       </button>
       {open && (
-        <div role="menu" className="fx-pop origin-top-left absolute top-full left-0 z-20 mt-1.5 w-80 rounded-card border border-line bg-surface p-1.5 shadow-subtle">
+        <div role="menu" className="fx-pop origin-top-left absolute top-full left-0 z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface p-1.5 shadow-subtle">
           {tabs.map((tab) => {
             const on = samePath(tab.path, active);
             return (
@@ -138,10 +138,10 @@ function Tool({ icon, label, title, onClick, disabled, busy, count = 0 }: {
       aria-busy={busy}
       disabled={disabled && !busy}
       onClick={busy ? undefined : onClick}
-      className="relative flex min-w-13 flex-none flex-col items-center justify-center gap-1 rounded-btn px-1.5 py-1.5 text-ink transition-colors enabled:hover:bg-fill enabled:active:bg-neutral-subtle disabled:cursor-default disabled:opacity-35"
+      className="relative flex min-w-13 flex-none flex-col items-center justify-center gap-1 rounded-btn px-1.5 py-1.5 @max-[65rem]/top:min-w-9 text-ink transition-colors enabled:hover:bg-fill enabled:active:bg-neutral-subtle disabled:cursor-default disabled:opacity-35"
     >
       {busy ? <span className="fx-spin text-brand" style={{ width: 18, height: 18 }} /> : <span className="text-brand">{icon}</span>}
-      <span className={`text-[11px] leading-3.5 whitespace-nowrap ${busy ? 'text-brand' : ''}`}>{busy ? t('{label} 중', { label }) : label}</span>
+      <span className={`text-[11px] leading-3.5 whitespace-nowrap @max-[65rem]/top:hidden ${busy ? 'text-brand' : ''}`}>{busy ? t('{label} 중', { label }) : label}</span>
       {count > 0 && (
         <b className="absolute top-0.5 right-1 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] leading-4 font-semibold text-white">{count > 999 ? '999+' : <Roll n={count} />}</b>
       )}
@@ -150,15 +150,18 @@ function Tool({ icon, label, title, onClick, disabled, busy, count = 0 }: {
 }
 
 export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, track, onPush, onPull, onSheet, onAction, net }: Props) {
-  const bar = <i aria-hidden className="mx-1 h-9 w-px flex-none bg-line" />;
+  const bar = <i aria-hidden className="mx-1 h-9 w-px flex-none bg-line @max-[65rem]/top:mx-0.5 @max-[65rem]/top:h-5" />;
   return (
-    <header className="relative flex h-16 min-w-0 items-stretch gap-3.5 border-b border-line bg-surface px-4">
+    // 창이 좁아지면(@container/top): 65rem 아래는 버튼 이름을 빼고 아이콘만(이름은 툴팁), 44rem 아래는 현재 branch 알약도 뺌(branch 지도에 보임)
+    // 그래도 모자라면 저장소 버튼이 먼저 줄고, 마지막에는 버튼들이 두 줄로 접힘: 어느 너비에서도 모든 버튼이 눌림
+    <header className="@container/top relative flex min-h-16 min-w-0 items-stretch gap-3.5 border-b border-line bg-surface px-4 mid:gap-1.5 mid:px-3">
       {net && <div aria-hidden className="fx-progress" />}
       <RepoMenu tabs={tabs} active={active} onTab={onTab} onClose={onClose} onAdd={onAdd} />
       {active && cur && <BranchPill cur={cur} tick={branchTick} from={branchFrom} />}
       <span className="flex-1" />
       {active && (
-        <div className="flex flex-none items-center gap-0.5">
+        // 줄지 않는 칸(flex-none): 저장소 버튼과 branch 알약이 다 준 뒤에야, 남은 너비(max-w)를 넘는 만큼만 두 줄로 접힘
+        <div className="flex max-w-[calc(100%-7rem)] flex-none flex-wrap mid:max-w-[calc(100%-4.75rem)] items-center justify-end gap-0.5 py-0.5">
           {/* 실시간 감시가 켜져 있으면 자동 반영되므로 숨김. 감시 시작에 실패했을 때만 수동 새로고침 */}
           {!watching && <><Tool icon={<RefreshIcon />} label={t('새로고침')} title={t('실시간 감시가 꺼져 있어 직접 새로고침합니다')} onClick={onReload} />{bar}</>}
           <Tool icon={<FetchIcon />} label={t('fetch')} busy={net === 'fetch'} disabled={!!net} title="git fetch --prune" onClick={onFetch} />

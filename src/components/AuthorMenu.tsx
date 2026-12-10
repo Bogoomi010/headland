@@ -129,7 +129,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
         <span className="hidden max-w-32 truncate text-small sm:inline">{now.name}</span>
       </button>
       {open && (
-        <div role="menu" aria-label={t('commit 작성자')} className="absolute top-full right-0 z-20 flex w-72 flex-col gap-0.5 rounded-card border border-line bg-surface p-2 shadow-subtle">
+        <div role="menu" aria-label={t('commit 작성자')} className="absolute top-full right-0 z-20 flex w-72 flex-col slim:fixed slim:top-9 slim:right-3 slim:w-[min(18rem,calc(100vw-1.5rem))] gap-0.5 rounded-card border border-line bg-surface p-2 shadow-subtle">
           <div className="px-2 pt-1 text-small text-gray">{t('작성자 전환')}</div>
           <div className="px-2 pb-1.5 text-small text-silver">{t('고른 작성자의 저장소만 보입니다. 전역 설정을 고르면 모두 보입니다. 폴더 버튼으로 열린 저장소의 작성자를 정합니다.')}</div>
           {row(global, t('전역 설정'))}

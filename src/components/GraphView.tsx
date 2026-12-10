@@ -92,8 +92,8 @@ const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint,
       </span>
       <span data-subj className={`min-w-0 flex-1 truncate ${row.isMerge || soft ? 'text-gray' : ''}`}>{c.subject}</span>
       {c.author ? <Avatar name={c.author} /> : <span className="size-5 flex-none" />}
-      {/* 커밋 안 한 변경 줄(작성자 없음)은 날짜 대신 '방금' */}
-      <span className={`${o.date ? 'w-27' : 'w-18.5'} flex-none text-right text-small text-silver`} title={o.date ? relTime(c.time) : c.hash.slice(0, 7)}>{o.date && c.author ? fmtDate(c.time, true) : relTime(c.time)}</span>
+      {/* 커밋 안 한 변경 줄(작성자 없음)은 날짜 대신 '방금'. 목록이 좁으면(25rem 아래) 시각 칸을 숨겨 메시지에 자리를 줌 (시각은 상세 패널과 말풍선에 있음) */}
+      <span className={`${o.date ? 'w-27' : 'w-18.5'} flex-none text-right text-small text-silver @max-[25rem]/rows:hidden`} title={o.date ? relTime(c.time) : c.hash.slice(0, 7)}>{o.date && c.author ? fmtDate(c.time, true) : relTime(c.time)}</span>
     </div>
   );
 });
@@ -208,6 +208,19 @@ export default function GraphView(p: Props) {
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 전환 완료 신호(settleTick)에만 반응
   }, [p.settleTick]);
+
+  // 좁은 창에서는 상세 패널이 아래쪽을 덮음(--ga-under → scroll-padding): 고른 줄이 그 밑에 깔리면 보이는 곳까지 올림
+  useEffect(() => {
+    const box = scrollRef.current;
+    const el = selected ? listRef.current?.children[rows.findIndex((r) => r.commit.hash === selected)] : null;
+    if (!box || !el) return;
+    const pad = parseFloat(getComputedStyle(box).scrollPaddingBottom) || 0;
+    if (!pad) return;
+    // 56: 패널 바로 위에 뜨는 선택 알림 자리
+    const over = el.getBoundingClientRect().bottom - (box.getBoundingClientRect().bottom - pad - 56);
+    if (over > 0) box.scrollBy({ top: over, behavior: 'smooth' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 선택이 바뀔 때만
+  }, [selected]);
 
   // Ctrl+F: 검색창으로 (시트가 열려 있으면 무시)
   useEffect(() => {
@@ -344,8 +357,9 @@ export default function GraphView(p: Props) {
     <main className="ga-bg relative flex min-w-0 flex-1 flex-col">
       {/* 좁아지면 검색 묶음이 다음 줄로 내려감 (오른쪽 상세 패널 밑으로 삐져나가지 않게). 심플 화면에서는 위 테두리로 옮겨 그림 */}
       {simple ? p.bar && createPortal(head, p.bar) : head}
-      <div ref={scrollRef} className={`relative flex-1 overflow-auto pb-20 ${simple ? 'pt-1.5' : ''}`} onClick={clearOnBlank} onScroll={onScroll}>
-        <div className="relative">
+      <div ref={scrollRef} className={`relative flex-1 scroll-pb-(--ga-under) overflow-auto pb-[calc(var(--ga-under,0px)+5rem)] ${simple ? 'pt-1.5' : ''}`} onClick={clearOnBlank} onScroll={onScroll}>
+        {/* @container/rows: 줄들이 목록 너비에 맞춰 칸을 줄임 */}
+        <div className="@container/rows relative">
           <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width={W} height={rows.length * ROW_H + ROW_H / 2}>
             <g>{rows.map((r, i) => <EdgeRow key={r.commit.hash} row={r} i={i} dim={edgeDim[i]} dash={edgeDash[i]} />)}</g>
             <g>{rows.map((r, i) => <DotRow key={r.commit.hash} row={r} i={i} head={r.commit.hash === headHash} dim={dotDim[i]} mark={marks?.get(r.commit.hash)} />)}</g>
@@ -393,7 +407,7 @@ export default function GraphView(p: Props) {
         </div>
       </div>
       {focus && (
-        <div className="pointer-events-none absolute right-[calc(var(--ga-side,0px)+1rem)] bottom-3.5 rounded-card border border-line bg-surface/90 px-3 py-2 text-small text-ink shadow-subtle backdrop-blur-sm">
+        <div className="pointer-events-none absolute right-[calc(var(--ga-side,0px)+1rem)] bottom-[calc(var(--ga-under,0px)+0.875rem)] rounded-card border border-line bg-surface/90 px-3 py-2 text-small text-ink shadow-subtle backdrop-blur-sm">
           {t('선택: {label} · 조상 {anc} · 자손 {desc}', { label: focus.label, anc: focus.anc, desc: focus.desc })}
         </div>
       )}

@@ -96,10 +96,11 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
         <Button size="xs" title={t('닫기 (Esc)')} onClick={() => onSelect(null)}>✕</Button>
       </div>
       <div className="mb-3 max-h-55 overflow-y-auto font-display text-body font-semibold break-words whitespace-pre-wrap">{msg}</div>
-      <div className="mb-2.5 flex items-center gap-2">
+      {/* 패널이 좁으면 날짜가 통째로 다음 줄로 내려감 (이름과 날짜가 낱말마다 꺾이지 않게) */}
+      <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <Avatar name={c.author} />
-        <span className="font-medium">{c.author}</span>
-        <span className="text-gray">{fmtDate(c.time, true)}</span>
+        <span className="min-w-0 truncate font-medium">{c.author}</span>
+        <span className="whitespace-nowrap text-gray">{fmtDate(c.time, true)}</span>
       </div>
       <div className="mb-2.5 flex flex-wrap gap-1.25">
         {refs.map((r) => <RefPill key={r} name={r} colorOf={colorOf} remotes={remotes} current={c.refs.includes('HEAD') && r === branch} />)}

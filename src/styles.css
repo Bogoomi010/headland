@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "./theme.css";
 
+/* 창 너비에 따른 변형. slim: 탐색기 옆에 붙은 패널(420px)과 그 언저리. slim-tall: 그중 세로로 쌓을 만큼 높은 창. mid: 노멀 화면의 세 칸이 나란히 서기 벅찬 너비 */
+/* 같은 숫자를 App.tsx 의 useMedia 도 씀 */
+@custom-variant slim { @media (max-width: 520px) { @slot; } }
+@custom-variant slim-tall { @media (max-width: 520px) and (min-height: 480px) { @slot; } }
+@custom-variant mid { @media (max-width: 900px) { @slot; } }
+
 @layer base {
   html, body, #root { height: 100%; margin: 0; }
   /* 커밋 상세의 변경 내용 패널이 덮는 영역: 위는 타이틀바+상단 바 아래, 오른쪽은 상세 패널 왼쪽. 심플 화면은 App 이 다시 정함 */

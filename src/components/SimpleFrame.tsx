@@ -113,7 +113,7 @@ export function SimpleTop(p: TopProps) {
           <ChevronIcon size={12} className={`text-gray transition-transform ${repo.on ? '-rotate-90' : 'rotate-90'}`} />
         </button>
         {repo.on && (
-          <div role="menu" className="fx-pop origin-top-left absolute top-full left-0 z-20 mt-1.5 w-88 overflow-hidden rounded-card border border-line bg-surface shadow-subtle">
+          <div role="menu" className="fx-pop origin-top-left absolute top-full left-0 z-20 mt-1.5 w-88 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-card border border-line bg-surface shadow-subtle">
             <div className="max-h-[60vh] overflow-y-auto p-1.5">
               {p.tabs.length > 0 && <div className="px-2 pt-1 pb-1 text-[11px] text-silver">{t('열린 저장소')} {p.tabs.length}</div>}
               {p.tabs.map((tab) => {
@@ -196,7 +196,7 @@ export function SimpleBottom(p: BottomProps) {
       <div ref={st.box} className="relative flex flex-none">
         <button type="button" data-act="stash-list" aria-haspopup="true" aria-expanded={st.on} title={t('stash 목록')} onClick={() => st.setOn((v) => !v)} className={BTN}><ListIcon size={15} /><span className={HIDE_BOT}>{t('stash 목록')}</span>{p.stashes.length > 0 && <Roll n={p.stashes.length} />}</button>
         {st.on && (
-          <div role="menu" className={`fx-pop absolute right-0 z-20 w-110 rounded-card border border-line bg-surface p-1.5 shadow-subtle ${p.down ? 'top-full mt-1.5 origin-top-right' : 'bottom-full mb-1.5 origin-bottom-right'}`}>
+          <div role="menu" className={`fx-pop absolute right-0 z-20 w-110 max-w-[calc(100vw-1.5rem)] rounded-card border border-line bg-surface p-1.5 shadow-subtle ${p.down ? 'top-full mt-1.5 origin-top-right' : 'bottom-full mb-1.5 origin-bottom-right'}`}>
             {!p.stashes.length && <div className="px-2 py-3 text-center text-small text-gray">{t('stash가 없습니다.')}</div>}
             <div className="max-h-[50vh] overflow-y-auto">
               {p.stashes.map((s) => {

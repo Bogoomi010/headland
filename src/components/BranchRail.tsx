@@ -251,19 +251,21 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
   if (simple) {
     const open = parts.filter((p) => shown.includes(p.id));
     return (
-      <div ref={rootRef} style={{ maxWidth: room || undefined }} className="relative flex min-h-0 flex-none">
-        <nav aria-label={t('branch 지도')} className="flex w-46 flex-none flex-col gap-0.5 border-r border-line bg-canvas px-2 pt-3.5 pb-3">
-          <div className="px-2 pb-2 text-small font-semibold text-gray">{t('branch 지도')}</div>
+      // 좁은 창(slim): 구역 고르기는 위에 한 줄(아이콘과 개수만), 목록은 그 아래에 팝오버 너비대로 쌓음. 옆으로 늘어놓으면 branch 이름이 두어 글자만 보임
+      <div ref={rootRef} style={{ maxWidth: room || undefined }} className="relative flex min-h-0 flex-none slim:min-w-64 slim:flex-[0_1_auto] slim:flex-col">
+        <nav aria-label={t('branch 지도')} className="flex w-46 flex-none flex-col gap-0.5 border-r border-line bg-canvas px-2 pt-3.5 pb-3 slim:w-auto slim:flex-row slim:border-r-0 slim:border-b slim:py-2">
+          <div className="px-2 pb-2 text-small font-semibold text-gray slim:hidden">{t('branch 지도')}</div>
           {parts.map((p) => {
             const on = shown.includes(p.id);
             return (
               <label
                 key={p.id}
-                className={`flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 select-none transition-colors ${on ? 'bg-brand-subtle text-ink' : 'text-gray hover:bg-fill hover:text-ink'}`}
+                title={p.title}
+                className={`flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 select-none transition-colors slim:w-auto slim:flex-1 slim:justify-center ${on ? 'bg-brand-subtle text-ink' : 'text-gray hover:bg-fill hover:text-ink'}`}
               >
                 <input type="checkbox" checked={on} onChange={() => toggleShown(p.id)} className="size-3.5 flex-none cursor-pointer accent-brand" />
                 <span className="flex-none">{p.icon}</span>
-                <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold">{p.title}</span>
+                <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold slim:hidden">{p.title}</span>
                 <Badge variant="neutral" className="flex-none">{p.count}</Badge>
               </label>
             );
@@ -272,7 +274,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
         {open.map((p) => {
           const w = paneW[p.id as keyof typeof paneW];
           return (
-            <div key={p.id} style={{ width: w.width }} className="@container/rail relative flex min-w-32 flex-[0_1_auto] border-r border-line last:border-r-0">
+            <div key={p.id} style={{ width: w.width }} className="@container/rail relative flex min-h-0 min-w-32 flex-[0_1_auto] border-r border-line last:border-r-0 slim:w-auto! slim:border-r-0 slim:border-b slim:last:border-b-0 slim:[&>[role=separator]]:hidden">
               <aside ref={p.id === 'local' ? asideRef : undefined} aria-label={p.title} className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-surface px-2.5 pt-3 pb-4">
                 <div className="flex items-center gap-1.5 px-2 pb-2 text-small font-semibold text-gray">{p.icon}{p.title}</div>
                 {p.count ? p.list : <div className="px-2 py-1.5 text-small text-gray">{t('없음')}</div>}
@@ -286,7 +288,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
   }
 
   return (
-    <div style={{ width }} className="@container/rail relative flex min-h-0 flex-none">
+    <div style={{ width }} className="@container/rail relative flex min-h-0 flex-none mid:max-w-[max(30vw,10rem)]">
     <aside ref={asideRef} className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden border-r border-line bg-surface px-2.5 pt-3.5 pb-5">
       <div className="px-2 pb-2 text-small font-semibold text-gray">{t('branch 지도')}</div>
       {parts.map((p, i) => <Section key={p.id} id={p.id} title={p.title} count={p.count} icon={p.icon} first={i === 0}>{p.list}</Section>)}

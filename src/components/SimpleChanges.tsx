@@ -138,7 +138,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
     return (
       <div
         data-zone={staged ? 's' : 'u'}
-        className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border bg-surface shadow-subtle transition-colors ${zoneCls(staged)}`}
+        className={`flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card border bg-surface shadow-subtle transition-colors ${zoneCls(staged)}`}
       >
         {/* 노멀 화면 변경사항 창의 카드와 같은 모양: 굵은 제목, 색은 개수 배지에만 */}
         <div className="flex flex-none flex-wrap items-center gap-1.5 px-2.5 pt-2 pb-1">
@@ -155,7 +155,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           )}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-1.5">
-          {!list.length && <div className="px-1.5 pt-0.5 pb-1.5 text-small text-gray">{staged ? t('아직 commit에 넣은 파일이 없습니다. 왼쪽 파일을 stage하세요.') : t('변경된 파일이 없습니다.')}</div>}
+          {!list.length && <div className="px-1.5 pt-0.5 pb-1.5 text-small text-gray">{staged ? t('아직 commit에 넣은 파일이 없습니다. 파일을 stage하세요.') : t('변경된 파일이 없습니다.')}</div>}
           {list.map((r) => (
             <div
               key={r.key}
@@ -195,11 +195,12 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
         {/* 왼쪽 Unstaged, 오른쪽 Staged. 카드가 칸 높이를 다 채워 빈 곳에 놓아도 옮겨지고, 줄이 많으면 카드 안에서 스크롤 */}
-        <div className={`flex min-h-0 flex-1 gap-1.5 bg-canvas p-2.5 ${dragging ? 'cursor-grabbing' : ''}`}>
+        {/* 좁고 높은 창(slim-tall)은 위 Unstaged, 아래 Staged 로 쌓음: 나란히 두면 카드가 180px 라 파일 이름이 안 보임 */}
+        <div className={`flex min-h-0 flex-1 gap-1.5 bg-canvas p-2.5 slim-tall:flex-col ${dragging ? 'cursor-grabbing' : ''}`}>
           {!rows.length ? <div className="flex-1 px-2 py-6 text-center text-small text-gray">{t('변경된 파일이 없습니다.')}</div> : (
             <>
               {card(false)}
-              <SwapIcon size={22} className="self-center text-silver" />
+              <SwapIcon size={22} className="flex-none self-center text-silver slim-tall:rotate-90" />
               {card(true)}
             </>
           )}
