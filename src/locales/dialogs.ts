@@ -197,6 +197,7 @@ export default {
     '작업 폴더': 'Working tree',
     '비교': 'Compare',
     '두 쪽의 내용이 같습니다.': 'Both sides are identical.',
+    '이 branch는 다른 worktree 에서 checkout 중입니다. branch 목록의 우클릭 메뉴에서 그 worktree 를 열 수 있습니다.': 'This branch is checked out in another worktree. You can open that worktree from the context menu in the branch list.',
   },
   ja: {
     '취소': 'キャンセル',
@@ -385,6 +386,7 @@ export default {
     '작업 폴더': '作業フォルダ',
     '비교': '比較',
     '두 쪽의 내용이 같습니다.': '両方の内容は同じです。',
+    '이 branch는 다른 worktree 에서 checkout 중입니다. branch 목록의 우클릭 메뉴에서 그 worktree 를 열 수 있습니다.': 'この branch は別の worktree で checkout 中です。branch 一覧の右クリックメニューからその worktree を開けます。',
   },
   zh: {
     '취소': '取消',
@@ -573,5 +575,6 @@ export default {
     '작업 폴더': '工作目录',
     '비교': '比较',
     '두 쪽의 내용이 같습니다.': '两边内容相同。',
+    '이 branch는 다른 worktree 에서 checkout 중입니다. branch 목록의 우클릭 메뉴에서 그 worktree 를 열 수 있습니다.': '此 branch 已在另一个 worktree 中 checkout。可以从 branch 列表的右键菜单打开该 worktree。',
   },
 } satisfies LocalePart;

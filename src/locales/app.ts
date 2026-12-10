@@ -166,6 +166,8 @@ export default {
     '이 commit의 내용으로 파일 되돌리기…': 'Restore file to this commit…',
     "작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}": "Restore '{path}' in the working tree to its content at commit {hash}?\n\nUncommitted changes to this file are lost, and the restored content is staged.\n\ngit checkout {hash} -- {path}",
     '{file} 되돌림': '{file} restored',
+    '현재 branch와 {name} 비교': 'Compare current branch with {name}',
+    'worktree 열기 ({path})': 'Open worktree ({path})',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -331,6 +333,8 @@ export default {
     '이 commit의 내용으로 파일 되돌리기…': 'この commit の内容にファイルを戻す…',
     "작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}": '作業フォルダの「{path}」を commit {hash} の内容に戻しますか？\n\nこのファイルの commit していない変更は失われ、戻した内容は stage されます。\n\ngit checkout {hash} -- {path}',
     '{file} 되돌림': '{file} を戻しました',
+    '현재 branch와 {name} 비교': '現在の branch と {name} を比較',
+    'worktree 열기 ({path})': 'worktree を開く ({path})',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -496,5 +500,7 @@ export default {
     '이 commit의 내용으로 파일 되돌리기…': '将文件恢复为此 commit 的内容…',
     "작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}": '要将工作目录中的“{path}”恢复为 commit {hash} 的内容吗？\n\n此文件尚未 commit 的更改将丢失，恢复的内容会被 stage。\n\ngit checkout {hash} -- {path}',
     '{file} 되돌림': '已恢复 {file}',
+    '현재 branch와 {name} 비교': '比较当前 branch 与 {name}',
+    'worktree 열기 ({path})': '打开 worktree ({path})',
   },
 } satisfies LocalePart;

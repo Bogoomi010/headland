@@ -9,10 +9,11 @@ import { t } from '../i18n';
 
 type Props = {
   git: Git;
-  base: string; // 이전 쪽 commit
+  base: string; // 이전 쪽 commit (해시나 branch 이름)
   target: string; // 이후 쪽 commit. '' = 작업 폴더의 지금 내용 (새 파일은 빠짐)
   onClose: () => void;
 };
+const short = (r: string) => (/^[0-9a-f]{40,64}$/.test(r) ? r.slice(0, 7) : r); // 해시는 줄이고 branch 이름은 그대로
 type FileRow = { file: string; bin: boolean; add: number; del: number };
 
 export default function CompareModal({ git, base, target, onClose }: Props) {
@@ -50,7 +51,7 @@ export default function CompareModal({ git, base, target, onClose }: Props) {
       <section role="dialog" aria-modal="true" aria-label={t('비교')} className={`flex h-full w-72 flex-none flex-col overflow-hidden rounded-card border border-line bg-surface mid:w-52 ${cur ? 'slim:hidden' : 'slim:w-auto slim:flex-1'}`}>
         <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
           <b className="flex-none text-caption">{t('비교')}</b>
-          <span className="min-w-0 flex-1 truncate font-mono text-small text-gray" title={`git diff ${range.join(' ')}`}>{base.slice(0, 7)} → {target ? target.slice(0, 7) : t('작업 폴더')}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-small text-gray" title={`git diff ${range.join(' ')}`}>{short(base)} → {target ? short(target) : t('작업 폴더')}</span>
           <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
         {files && files.length > 0 && (
@@ -70,7 +71,7 @@ export default function CompareModal({ git, base, target, onClose }: Props) {
           ))}
         </div>
       </section>
-      {cur && <DiffPanel file={cur} staged={false} data={diff} tag={{ text: target ? target.slice(0, 7) : t('작업 폴더'), variant: 'neutral' }} onClose={() => setCur(null)} modal />}
+      {cur && <DiffPanel file={cur} staged={false} data={diff} tag={{ text: target ? short(target) : t('작업 폴더'), variant: 'neutral' }} onClose={() => setCur(null)} modal />}
     </div>
   );
 }

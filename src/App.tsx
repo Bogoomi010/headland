@@ -142,10 +142,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const reloadWork = useCallback(async () => { await Promise.all([loadChanges(), loadStashes()]); }, [loadChanges, loadStashes]);
 
   const loadRail = useCallback(async () => {
-    const raw = await git(['for-each-ref', '--format=%(refname:short)%09%(upstream:short)%09%(upstream:track,nobracket)', 'refs/heads']);
+    const raw = await git(['for-each-ref', '--format=%(refname:short)%09%(upstream:short)%09%(upstream:track,nobracket)%09%(worktreepath)', 'refs/heads']);
     const local = lines(raw).map((l) => {
-      const [name, upstream = '', track = ''] = l.split('\t');
-      return { name, upstream, track: parseTrack(track) };
+      const [name, upstream = '', track = '', worktree = ''] = l.split('\t');
+      return { name, upstream, track: parseTrack(track), worktree };
     });
     const remote = lines(await git(['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/remotes'])).filter((x) => !x.endsWith('/HEAD'));
     setRemotes(new Set(remote));
@@ -665,12 +665,16 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       const it = rail.local.find((l) => l.name === name);
       const up = it?.upstream && !it.track.gone ? it.upstream : '';
       const isCur = name === branch;
+      const away = !isCur && it?.worktree ? it.worktree : '';
       const r = up ? splitRemote(up) : null;
       items = [
-        { label: t('checkout {name}', { name }), disabled: isCur, onClick: () => doSwitch(name) },
+        // 다른 worktree 에서 checkout 중인 branch 는 여기서 checkout 할 수 없음 (git 이 거부): 그 worktree 를 여는 항목을 대신 냄
+        ...(away ? [{ label: t('worktree 열기 ({path})', { path: away }), onClick: () => { openRepo(away); } } as MenuItem] : []),
+        { label: t('checkout {name}', { name }), disabled: isCur || !!away, onClick: () => doSwitch(name) },
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, onClick: () => setDlg({ k: 'merge', src: name }) },
         { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: isCur || !branch, onClick: () => doRebase(name) },
+        { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: branch || 'HEAD', target: name }) },
         { sep: true },
         fetchItem(r?.remote ?? 'origin'),
         { label: up ? t('pull {upstream} (추적됨)', { upstream: up }) : t('pull (추적 중인 원격 없음)'), disabled: !up || !isCur, onClick: doPull },
@@ -710,6 +714,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, onClick: () => setDlg({ k: 'merge', src: name }) },
         { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: !branch, onClick: () => doRebase(name) },
+        { label: t('현재 branch와 {name} 비교', { name }), onClick: () => setCmp({ base: branch || 'HEAD', target: name }) },
         { sep: true },
         fetchItem(rn),
         { sep: true },

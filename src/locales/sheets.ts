@@ -106,6 +106,7 @@ export default {
     '마지막 commit 수정 (amend)': 'Amend last commit',
     'commit 수정': 'Amend commit',
     '새 commit을 만들지 않고 마지막 commit에 stage한 변경과 메시지를 덮어씁니다 (git commit --amend)': 'Replaces the last commit with the staged changes and this message instead of creating a new one (git commit --amend)',
+    '다른 worktree 에서 checkout 중: {path}': 'Checked out in another worktree: {path}',
   },
   ja: {
     '적용': '適用',
@@ -205,6 +206,7 @@ export default {
     '마지막 commit 수정 (amend)': '直前の commit を修正 (amend)',
     'commit 수정': 'commit を修正',
     '새 commit을 만들지 않고 마지막 commit에 stage한 변경과 메시지를 덮어씁니다 (git commit --amend)': '新しい commit を作らず、直前の commit を stage した変更とメッセージで置き換えます (git commit --amend)',
+    '다른 worktree 에서 checkout 중: {path}': '別の worktree で checkout 中: {path}',
   },
   zh: {
     '적용': '应用',
@@ -304,5 +306,6 @@ export default {
     '마지막 commit 수정 (amend)': '修改上一个 commit (amend)',
     'commit 수정': '修改 commit',
     '새 commit을 만들지 않고 마지막 commit에 stage한 변경과 메시지를 덮어씁니다 (git commit --amend)': '不创建新的 commit，而是用已 stage 的更改和消息替换上一个 commit (git commit --amend)',
+    '다른 worktree 에서 checkout 중: {path}': '已在另一个 worktree 中 checkout：{path}',
   },
 } satisfies LocalePart;

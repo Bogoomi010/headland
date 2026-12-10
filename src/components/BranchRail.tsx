@@ -7,7 +7,8 @@ import { useDragWidth } from '../ui/useDragWidth';
 import { buildTree, type TreeNode } from '../tree';
 import { t } from '../i18n';
 
-export type RailItem = { name: string; upstream: string; track: { ahead: number; behind: number; gone: boolean } };
+// worktree: 이 branch 를 checkout 해 둔 worktree 의 경로 (없으면 ''. 현재 branch 는 지금 연 폴더)
+export type RailItem = { name: string; upstream: string; track: { ahead: number; behind: number; gone: boolean }; worktree: string };
 export type Rail = { local: RailItem[]; remote: string[] };
 
 type Props = {
@@ -223,6 +224,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
             >
               {/* 좁아지면(240px 아래) '현재' 배지는 숨김: 현재 branch 는 줄 배경색과 왼쪽 막대로 알 수 있고, 추적 칩과 이름에 자리를 내줌 */}
               {current && <Badge variant="brand" className="flex-none @max-[240px]/rail:hidden">{t('현재')}</Badge>}
+              {!current && it.worktree && <Badge variant="neutral" className="flex-none" title={t('다른 worktree 에서 checkout 중: {path}', { path: it.worktree })}>worktree</Badge>}
               {live && ahead > 0 && <Badge variant="success" className="font-mono" title={t('원격({upstream})보다 앞 {n}개 — push 필요', { upstream: it.upstream, n: ahead })}>{ahead}↑</Badge>}
               {live && behind > 0 && <Badge variant="brand" className="font-mono !text-brand" title={t('원격({upstream})보다 뒤 {n}개 — pull 필요', { upstream: it.upstream, n: behind })}>{behind}↓</Badge>}
               {gone && <Badge variant="neutral" className="text-silver" title={t('원격 branch({upstream})가 삭제됨 — merge가 끝났다면 로컬 branch 정리 후보', { upstream: it.upstream })}>{t('원격 삭제됨')}</Badge>}
