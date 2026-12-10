@@ -101,7 +101,12 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
       // 병합 안 된 브랜치: 강제 삭제 다시 묻기
       // git 은 지울 수 있는 것은 이미 지웠음: 거부된 것만 다시 지움 (전부 다시 넘기면 이미 없는 branch 때문에 실패로 끝남)
       const kept = [...(r.ok ? '' : r.err).matchAll(/branch '(.+?)' is not fully merged/g)].map((m) => m[1]);
-      if (!r.ok && !force && kept.length && confirm(`${t('merge되지 않은 commit이 있는 branch가 있습니다. 강제로 삭제할까요?')}\n\n${kept.join('\n')}`)) r = await tryGit(repo, ['branch', '-D', ...kept]);
+      // 다른 이유로 거부된 branch(다른 worktree 에서 쓰는 중 등)의 오류: 강제 삭제가 되어도 가려지지 않게 따로 둠
+      const other = kept.length ? (r.ok ? '' : r.err).split('\n').filter((l) => /^error: /.test(l) && !/is not fully merged/.test(l)).join('\n') : '';
+      if (!r.ok && !force && kept.length && confirm(`${t('merge되지 않은 commit이 있는 branch가 있습니다. 강제로 삭제할까요?')}\n\n${kept.join('\n')}`)) {
+        r = await tryGit(repo, ['branch', '-D', ...kept]);
+        if (other) r = { ok: false, err: [other, r.ok ? '' : r.err].filter(Boolean).join('\n') };
+      }
       if (!r.ok) { ok = false; setErr(r.err); }
     }
     const byRemote = new Map<string, string[]>();

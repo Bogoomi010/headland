@@ -593,7 +593,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const tracked = es.filter((x) => !x.untracked).map((x) => x.file);
     setStatus(t('{cmd} 중...', { cmd: 'restore' }));
     if (tracked.length) {
-      const r = await tryGit(repo, ['restore', '--source=HEAD', '--staged', '--worktree', '--', ...withFrom(tracked, changes?.staged ?? [])]);
+      // 이름 바꾼 파일의 옛 경로에 그사이 새 파일을 만들어 두었으면: 그 내용을 덮어쓰지 않게 index 만 되돌림 (옛 파일의 '수정'으로 남음)
+      const fresh = new Set((changes?.unstaged ?? []).filter((e) => e.untracked).map((e) => e.file));
+      const paths = withFrom(tracked, changes?.staged ?? []);
+      const keep = paths.filter((p) => fresh.has(p) && !tracked.includes(p));
+      let r = await tryGit(repo, ['restore', '--source=HEAD', '--staged', '--worktree', '--', ...paths.filter((p) => !keep.includes(p))]);
+      if (r.ok && keep.length) r = await tryGit(repo, ['reset', '-q', '--', ...keep]);
       // commit 이 없는 저장소: 되돌릴 commit 이 없으므로 stage 를 풀고 새 파일로 지움
       if (!r.ok && /could not resolve 'HEAD'/.test(r.err) && (await git(['reset', '-q', '--', ...tracked])) !== null) untracked.push(...tracked);
       else if (!r.ok) { setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: r.err }), true); await refresh({ auto: true }); return false; }
@@ -745,7 +750,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
         // 이미 어느 worktree 에서 checkout 중인 branch 는 git 이 거부함 (현재 branch 포함)
         { label: t('{name} 을(를) 새 worktree 로 열기…', { name }), disabled: isCur || !!away, onClick: () => setDlg({ k: 'worktree', branch: name }) },
-        { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, onClick: () => setDlg({ k: 'merge', src: ref }) },
+        { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, onClick: () => setDlg({ k: 'merge', src: name }) },
         { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: isCur || !branch, onClick: () => doRebase(ref) },
         { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: branch || 'HEAD', target: ref }) },
         { sep: true },
@@ -961,11 +966,21 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     amendFill.current = ((await git(['log', '-1', '--format=%B'], true)) ?? '').replace(/\s+$/, '');
     setMsg(amendFill.current);
   };
+  // 100 MB 넘는 파일이 stage 되어 있으면 commit 전에 물음 (GitHub 등은 이런 파일이 든 push 를 거부함. 크기는 index 에 든 내용 기준)
+  const bigOk = async () => {
+    const names = (changes?.staged ?? []).filter((e) => e.code !== 'D').map((e) => e.file);
+    if (!names.length) return true;
+    // ponytail: ls-files --format 은 git 2.38 부터라 더 옛 git 에서는 실패하고 묻지 않음. 경로가 아주 많으면 index 전체를 받아 거름
+    const out = await git(['ls-files', '-z', '--format=%(objectsize)%x09%(path)', ...(names.join('').length < 15000 ? ['--', ...names] : [])], true);
+    const staged = new Set(names);
+    const big = (out ?? '').split('\0').map((l) => l.split('\t')).filter(([n, p]) => Number(n) > 100 * 1024 * 1024 && staged.has(p));
+    return !big.length || confirm(t('100 MB가 넘는 파일이 commit에 들어 있습니다.\n\n{files}\n\nGitHub을 비롯한 여러 원격은 이런 파일이 든 push를 거부하고, commit한 뒤에는 기록에서 빼기가 번거롭습니다.\n\n그래도 commit할까요?', { files: big.map(([n, p]) => `${p} (${Math.round(Number(n) / 1048576)} MB)`).join('\n') }));
+  };
   const doCommit = async () => {
     // 이미 원격에 있는 commit 을 고치면 해시가 달라져 원격과 갈라짐
     if (amend && curTrack?.upstream && !curTrack.track.gone && curTrack.track.ahead === 0
       && !confirm(t('마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?', { upstream: curTrack.upstream }))) return;
-    if (!(await markersOk(false))) return;
+    if (!(await markersOk(false)) || !(await bigOk())) return;
     const before = op ? await stashTop() : null; // 멈춘 merge 를 commit 으로 마치면 git 이 넣어 둔 변경을 그때 꺼냄
     if ((await git(['commit', ...(amend ? ['--amend'] : []), '-m', msg.replace(/\s+$/, '')])) === null) return;
     setMsg('');
@@ -1239,7 +1254,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <BranchDialog tab={dlg.tab} repo={repo} branch={branch} locals={rail.local} remotes={rail.remote} startHash={dlg.at ?? selectedHash ?? ''} startRef={dlg.from} startName={dlg.name} exec={exec} done={done} leaveOk={orphanOk} onClose={closeDlg} />
       )}
       {repo && dlg?.k === 'merge' && (
-        <MergeDialog repo={repo} branch={branch} locals={rail.local.map((l) => l.name)} remotes={rail.remote} initial={dlg.src} exec={exec} done={done} onClose={closeDlg} />
+        <MergeDialog repo={repo} branch={branch} locals={rail.local.map((l) => l.name)} remotes={rail.remote} tags={tags} initial={dlg.src} exec={exec} done={done} onClose={closeDlg} />
       )}
       {repo && dlg?.k === 'tag' && <TagDialog startHash={dlg.at ?? selectedHash ?? ''} locals={rail.local.map((l) => l.name)} exec={exec} onClose={closeDlg} />}
       {repo && dlg?.k === 'discard' && <DiscardDialog entries={discardEntries} onDiscard={discardRun} onClose={closeDlg} />}

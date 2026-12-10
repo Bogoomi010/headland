@@ -69,8 +69,8 @@ export function WorktreeDialog({ repo, branch, onDone, onClose }: { repo: string
 }
 
 // ---------- 병합 ----------
-export function MergeDialog({ repo, branch, locals, remotes, initial = '', done, exec, onClose }: {
-  repo: string; branch: string; locals: string[]; remotes: string[]; initial?: string; done: Done; exec: Exec; onClose: () => void;
+export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '', done, exec, onClose }: {
+  repo: string; branch: string; locals: string[]; remotes: string[]; tags: string[]; initial?: string; done: Done; exec: Exec; onClose: () => void;
 }) {
   const [src, setSrc] = useState(initial);
   const [noFF, setNoFF] = useState(false);
@@ -81,7 +81,9 @@ export function MergeDialog({ repo, branch, locals, remotes, initial = '', done,
   const submit = async () => {
     if (!src) return setErr(t('merge할 branch를 고르세요'));
     setBusy(true);
-    const r = await tryGit(repo, ['merge', ...(squash ? ['--squash'] : noFF ? ['--no-ff'] : []), src]);
+    // tag 와 이름이 같은 로컬 branch: 이름만 넘기면 git 이 tag 를 merge 하므로 refs/heads/ 로 가리킴
+    const ref = locals.includes(src) && tags.includes(src) ? `refs/heads/${src}` : src;
+    const r = await tryGit(repo, ['merge', ...(squash ? ['--squash'] : noFF ? ['--no-ff'] : []), ref]);
     setBusy(false);
     if (r.ok) { await done(squash ? t('{src} 의 변경을 stage했습니다. 변경에서 확인한 뒤 commit하세요.', { src }) : t('{src} → {branch} merge 완료', { src, branch })); onClose(); return; }
     setErr(r.err);

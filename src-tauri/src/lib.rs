@@ -85,11 +85,15 @@ fn validate(args: &[String]) -> Result<(), String> {
     let takes_msg = matches!(first.as_str(), "commit" | "tag" | "merge") || (first == "stash" && args.get(1).is_some_and(|a| a == "push"));
     let mut it = args.iter();
     while let Some(a) = it.next() {
+        if a == "--" {
+            break; // 뒤는 모두 경로 (`-F.txt` 같은 파일 이름을 옵션으로 보지 않음)
+        }
         let short = takes_msg && a.starts_with('-') && !a.starts_with("--");
         if blocked_option(first, a) || (short && a.contains('F')) {
             return Err(format!("허용되지 않은 옵션: {a}"));
         }
-        if short && a.ends_with('m') {
+        // 메시지 값은 건너뜀. 정확히 -m, -am 일 때만: `-Sm` 은 git 이 m 을 -S 의 값으로 읽어 다음 인자가 옵션이 됨
+        if takes_msg && (a == "-m" || a == "-am") {
             it.next();
         }
     }
@@ -599,11 +603,22 @@ fn finish(mut cmd: Command) -> Result<String, String> {
 
 /// 화면이 부른 git 실행. `--` 뒤 경로가 많아 명령줄 한도(Windows 약 32000자)를 넘을 호출은 경로를 stdin 으로 넘김 (clean 은 stdin 을 받지 않아 나눠 실행).
 fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
+    let run = |e: std::io::Error| format!("git 실행 실패: {e}");
+    let piped = |cmd: &mut Command, input: &[u8]| {
+        let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
+        child.stdin.take().ok_or("git 실행 실패: stdin")?.write_all(input).map_err(run)?;
+        done(child.wait_with_output().map_err(run)?)
+    };
+    // 아주 긴 commit 메시지(merge --squash 뒤 git 이 준비한 commit 목록 등)는 명령줄 한도(Windows 32767자)를 넘으므로 표준 입력으로 넘김
+    if let Some(m) = args.iter().position(|a| a == "-m").filter(|&m| args[0] == "commit" && args.get(m + 1).is_some_and(|v| v.len() > 20000)) {
+        let rest = args[..m].iter().chain(&args[m + 2..]);
+        return piped(git_in(repo, rest).args(["-F", "-"]), args[m + 1].as_bytes());
+    }
     let Some(dd) = args.iter().position(|a| a == "--") else {
         return finish(git_in(repo, args));
     };
-    // 무시 목록 창의 `:(glob)**/.gitignore` 만 패턴으로 씀 (Windows 파일 이름에는 ':' 가 없어 실제 파일과 겹치지 않음)
-    let plain = args[0] == "check-ignore" || args.iter().any(|a| a.starts_with(":(glob)"));
+    // 패턴으로 쓰는 경로는 둘뿐: 무시 목록 창의 `:(glob)**/.gitignore`, 히스토리 파일 검색의 `:(top)<입력>` (Windows 파일 이름에는 ':' 가 없어 실제 파일과 겹치지 않음)
+    let plain = args[0] == "check-ignore" || args.iter().any(|a| a.starts_with(":(glob)") || a.starts_with(":(top)"));
     let git = |a: &mut dyn Iterator<Item = &String>| {
         let mut cmd = git_in(repo, a);
         if !plain {
@@ -618,10 +633,7 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     match head[0].as_str() {
         "clean" => paths.chunks(64).map(|c| finish(git(&mut head.iter().chain([&args[dd]]).chain(c)))).collect(),
         "add" | "restore" | "reset" | "commit" | "stash" | "rm" | "checkout" => {
-            let run = |e: std::io::Error| format!("git 실행 실패: {e}");
-            let mut child = git(&mut head.iter()).args(["--pathspec-from-file=-", "--pathspec-file-nul"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
-            child.stdin.take().ok_or("git 실행 실패: stdin")?.write_all(paths.join("\0").as_bytes()).map_err(run)?;
-            done(child.wait_with_output().map_err(run)?)
+            piped(git(&mut head.iter()).args(["--pathspec-from-file=-", "--pathspec-file-nul"]), paths.join("\0").as_bytes())
         }
         _ => finish(git(&mut args.iter())),
     }
@@ -1493,7 +1505,7 @@ mod tests {
         // 줄여 쓴 긴 옵션(git 은 겹치지 않는 앞부분만으로 받음), 저장소 밖 파일을 쓰고 읽는 옵션
         for bad in [
             "rebase --exe=calc HEAD~1", "fetch --upload-pa=calc .", "pull --upload-pack=calc", "push --rece=calc", "push --exec=calc", "log --conf", "log --output=.git/config", "log --out=x",
-            "log -m --output=x", "diff --no-index -- a b", "diff --no-ind a b", "commit -F C:/x", "commit -aF C:/x", "commit -Fm x", "tag -F x v1", "blame --contents x f", "commit --template=x", "add --pathspec-from-file=x",
+            "log -m --output=x", "commit -aSm --file=../x", "merge -Sm --file=../x side", "diff --no-index -- a b", "diff --no-ind a b", "commit -F C:/x", "commit -aF C:/x", "commit -Fm x", "tag -F x v1", "blame --contents x f", "commit --template=x", "add --pathspec-from-file=x",
         ] {
             assert!(v(bad).is_err(), "{bad}");
         }
@@ -1501,7 +1513,7 @@ mod tests {
         for good in [
             "check-ignore -v --no-index -- a", "merge --no-ff side", "log --format=%H --follow -- a", "checkout --theirs -- a", "switch --track origin/x", "rebase --continue", "restore --source=HEAD --staged --worktree -- a",
             "ls-files -o --exclude-standard --directory --no-empty-directory", "push origin --delete x", "pull --no-rebase --autostash", "log -g --date=unix -n 5 HEAD", "tag --sort=-v:refname", "branch --unset-upstream",
-            "log --topo-order --source --all", "stash push -u -- a", "fetch --prune --tags", "commit --amend -m --exec", "stash push -m --output -u", "tag -a -m -F v1",
+            "log --topo-order --source --all", "stash push -u -- a", "stash push -u -- -F.txt --output", "fetch --prune --tags", "commit --amend -m --exec", "stash push -m --output -u", "tag -a -m -F v1",
         ] {
             assert!(v(good).is_ok(), "{good}");
         }
@@ -1552,6 +1564,16 @@ mod tests {
         assert_eq!(finish(git_in(&d, ["status", "--porcelain"])).unwrap(), "");
         run_git(&d, &["stash", "pop"].map(String::from)).unwrap();
         assert!(dir.join("r[1].txt").exists());
+        // 명령줄 한도를 넘는 commit 메시지도 됨 (표준 입력으로 넘김)
+        let long = "가나다 abc\n".repeat(4000);
+        run_git(&d, &["add", "-A"].map(String::from)).unwrap();
+        run_git(&d, &["commit", "-q", "-m".into(), &long].map(String::from)).unwrap();
+        assert_eq!(finish(git_in(&d, ["log", "-1", "--format=%B"])).unwrap().trim_end(), long.trim_end());
+        // 경로는 글자 그대로, :(top) 을 붙인 것만 패턴으로 (히스토리 파일 검색)
+        let log = |p: &str| run_git(&d, &["log", "--format=%s", "--", p].map(String::from)).unwrap();
+        assert_eq!(log("*.txt"), "");
+        assert_ne!(log(":(top)*.txt"), "");
+        assert_ne!(log("r[1].txt"), "");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

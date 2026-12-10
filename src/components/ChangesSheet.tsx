@@ -244,7 +244,9 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
   // 우클릭: 체크한 줄이면 그 카드에서 체크한 것 전부, 아니면 그 줄 하나 (체크는 건드리지 않음)
   const onRowMenu = (ev: MouseEvent, r: Row) => onFileMenu(ev, checks.has(r.key) ? checkedIn(r.staged).map((x) => x.e) : [r.e], r.staged);
   const all = async (staged: boolean) => {
-    if ((await git(staged ? ['reset', '-q'] : ['add', '-A'])) !== null) await onReload();
+    // 모두 unstage: stage 된 파일만 넘김. 경로 없는 reset 은 멈춘 merge 를 취소해 버리고(MERGE_HEAD 를 지움) 충돌 기록도 지움
+    const st = changes?.staged ?? [];
+    if ((await git(staged ? unstageArgs(st.map((e) => e.file), st) : ['add', '-A'])) !== null) await onReload();
   };
 
   // 그림, HTML, PDF 미리보기: 무엇과 무엇을 나란히 볼지
