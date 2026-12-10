@@ -11,7 +11,8 @@ import { t } from '../i18n';
 export type RailItem = { name: string; upstream: string; track: { ahead: number; behind: number; gone: boolean }; worktree: string };
 // main: 주 worktree (제거할 수 없음), cur: 지금 연 폴더
 export type RailWorktree = { path: string; head: string; branch: string; prunable: boolean; main: boolean; cur: boolean };
-export type Rail = { local: RailItem[]; remote: string[]; worktrees: RailWorktree[] };
+// names: 등록된 원격의 이름들 (git remote). remote 는 원격 branch 들
+export type Rail = { local: RailItem[]; remote: string[]; worktrees: RailWorktree[]; names: string[] };
 
 type Props = {
   rail: Rail;

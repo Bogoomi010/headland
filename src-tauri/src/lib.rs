@@ -289,7 +289,6 @@ async fn ignore_hits(repo: String) -> Result<Vec<(String, u32, String)>, String>
         paths.extend(list(&["ls-files", "-z", "-ci", "--exclude-standard"])?);
         // 경로가 많으면 명령줄 길이를 넘으므로 표준 입력으로 넘김. 쓰기는 다른 스레드에서: 출력 파이프가 차면 서로 기다리다 멈춤
         let mut child = git_in(&repo, ["check-ignore", "-z", "-v", "--no-index", "--stdin"])
-            .env_remove("GIT_LITERAL_PATHSPECS") // check-ignore 는 이 설정이 있으면 실행을 거부함
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -514,16 +513,27 @@ async fn git_blob(repo: String, rev: String, rel: String) -> Result<tauri::ipc::
     .await
 }
 
-/// 모든 git 호출 공통: 창 숨김, 터미널 입력 대기 금지, 한글 경로 그대로 출력.
+/// 호출마다 고정하는 git 설정.
+/// core.quotepath: 한글 경로 그대로 출력. safe.bareRepository=explicit: 받아 온 저장소 안에 심어 둔 bare 저장소 폴더를 저장소로 열지 않음 (그 안의 config 가 명령을 실행할 수 있음).
+/// 나머지는 사용자 설정이 출력 형식을 바꿔 화면이 읽지 못하게 되는 것: 서명 확인 줄(log.showSignature), 색 코드(color.*), diff 경로 앞머리(diff.noprefix, diff.mnemonicPrefix. 줄 단위 stage 의 패치도 a/ b/ 를 전제로 함).
+const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false"];
+
+/// `--` 뒤 경로를 패턴이 아니라 글자 그대로 보게 함 (안 그러면 `r[1].txt` 를 폐기할 때 `r1.txt` 도 함께 폐기됨).
+/// 경로를 넘기는 호출에만 검: 경로 없는 `stash push -u` 는 이 설정이 있으면 새 파일을 작업 폴더에 남기고, check-ignore 는 실행을 거부함.
+fn literal(cmd: &mut Command) -> &mut Command {
+    cmd.env("GIT_LITERAL_PATHSPECS", "1")
+}
+
+/// 모든 git 호출 공통: 창 숨김, 터미널 입력 대기 금지, 출력 형식 고정.
 fn git_command() -> Command {
     let mut cmd = Command::new("git");
     // GIT_OPTIONAL_LOCKS=0: status 같은 읽기 명령이 .git/index 를 다시 쓰지 않게 해 감시 루프를 막음
     // GIT_MERGE_AUTOEDIT=no: merge 가 메시지 편집기를 띄우지 않고 기본 메시지 사용
     // GIT_EDITOR=true: 멈춘 작업을 잇는 명령(merge, rebase, cherry-pick, revert 의 --continue)이 편집기를 기다리지 않고 준비된 메시지를 그대로 씀
-    cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_OPTIONAL_LOCKS", "0").env("GIT_MERGE_AUTOEDIT", "no").env("GIT_EDITOR", "true").arg("-c").arg("core.quotepath=false");
-    // GIT_LITERAL_PATHSPECS=1: 넘긴 경로를 패턴이 아니라 글자 그대로 봄 (안 그러면 `r[1].txt` 를 폐기할 때 `r1.txt` 도 함께 폐기됨)
-    // safe.bareRepository=explicit: 받아 온 저장소 안에 심어 둔 bare 저장소 폴더를 저장소로 열지 않음 (그 안의 config 가 명령을 실행할 수 있음)
-    cmd.env("GIT_LITERAL_PATHSPECS", "1").arg("-c").arg("safe.bareRepository=explicit");
+    cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_OPTIONAL_LOCKS", "0").env("GIT_MERGE_AUTOEDIT", "no").env("GIT_EDITOR", "true");
+    for c in FIXED {
+        cmd.arg("-c").arg(c);
+    }
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
     // ssh 가 키 passphrase 등을 숨은 콘솔에서 묻고 영원히 기다리지 않게 Bonsai 입력 창으로 묻게 함
@@ -589,24 +599,31 @@ fn finish(mut cmd: Command) -> Result<String, String> {
 
 /// 화면이 부른 git 실행. `--` 뒤 경로가 많아 명령줄 한도(Windows 약 32000자)를 넘을 호출은 경로를 stdin 으로 넘김 (clean 은 stdin 을 받지 않아 나눠 실행).
 fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
-    let mut cmd = git_in(repo, args);
-    // 무시 목록 창의 `:(glob)**/.gitignore` 만 패턴으로 씀 (Windows 파일 이름에는 ':' 가 없어 실제 파일과 겹치지 않음). check-ignore 는 이 설정이 있으면 실행을 거부함
-    if args[0] == "check-ignore" || args.iter().any(|a| a.starts_with(":(glob)")) {
-        cmd.env_remove("GIT_LITERAL_PATHSPECS");
-    }
-    let Some(dd) = args.iter().position(|a| a == "--").filter(|_| args.iter().map(|a| a.len() + 3).sum::<usize>() > 20000) else {
-        return finish(cmd);
+    let Some(dd) = args.iter().position(|a| a == "--") else {
+        return finish(git_in(repo, args));
     };
+    // 무시 목록 창의 `:(glob)**/.gitignore` 만 패턴으로 씀 (Windows 파일 이름에는 ':' 가 없어 실제 파일과 겹치지 않음)
+    let plain = args[0] == "check-ignore" || args.iter().any(|a| a.starts_with(":(glob)"));
+    let git = |a: &mut dyn Iterator<Item = &String>| {
+        let mut cmd = git_in(repo, a);
+        if !plain {
+            literal(&mut cmd);
+        }
+        cmd
+    };
+    if args.iter().map(|a| a.len() + 3).sum::<usize>() <= 20000 {
+        return finish(git(&mut args.iter()));
+    }
     let (head, paths) = (&args[..dd], &args[dd + 1..]);
     match head[0].as_str() {
-        "clean" => paths.chunks(64).map(|c| finish(git_in(repo, head.iter().chain([&args[dd]]).chain(c)))).collect(),
+        "clean" => paths.chunks(64).map(|c| finish(git(&mut head.iter().chain([&args[dd]]).chain(c)))).collect(),
         "add" | "restore" | "reset" | "commit" | "stash" | "rm" | "checkout" => {
             let run = |e: std::io::Error| format!("git 실행 실패: {e}");
-            let mut child = git_in(repo, head).args(["--pathspec-from-file=-", "--pathspec-file-nul"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
+            let mut child = git(&mut head.iter()).args(["--pathspec-from-file=-", "--pathspec-file-nul"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
             child.stdin.take().ok_or("git 실행 실패: stdin")?.write_all(paths.join("\0").as_bytes()).map_err(run)?;
             done(child.wait_with_output().map_err(run)?)
         }
-        _ => finish(cmd),
+        _ => finish(git(&mut args.iter())),
     }
 }
 
@@ -1079,7 +1096,7 @@ fn apply_lines(repo: &str, file: &str, staged: bool, discard: bool, picked: Vec<
         args.push("--cached");
     }
     args.extend(["--", file]);
-    let diff = git_in(repo, &args).output().map_err(run)?.stdout;
+    let diff = literal(&mut git_in(repo, &args)).output().map_err(run)?.stdout;
     let reverse = staged || discard;
     let patch = pick_patch(&diff, &picked.into_iter().collect(), total, reverse)?;
     let mut cmd = git_in(repo, ["apply", "--whitespace=nowarn"]);
@@ -1509,6 +1526,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("d")).unwrap();
         let d = dir.to_string_lossy().to_string();
         finish(git_in(&d, ["init", "-q"])).unwrap();
+        for (k, v) in [("user.name", "t"), ("user.email", "t@t")] { finish(git_in(&d, ["config", k, v])).unwrap(); }
         let staged = || finish(git_in(&d, ["diff", "--cached", "--name-only"])).unwrap().lines().map(String::from).collect::<Vec<_>>();
         let run = |head: &[&str], paths: &[String]| run_git(&d, &head.iter().map(|s| s.to_string()).chain(["--".to_string()]).chain(paths.iter().cloned()).collect::<Vec<_>>()).unwrap();
         // 대괄호가 든 이름은 패턴이 아니라 그 파일 하나
@@ -1528,6 +1546,12 @@ mod tests {
         run(&["clean", "-f"], &files);
         assert_eq!(std::fs::read_dir(dir.join("d")).map(|r| r.count()).unwrap_or(0), 0);
         assert!(dir.join("r1.txt").exists());
+        // 경로 없는 stash push -u: 새 파일까지 넣고 작업 폴더를 비움 (글자 그대로 설정이 걸리면 새 파일이 남아 나중에 꺼낼 때 실패함)
+        finish(git_in(&d, ["commit", "-q", "--allow-empty", "-m", "c"])).unwrap();
+        run_git(&d, &["stash", "push", "-u"].map(String::from)).unwrap();
+        assert_eq!(finish(git_in(&d, ["status", "--porcelain"])).unwrap(), "");
+        run_git(&d, &["stash", "pop"].map(String::from)).unwrap();
+        assert!(dir.join("r[1].txt").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1550,6 +1574,8 @@ mod tests {
         };
         git(&["init", "-q"]);
         git(&["config", "core.autocrlf", "false"]);
+        // 출력 형식을 바꾸는 사용자 설정이 있어도 됨 (호출마다 고정)
+        for (k, v) in [("color.ui", "always"), ("color.diff", "always"), ("diff.noprefix", "true"), ("log.showSignature", "true")] { git(&["config", k, v]); }
         // index 의 마지막 줄 b 에 줄바꿈이 없음: 그 뒤의 c 만 stage 하면 b 에 줄바꿈이 붙고 c 가 따로 들어감 (bc 로 이어 붙지 않음)
         write("a\nb");
         git(&["add", "f.txt"]);

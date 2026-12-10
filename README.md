@@ -115,9 +115,9 @@
 - 원격: fetch(`--prune`), pull ↓N(확인 후 `git pull`), push ↑N, 강제 push 없음
   - 갈라진 branch 의 pull: 로컬과 원격에 서로 없는 commit 이 있으면(push 할 것과 pull 할 것이 모두 있음) 확인 창 대신 방법을 고르는 창(`PullDialog`)이 뜸. merge(`git pull --no-rebase`) 또는 rebase(`git pull --rebase`), 고른 값은 다음 기본값(`ga.pull.how`). git 은 방법이 정해져 있지 않으면 갈라진 pull 을 거부하므로 설정 없이도 되게 함. 충돌로 멈추면 히스토리 위의 멈춘 작업 띠에서 이어 감
   - 작업 중인 변경이 있을 때의 pull: 작업 중인 변경 때문에 pull 이 거부되면(겹치는 파일을 고쳤거나, rebase 방식인데 commit 하지 않은 변경이 있음) 변경을 잠시 stash 에 넣고 pull 한 뒤 다시 꺼낼지 물음(`git pull --autostash`, 넣고 꺼내는 일은 git 이 함). 꺼내다 충돌하면 충돌 파일이 변경에 나오고 넣어 둔 변경은 stash 목록에 그대로 남으며 그 사실을 알림(git 은 이때도 성공으로 끝나므로 stash 목록의 머리가 바뀌었는지로 앎. pull 이 충돌로 멈춘 경우에는 git 이 꺼내기를 뒤이은 commit 이나 "계속" 때로 미루므로 그때도 같은 확인을 함). 추적하지 않는 파일이 겹쳐 거부된 pull 은 이 방법으로 풀리지 않아 묻지 않음
-  - push 창: 원격 브랜치 선택(추적 중이면 기본 선택, 없으면 빈값) / 같은 이름으로 새로 만들기 / 다른 이름으로 새로 만들기(이름 검사)
+  - push 창: 원격 브랜치 선택(추적 중이면 기본 선택, 없으면 빈값) / 같은 이름으로 새로 만들기 / 다른 이름으로 새로 만들기(이름 검사). 새로 만들 원격은 추적 중인 원격, 없으면 등록된 첫 원격(`git remote`. 이름이 `origin` 이 아니어도 됨). tag 와 이름이 같은 branch 는 `refs/heads/` 로 적어 보냄(이름만으로는 git 이 어느 쪽인지 정하지 못해 거부)
   - 새로 만들면 추적 연결(`-u`), 기존 원격 브랜치를 고르면 추적은 그대로
-- 스태시: 목록, 파일, diff, 적용(`stash apply`, 작업 폴더에만 되살리고 목록에는 남음), 제거(`stash drop`), 새 스태시(추적 안 된 파일 포함 선택). pop 버튼은 없음
+- 스태시: 목록, 파일, diff, 적용(`stash apply`, 작업 폴더에만 되살리고 목록에는 남음), 제거(`stash drop`), 새 스태시(추적 안 된 파일 포함 선택). pop 버튼은 없음 적용, 제거 전에 그 번호(`stash@{n}`)가 목록에 그려진 stash 와 같은지 확인하고(다른 곳에서 stash 를 넣고 빼 번호가 밀린 경우), 다르면 목록을 다시 불러오고 멈춤. 이름을 바꿔 stage 한 파일은 파일 메뉴에서 따로 stash 할 수 없음(옛 이름의 삭제가 stage 된 채 남아 꺼낼 때 충돌).
 - 상단 바 (SourceTree 툴바 기준, 높이 64px): 큰 아이콘 위에 이름, 개수는 오른쪽 위 배지, 원격 작업 중에는 아이콘 자리에 스피너와 "fetch 중"
   - 묶음: fetch, pull, push | 변경, 스태시 | 브랜치, 병합, 태그, reflog, 폐기 | 무시 목록, 저장소 설정, 탐색기, 터미널
   - 아이콘: `src/ui/icons.tsx` 인라인 SVG (16 격자, currentColor)
@@ -177,7 +177,7 @@ yarn tauri dev
 | `src/lib/repos.ts` | 저장소 탭, 최근 저장소 저장(localStorage), 이름, 경로 보조 |
 | `src/graph.ts` | 로그 파싱, 레인 배치, 조상, 자손 계산 |
 | `src/sort.ts`, `src/search.ts`, `src/track.ts` | 파일 정렬, 커밋 검색, 원격 대비 push/pull 수 해석 |
-| `src/push.ts` | push 대상 → `git push` 인자, 브랜치 이름 검사 |
+| `src/push.ts` | push 대상 → `git push` 인자(tag 와 이름이 같은 branch 는 `refs/heads/` 로 적음), 브랜치 이름 검사 |
 | `src/i18n.ts`, `src/i18nCore.ts` | 다국어: `t('한국어 원문', { 자리 })` 가 키 겸 기본 문구, `tc('맥락', 원문)` 은 같은 한국어가 뜻이 둘일 때, `tx()` 는 Rust 오류 문장 번역 |
 | `src/locales/*.ts` | 영어, 일본어, 중국어 번역 (화면 묶음별 파일, `rust.ts` 는 Rust 오류 문장). 새 문구는 `t()` 로 감싸고 여기에 3개 언어 추가 |
 | `src/theme.css` | 디자인 토큰, 다크 모드 재정의 |
@@ -206,7 +206,8 @@ node src/split.check.ts  # 나란히 보기 줄 짝짓기, 줄 안의 바뀐 부
 - git 호출은 비차단: 클론, fetch 중에도 화면 응답
 - Rust `git` 명령: 서브커맨드 허용 목록만 실행, `-c`, `reset --hard` 거부, 빈 저장소 경로 거부
   - 명령을 실행하는 옵션(`--upload-pack`, `--receive-pack`, `--exec`, `--config`)과 저장소 밖 파일을 쓰고 읽는 옵션(`--output`, `diff --no-index`, `--file`, `-F`, `--template`, `--contents`, `--pathspec-from-file`) 거부. git 은 긴 옵션을 앞부분만 써도 받으므로(`--exe`) 줄여 쓴 것도 함께 거부
-  - 넘긴 경로는 패턴이 아니라 글자 그대로 봄(`GIT_LITERAL_PATHSPECS=1`): 이름에 `[ ]`, `*`, `?` 가 든 파일을 폐기, stage 할 때 비슷한 이름의 다른 파일이 함께 걸리지 않음
+  - 넘긴 경로는 패턴이 아니라 글자 그대로 봄(`--` 뒤에 경로를 넘기는 호출에 `GIT_LITERAL_PATHSPECS=1`): 이름에 `[ ]`, `*`, `?` 가 든 파일을 폐기, stage 할 때 비슷한 이름의 다른 파일이 함께 걸리지 않음
+  - 출력 형식을 바꾸는 사용자 git 설정은 호출마다 고정: `log.showSignature`(서명 확인 줄이 commit 목록에 섞임), `color.ui`, `color.diff`(`always` 면 색 코드가 섞여 변경 내용이 비어 보임), `diff.noprefix`, `diff.mnemonicPrefix`(줄 단위 stage 의 패치가 어긋남)
   - `safe.bareRepository=explicit`: 받아 온 저장소 안에 들어 있는 bare 저장소 폴더는 저장소로 다루지 않음
   - 경로가 아주 많은 호출(수백 개 파일을 한 번에 stage, 폐기 등)은 명령줄 한도를 넘지 않게 경로를 표준 입력으로 넘김
   - `remote`: 목록, `add`, `set-url`, `remove` 만, 주소는 클론과 같은 검사

@@ -41,7 +41,7 @@ import ReflogDialog from './components/ReflogDialog';
 import AskpassDialog from './components/AskpassDialog';
 import SshKeyDialog from './components/SshKeyDialog';
 import { parseTrack } from './track';
-import { branchNameError, splitRemote } from './push';
+import { branchNameError, pushArgs, splitRemote } from './push';
 import { t, tx } from './i18n';
 
 type Pt = { clientX: number; clientY: number }; // 우클릭 메뉴를 띄울 자리
@@ -64,7 +64,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const squashSeen = useRef({ repo: '', text: '' }); // 이미 메시지 칸에 채워 본 SQUASH_MSG (지운 뒤 다시 채우지 않게)
   const [tags, setTags] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [rail, setRail] = useState<Rail>({ local: [], remote: [], worktrees: [] });
+  const [rail, setRail] = useState<Rail>({ local: [], remote: [], worktrees: [], names: [] });
   const [remotes, setRemotes] = useState<Set<string>>(() => new Set());
   const [commits, setCommits] = useState<Commit[]>([]);
   const [changes, setChanges] = useState<Changes | null>(null);
@@ -159,7 +159,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const here = live.current.repo;
     const wt = await tryGit(here, ['worktree', 'list', '--porcelain']);
     const worktrees = (wt.ok ? parseWorktrees(wt.out) : []).map((w) => ({ ...w, cur: samePath(w.path, here) }));
-    setRail({ local, remote, worktrees });
+    const names = lines(await git(['remote'], true));
+    setRail({ local, remote, worktrees, names });
   }, [git]);
 
   const loadLog = useCallback(async () => {
@@ -505,7 +506,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setPushFor('');
     // args: push [-u] <원격> <로컬[:원격 브랜치]>
     const [remote, ref] = args.slice(-2);
-    return netExec('push', args, t('{target} 로 push 중…', { target: `${remote}/${ref.slice(ref.indexOf(':') + 1)}` }), t('push 완료'));
+    return netExec('push', args, t('{target} 로 push 중…', { target: `${remote}/${ref.slice(ref.indexOf(':') + 1).replace(/^refs\/heads\//, '')}` }), t('push 완료'));
   };
 
   // 창들 공용: git 실행 → 성공 시 보고 + 새로고침 / 보고 + 새로고침
@@ -624,7 +625,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     await done(t('.gitignore 에 {n}줄 추가', { n: patterns.length }));
   };
   // 고른 파일만 stash (새 파일 포함). 그 파일의 stage 한 변경과 안 한 변경이 함께 들어감
-  const stashFiles = (es: Entry[]) => exec(['stash', 'push', '-u', '--', ...byFile(es).map((x) => x.file)], t('stash 저장'));
+  // stage 된 이름 변경은 새 경로만 stash 에 들어가고 옛 경로의 삭제는 stage 된 채 남음 (옛 경로를 함께 넘기면 git 이 거부): 꺼낼 때 충돌하므로 막음
+  const stashFiles = (es: Entry[]) => {
+    const files = byFile(es).map((x) => x.file);
+    if (withFrom(files, changes?.staged ?? []).length !== files.length) return setStatus(t('{what} 실패: {err}', { what: 'stash', err: t('이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.') }), true);
+    return exec(['stash', 'push', '-u', '--', ...files], t('stash 저장'));
+  };
   // 여러 파일 선택 메뉴: 선택 전체에 할 수 있는 것만 (열기, 탐색기, 충돌 해결, 기록은 한 파일 전용)
   const onFilesMenu = (ev: Pt, es: Entry[], staged: boolean) => {
     const fs = es.map((x) => x.file);
@@ -730,20 +736,22 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       const isCur = name === branch;
       const away = !isCur && it?.worktree ? it.worktree : '';
       const r = up ? splitRemote(up) : null;
+      // tag 와 이름이 같은 branch: 이름만 넘기면 git 이 tag 쪽을 고르므로(merge, rebase, 비교) refs/heads/ 로 가리킴
+      const ref = tags.includes(name) ? `refs/heads/${name}` : name;
       items = [
         // 다른 worktree 에서 checkout 중인 branch 는 여기서 checkout 할 수 없음 (git 이 거부): 그 worktree 를 여는 항목을 대신 냄
         ...(away ? [{ label: t('worktree 열기 ({path})', { path: away }), onClick: () => { openRepo(away); } } as MenuItem] : []),
         { label: t('checkout {name}', { name }), disabled: isCur || !!away, onClick: () => doSwitch(name) },
-        { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
+        { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
         // 이미 어느 worktree 에서 checkout 중인 branch 는 git 이 거부함 (현재 branch 포함)
         { label: t('{name} 을(를) 새 worktree 로 열기…', { name }), disabled: isCur || !!away, onClick: () => setDlg({ k: 'worktree', branch: name }) },
-        { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, onClick: () => setDlg({ k: 'merge', src: name }) },
-        { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: isCur || !branch, onClick: () => doRebase(name) },
-        { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: branch || 'HEAD', target: name }) },
+        { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, onClick: () => setDlg({ k: 'merge', src: ref }) },
+        { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: isCur || !branch, onClick: () => doRebase(ref) },
+        { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: branch || 'HEAD', target: ref }) },
         { sep: true },
-        fetchItem(r?.remote ?? 'origin'),
+        fetchItem(r?.remote ?? rail.names[0] ?? 'origin'),
         { label: up ? t('pull {upstream} (추적됨)', { upstream: up }) : t('pull (추적 중인 원격 없음)'), disabled: !up || !isCur, onClick: doPull },
-        { label: up ? t('{upstream} 로 push (추적됨)', { upstream: up }) : t('push (추적 중인 원격 없음)'), disabled: !up, onClick: () => { if (r && confirm(t('{name} → {upstream} 로 push 할까요?\n\ngit push {remote} {name}:{branch}', { name, upstream: up, remote: r.remote, branch: r.branch }))) doPush(['push', r.remote, `${name}:${r.branch}`]); } },
+        { label: up ? t('{upstream} 로 push (추적됨)', { upstream: up }) : t('push (추적 중인 원격 없음)'), disabled: !up, onClick: () => { if (r && confirm(t('{name} → {upstream} 로 push 할까요?\n\ngit push {remote} {name}:{branch}', { name, upstream: up, remote: r.remote, branch: r.branch }))) doPush(pushArgs(name, { kind: 'pick', remoteBranch: up }, r.remote, tags)); } },
         { label: t('push…'), onClick: () => setPushFor(name) },
         { label: t('원격 branch 추적'), sub: [
           ...rail.remote.map((rb): MenuItem => ({ label: rb === up ? `${rb}  ✓` : rb, disabled: rb === up, onClick: () => exec(['branch', '-u', rb, name], t('{name} → {upstream} 추적', { name, upstream: rb })) })),
@@ -786,9 +794,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     } else if (kind === 'tag') {
       // tag 이름은 늘 refs/tags/<이름> 으로 넘김: branch 와 이름이 같거나 '-' 로 시작해도 다른 ref 나 옵션으로 읽히지 않게
       const ref = 'refs/tags/' + name;
-      // 원격 이름: 원격 branch 가 하나도 없는 저장소는 origin 으로 봄
-      const found = [...new Set(rail.remote.map((x) => splitRemote(x).remote))];
-      const rs = found.length ? found : ['origin'];
+      // 원격 이름: 등록된 원격들 (하나도 없으면 origin 으로 봄)
+      const rs = rail.names.length ? rail.names : ['origin'];
       const pushTag = (remote: string) => { if (confirm(`${t('tag {name} 을(를) {remote} 에 push할까요?', { name, remote })}\n\ngit push ${remote} ${ref}`)) netExec('push', ['push', remote, ref], t('{target} 로 push 중…', { target: `${remote}/${name}` }), t('push 완료')); };
       const dropTag = (remote: string) => { if (confirm(`${t("원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.", { name, remote })}\n\ngit push ${remote} --delete ${ref}`)) netExec('push', ['push', remote, '--delete', ref], t('{target} 로 push 중…', { target: `${remote}/${name}` }), t('{name} 삭제', { name })); };
       items = [
@@ -979,8 +986,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (!changeN) return setStatus(t('stash할 변경이 없습니다'));
     await exec(['stash', 'push', '-u'], t('stash 저장'));
   };
-  const stashOp = (op: 'apply' | 'drop', s: Stash) => {
+  const stashOp = async (op: 'apply' | 'drop', s: Stash) => {
     if (op === 'drop' && !confirm(`${t('stash {ref}을(를) 삭제할까요?', { ref: s.ref })}\n\n${s.subject}\n\n${t('삭제하면 되돌리기 어렵습니다.')}`)) return;
+    // stash 는 번호(stash@{n})로 가리키는데, 목록을 그린 뒤 번호가 밀렸을 수 있음: 같은 stash 인지 먼저 확인
+    if ((await git(['rev-parse', '--verify', '-q', s.ref], true))?.trim() !== s.hash) { await refresh({ auto: true }); return setStatus(t('{what} 실패: {err}', { what: 'stash', err: t('stash 목록이 그사이 바뀌었습니다. 목록을 다시 불러왔으니 다시 고르세요.') }), true); }
     exec(['stash', op, s.ref], t('완료: {cmd}', { cmd: `git stash ${op} ${s.ref}` }));
   };
   // 가끔 쓰는 기능 모음 (위 테두리의 점 세 개)
@@ -1224,7 +1233,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <StashSheet stashes={stashes} changeN={changeN} git={git} report={setStatus} onReload={reloadWork} onClose={closeSheet} />
       )}
       {pushTrack && (
-        <PushDialog key={pushFor} local={pushFor} upstream={pushTrack.upstream} ahead={pushTrack.track.ahead} remoteBranches={rail.remote} onCancel={closePush} onPush={doPush} />
+        <PushDialog key={pushFor} local={pushFor} upstream={pushTrack.upstream} ahead={pushTrack.track.ahead} remoteBranches={rail.remote} remotes={rail.names} tags={tags} onCancel={closePush} onPush={doPush} />
       )}
       {repo && dlg?.k === 'branch' && (
         <BranchDialog tab={dlg.tab} repo={repo} branch={branch} locals={rail.local} remotes={rail.remote} startHash={dlg.at ?? selectedHash ?? ''} startRef={dlg.from} startName={dlg.name} exec={exec} done={done} leaveOk={orphanOk} onClose={closeDlg} />

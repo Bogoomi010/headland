@@ -93,6 +93,14 @@ export default function StashSheet({ stashes, changeN, git, report, onReload, on
   const run = async (args: string[], ask: string, clearSel = false): Promise<boolean> => {
     if (busy || !confirm(ask)) return false;
     setBusy(true);
+    // stash 는 번호(stash@{n})로 가리키는데, 목록을 그린 뒤 번호가 밀렸을 수 있음 (터미널이나 다른 worktree 에서 넣고 뺌): 같은 stash 인지 먼저 확인
+    const target = args[1] === 'apply' || args[1] === 'drop' ? stashes.find((s) => s.ref === args[2]) : undefined;
+    if (target && (await git(['rev-parse', '--verify', '-q', target.ref], true))?.trim() !== target.hash) {
+      report(t('stash 목록이 그사이 바뀌었습니다. 목록을 다시 불러왔으니 다시 고르세요.'), true);
+      await onReload();
+      setBusy(false);
+      return false;
+    }
     const out = await git(args);
     if (out !== null && out.includes('No local changes to save')) {
       report(t("저장할 변경이 없습니다. 추적 안 된 파일만 있다면 '추적 안 된 파일 포함'을 켜세요."), true);

@@ -14,7 +14,7 @@ export function parseLog(raw: string): Commit[] {
     const refs: string[] = [];
     for (const r of (decor ?? '').split(', ').filter(Boolean)) {
       if (r.startsWith('HEAD -> ')) refs.push('HEAD', r.slice(8));
-      else refs.push(r);
+      else if (r !== 'grafted') refs.push(r); // grafted: 얕게 받은(shallow) 저장소의 끝 commit 에 git 이 붙이는 표시 (ref 가 아님)
     }
     out.push({ hash, parents: (parents ?? '').split(' ').filter(Boolean), refs, subject: subject ?? '', author: author ?? '', time: Number(at) || 0 });
   }

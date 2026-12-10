@@ -188,6 +188,7 @@ export default {
     'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'The worktree record was removed, but the folder was not deleted completely. Delete what is left of the folder yourself in Explorer.',
     'commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}': 'Commit {hash} is the one that deleted this file, so the file is not in it.\nBring it back with the content from just before the deletion?\n\ngit checkout {hash}^ -- {path}',
     '이 commit의 변경은 이미 현재 branch에 들어 있어 가져올 것이 없습니다.': 'The change in this commit is already on the current branch, so there is nothing to bring in.',
+    '이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.': 'A file staged as a rename cannot be stashed on its own (the deletion of the old name stays staged and conflicts when the stash is applied). Stash everything from the stash window instead.',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -375,6 +376,7 @@ export default {
     'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'worktree の記録は削除されましたが、フォルダーは完全には削除されませんでした。残ったフォルダーはエクスプローラーで直接削除してください。',
     'commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}': 'commit {hash} はこのファイルを削除した commit なので、その中にファイルがありません。\n削除直前の内容で復元しますか？\n\ngit checkout {hash}^ -- {path}',
     '이 commit의 변경은 이미 현재 branch에 들어 있어 가져올 것이 없습니다.': 'この commit の変更はすでに現在の branch に入っているため、取り込むものがありません。',
+    '이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.': '名前を変更して stage したファイルは個別に stash できません (古い名前の削除が stage されたまま残り、取り出すときに衝突します)。stash 画面で全体を stash してください。',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -562,5 +564,6 @@ export default {
     'worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.': 'worktree 记录已删除，但文件夹没有删除干净。请在资源管理器中手动删除剩下的文件夹。',
     'commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}': 'commit {hash} 是删除此文件的 commit，其中没有该文件。\n要用删除前的内容恢复它吗？\n\ngit checkout {hash}^ -- {path}',
     '이 commit의 변경은 이미 현재 branch에 들어 있어 가져올 것이 없습니다.': '此 commit 的更改已在当前 branch 中，没有可取入的内容。',
+    '이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.': '以重命名方式 stage 的文件不能单独 stash（旧名称的删除仍保持 stage 状态，取出时会冲突）。请在 stash 窗口中 stash 全部更改。',
   },
 } satisfies LocalePart;

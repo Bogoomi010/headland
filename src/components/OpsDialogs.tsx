@@ -217,7 +217,8 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
     const r = await tryGit(repo, ['remote', '-v']);
     if (!r.ok) return setErr(r.err);
     const m = new Map<string, string>();
-    for (const l of lines(r.out)) { const [n, u] = l.split(/\s+/); if (n && u && !m.has(n)) m.set(n, u); }
+    // 줄 모양: <이름> TAB <주소> (fetch). 주소에 공백이 들어갈 수 있어 공백으로 자르지 않음
+    for (const l of lines(r.out)) { const [n, rest = ''] = l.split('\t'); const u = rest.replace(/ \((fetch|push)\)$/, ''); if (n && u && !m.has(n)) m.set(n, u); }
     setList([...m].map(([n, u]) => ({ name: n, url: u })));
   };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 열 때 한 번
