@@ -24,6 +24,8 @@ assert.deepEqual(parseConflicts('plain\n'), [{ t: 'text', lines: ['plain'] }]);
     ['a', 4, 'line4', 'Kim', 100, 'first', true],
   ]);
   assert.deepEqual(parseBlame(''), []);
+  // 직전 판: previous 줄의 부모 commit 과 그때의 파일 이름 (없으면 그 commit 이 파일을 처음 만든 것)
+  assert.deepEqual(parseBlame(`${a} 1 1 1\nauthor Kim\nprevious ${b} old name.txt\nfilename f\n\tx\n${b} 2 2 1\nauthor Lee\nfilename f\n\ty\n`).map((r) => r.prev), [{ hash: b, file: 'old name.txt' }, null]);
 }
 
 // reflog: 줄 순서가 번호, %gd 의 중괄호 안이 시각

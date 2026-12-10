@@ -37,7 +37,8 @@ export function useCommitSearch({ commits, rows, git, limit, allBranches, select
     if (!fileKey) return;
     let live = true;
     const what = mode === 'code' ? [`-S${applied}`] : [];
-    const where = mode === 'file' ? ['--', applied.split(String.fromCharCode(92)).join('/')] : [];
+    // --follow: 파일 하나면 이름이 바뀌기 전의 기록까지 따라감 (폴더, 글롭에는 평소처럼 동작)
+    const where = mode === 'file' ? ['--follow', '--', applied.split(String.fromCharCode(92)).join('/')] : [];
     const args = allBranches
       ? ['log', '--exclude=refs/stash', '--all', '--format=%H', '-n', String(limit), ...what, ...where]
       : ['log', '--format=%H', '-n', String(limit), ...what, 'HEAD', ...where];

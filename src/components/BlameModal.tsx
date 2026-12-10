@@ -1,14 +1,14 @@
 // blame 창: 파일의 줄마다 그 줄을 마지막으로 고친 commit(짧은 해시, 작성자, 날짜)을 왼쪽에 보여 줌. 창 전체를 덮고 Esc 나 어두운 바깥으로 닫음
 // 같은 commit 이 이어지는 줄은 한 묶음: 첫 줄에만 정보를 적고 묶음마다 바탕을 번갈아 칠함. 묶음을 누르면 히스토리에서 그 commit 을 고름
-// ponytail: 직전 판도 같은 경로로 봄. 그 commit 이 파일 이름을 바꿨으면 "볼 수 없습니다" 가 나옴 (이름을 따라가려면 blame 출력의 previous 줄을 쓸 것)
 // 묶음 우클릭: 그 commit 직전의 내용으로 다시 blame (줄을 마지막으로 고친 commit 이 서식 정리 같은 것일 때 그 앞을 따라감). 머리의 뒤로 버튼으로 돌아옴
+// 직전 판은 git 이 알려 준 부모 commit 과 그때의 파일 이름(previous 줄)으로 봄: 그 commit 이 파일 이름을 바꿨어도 옛 이름으로 따라감
 import { useEffect, useMemo, useState } from 'react';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import ContextMenu from '../ui/ContextMenu';
 import PathLabel from '../ui/PathLabel';
 import { fmtDate, type Git } from '../lib/git';
-import { parseBlame } from '../lib/changes';
+import { parseBlame, type BlameRow } from '../lib/changes';
 import { t } from '../i18n';
 
 type Props = {
@@ -22,12 +22,12 @@ type Props = {
 
 const NONE = /^0+$/; // 아직 commit 하지 않은 줄
 
-const revLabel = (r: string) => (r ? r.slice(0, 7) + (r.endsWith('^') ? '^' : '') : t('작업 폴더'));
+const revLabel = (r: string) => (r ? r.slice(0, 7) : t('작업 폴더'));
 
-export default function BlameModal({ git, file, rev: first, loaded, onPick, onClose }: Props) {
-  const [revs, setRevs] = useState([first]); // 따라온 판들 (마지막이 지금 보는 판)
-  const rev = revs[revs.length - 1];
-  const [menu, setMenu] = useState<{ x: number; y: number; hash: string } | null>(null);
+export default function BlameModal({ git, file: firstFile, rev: first, loaded, onPick, onClose }: Props) {
+  const [revs, setRevs] = useState([{ rev: first, file: firstFile }]); // 따라온 판들 (마지막이 지금 보는 판). 판마다 파일 이름이 다를 수 있음
+  const { rev, file } = revs[revs.length - 1];
+  const [menu, setMenu] = useState<{ x: number; y: number; row: BlameRow } | null>(null);
   const [raw, setRaw] = useState<string | null | undefined>(undefined); // undefined = 불러오는 중, null = 실패
   useEffect(() => {
     let live = true;
@@ -49,7 +49,7 @@ export default function BlameModal({ git, file, rev: first, loaded, onPick, onCl
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-2.5">
           <b className="flex-none text-caption">blame</b>
           <PathLabel path={file} />
-          {revs.length > 1 && <Button size="xs" className="flex-none" title={t('이전에 보던 판으로: {rev}', { rev: revLabel(revs[revs.length - 2]) })} onClick={() => setRevs(revs.slice(0, -1))}>{t('← 뒤로')}</Button>}
+          {revs.length > 1 && <Button size="xs" className="flex-none" title={t('이전에 보던 판으로: {rev}', { rev: revLabel(revs[revs.length - 2].rev) })} onClick={() => setRevs(revs.slice(0, -1))}>{t('← 뒤로')}</Button>}
           <Badge variant="neutral">{revLabel(rev)}</Badge>
           <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
@@ -73,7 +73,7 @@ export default function BlameModal({ git, file, rev: first, loaded, onPick, onCl
                     tabIndex={r.first ? 0 : -1}
                     disabled={!can}
                     onClick={() => onPick(r.hash)}
-                    onContextMenu={(e) => { e.preventDefault(); if (!none) setMenu({ x: e.clientX, y: e.clientY, hash: r.hash }); }}
+                    onContextMenu={(e) => { e.preventDefault(); if (!none) setMenu({ x: e.clientX, y: e.clientY, row: r }); }}
                     title={none ? t('아직 commit하지 않은 줄') : `${r.summary}\n${r.author}, ${fmtDate(r.time, true)}\n${r.hash}${can ? '' : '\n' + t('불러온 범위 밖')}`}
                     className="sticky left-0 flex w-64 flex-none items-center gap-2 border-r border-line bg-inherit px-2 text-left font-sans enabled:cursor-pointer enabled:hover:text-brand slim:w-28"
                   >
@@ -95,8 +95,9 @@ export default function BlameModal({ git, file, rev: first, loaded, onPick, onCl
       </section>
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
-          { label: t('히스토리에서 보기'), disabled: !loaded(menu.hash), onClick: () => onPick(menu.hash) },
-          { label: t('이 commit 직전의 내용으로 blame'), onClick: () => setRevs([...revs, menu.hash + '^']) },
+          { label: t('히스토리에서 보기'), disabled: !loaded(menu.row.hash), onClick: () => onPick(menu.row.hash) },
+          // 그 commit 이 파일을 처음 만들었으면 직전 판이 없음
+          { label: t('이 commit 직전의 내용으로 blame'), disabled: !menu.row.prev, onClick: () => { const p = menu.row.prev; if (p) setRevs([...revs, { rev: p.hash, file: p.file }]); } },
         ]} />
       )}
     </div>

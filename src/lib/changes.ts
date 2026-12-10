@@ -55,7 +55,8 @@ export function parseReflog(raw: string): ReflogEntry[] {
 
 // git blame --porcelain: 줄마다 그 줄을 마지막으로 고친 commit. commit 정보는 처음 나올 때만 적혀 있어 sha 별로 모아 두고 씀
 // first = 같은 commit 이 이어지는 묶음의 첫 줄. 아직 commit 하지 않은 줄은 hash 가 0 뿐
-export type BlameRow = { hash: string; n: number; text: string; author: string; time: number; summary: string; first: boolean };
+// prev = 그 commit 직전 판 (부모 commit 과 그때의 파일 이름. git 이 previous 줄로 알려 줌). 그 commit 이 파일을 처음 만들었으면 null
+export type BlameRow = { hash: string; n: number; text: string; author: string; time: number; summary: string; first: boolean; prev: { hash: string; file: string } | null };
 export function parseBlame(raw: string): BlameRow[] {
   const meta = new Map<string, Record<string, string>>();
   const rows: BlameRow[] = [];
@@ -65,7 +66,8 @@ export function parseBlame(raw: string): BlameRow[] {
     const head = /^([0-9a-f]{40,64}) \d+ (\d+)/.exec(l);
     if (l.startsWith('\t')) {
       const m = meta.get(hash) ?? {};
-      rows.push({ hash, n, text: l.slice(1).replace(/\r$/, ''), author: m.author ?? '', time: Number(m['author-time'] ?? 0), summary: m.summary ?? '', first: rows[rows.length - 1]?.hash !== hash });
+      const pv = /^([0-9a-f]+) (.+)$/.exec(m.previous ?? '');
+      rows.push({ hash, n, text: l.slice(1).replace(/\r$/, ''), author: m.author ?? '', time: Number(m['author-time'] ?? 0), summary: m.summary ?? '', first: rows[rows.length - 1]?.hash !== hash, prev: pv ? { hash: pv[1], file: pv[2] } : null });
     } else if (head) {
       hash = head[1];
       n = Number(head[2]);
