@@ -90,6 +90,7 @@ export default {
     '.gitignore 편집': 'Edit .gitignore',
     '저장소 설정': 'Repo settings',
     '원격 저장소, commit 작성자': 'Remotes, commit author',
+    'HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)': 'Where HEAD has been (bring back commits dropped from a branch)',
   },
   ja: {
     // 심플 화면 (SimpleFrame, App)
@@ -179,6 +180,7 @@ export default {
     '.gitignore 편집': '.gitignore を編集',
     '저장소 설정': 'リポジトリ設定',
     '원격 저장소, commit 작성자': 'リモート、commit 作成者',
+    'HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)': 'HEAD がたどってきた記録（branch から外れた commit の復元）',
   },
   zh: {
     // 심플 화면 (SimpleFrame, App)
@@ -268,5 +270,6 @@ export default {
     '.gitignore 편집': '编辑 .gitignore',
     '저장소 설정': '仓库设置',
     '원격 저장소, commit 작성자': '远程仓库、commit 作者',
+    'HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)': 'HEAD 经过的记录（恢复从 branch 中消失的 commit）',
   },
 } satisfies LocalePart;

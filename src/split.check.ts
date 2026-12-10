@@ -1,6 +1,13 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
-import { parseDiff, parseStatus, toSplit } from './lib/changes.ts';
+import { parseDiff, parseReflog, parseStatus, toSplit } from './lib/changes.ts';
+
+// reflog: 줄 순서가 번호, %gd 의 중괄호 안이 시각
+assert.deepEqual(parseReflog('aaa\x1fHEAD@{1765360000}\x1freset: moving to HEAD~1\x1fbase\x1e\nbbb\x1fHEAD@{1765350000}\x1fcommit: two\x1ftwo\x1e\n'), [
+  { hash: 'aaa', n: 0, time: 1765360000, action: 'reset: moving to HEAD~1', subject: 'base' },
+  { hash: 'bbb', n: 1, time: 1765350000, action: 'commit: two', subject: 'two' },
+]);
+assert.deepEqual(parseReflog(''), []);
 
 // 충돌 파일: XY 가 unmerged 짝인 것만 (그냥 추가, 수정은 아님)
 assert.deepEqual(parseStatus(['UU a.txt', 'AA b.txt', 'DU c.txt', 'A  d.txt', ' M e.txt', '?? f.txt', ''].join('\0')).conflicts, ['a.txt', 'b.txt', 'c.txt']);

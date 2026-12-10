@@ -47,6 +47,7 @@ export const OneBranchIcon = I(<><circle cx="8" cy="4" r="1.6" /><circle cx="8" 
 export const AllBranchesIcon = I(<><circle cx="8" cy="12.5" r="1.6" /><circle cx="3" cy="3.5" r="1.4" /><circle cx="8" cy="3.5" r="1.4" /><circle cx="13" cy="3.5" r="1.4" /><path d="M8 4.9v6M3 4.9c0 3.2 5 3.4 5 6M13 4.9c0 3.2-5 3.4-5 6" /></>);
 export const MergeIcon = I(<><circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="11" r="1.6" /><path d="M4.5 5.1v5.8M5.3 4.9c1 3.3 3.2 5.2 4.6 5.8" /></>);
 export const TagLargeIcon = I(<><path d="M2 2h5.5l6.5 6.5-5.5 5.5L2 7.5z" /><circle cx="5.2" cy="5.2" r="0.9" fill="currentColor" stroke="none" /></>);
+export const ReflogIcon = I(<><path d="M2.6 8a5.4 5.4 0 1 0 1.7-3.9" /><path d="M2.4 2v2.7h2.7" /><path d="M8 5.2v3l2 1.3" /></>);
 export const DiscardIcon = I(<><path d="M5 3.5 2.2 6.3 5 9.1" /><path d="M2.4 6.3h7.1a4 4 0 0 1 0 8H6.5" /></>);
 export const IgnoreIcon = I(<><path d="M9.5 1.8H4a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.3z" /><path d="M9.5 1.8v3.5H13M5.8 12l4.4-4.4" /></>);
 export const SettingsIcon = I(<><path d="M2 4.5h6.8M12.2 4.5H14M2 11.5h1.8M7.2 11.5H14" /><circle cx="10.5" cy="4.5" r="1.7" /><circle cx="5.5" cy="11.5" r="1.7" /></>);

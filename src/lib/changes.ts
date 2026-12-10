@@ -43,6 +43,13 @@ export function parseNumstat(raw: string | null): StatMap {
   return m;
 }
 
+// git log -g --date=unix --format=%H%x1f%gd%x1f%gs%x1f%s%x1e: reflog 한 줄씩 (n = HEAD@{n} 의 번호, time = 그 기록이 남은 때)
+export type ReflogEntry = { hash: string; n: number; time: number; action: string; subject: string };
+export function parseReflog(raw: string): ReflogEntry[] {
+  return raw.split('\x1e').map((r) => r.replace(/^\r?\n/, '').split('\x1f')).filter((f) => f.length >= 4)
+    .map((f, n) => ({ hash: f[0], n, time: Number(/\{(\d+)/.exec(f[1])?.[1] ?? 0), action: f[2], subject: f[3] }));
+}
+
 export type DRow = { t: 'add' | 'del' | 'ctx' | 'hunk' | 'note'; o?: number; n?: number; s: string; x?: string };
 
 export function parseDiff(text: string): { binary: boolean; rows: DRow[] } {

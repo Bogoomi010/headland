@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RepoTab } from '../lib/repos';
 import { samePath } from '../lib/repos';
-import { BranchIcon, ChangesIcon, ChevronIcon, DiscardIcon, FetchIcon, FolderIcon, FolderLargeIcon, IgnoreIcon, MergeIcon, PullIcon, PushIcon, RefreshIcon, SettingsIcon, StashIcon, TagLargeIcon, TerminalIcon } from '../ui/icons';
+import { BranchIcon, ChangesIcon, ChevronIcon, DiscardIcon, ReflogIcon, FetchIcon, FolderIcon, FolderLargeIcon, IgnoreIcon, MergeIcon, PullIcon, PushIcon, RefreshIcon, SettingsIcon, StashIcon, TagLargeIcon, TerminalIcon } from '../ui/icons';
 import Roll from '../ui/Roll';
 import { t } from '../i18n';
 
@@ -29,7 +29,7 @@ type Props = {
   net: 'fetch' | 'pull' | 'push' | null; // 진행 중인 원격 작업
 };
 
-export type TopAction = 'branch' | 'merge' | 'tag' | 'discard' | 'ignore' | 'settings' | 'explorer' | 'terminal';
+export type TopAction = 'branch' | 'merge' | 'tag' | 'reflog' | 'discard' | 'ignore' | 'settings' | 'explorer' | 'terminal';
 
 // 현재 브랜치 알약. tick 이 (마운트 이후) 바뀌면 루트를 key 로 다시 만들어 글로우+이름 슬라이드를 처음부터 재생
 function BranchPill({ cur, tick, from }: { cur: CurBranch; tick: number; from: string }) {
@@ -174,6 +174,7 @@ export default function TopBar({ tabs, active, cur,branchTick, branchFrom, chang
           <Tool icon={<BranchIcon />} label={t('branch')} title={t('새 branch, branch 삭제')} onClick={() => onAction('branch')} />
           <Tool icon={<MergeIcon />} label={t('merge')} disabled={!cur} title={t('다른 branch를 현재 branch로 merge')} onClick={() => onAction('merge')} />
           <Tool icon={<TagLargeIcon />} label={t('tag')} title={t('tag 만들기')} onClick={() => onAction('tag')} />
+          <Tool icon={<ReflogIcon />} label="reflog" title={t('HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)')} onClick={() => onAction('reflog')} />
           <Tool icon={<DiscardIcon />} label={t('폐기')} disabled={!changeN} title={t('작업 중인 변경 되돌리기')} onClick={() => onAction('discard')} />
           {bar}
           <Tool icon={<IgnoreIcon />} label={t('무시 목록')} title={t('.gitignore 편집')} onClick={() => onAction('ignore')} />

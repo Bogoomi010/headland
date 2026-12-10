@@ -33,6 +33,7 @@ import Dialog, { PromptDialog, ErrorDialog } from './ui/Dialog';
 import StashSheet from './components/StashSheet';
 import StartScreen from './components/StartScreen';
 import PushDialog from './components/PushDialog';
+import ReflogDialog from './components/ReflogDialog';
 import AskpassDialog from './components/AskpassDialog';
 import SshKeyDialog from './components/SshKeyDialog';
 import { parseTrack } from './track';
@@ -488,7 +489,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   }, [git, refresh, setStatus]);
   const done = useCallback(async (m: string) => { if (m) setStatus(m); await refresh(); }, [refresh, setStatus]);
 
-  type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' };
+  type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' } | { k: 'reflog' };
   const [dlg, setDlg] = useState<Dlg | null>(null);
   const closeDlg = useCallback(() => setDlg(null), []);
   const onAction = (a: TopAction) => {
@@ -821,6 +822,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     { label: t('새 branch, branch 삭제'), onClick: () => onAction('branch') },
     { label: t('merge'), disabled: !cur, onClick: () => onAction('merge') },
     { label: t('tag'), onClick: () => onAction('tag') },
+    { label: 'reflog', onClick: () => onAction('reflog') },
     { label: t('변경 폐기'), danger: true, disabled: !changeN, onClick: () => onAction('discard') },
     { sep: true },
     { label: t('무시 목록'), onClick: () => onAction('ignore') },
@@ -1050,6 +1052,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       {repo && dlg?.k === 'pull' && curTrack?.upstream && (
         <PullDialog upstream={curTrack.upstream} ahead={curTrack.track.ahead} behind={curTrack.track.behind} onClose={closeDlg}
           onPull={(how) => { const up = curTrack.upstream; closeDlg(); netExec('pull', ['pull', how === 'rebase' ? '--rebase' : '--no-rebase'], t('{upstream} pull 중…', { upstream: up }), t('pull 완료')); }} />
+      )}
+      {repo && dlg?.k === 'reflog' && (
+        <ReflogDialog git={git} loaded={(h) => commits.some((c) => c.hash === h)} onClose={closeDlg}
+          onBranch={(hash) => setDlg({ k: 'branch', tab: 'new', at: hash })}
+          onShow={(hash) => { closeDlg(); select(hash, true); }}
+          onCopy={(hash) => copy(hash, t('SHA 복사됨: {hash}', { hash: hash.slice(0, 10) }))} />
       )}
       {repo && dlg?.k === 'ignore' && <IgnoreDialog repo={repo} exec={exec} done={done} onClose={closeDlg} />}
       {repo && dlg?.k === 'settings' && <RepoSettingsDialog repo={repo} exec={exec} known={[...authors.byRepo.values()]} onAuthor={reloadAuthors} onClose={closeDlg} />}
