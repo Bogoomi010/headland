@@ -60,7 +60,7 @@ export default function ConflictModal({ repo, file, onDone, onError, onClose }: 
         </div>
         <div className="flex-1 overflow-auto pb-3 font-mono text-small leading-5">
           {text === undefined && <div className="px-4 py-3 font-sans text-gray">{t('불러오는 중…')}</div>}
-          {(text === null || (text !== undefined && !total)) && <div className="px-4 py-3 font-sans text-gray">{t('이 파일에는 충돌 표시가 없습니다. 한쪽에서 지운 파일이거나 바이너리이면 우클릭 메뉴에서 한쪽 내용 전체를 고르세요.')}</div>}
+          {(text === null || (text !== undefined && !total)) && <div className="px-4 py-3 font-sans text-gray">{t('이 파일은 구간별로 고를 수 없습니다. 충돌 표시가 없거나(한쪽에서 지운 파일, 바이너리), 내용에 ======= 줄이 있어 구간의 경계를 알 수 없습니다. 우클릭 메뉴에서 한쪽 내용 전체를 고르세요.')}</div>}
           <div>
             {total > 0 && parts!.map((p, i) => {
               if (p.t === 'text') {

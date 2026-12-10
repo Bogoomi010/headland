@@ -572,7 +572,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 멈춘 작업(merge, rebase, cherry-pick, revert)이 있는 동안 막는 동작. 다른 merge 를 시작하면 git 이 거부하며 내는 문장에 conflict 가 들어 있어
   // 취소를 권하게 되고(받아들이면 먼저 하던 merge 의 해결 내용이 사라짐), reset 과 stash 는 멈춘 작업을 말없이 없앰
   const opBlocks = () => {
-    if (op) setStatus(t('{what} 실패: {err}', { what: op, err: t('{op} 이(가) 멈춰 있는 동안에는 할 수 없습니다. 먼저 히스토리 위의 띠에서 계속하거나 취소하세요.', { op }) }), true);
+    if (op) setStatus(t('{op} 이(가) 멈춰 있는 동안에는 할 수 없습니다. 먼저 히스토리 위의 띠에서 계속하거나 취소하세요.', { op }), true);
     return !!op;
   };
   // 재배치(rebase): 충돌이면 취소 여부 묻기

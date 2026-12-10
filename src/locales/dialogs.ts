@@ -199,7 +199,6 @@ export default {
     '충돌 {n}곳': '{n} conflicts',
     '충돌마다 남길 쪽을 고르세요': 'Pick the side to keep for every conflict',
     '해결하고 stage': 'Resolve and stage',
-    '이 파일에는 충돌 표시가 없습니다. 한쪽에서 지운 파일이거나 바이너리이면 우클릭 메뉴에서 한쪽 내용 전체를 고르세요.': 'This file has no conflict markers. If one side deleted it or it is binary, pick one whole side from the context menu.',
     '⋯ 그대로인 {n}줄': '⋯ {n} unchanged lines',
     '아래쪽': 'Lower side',
     '위쪽': 'Upper side',
@@ -231,6 +230,7 @@ export default {
     '아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.': 'This cannot be done in a repository with no commits yet. Make the first commit first.',
     '추적하던 원격 branch가 없습니다 (원격에서 지워졌거나 이름이 바뀜). branch 우클릭 메뉴의 원격 branch 추적에서 다른 원격 branch를 고르거나 추적을 해제하세요.': 'The remote branch this branch was tracking no longer exists (deleted or renamed on the remote). In the branch right-click menu, under Track remote branch, pick another remote branch or stop tracking.',
     '만든 뒤 {remote} 에 push': 'Push to {remote} after creating',
+    '이 파일은 구간별로 고를 수 없습니다. 충돌 표시가 없거나(한쪽에서 지운 파일, 바이너리), 내용에 ======= 줄이 있어 구간의 경계를 알 수 없습니다. 우클릭 메뉴에서 한쪽 내용 전체를 고르세요.': 'This file cannot be resolved section by section. Either it has no conflict markers (deleted on one side, or binary), or its content contains a ======= line so the section boundary is ambiguous. Pick one whole side from the context menu.',
   },
   ja: {
     '취소': 'キャンセル',
@@ -421,7 +421,6 @@ export default {
     '충돌 {n}곳': '競合 {n} か所',
     '충돌마다 남길 쪽을 고르세요': '競合ごとに残す側を選んでください',
     '해결하고 stage': '解決して stage',
-    '이 파일에는 충돌 표시가 없습니다. 한쪽에서 지운 파일이거나 바이너리이면 우클릭 메뉴에서 한쪽 내용 전체를 고르세요.': 'このファイルには競合マーカーがありません。片方で削除されたファイルやバイナリの場合は、右クリックメニューで片方の内容全体を選んでください。',
     '⋯ 그대로인 {n}줄': '⋯ 変更のない {n} 行',
     '아래쪽': '下側',
     '위쪽': '上側',
@@ -453,6 +452,7 @@ export default {
     '아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.': 'まだ commit が 1 つもないリポジトリではできない操作です。先に最初の commit を作ってください。',
     '추적하던 원격 branch가 없습니다 (원격에서 지워졌거나 이름이 바뀜). branch 우클릭 메뉴의 원격 branch 추적에서 다른 원격 branch를 고르거나 추적을 해제하세요.': '追跡していたリモート branch がありません (リモートで削除または名前変更)。branch の右クリックメニューの「リモート branch を追跡」で別のリモート branch を選ぶか、追跡を解除してください。',
     '만든 뒤 {remote} 에 push': '作成後に {remote} へ push',
+    '이 파일은 구간별로 고를 수 없습니다. 충돌 표시가 없거나(한쪽에서 지운 파일, 바이너리), 내용에 ======= 줄이 있어 구간의 경계를 알 수 없습니다. 우클릭 메뉴에서 한쪽 내용 전체를 고르세요.': 'このファイルは区間ごとに選べません。競合マーカーがない (片方で削除されたファイル、バイナリ) か、内容に ======= の行があって区間の境界が分かりません。右クリックメニューで片方の内容全体を選んでください。',
   },
   zh: {
     '취소': '取消',
@@ -643,7 +643,6 @@ export default {
     '충돌 {n}곳': '{n} 处冲突',
     '충돌마다 남길 쪽을 고르세요': '请为每处冲突选择要保留的一方',
     '해결하고 stage': '解决并 stage',
-    '이 파일에는 충돌 표시가 없습니다. 한쪽에서 지운 파일이거나 바이너리이면 우클릭 메뉴에서 한쪽 내용 전체를 고르세요.': '此文件没有冲突标记。如果一方删除了该文件或它是二进制文件，请在右键菜单中选择某一方的全部内容。',
     '⋯ 그대로인 {n}줄': '⋯ {n} 行未更改',
     '아래쪽': '下方',
     '위쪽': '上方',
@@ -675,5 +674,6 @@ export default {
     '아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.': '在还没有任何 commit 的仓库中无法执行此操作。请先创建第一个 commit。',
     '추적하던 원격 branch가 없습니다 (원격에서 지워졌거나 이름이 바뀜). branch 우클릭 메뉴의 원격 branch 추적에서 다른 원격 branch를 고르거나 추적을 해제하세요.': '所跟踪的远程 branch 已不存在（在远程被删除或重命名）。请在 branch 右键菜单的“跟踪远程 branch”中选择其他远程 branch，或取消跟踪。',
     '만든 뒤 {remote} 에 push': '创建后 push 到 {remote}',
+    '이 파일은 구간별로 고를 수 없습니다. 충돌 표시가 없거나(한쪽에서 지운 파일, 바이너리), 내용에 ======= 줄이 있어 구간의 경계를 알 수 없습니다. 우클릭 메뉴에서 한쪽 내용 전체를 고르세요.': '此文件无法按区段选择。它没有冲突标记（一方删除的文件或二进制文件），或内容中含有 ======= 行，无法确定区段的边界。请在右键菜单中选择某一方的全部内容。',
   },
 } satisfies LocalePart;
