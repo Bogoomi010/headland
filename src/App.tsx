@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { invoke } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { parseLog, layout, reachable, descendants, type Commit } from './graph';
 import { runGit, tryGit, lines, laneVar, lsGet, lsSet, type Git } from './lib/git';
@@ -471,6 +472,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     }
     return m;
   }, [simple, changeN, commits, headHash, upName]);
+  // 탐색기에서 폴더를 창에 끌어다 놓으면 저장소로 엶 (여러 개면 첫째만)
+  useEffect(() => {
+    const un = getCurrentWebview().onDragDropEvent((e) => { if (e.payload.type === 'drop' && e.payload.paths[0]) openRepo(e.payload.paths[0]); });
+    return () => { un.then((f) => f(), () => {}); };
+  }, [openRepo]);
   const [pushFor, setPushFor] = useState(''); // push 창 대상 로컬 브랜치 ('' = 닫힘)
   const closePush = useCallback(() => setPushFor(''), []);
   const pushTrack = pushFor ? rail.local.find((i) => i.name === pushFor) ?? null : null;
