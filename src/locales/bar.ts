@@ -65,6 +65,7 @@ export default {
     '프로젝트': 'project',
     // BranchRail
     'branch 지도': 'Branch map',
+    '이름으로 찾기': 'Find by name',
     '로컬 branch': 'Local branches',
     '현재': 'Current',
     '원격({upstream})보다 앞 {n}개 — push 필요': '{n} ahead of remote ({upstream}), push needed',
@@ -153,6 +154,7 @@ export default {
     '프로젝트': 'プロジェクト',
     // BranchRail
     'branch 지도': 'branch マップ',
+    '이름으로 찾기': '名前で検索',
     '로컬 branch': 'ローカル branch',
     '현재': '現在',
     '원격({upstream})보다 앞 {n}개 — push 필요': 'リモート({upstream})より {n} 件先行、push が必要',
@@ -241,6 +243,7 @@ export default {
     '프로젝트': '项目',
     // BranchRail
     'branch 지도': 'branch 地图',
+    '이름으로 찾기': '按名称查找',
     '로컬 branch': '本地 branch',
     '현재': '当前',
     '원격({upstream})보다 앞 {n}개 — push 필요': '领先远程({upstream}) {n} 个 commit，需要 push',

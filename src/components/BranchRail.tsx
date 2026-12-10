@@ -2,7 +2,7 @@ import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lsGet, lsSet } from '../lib/git';
 import Badge from '../ui/Badge';
-import { ChevronIcon, CloudIcon, FolderIcon, LaptopIcon, TagIcon } from '../ui/icons';
+import { ChevronIcon, CloudIcon, FolderIcon, LaptopIcon, SearchIcon, TagIcon } from '../ui/icons';
 import { useDragWidth } from '../ui/useDragWidth';
 import { buildTree, type TreeNode } from '../tree';
 import { t } from '../i18n';
@@ -71,7 +71,8 @@ function Folder({ name, count, depth, open, onToggle }: { name: string; count: n
 }
 
 // 최상위 구역: 아이콘 + 제목 + 개수, 헤더로 접기/펴기 (열림 상태는 localStorage 에 기억)
-function Section({ id, title, count, icon, first, children }: { id: string; title: string; count: number; icon: ReactNode; first?: boolean; children: ReactNode }) {
+// force: 이름으로 찾는 동안은 접혀 있어도 펼쳐 보임 (접힘 기억은 그대로)
+function Section({ id, title, count, icon, first, force, children }: { id: string; title: string; count: number; icon: ReactNode; first?: boolean; force?: boolean; children: ReactNode }) {
   const key = 'ga.rail.' + id;
   const [open, setOpen] = useState(() => {
     try { return localStorage.getItem(key) !== '0'; } catch { return true; }
@@ -89,13 +90,33 @@ function Section({ id, title, count, icon, first, children }: { id: string; titl
         <span className="flex-1" />
         <ChevronIcon className={`flex-none text-silver transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
-      {open && children}
+      {(open || force) && children}
     </section>
   );
 }
 
 export default function BranchRail({ rail, tags, branch, settleTick, colorOf, onJump, onHover, onSwitch, onTrack, onMenu, simple }: Props) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  // 이름으로 찾기: 로컬 branch, 원격 branch, tag 를 이름에 이 글자가 든 것만 남김 (대소문자 구분 없음). 찾는 동안은 폴더와 구역을 모두 펼침
+  const [q, setQ] = useState('');
+  const needle = q.trim().toLowerCase();
+  const hit = (name: string) => !needle || name.toLowerCase().includes(needle);
+  const find = (
+    <div className="relative flex flex-none items-center">
+      <SearchIcon size={13} className="pointer-events-none absolute left-2.5 text-silver" />
+      <input
+        type="search"
+        value={q}
+        spellCheck={false}
+        aria-label={t('이름으로 찾기')}
+        placeholder={t('이름으로 찾기')}
+        onChange={(e) => setQ(e.target.value)}
+        // Esc: 찾는 글자가 있으면 그것만 지움 (팝오버는 그대로)
+        onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ(''); } }}
+        className="w-full min-w-0 rounded-btn border border-line bg-surface py-1 pr-1.5 pl-8 text-caption text-ink outline-none transition-colors placeholder:text-silver focus:border-brand"
+      />
+    </div>
+  );
   // 심플 화면에서 체크한 구역들 (구역마다 오른쪽에 창 하나, 다음에 열 때도 그대로)
   const [shown, setShown] = useState(() => (lsGet('ga.rail.simple.open') ?? 'local').split(',').filter(Boolean));
   const toggleShown = (id: string) => {
@@ -146,7 +167,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
     nodes.map((n) => {
       if (n.kind === 'leaf') return leaf(n, depth);
       const key = `${section}:${n.path}`;
-      const open = !collapsed.has(key);
+      const open = !!needle || !collapsed.has(key);
       return (
         <div key={key}>
           <Folder name={n.name} count={n.count} depth={depth} open={open} onToggle={() => toggleFolder(key)} />
@@ -173,10 +194,12 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
     return () => removeEventListener('resize', fit);
   }, [simple]);
 
-  const remotes = rail.remote.filter((r) => !r.endsWith('/HEAD'));
-  const localTree = buildTree(rail.local, (i) => i.name);
+  const locals = rail.local.filter((i) => hit(i.name));
+  const remotes = rail.remote.filter((r) => !r.endsWith('/HEAD') && hit(r));
+  const tagsHit = tags.filter(hit);
+  const localTree = buildTree(locals, (i) => i.name);
   const remoteTree = buildTree(remotes, (r) => r);
-  const tagTree = buildTree(tags, (t) => t);
+  const tagTree = buildTree(tagsHit, (t) => t);
 
   const localList = renderTree('local', localTree, 0, (n, depth) => {
           const it = n.item;
@@ -242,9 +265,9 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
           />
         ));
   const parts = [
-    { id: 'local', title: t('로컬 branch'), count: rail.local.length, icon: <LaptopIcon size={16} />, list: localList },
+    { id: 'local', title: t('로컬 branch'), count: locals.length, icon: <LaptopIcon size={16} />, list: localList },
     { id: 'remote', title: t('원격 branch'), count: remotes.length, icon: <CloudIcon size={16} />, list: remoteList },
-    { id: 'tag', title: t('tag'), count: tags.length, icon: <TagIcon size={16} />, list: tagList },
+    { id: 'tag', title: t('tag'), count: tagsHit.length, icon: <TagIcon size={16} />, list: tagList },
   ];
 
   // 심플 화면(팝오버): 왼쪽 체크박스로 구역을 고르면, 고른 구역마다 오른쪽에 목록 창이 하나씩 붙어 팝오버가 옆으로 늘어남
@@ -253,15 +276,16 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
     return (
       // 좁은 창(slim): 구역 고르기는 위에 한 줄(아이콘과 개수만), 목록은 그 아래에 팝오버 너비대로 쌓음. 옆으로 늘어놓으면 branch 이름이 두어 글자만 보임
       <div ref={rootRef} style={{ maxWidth: room || undefined }} className="relative flex min-h-0 flex-none slim:min-w-64 slim:flex-[0_1_auto] slim:flex-col">
-        <nav aria-label={t('branch 지도')} className="flex w-46 flex-none flex-col gap-0.5 border-r border-line bg-canvas px-2 pt-3.5 pb-3 slim:w-auto slim:flex-row slim:border-r-0 slim:border-b slim:py-2">
+        <nav aria-label={t('branch 지도')} className="flex w-46 flex-none flex-col gap-0.5 border-r border-line bg-canvas px-2 pt-3.5 pb-3 slim:w-auto slim:flex-row slim:flex-wrap slim:border-r-0 slim:border-b slim:py-2">
           <div className="px-2 pb-2 text-small font-semibold text-gray slim:hidden">{t('branch 지도')}</div>
+          <div className="mb-1.5 slim:order-first slim:mb-0.5 slim:basis-full">{find}</div>
           {parts.map((p) => {
             const on = shown.includes(p.id);
             return (
               <label
                 key={p.id}
                 title={p.title}
-                className={`flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 select-none transition-colors slim:w-auto slim:flex-1 slim:justify-center ${on ? 'bg-brand-subtle text-ink' : 'text-gray hover:bg-fill hover:text-ink'}`}
+                className={`flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 select-none transition-colors slim:w-auto slim:min-w-0 slim:flex-1 slim:justify-center slim:gap-1 slim:px-1.5 ${on ? 'bg-brand-subtle text-ink' : 'text-gray hover:bg-fill hover:text-ink'}`}
               >
                 <input type="checkbox" checked={on} onChange={() => toggleShown(p.id)} className="size-3.5 flex-none cursor-pointer accent-brand" />
                 <span className="flex-none">{p.icon}</span>
@@ -291,7 +315,8 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
     <div style={{ width }} className="@container/rail relative flex min-h-0 flex-none mid:max-w-[max(30vw,10rem)]">
     <aside ref={asideRef} className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden border-r border-line bg-surface px-2.5 pt-3.5 pb-5">
       <div className="px-2 pb-2 text-small font-semibold text-gray">{t('branch 지도')}</div>
-      {parts.map((p, i) => <Section key={p.id} id={p.id} title={p.title} count={p.count} icon={p.icon} first={i === 0}>{p.list}</Section>)}
+      <div className="mb-2.5">{find}</div>
+      {parts.map((p, i) => <Section key={p.id} id={p.id} title={p.title} count={p.count} icon={p.icon} first={i === 0} force={!!needle}>{p.list}</Section>)}
     </aside>
       {handle}
     </div>

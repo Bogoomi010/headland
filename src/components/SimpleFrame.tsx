@@ -31,7 +31,11 @@ function usePop() {
   useEffect(() => {
     if (!on) return;
     const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOn(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOn(false); } };
+    // 찾는 글자가 든 검색 칸에서 누른 Esc 는 그 칸이 먼저 받음 (글자만 지우고 목록은 그대로)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (e.target instanceof HTMLInputElement && e.target.type === 'search' && e.target.value)) return;
+      e.stopPropagation(); setOn(false);
+    };
     document.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey, true); // 캡처 단계: 앱의 다른 Esc 처리보다 먼저
     return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
