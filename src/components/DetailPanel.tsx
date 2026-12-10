@@ -19,6 +19,7 @@ type Props = {
   git: Git;
   report: Report;
   onSelect: (hash: string | null, scroll?: boolean) => void;
+  onFileMenu: (ev: { clientX: number; clientY: number }, file: string) => void; // 파일 우클릭 메뉴
   modal?: boolean; // 심플 화면: 코드 뷰를 옆 패널이 아니라 창 전체 모달로
 };
 
@@ -37,7 +38,7 @@ function Relation({ label, hashes, loaded, onSelect }: { label: string; hashes: 
 }
 
 // 부모 쪽에서 key={hash} 로 호출하므로 커밋이 바뀌면 상태가 새로 시작된다
-export default function DetailPanel({ commit: c, commits, remotes, branch, colorOf, git, report, onSelect, modal }: Props) {
+export default function DetailPanel({ commit: c, commits, remotes, branch, colorOf, git, report, onSelect, onFileMenu, modal }: Props) {
   const [msg, setMsg] = useState(c.subject);
   const [files, setFiles] = useState<FileRow[] | null>(null);
   const [cur, setCur] = useState<string | null>(null);
@@ -70,7 +71,7 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
   // Esc: 변경 내용 패널 먼저 닫음 (캡처 단계: 앱의 선택 해제보다 먼저)
   useEffect(() => {
     if (!cur) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setCur(null); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-blame]')) { e.stopPropagation(); setCur(null); } }; // blame 창이 위에 떠 있으면 그 창만 닫힘
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [cur]);
@@ -114,6 +115,7 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
             key={f.file}
             type="button"
             onClick={() => openFile(f.file)}
+            onContextMenu={(e) => { e.preventDefault(); onFileMenu(e, f.file); }}
             className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur === f.file ? 'bg-fill' : ''}`}
           >
             <PathLabel path={f.file} />

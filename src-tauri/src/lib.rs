@@ -21,7 +21,7 @@ use std::os::windows::process::CommandExt;
 const ALLOWED: &[&str] = &[
     "status", "diff", "log", "show", "branch", "tag", "switch", "checkout", "add", "restore",
     "reset", "commit", "fetch", "pull", "push", "merge", "cherry-pick", "revert", "stash", "rev-parse",
-    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore",
+    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame",
 ];
 
 /// 지정한 파일에만 쓰는 `<명령> <옵션> -- <경로...>` 형태만 허용.

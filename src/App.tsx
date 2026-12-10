@@ -32,6 +32,7 @@ import ContextMenu, { type MenuItem } from './ui/ContextMenu';
 import Dialog, { PromptDialog, ErrorDialog } from './ui/Dialog';
 import StashSheet from './components/StashSheet';
 import StartScreen from './components/StartScreen';
+import BlameModal from './components/BlameModal';
 import PushDialog from './components/PushDialog';
 import ReflogDialog from './components/ReflogDialog';
 import AskpassDialog from './components/AskpassDialog';
@@ -492,6 +493,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' } | { k: 'reflog' };
   const [dlg, setDlg] = useState<Dlg | null>(null);
   const closeDlg = useCallback(() => setDlg(null), []);
+  const [blame, setBlame] = useState<{ file: string; rev: string } | null>(null); // rev '' = 작업 폴더의 지금 내용
   const onAction = (a: TopAction) => {
     if (a === 'explorer' || a === 'terminal') {
       invoke(a === 'explorer' ? 'open_folder' : 'open_terminal', { path: repo }).catch((e) => setStatus(String(e), true));
@@ -649,6 +651,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ...resolveMenu(f),
       { sep: true },
       { label: t('이 파일 기록 보기'), onClick: () => { setSheet(null); search.onMode('file'); search.onQ(f); } },
+      { label: 'blame', disabled: e.untracked || e.code === 'A' || e.code === 'D', onClick: () => setBlame({ file: f, rev: '' }) },
     ];
     setMenu({ x: ev.clientX, y: ev.clientY, items });
   };
@@ -1005,7 +1008,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           {selected && !under && side.handle}
         <aside className={`h-full overflow-x-hidden overflow-y-auto bg-surface ${selected ? `${simple ? 'px-3' : 'px-4'} ${under ? 'border-t' : 'border-l'} border-line pt-3.5 pb-6` : ''}`}>
           {selected && (
-            <DetailPanel key={selected.hash} commit={selected} commits={commits} remotes={remotes} branch={branch} colorOf={colorOf} git={git} report={setStatus} onSelect={select} modal={simple || under} />
+            <DetailPanel key={selected.hash} commit={selected} commits={commits} remotes={remotes} branch={branch} colorOf={colorOf} git={git} report={setStatus} onSelect={select} modal={simple || under}
+              onFileMenu={(ev, file) => setMenu({ x: ev.clientX, y: ev.clientY, items: [
+                { label: 'blame', onClick: () => setBlame({ file, rev: selected.hash }) },
+                { label: t('경로 복사'), onClick: () => copy(file, t('경로 복사됨: {path}', { path: file })) },
+              ] })} />
           )}
         </aside>
         </div>
@@ -1030,7 +1037,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         </Dialog>
       )}
       {repo && sheet === 'changes' && simple && (
-        <SimpleChanges repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} onClose={() => setLeaving(true)} leaving={leaving} onGone={() => { setLeaving(false); closeSheet(); }} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} resolveMenu={resolveMenu} onStash={stashFiles} />
+        <SimpleChanges repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} onClose={() => setLeaving(true)} leaving={leaving} onGone={() => { setLeaving(false); closeSheet(); }} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} resolveMenu={resolveMenu} onStash={stashFiles} onBlame={(file) => setBlame({ file, rev: '' })} />
       )}
       {repo && sheet === 'changes' && !simple && (
         <ChangesSheet repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />
@@ -1052,6 +1059,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       {repo && dlg?.k === 'pull' && curTrack?.upstream && (
         <PullDialog upstream={curTrack.upstream} ahead={curTrack.track.ahead} behind={curTrack.track.behind} onClose={closeDlg}
           onPull={(how) => { const up = curTrack.upstream; closeDlg(); netExec('pull', ['pull', how === 'rebase' ? '--rebase' : '--no-rebase'], t('{upstream} pull 중…', { upstream: up }), t('pull 완료')); }} />
+      )}
+      {repo && blame && (
+        <BlameModal key={`${blame.rev}:${blame.file}`} git={git} file={blame.file} rev={blame.rev} loaded={(h) => commits.some((c) => c.hash === h)} onClose={() => setBlame(null)}
+          onPick={(hash) => { setBlame(null); closeSheet(); select(hash, true); }} />
       )}
       {repo && dlg?.k === 'reflog' && (
         <ReflogDialog git={git} loaded={(h) => commits.some((c) => c.hash === h)} onClose={closeDlg}

@@ -1,6 +1,19 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
-import { parseDiff, parseReflog, parseStatus, toSplit } from './lib/changes.ts';
+import { parseBlame, parseDiff, parseReflog, parseStatus, toSplit } from './lib/changes.ts';
+
+// blame: commit 정보는 처음 나올 때만 적힘. 같은 commit 이 떨어져서 다시 나오면 새 묶음. 내용 줄의 'author' 는 정보로 읽지 않음
+{
+  const a = 'a'.repeat(40), b = 'b'.repeat(40);
+  const rows = parseBlame(`${a} 1 1 2\nauthor Kim\nauthor-time 100\nsummary first\nfilename f\n\tauthor x\n${a} 2 2\n\tline2\r\n${b} 1 3 1\nauthor Lee\nauthor-time 200\nsummary second\nfilename f\n\t\n${a} 3 4 1\n\tline4\n`);
+  assert.deepEqual(rows.map((r) => [r.hash[0], r.n, r.text, r.author, r.time, r.summary, r.first]), [
+    ['a', 1, 'author x', 'Kim', 100, 'first', true],
+    ['a', 2, 'line2', 'Kim', 100, 'first', false],
+    ['b', 3, '', 'Lee', 200, 'second', true],
+    ['a', 4, 'line4', 'Kim', 100, 'first', true],
+  ]);
+  assert.deepEqual(parseBlame(''), []);
+}
 
 // reflog: 줄 순서가 번호, %gd 의 중괄호 안이 시각
 assert.deepEqual(parseReflog('aaa\x1fHEAD@{1765360000}\x1freset: moving to HEAD~1\x1fbase\x1e\nbbb\x1fHEAD@{1765350000}\x1fcommit: two\x1ftwo\x1e\n'), [

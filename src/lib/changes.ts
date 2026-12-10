@@ -50,6 +50,31 @@ export function parseReflog(raw: string): ReflogEntry[] {
     .map((f, n) => ({ hash: f[0], n, time: Number(/\{(\d+)/.exec(f[1])?.[1] ?? 0), action: f[2], subject: f[3] }));
 }
 
+// git blame --porcelain: 줄마다 그 줄을 마지막으로 고친 commit. commit 정보는 처음 나올 때만 적혀 있어 sha 별로 모아 두고 씀
+// first = 같은 commit 이 이어지는 묶음의 첫 줄. 아직 commit 하지 않은 줄은 hash 가 0 뿐
+export type BlameRow = { hash: string; n: number; text: string; author: string; time: number; summary: string; first: boolean };
+export function parseBlame(raw: string): BlameRow[] {
+  const meta = new Map<string, Record<string, string>>();
+  const rows: BlameRow[] = [];
+  let hash = '';
+  let n = 0;
+  for (const l of raw.split('\n')) {
+    const head = /^([0-9a-f]{40,64}) \d+ (\d+)/.exec(l);
+    if (l.startsWith('\t')) {
+      const m = meta.get(hash) ?? {};
+      rows.push({ hash, n, text: l.slice(1).replace(/\r$/, ''), author: m.author ?? '', time: Number(m['author-time'] ?? 0), summary: m.summary ?? '', first: rows[rows.length - 1]?.hash !== hash });
+    } else if (head) {
+      hash = head[1];
+      n = Number(head[2]);
+      if (!meta.has(hash)) meta.set(hash, {});
+    } else if (hash) {
+      const sp = l.indexOf(' ');
+      if (sp > 0) meta.get(hash)![l.slice(0, sp)] = l.slice(sp + 1);
+    }
+  }
+  return rows;
+}
+
 export type DRow = { t: 'add' | 'del' | 'ctx' | 'hunk' | 'note'; o?: number; n?: number; s: string; x?: string };
 
 export function parseDiff(text: string): { binary: boolean; rows: DRow[] } {
