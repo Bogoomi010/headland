@@ -32,6 +32,8 @@ export function diffData(key: string, out: string): DiffData {
 }
 
 type View = 'unified' | 'split';
+// 한 번에 그리는 줄 수: 수만 줄짜리 변경을 통째로 그리면 화면이 한동안 멈춤. 나머지는 "더 보기"로 이어 그림
+const CHUNK = 3000;
 
 const Msg = ({ text }: { text: string }) => <div className="px-5 py-12 text-center text-caption leading-normal text-gray font-sans">{text}</div>;
 
@@ -153,6 +155,11 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
   const pickView = (v: View) => { setView(v); lsSet('ga.diff.view', v); setPick(new Set()); };
   // 부분 stage: 고른 줄은 변경 내용이 새로 오면 풀림
   const rows = onPick && data?.kind === 'lines' ? data.rows : null;
+  // 그릴 줄: 앞에서부터 cap 줄 (줄 번호는 전체와 같아서 줄 고르기, 구간 버튼은 그대로 맞음). 다른 변경 내용이 오면 한도는 처음으로
+  const all = data?.kind === 'lines' ? data.rows : null;
+  const [capFor, setCapFor] = useState<{ rows: DRow[] | null; n: number }>({ rows: null, n: CHUNK });
+  const cap = capFor.rows === all ? capFor.n : CHUNK;
+  const shown = useMemo(() => (all && all.length > cap ? all.slice(0, cap) : all), [all, cap]);
   const [pick, setPick] = useState<Set<number>>(new Set());
   const anchor = useRef(-1); // Shift 범위의 시작 줄
   useEffect(() => { setPick(new Set()); anchor.current = -1; }, [rows]);
@@ -238,9 +245,15 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
       <div className={`flex-1 font-mono text-small leading-5 ${showPreview ? 'min-h-0 overflow-hidden' : 'overflow-auto'}`}>
         {showPreview && preview && <Preview file={file} kind={preview.kind} srcs={preview.srcs} onError={preview.onError} />}
         {!showPreview && data?.kind === 'msg' && <Msg text={data.text} />}
-        {!showPreview && data?.kind === 'lines' && (view === 'split'
-          ? <Split rows={data.rows} note={data.note} hunkBtn={rows ? hunkBtn : undefined} />
-          : <Lines rows={data.rows} note={data.note} pick={rows ? pick : undefined} onLine={rows ? onLine : undefined} hunkBtn={rows ? hunkBtn : undefined} />)}
+        {!showPreview && data?.kind === 'lines' && shown && (view === 'split'
+          ? <Split rows={shown} note={data.note} hunkBtn={rows ? hunkBtn : undefined} />
+          : <Lines rows={shown} note={data.note} pick={rows ? pick : undefined} onLine={rows ? onLine : undefined} hunkBtn={rows ? hunkBtn : undefined} />)}
+        {!showPreview && all && shown && all.length > shown.length && (
+          <div className="flex items-center justify-center gap-2.5 px-5 py-4 font-sans text-small text-gray">
+            {t('전체 {total}줄 중 앞 {n}줄 표시', { total: all.length, n: shown.length })}
+            <Button size="xs" onClick={() => setCapFor({ rows: all, n: cap + CHUNK * 3 })}>{t('{n}줄 더 보기', { n: Math.min(all.length - shown.length, CHUNK * 3) })}</Button>
+          </div>
+        )}
       </div>
     </section>
   );

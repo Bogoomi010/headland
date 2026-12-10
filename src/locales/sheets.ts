@@ -111,6 +111,8 @@ export default {
     '선택한 줄 폐기 ({n})': 'Discard selected lines ({n})',
     '코드 — 이 글자를 넣거나 뺀 commit': 'Code: commits that added or removed this text',
     '코드': 'Code',
+    '전체 {total}줄 중 앞 {n}줄 표시': 'Showing the first {n} of {total} lines',
+    '{n}줄 더 보기': 'Show {n} more lines',
   },
   ja: {
     '적용': '適用',
@@ -215,6 +217,8 @@ export default {
     '선택한 줄 폐기 ({n})': '選択した行を破棄 ({n})',
     '코드 — 이 글자를 넣거나 뺀 commit': 'コード: この文字列を追加または削除した commit',
     '코드': 'コード',
+    '전체 {total}줄 중 앞 {n}줄 표시': '全 {total} 行のうち先頭 {n} 行を表示',
+    '{n}줄 더 보기': 'さらに {n} 行表示',
   },
   zh: {
     '적용': '应用',
@@ -319,5 +323,7 @@ export default {
     '선택한 줄 폐기 ({n})': '丢弃所选行 ({n})',
     '코드 — 이 글자를 넣거나 뺀 commit': '代码：添加或删除此文本的 commit',
     '코드': '代码',
+    '전체 {total}줄 중 앞 {n}줄 표시': '共 {total} 行，显示前 {n} 行',
+    '{n}줄 더 보기': '再显示 {n} 行',
   },
 } satisfies LocalePart;
