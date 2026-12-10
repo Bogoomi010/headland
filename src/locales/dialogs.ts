@@ -215,6 +215,7 @@ export default {
     '이전에 보던 판으로: {rev}': 'Back to the previous view: {rev}',
     '← 뒤로': '← Back',
     '이 commit 직전의 내용으로 blame': 'Blame as of just before this commit',
+    '충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 히스토리 위 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.': 'After resolving the conflicts, this commit has no changes left. Press Skip on the banner above the history to drop this commit and carry on.',
   },
   ja: {
     '취소': 'キャンセル',
@@ -421,6 +422,7 @@ export default {
     '이전에 보던 판으로: {rev}': '前に見ていた版へ: {rev}',
     '← 뒤로': '← 戻る',
     '이 commit 직전의 내용으로 blame': 'この commit の直前の内容で blame',
+    '충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 히스토리 위 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.': '競合を解決した結果、この commit に残る変更がありません。履歴の上の帯でスキップを押すと、この commit を除いて続行します。',
   },
   zh: {
     '취소': '取消',
@@ -627,5 +629,6 @@ export default {
     '이전에 보던 판으로: {rev}': '返回之前查看的版本：{rev}',
     '← 뒤로': '← 返回',
     '이 commit 직전의 내용으로 blame': '以此 commit 之前的内容 blame',
+    '충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 히스토리 위 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.': '解决冲突后，此 commit 已没有剩余更改。点击历史记录上方横幅中的跳过，即可略过此 commit 继续。',
   },
 } satisfies LocalePart;
