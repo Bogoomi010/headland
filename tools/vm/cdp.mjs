@@ -1,5 +1,5 @@
 // 시험용 VM 에서 도는 Bonsai 의 웹뷰에 CDP 로 붙어 인자를 차례로 처리 (호스트에서 돌림).
-// 사용: CDP_HOST=<게스트 IP>:9223 node cdp.mjs '<JS 식>' 'shot:<png>' 'move:x,y' ...
+// 사용: CDP_HOST=<게스트 IP>:9223 node cdp.mjs '<JS 식>' 'shot:<png>' 'move:x,y' 'key:F5' ...
 // 기본은 메인 창. CDP_WIN=ghost 처럼 주면 그 창(?win=ghost).
 import { writeFileSync } from 'node:fs';
 const host = process.env.CDP_HOST;
@@ -19,6 +19,13 @@ for (const arg of process.argv.slice(2)) {
     const [x, y] = arg.slice(5).split(',').map(Number);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     console.log('moved ' + x + ',' + y);
+  } else if (arg.startsWith('key:')) {
+    // key:F5 처럼 키 이름 하나 (가상 키 코드는 F1~F12 만 계산)
+    const key = arg.slice(4);
+    const ev = { key, code: key, windowsVirtualKeyCode: 111 + Number(key.slice(1)) };
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
+    console.log('key ' + key);
   } else if (arg.startsWith('shot:')) {
     const r = await send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(arg.slice(5), Buffer.from(r.result.data, 'base64'));
