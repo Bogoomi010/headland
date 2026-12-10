@@ -42,6 +42,14 @@ switch ($Cmd) {
         if (-not $Keep) { Restore-VMSnapshot -VMName $Name -Name clean -Confirm:$false }
         if ((Get-VM $Name).State -ne 'Running') { Start-VM $Name }
         Wait-Desktop
+        # 켜고 10여 분 뒤 Windows Update 가 설치를 시작하면 디스크가 밀려 프로세스 하나 띄우는 데 몇 분씩 걸림 (앱이 멈춘 것처럼 보임)
+        # 이번에 켠 동안만 업데이트 서비스를 멈추고 시험 폴더와 git 을 Defender 검사에서 뺌. 검사점은 그대로라 다음 up 때 다시 함
+        $s = Get-Sess
+        Invoke-Command -Session $s {
+            foreach ($n in 'wuauserv', 'UsoSvc', 'BITS', 'DoSvc') { sc.exe config $n start= disabled | Out-Null; Stop-Service $n -Force -NoWait -ErrorAction SilentlyContinue }
+            Add-MpPreference -ExclusionPath 'C:\ga', 'C:\Program Files\Git' -ErrorAction SilentlyContinue
+        }
+        Remove-PSSession $s
         Get-Ip
     }
     'down' { Stop-VM $Name -TurnOff -Force }
