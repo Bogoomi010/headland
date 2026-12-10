@@ -106,8 +106,8 @@ function gitErrorHint(msg: string): string {
   if (/rejected[\s\S]*(fetch first|non-fast-forward)/i.test(msg))
     return t('원격에 내 쪽에 없는 commit이 있습니다. pull 로 먼저 받은 뒤 push 하세요.');
   if (/divergent branches|Need to specify how to reconcile/i.test(msg))
-    return t('로컬과 원격이 갈라졌습니다. 터미널에서 git config pull.rebase false(merge) 또는 true(rebase)를 한 번 정하세요.');
-  if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경에서 충돌 파일을 고친 뒤 commit하세요.');
+    return t('로컬과 원격이 갈라졌습니다. pull 을 다시 누르면 merge 와 rebase 중에서 고를 수 있습니다.');
+  if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경에서 충돌 파일을 해결하세요. merge 나 rebase 가 멈춘 것이면 히스토리 위의 띠에서 계속하거나 취소할 수 있습니다.');
   if (/Permission denied \(publickey/i.test(msg)) return t('서버가 이 PC 의 SSH 키를 모릅니다. 공개 키를 서버에 등록한 뒤 다시 하세요.');
   if (/Authentication failed|could not read Username|Permission denied|terminal prompts disabled/i.test(msg))
     return t('인증에 실패했습니다. 터미널에서 git 자격 증명을 한 번 저장하면 이후 앱에서도 동작합니다.');

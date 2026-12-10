@@ -25,7 +25,7 @@ import OpBanner, { type Op, type OpHow } from './components/OpBanner';
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
 import BranchDialog from './components/BranchDialog';
-import { MergeDialog, TagDialog, DiscardDialog } from './components/OpsDialogs';
+import { MergeDialog, TagDialog, DiscardDialog, PullDialog } from './components/OpsDialogs';
 import IgnoreDialog from './components/IgnoreDialog';
 import { RepoSettingsDialog } from './components/RepoSettings';
 import ContextMenu, { type MenuItem } from './ui/ContextMenu';
@@ -487,7 +487,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   }, [git, refresh, setStatus]);
   const done = useCallback(async (m: string) => { if (m) setStatus(m); await refresh(); }, [refresh, setStatus]);
 
-  type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string };
+  type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' };
   const [dlg, setDlg] = useState<Dlg | null>(null);
   const closeDlg = useCallback(() => setDlg(null), []);
   const onAction = (a: TopAction) => {
@@ -709,6 +709,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   const doPull = async () => {
     if (!curTrack?.upstream) return;
+    // 갈라졌으면(양쪽에 서로 없는 commit) 합치는 방법을 고르는 창으로
+    if (curTrack.track.ahead > 0 && curTrack.track.behind > 0) return setDlg({ k: 'pull' });
     if (!confirm(t('pull 할까요? ({upstream} 에서 commit {n}개)\n\ngit pull', { upstream: curTrack.upstream, n: curTrack.track.behind }))) return;
     await netExec('pull', ['pull'], t('{upstream} pull 중…', { upstream: curTrack.upstream }), t('pull 완료'));
   };
@@ -1040,6 +1042,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       )}
       {repo && dlg?.k === 'tag' && <TagDialog startHash={dlg.at ?? selectedHash ?? ''} locals={rail.local.map((l) => l.name)} exec={exec} onClose={closeDlg} />}
       {repo && dlg?.k === 'discard' && <DiscardDialog entries={discardEntries} exec={exec} onClose={closeDlg} />}
+      {repo && dlg?.k === 'pull' && curTrack?.upstream && (
+        <PullDialog upstream={curTrack.upstream} ahead={curTrack.track.ahead} behind={curTrack.track.behind} onClose={closeDlg}
+          onPull={(how) => { const up = curTrack.upstream; closeDlg(); netExec('pull', ['pull', how === 'rebase' ? '--rebase' : '--no-rebase'], t('{upstream} pull 중…', { upstream: up }), t('pull 완료')); }} />
+      )}
       {repo && dlg?.k === 'ignore' && <IgnoreDialog repo={repo} exec={exec} done={done} onClose={closeDlg} />}
       {repo && dlg?.k === 'settings' && <RepoSettingsDialog repo={repo} exec={exec} known={[...authors.byRepo.values()]} onAuthor={reloadAuthors} onClose={closeDlg} />}
       {repo && dlg?.k === 'rename' && (

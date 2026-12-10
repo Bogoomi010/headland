@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { Exec, Done } from './BranchDialog';
 import type { Entry } from '../lib/changes';
-import { lines, tryGit } from '../lib/git';
+import { lines, lsGet, lsSet, tryGit } from '../lib/git';
 import { branchNameError } from '../push';
 import Dialog, { Choice, fieldCls } from '../ui/Dialog';
 import Button from '../ui/Button';
@@ -11,6 +11,23 @@ import StatusIcon from '../ui/StatusIcon';
 import { statusLabel } from './ChangesSheet';
 
 const isConflict = (err: string) => /CONFLICT|conflict|Merge conflict|could not apply/.test(err);
+
+// ---------- 갈라진 branch 의 pull ----------
+// 로컬과 원격에 서로 없는 commit 이 있으면 git 은 합치는 방법이 정해져 있지 않다며 pull 을 거부함. 그래서 여기서 고르게 함 (고른 값은 다음 기본값)
+export function PullDialog({ upstream, ahead, behind, onPull, onClose }: { upstream: string; ahead: number; behind: number; onPull: (how: 'merge' | 'rebase') => void; onClose: () => void }) {
+  const [how, setHow] = useState<'merge' | 'rebase'>(() => (lsGet('ga.pull.how') === 'rebase' ? 'rebase' : 'merge'));
+  return (
+    <Dialog title="pull" sub={upstream} onClose={onClose} onSubmit={() => { lsSet('ga.pull.how', how); onPull(how); }} submitLabel={`git pull ${how === 'rebase' ? '--rebase' : '--no-rebase'}`}>
+      <div className="text-caption text-ink">{t('로컬과 원격이 갈라졌습니다 (내 commit {ahead}개, 원격 commit {behind}개). 합치는 방법을 고르세요.', { ahead, behind })}</div>
+      <Choice on={how === 'merge'} title="merge" onPick={() => setHow('merge')}>
+        <div className="text-small text-gray">{t('원격 commit을 내 branch에 합칩니다. merge commit이 하나 생깁니다.')}</div>
+      </Choice>
+      <Choice on={how === 'rebase'} title="rebase" onPick={() => setHow('rebase')}>
+        <div className="text-small text-gray">{t('내 commit을 원격 commit 뒤로 옮깁니다. 히스토리가 한 줄로 남고 내 commit의 해시가 바뀝니다.')}</div>
+      </Choice>
+    </Dialog>
+  );
+}
 
 // ---------- 병합 ----------
 export function MergeDialog({ repo, branch, locals, remotes, initial = '', done, exec, onClose }: {
