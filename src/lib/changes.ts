@@ -75,6 +75,38 @@ export function parseBlame(raw: string): BlameRow[] {
   return rows;
 }
 
+// 충돌 표시(<<<<<<<, =======, >>>>>>>)가 든 파일 내용을 그대로인 구간과 충돌 구간으로 나눔. null = 표시의 짝이 맞지 않음
+// Rust resolve_markers 와 같은 규칙이어야 함 (충돌 수가 서로 맞아야 저장됨). diff3 방식의 원본 구간(||||||| 아래)은 보여 주지 않음
+export type ConflictPart = { t: 'text'; lines: string[] } | { t: 'conflict'; ours: string[]; theirs: string[]; oursLabel: string; theirsLabel: string };
+export function parseConflicts(text: string): ConflictPart[] | null {
+  const mark = (l: string, c: string) => l.startsWith(c.repeat(7)) && (l.length === 7 || l[7] === ' ');
+  const parts: ConflictPart[] = [];
+  let txt: string[] = [];
+  let cur: Extract<ConflictPart, { t: 'conflict' }> | null = null;
+  let state = 0; // 0 = 충돌 밖, 1 = 위쪽, 2 = 원본, 3 = 아래쪽
+  const ls = text.split('\n').map((l) => l.replace(/\r$/, ''));
+  if (ls[ls.length - 1] === '') ls.pop();
+  for (const l of ls) {
+    if (state === 0 && mark(l, '<')) {
+      if (txt.length) parts.push({ t: 'text', lines: txt });
+      txt = [];
+      cur = { t: 'conflict', ours: [], theirs: [], oursLabel: l.slice(8), theirsLabel: '' };
+      state = 1;
+    } else if (state === 0) txt.push(l);
+    else if (state === 1 && mark(l, '|')) state = 2;
+    else if ((state === 1 || state === 2) && mark(l, '=')) state = 3;
+    else if (state === 3 && mark(l, '>')) {
+      cur!.theirsLabel = l.slice(8);
+      parts.push(cur!);
+      state = 0;
+    } else if (state === 1) cur!.ours.push(l);
+    else if (state === 3) cur!.theirs.push(l);
+  }
+  if (state !== 0) return null;
+  if (txt.length) parts.push({ t: 'text', lines: txt });
+  return parts;
+}
+
 export type DRow = { t: 'add' | 'del' | 'ctx' | 'hunk' | 'note'; o?: number; n?: number; s: string; x?: string };
 
 export function parseDiff(text: string): { binary: boolean; rows: DRow[] } {

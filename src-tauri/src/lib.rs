@@ -999,6 +999,52 @@ async fn discard_lines(repo: String, file: String, picked: Vec<usize>, total: us
     blocking(move || apply_lines(&repo, &file, false, true, picked, total)).await
 }
 
+/// 충돌 표시(<<<<<<<, =======, >>>>>>>)가 든 파일 내용에서 충돌마다 고른 쪽만 남김. 글자를 다시 만들지 않고 바이트 그대로 (CP949, CRLF 유지).
+/// picks: 충돌 순서대로 0 = 위쪽(<<<<<<< 아래), 1 = 아래쪽(======= 아래), 2 = 둘 다(위쪽 먼저). diff3 방식의 원본 구간(||||||| 아래)은 버림.
+/// 충돌 수가 picks 와 다르거나 표시가 짝이 맞지 않으면 거부 (화면이 본 뒤로 파일이 바뀐 것).
+fn resolve_markers(src: &[u8], picks: &[u8]) -> Result<Vec<u8>, String> {
+    let stale = "충돌 내용이 그사이 바뀌었습니다. 창을 다시 연 뒤 고르세요.";
+    // 표시 줄: 그 글자 7개로 시작하고 바로 뒤가 공백이나 줄 끝
+    let mark = |l: &[u8], c: u8| l.len() >= 7 && l[..7].iter().all(|&b| b == c) && l.get(7).is_none_or(|&b| b == b' ' || b == b'\r' || b == b'\n');
+    let mut out = Vec::with_capacity(src.len());
+    let (mut state, mut n) = (0u8, 0usize); // 0 = 충돌 밖, 1 = 위쪽, 2 = 원본, 3 = 아래쪽
+    for l in src.split_inclusive(|&b| b == b'\n') {
+        match state {
+            0 if mark(l, b'<') => {
+                if n >= picks.len() {
+                    return Err(stale.into());
+                }
+                state = 1;
+            }
+            0 => out.extend_from_slice(l),
+            1 if mark(l, b'|') => state = 2,
+            1 | 2 if mark(l, b'=') => state = 3,
+            3 if mark(l, b'>') => {
+                state = 0;
+                n += 1;
+            }
+            1 if picks[n] != 1 => out.extend_from_slice(l),
+            3 if picks[n] != 0 => out.extend_from_slice(l),
+            _ => {}
+        }
+    }
+    if state != 0 || n != picks.len() || n == 0 || picks.iter().any(|&p| p > 2) {
+        return Err(stale.into());
+    }
+    Ok(out)
+}
+
+/// 충돌 파일을 충돌마다 고른 쪽으로 고쳐 씀 (stage 는 화면이 git add 로).
+#[tauri::command]
+async fn resolve_conflict(repo: String, rel: String, picks: Vec<u8>) -> Result<(), String> {
+    blocking(move || {
+        let path = repo_file(&repo, &rel)?;
+        let fixed = resolve_markers(&std::fs::read(&path).map_err(|e| e.to_string())?, &picks)?;
+        std::fs::write(&path, fixed).map_err(|e| e.to_string())
+    })
+    .await
+}
+
 /// 저장소 안의 파일을 디스크에서 지움 (폴더와 .git 안은 지우지 않음, 이미 없는 파일은 넘어감).
 // ponytail: 휴지통을 거치지 않고 바로 지움. 되살릴 길이 필요해지면 trash crate 로 바꿀 것
 fn remove_files(repo: &str, files: &[String]) -> Result<(), String> {
@@ -1038,7 +1084,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, repo_state, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
@@ -1134,6 +1180,24 @@ mod tests {
         let total = git(&["diff", "--", "f.txt"]).lines().skip_while(|l| !l.starts_with("@@")).count();
         assert!(apply_lines(&d, "f.txt", false, false, vec![1], total).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn resolve_markers_keeps_picked_side() {
+        // 충돌 둘: 첫째는 diff3 방식(원본 구간 있음)과 CRLF, 둘째는 보통. 충돌 밖의 ======= 줄은 보통 글자
+        let src = b"top\r\n<<<<<<< HEAD\r\nA1\r\n||||||| base\r\nO\r\n=======\r\nB1\r\nB2\r\n>>>>>>> side\r\ntitle\n=======\n<<<<<<< HEAD\nA2\n=======\n>>>>>>> side\nend";
+        let r = |p: &[u8]| resolve_markers(src, p).map(|v| String::from_utf8(v).unwrap());
+        assert_eq!(r(&[0, 0]).unwrap(), "top\r\nA1\r\ntitle\n=======\nA2\nend");
+        assert_eq!(r(&[1, 1]).unwrap(), "top\r\nB1\r\nB2\r\ntitle\n=======\nend");
+        assert_eq!(r(&[2, 0]).unwrap(), "top\r\nA1\r\nB1\r\nB2\r\ntitle\n=======\nA2\nend");
+        // 개수가 다르거나, 모르는 값이거나, 충돌이 없거나, 닫히지 않은 충돌은 거부
+        assert!(r(&[0]).is_err());
+        assert!(r(&[0, 0, 0]).is_err());
+        assert!(r(&[0, 3]).is_err());
+        assert!(resolve_markers(b"plain\n", &[]).is_err());
+        assert!(resolve_markers(b"<<<<<<< HEAD\nA\n=======\nB\n", &[0]).is_err());
+        // 바이트 그대로: UTF-8 이 아닌 글자(CP949 '한' = C7 D1)도 손대지 않음
+        assert_eq!(resolve_markers(b"<<<<<<< a\n\xC7\xD1\n=======\nx\n>>>>>>> b\n", &[0]).unwrap(), b"\xC7\xD1\n");
     }
 
     #[test]

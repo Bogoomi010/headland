@@ -71,7 +71,7 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
   // Esc: 변경 내용 패널 먼저 닫음 (캡처 단계: 앱의 선택 해제보다 먼저)
   useEffect(() => {
     if (!cur) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-blame]')) { e.stopPropagation(); setCur(null); } }; // blame 창이 위에 떠 있으면 그 창만 닫힘
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-diff-modal]')) { e.stopPropagation(); setCur(null); } }; // 창 전체를 덮는 창(blame, 비교, 코드 뷰)이 위에 떠 있으면 그 창이 스스로 닫힘
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [cur]);

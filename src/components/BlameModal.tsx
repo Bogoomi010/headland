@@ -35,7 +35,7 @@ export default function BlameModal({ git, file, rev, loaded, onPick, onClose }: 
   // 묶음 번호의 홀짝으로 바탕을 번갈아 칠함
   const band = useMemo(() => { let k = 0; return rows.map((r) => (r.first ? ++k : k) % 2 === 0); }, [rows]);
   return (
-    <div data-diff-modal data-blame className="fixed inset-x-0 top-(--ga-sheet-top) bottom-0 z-30 flex animate-fade bg-black/45 p-3.5" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div data-diff-modal className="fixed inset-x-0 top-(--ga-sheet-top) bottom-0 z-30 flex animate-fade bg-black/45 p-3.5" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <section role="dialog" aria-modal="true" aria-label="blame" className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface">
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-2.5">
           <b className="flex-none text-caption">blame</b>

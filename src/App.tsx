@@ -34,6 +34,7 @@ import StashSheet from './components/StashSheet';
 import StartScreen from './components/StartScreen';
 import BlameModal from './components/BlameModal';
 import CompareModal from './components/CompareModal';
+import ConflictModal from './components/ConflictModal';
 import PushDialog from './components/PushDialog';
 import ReflogDialog from './components/ReflogDialog';
 import AskpassDialog from './components/AskpassDialog';
@@ -495,6 +496,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [dlg, setDlg] = useState<Dlg | null>(null);
   const closeDlg = useCallback(() => setDlg(null), []);
   const [blame, setBlame] = useState<{ file: string; rev: string } | null>(null); // rev '' = 작업 폴더의 지금 내용
+  const [conflictFile, setConflictFile] = useState<string | null>(null); // 충돌 해결 창 (구간별로 고르기)
   const [cmp, setCmp] = useState<{ base: string; target: string } | null>(null); // 비교 창. target '' = 작업 폴더
   const onAction = (a: TopAction) => {
     if (a === 'explorer' || a === 'terminal') {
@@ -620,9 +622,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const pick = (side: 'ours' | 'theirs', label: string): MenuItem => ({ label, onClick: () => {
       if (confirm(`${t("'{path}' 의 충돌을 아래 내용으로 정하고 stage할까요?", { path: f })}\n${label}\n\ngit checkout --${side} -- ${f}`)) exec(['checkout', `--${side}`, '--', f], label).then((ok) => ok && exec(['add', '--', f], t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) })));
     } });
+    const each: MenuItem = { label: t('구간별로 고르기…'), onClick: () => setConflictFile(f) };
     return [{ label: t('충돌 해결'), sub: op === 'rebase'
-      ? [pick('theirs', t('내 commit 쪽 사용 (옮기는 commit)')), pick('ours', t('기준 쪽 사용 (올라탈 branch)'))]
-      : [pick('ours', t('내 것 사용 (현재 branch)')), pick('theirs', t('상대 것 사용 (가져온 branch)'))] }];
+      ? [each, pick('theirs', t('내 commit 쪽 사용 (옮기는 commit)')), pick('ours', t('기준 쪽 사용 (올라탈 branch)'))]
+      : [each, pick('ours', t('내 것 사용 (현재 branch)')), pick('theirs', t('상대 것 사용 (가져온 branch)'))] }];
   };
   const onFileMenu = (ev: Pt, es: Entry[], staged: boolean) => {
     if (es.length > 1) return onFilesMenu(ev, es, staged);
@@ -1082,6 +1085,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       {repo && blame && (
         <BlameModal key={`${blame.rev}:${blame.file}`} git={git} file={blame.file} rev={blame.rev} loaded={(h) => commits.some((c) => c.hash === h)} onClose={() => setBlame(null)}
           onPick={(hash) => { setBlame(null); closeSheet(); select(hash, true); }} />
+      )}
+      {repo && conflictFile && (
+        <ConflictModal key={conflictFile} repo={repo} file={conflictFile} onClose={() => setConflictFile(null)}
+          onError={(m) => setStatus(t('{what} 실패: {err}', { what: t('충돌 해결'), err: m }), true)}
+          onDone={() => { const f = conflictFile; setConflictFile(null); exec(['add', '--', f], t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) })); }} />
       )}
       {repo && cmp && <CompareModal key={`${cmp.base}:${cmp.target}`} git={git} base={cmp.base} target={cmp.target} onClose={() => setCmp(null)} />}
       {repo && dlg?.k === 'reflog' && (

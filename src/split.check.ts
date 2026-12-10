@@ -1,6 +1,17 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
-import { parseBlame, parseDiff, parseReflog, parseStatus, toSplit } from './lib/changes.ts';
+import { parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit } from './lib/changes.ts';
+
+// 충돌 구간: Rust resolve_markers 의 검사와 같은 입력. 충돌 밖의 ======= 는 보통 글자, 원본 구간은 버림
+assert.deepEqual(parseConflicts('top\r\n<<<<<<< HEAD\r\nA1\r\n||||||| base\r\nO\r\n=======\r\nB1\r\nB2\r\n>>>>>>> side\r\ntitle\n=======\n<<<<<<< HEAD\nA2\n=======\n>>>>>>> side\nend'), [
+  { t: 'text', lines: ['top'] },
+  { t: 'conflict', ours: ['A1'], theirs: ['B1', 'B2'], oursLabel: 'HEAD', theirsLabel: 'side' },
+  { t: 'text', lines: ['title', '======='] },
+  { t: 'conflict', ours: ['A2'], theirs: [], oursLabel: 'HEAD', theirsLabel: 'side' },
+  { t: 'text', lines: ['end'] },
+]);
+assert.equal(parseConflicts('<<<<<<< HEAD\nA\n=======\nB\n'), null);
+assert.deepEqual(parseConflicts('plain\n'), [{ t: 'text', lines: ['plain'] }]);
 
 // blame: commit 정보는 처음 나올 때만 적힘. 같은 commit 이 떨어져서 다시 나오면 새 묶음. 내용 줄의 'author' 는 정보로 읽지 않음
 {
