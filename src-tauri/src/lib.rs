@@ -519,8 +519,8 @@ async fn git_blob(repo: String, rev: String, rel: String) -> Result<tauri::ipc::
 
 /// 호출마다 고정하는 git 설정.
 /// core.quotepath: 한글 경로 그대로 출력. safe.bareRepository=explicit: 받아 온 저장소 안에 심어 둔 bare 저장소 폴더를 저장소로 열지 않음 (그 안의 config 가 명령을 실행할 수 있음).
-/// 나머지는 사용자 설정이 출력 형식을 바꿔 화면이 읽지 못하게 되는 것: 서명 확인 줄(log.showSignature), 색 코드(color.*), diff 경로 앞머리(diff.noprefix, diff.mnemonicPrefix. 줄 단위 stage 의 패치도 a/ b/ 를 전제로 함).
-const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false"];
+/// 나머지는 사용자 설정이 출력 형식을 바꿔 화면이 읽지 못하게 되는 것: 서명 확인 줄(log.showSignature), 긴 ref 이름(log.decorate=full 이면 %D 가 refs/heads/… 로 나옴), 색 코드(color.*), diff 경로 앞머리(diff.noprefix, diff.mnemonicPrefix. 줄 단위 stage 의 패치도 a/ b/ 를 전제로 함).
+const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "log.decorate=short", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false"];
 
 /// `--` 뒤 경로를 패턴이 아니라 글자 그대로 보게 함 (안 그러면 `r[1].txt` 를 폐기할 때 `r1.txt` 도 함께 폐기됨).
 /// 경로를 넘기는 호출에만 검: 경로 없는 `stash push -u` 는 이 설정이 있으면 새 파일을 작업 폴더에 남기고, check-ignore 는 실행을 거부함.
@@ -1582,6 +1582,9 @@ mod tests {
         assert_eq!(log("*.txt"), "");
         assert_ne!(log(":(top)*.txt"), "");
         assert_ne!(log("r[1].txt"), "");
+        // log.decorate=full 이어도 ref 이름은 짧게 나옴 (화면이 branch, tag 이름으로 읽음)
+        finish(git_in(&d, ["config", "log.decorate", "full"])).unwrap();
+        assert!(!finish(git_in(&d, ["log", "-1", "--format=%D"])).unwrap().contains("refs/"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
