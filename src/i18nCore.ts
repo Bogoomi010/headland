@@ -12,8 +12,8 @@ export function makeTx(dict: Record<string, string>) {
       if (m) { names.push(m[1]); return '([\\s\\S]*?)'; }
       return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }).join('');
-    return { re: new RegExp(`^${src}$`), key, names };
-  });
+    return { re: new RegExp(`^${src}$`), key, names, fixed: key.replace(/\{\w+\}/g, '').length };
+  }).sort((a, b) => b.fixed - a.fixed); // 고정 글자가 긴(더 구체적인) 키부터: 'git 실행 실패: {e}' 가 '{cmd} 실패: {err}' 에 먼저 걸려 반만 번역되지 않게
   return (msg: string): string => {
     if (!msg) return msg;
     if (dict[msg]) return dict[msg];

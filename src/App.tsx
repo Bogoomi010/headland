@@ -108,7 +108,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const setStatus = useCallback((text: string, err = false) => {
     clearTimeout(statusTimer.current);
     // 취소한 네트워크 명령(Rust 의 CANCELED): 오류가 아니므로 창을 띄우지 않고 상태줄에 알림
-    if (err && /(^|: )취소했습니다$/.test(text.trim())) { err = false; text = tx('취소했습니다'); } // i18n-ok: Rust 문장과 견줌
+    if (err && /(^|[:：]\s*)취소했습니다$/.test(text.trim())) { err = false; text = tx('취소했습니다'); } // i18n-ok: Rust 문장과 견줌
     if (err) {
       text = tx(text); // Rust 쪽 '<제목>: <내용>' 문장은 통째로 옮겨야 제목도 현재 언어가 됨
       const m = /^([^\n:：]{1,60})[:：]\s*([\s\S]*)$/.exec(text);
@@ -394,7 +394,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const onKey = () => {
       const r = live.current.repo;
       if (!r) return;
-      invoke('watch_repo', { path: r }).then(() => { if (live.current.repo === r) setWatching(true); }, () => {});
+      invoke('watch_repo', { path: r }).then(() => { if (live.current.repo === r) setWatching(true); }, () => { if (live.current.repo === r) setWatching(false); }); // 실패: 앞의 감시는 이미 멈췄으니 새로고침 버튼을 보임
       requestRefresh('git');
     };
     window.addEventListener('ga-refresh', onKey);
@@ -485,14 +485,17 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const id = window.setTimeout(() => setToast(null), 2200);
     return () => window.clearTimeout(id);
   }, [toast]);
+  const netStop = useRef(false); // 진행 알림의 취소를 눌렀음 (명령을 시작하기 전, 자동 fetch 를 기다리는 동안에도 듣게)
   const netExec = async (kind: NetKind, args: string[], doing: string, ok: string) => {
     if (netBusy.current) return false;
     netBusy.current = true;
     setToast(null);
     setNet({ kind, text: doing });
     const from = live.current.repo;
+    netStop.current = false;
     await autoRun.current; // 자동 fetch 가 돌고 있으면 끝난 뒤에 (같은 ref 를 동시에 잠그지 않게)
-    if (live.current.repo !== from) { netBusy.current = false; setNet(null); return false; } // 기다리는 사이 저장소를 바꿨으면 그만둠: 확인한 push 가 다른 저장소에서 실행되지 않게
+    if (netStop.current) setStatus(tx('취소했습니다')); // 기다리는 동안 취소를 누름(멈춘 자동 fetch 를 끝냄): 이 명령도 시작하지 않음 // i18n-ok
+    if (netStop.current || live.current.repo !== from) { netBusy.current = false; setNet(null); return false; } // 기다리는 사이 저장소를 바꿨으면 그만둠: 확인한 push 가 다른 저장소에서 실행되지 않게
     const res = await exec(args, ok);
     netBusy.current = false;
     setNet(null);
@@ -908,7 +911,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     netBusy.current = true;
     setToast(null);
     setNet({ kind: 'pull', text: t('{upstream} pull 중…', { upstream: curTrack.upstream }) });
+    netStop.current = false;
     await autoRun.current; // 자동 fetch 가 돌고 있으면 끝난 뒤에
+    if (netStop.current) { netBusy.current = false; setNet(null); return setStatus(tx('취소했습니다')); } // i18n-ok
     const before = await stashTop(); // 넣어 둔 변경을 꺼내다 충돌하면 git 은 성공으로 끝내고 stash 에 남김 (아래의 --autostash 와 사용자 설정 pull.autostash 모두)
     let r = await tryGit(repo, ['pull', ...extra]);
     const auto = ['pull', ...extra, '--autostash'];
@@ -1306,7 +1311,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           {net ? <span className="fx-spin text-brand" /> : <span className="font-bold text-success">✓</span>}
           <span className="truncate">{(net ?? toast!).text}</span>
           {/* 서버가 답하지 않아 멈춰 있을 때 앱을 끄지 않고 그만두게 함 */}
-          {net && <button type="button" onClick={() => { invoke('net_cancel').catch(() => {}); }} className="flex-none rounded-btn px-1.5 py-0.5 text-small text-gray transition-colors hover:bg-fill hover:text-ink">{t('취소')}</button>}
+          {net && <button type="button" onClick={() => { netStop.current = true; invoke('net_cancel', { clone: false }).catch(() => {}); }} className="flex-none rounded-btn px-1.5 py-0.5 text-small text-gray transition-colors hover:bg-fill hover:text-ink">{t('취소')}</button>}
         </div>
       )}
       {errDlg && <ErrorDialog title={errDlg.title} body={errDlg.body} onClose={closeErr} onSshKey={(h) => { closeErr(); setSshDlg(h); }} />}

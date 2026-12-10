@@ -6,7 +6,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { nameFromUrl, parentDir, repoName } from '../lib/repos';
 import type { Report } from '../lib/git';
 import Button from '../ui/Button';
-import { t } from '../i18n';
+import { t, tx } from '../i18n';
 
 const inputCls = 'mt-1 w-full rounded-btn border border-line bg-surface px-2.5 py-2 text-body text-ink outline-none transition-colors focus:border-brand';
 
@@ -55,7 +55,9 @@ export default function StartScreen({ recent, report, onOpen, onRemoveRecent, wi
       if (await onOpen(path)) { report(t('clone 완료')); setUrl(''); setName(''); setNameEdited(false); setCloneOpen(false); }
     } catch (e) {
       // 머리말을 붙임: git 의 첫 줄(Cloning into 'C:\…')이 그대로 가면 오류 창이 드라이브 글자의 ':' 에서 제목을 자름
-      report(t('{what} 실패: {err}', { what: 'clone', err: String(e).trim() }), true);
+      const err = tx(String(e).trim()); // Rust 쪽 문장은 여기서 현재 언어로 (머리말을 붙인 뒤에는 키와 맞지 않음)
+      if (String(e).trim() === '취소했습니다') report(err); // i18n-ok: 취소는 오류가 아님
+      else report(t('{what} 실패: {err}', { what: 'clone', err }), true);
     } finally {
       setBusy(false);
       onHold?.(false);
@@ -91,7 +93,7 @@ export default function StartScreen({ recent, report, onOpen, onRemoveRecent, wi
             </label>
             <code className="my-3 block rounded-chip bg-canvas px-2.5 py-2 font-mono text-small break-all text-gray">{dest ? `→ ${dest}` : t('→ (주소, 저장 위치, 폴더 이름 입력 필요)')}</code>
             <Button variant="primary" disabled={busy || !url.trim() || !dest} onClick={clone}>{busy ? t('clone 중…') : t('clone')}</Button>
-            {busy && <Button className="ml-2" onClick={() => { invoke('net_cancel').catch(() => {}); }}>{t('취소')}</Button>}
+            {busy && <Button className="ml-2" onClick={() => { invoke('net_cancel', { clone: true }).catch(() => {}); }}>{t('취소')}</Button>}
             {busy && <div className="mt-2 text-small text-gray">{t('clone 중… 저장소 크기에 따라 시간이 걸립니다')}</div>}
           </div>
         )}

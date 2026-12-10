@@ -6,7 +6,7 @@ mod sshkey;
 pub use askpass::client as askpass_client;
 
 use std::path::{Path, PathBuf};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -480,7 +480,7 @@ async fn auto_fetch(repo: String) -> Result<(), String> {
         let mut cmd = git_in(&repo, ["fetch", "--prune"]);
         cmd.env("GCM_INTERACTIVE", "never");
         askpass::never(&mut cmd);
-        finish(cmd).map(|_| ())
+        finish_net(cmd, 0).map(|_| ()) // 취소할 수 있게: 서버가 답하지 않아 멈추면 그 뒤의 fetch, pull, push 가 이것을 기다림
     })
     .await
 }
@@ -627,32 +627,57 @@ fn finish(mut cmd: Command) -> Result<String, String> {
     done(cmd.output().map_err(|e| format!("git 실행 실패: {e}"))?)
 }
 
-/// 지금 도는 네트워크 명령(fetch, pull, push, clone)의 git 프로세스 번호와, 취소했는지.
-// ponytail: 자리는 하나. 메인 창의 fetch 와 저장소 열기 창의 clone 이 겹치면 나중에 시작한 쪽만 취소됨. 필요해지면 호출마다 번호를 줄 것
-static NET: Mutex<(Option<u32>, bool)> = Mutex::new((None, false));
+/// 지금 도는 네트워크 명령의 git 프로세스 번호와, 취소했는지. 자리 0 = 저장소 명령(fetch, pull, push), 자리 1 = clone (창이 달라 함께 돌 수 있음).
+// ponytail: 같은 자리의 명령이 겹치면(자동 fetch 와, 창을 연 채 도는 원격 branch 삭제) 나중에 시작한 쪽만 취소됨. 필요해지면 호출마다 번호를 줄 것
+static NET: Mutex<[(Option<u32>, bool); 2]> = Mutex::new([(None, false); 2]);
 /// 취소로 끝난 네트워크 명령의 오류 문장. 화면(App.tsx 의 setStatus)이 이 문장을 보고 오류 창 대신 상태줄에 알림
 const CANCELED: &str = "취소했습니다";
 
 /// 네트워크 명령 실행: 서버가 답하지 않아 멈춰 있을 때 취소(net_cancel)할 수 있게 프로세스 번호를 적어 둠
-fn finish_net(mut cmd: Command) -> Result<String, String> {
+fn finish_net(mut cmd: Command, slot: usize) -> Result<String, String> {
     let run = |e: std::io::Error| format!("git 실행 실패: {e}");
-    let child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
-    *NET.lock().unwrap() = (Some(child.id()), false);
-    let out = child.wait_with_output();
-    if std::mem::replace(&mut *NET.lock().unwrap(), (None, false)).1 {
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
+    let id = child.id();
+    NET.lock().unwrap()[slot] = (Some(id), false);
+    // 출력은 손으로 읽음(stderr 는 따로 스레드에서: 한쪽 통로가 차서 서로 기다리지 않게). wait_with_output 은 프로세스 핸들을 놓아 버려서,
+    // 자리를 비우기 전에 번호가 다른 프로세스에 다시 쓰이면 늦은 취소가 엉뚱한 프로세스를 끝낼 수 있음
+    let (mut so, mut se) = (child.stdout.take(), child.stderr.take());
+    let errs = std::thread::spawn(move || {
+        let mut b = Vec::new();
+        if let Some(s) = se.as_mut() {
+            let _ = s.read_to_end(&mut b);
+        }
+        b
+    });
+    let mut stdout = Vec::new();
+    if let Some(s) = so.as_mut() {
+        let _ = s.read_to_end(&mut stdout);
+    }
+    let stderr = errs.join().unwrap_or_default();
+    let status = child.wait();
+    // 자기 번호일 때만 비움 (그사이 같은 자리에 다른 명령이 들어왔으면 그 명령의 것)
+    let canceled = {
+        let mut n = NET.lock().unwrap();
+        if n[slot].0 == Some(id) { std::mem::replace(&mut n[slot], (None, false)).1 } else { false }
+    };
+    let status = status.map_err(run)?;
+    // 취소를 눌렀어도 그 전에 스스로 잘 끝났으면 성공 그대로 (끝난 push 를 취소했다고 알리지 않음, 다 받은 clone 을 지우지 않음)
+    if canceled && !status.success() {
         return Err(CANCELED.into());
     }
-    done(out.map_err(run)?)
+    done(std::process::Output { status, stdout, stderr })
 }
 
 /// 도는 네트워크 명령을 끝냄. git 만 끝내면 자식(ssh, git-remote-https)이 남아 연결을 붙들고 있으므로 딸린 프로세스까지 끝냄(taskkill /T).
 // ponytail: 강제 종료라 git 이 잠금 파일을 치우지 못할 수 있음. fetch, push, clone 은 받다 만 임시 파일만 남고(gc 가 치움),
 // pull 은 받은 뒤 합치는 짧은 순간에 끊으면 .git/index.lock 이 남을 수 있음(git 이 그 파일을 지우라고 알려 줌). 문제가 되면 자식만 끝내 git 이 스스로 정리하게 할 것
 #[tauri::command(async)]
-fn net_cancel() {
+fn net_cancel(clone: bool) {
+    // 잠근 채로 끝냄: 그동안 finish_net 은 자리를 비우지 못하고 프로세스 핸들을 쥐고 있어, 번호가 다른 프로세스로 바뀌지 않음
     let mut n = NET.lock().unwrap();
-    if let Some(pid) = n.0 {
-        n.1 = true;
+    let s = &mut n[clone as usize];
+    if let Some(pid) = s.0 {
+        s.1 = true;
         let mut k = Command::new("taskkill");
         k.args(["/T", "/F", "/PID", &pid.to_string()]).stdout(Stdio::null()).stderr(Stdio::null());
         #[cfg(windows)]
@@ -675,7 +700,7 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
         return piped(git_in(repo, rest).args(["-F", "-"]), args[m + 1].as_bytes());
     }
     if matches!(args[0].as_str(), "fetch" | "pull" | "push") {
-        return finish_net(git_in(repo, args));
+        return finish_net(git_in(repo, args), 0);
     }
     let Some(dd) = args.iter().position(|a| a == "--") else {
         return finish(git_in(repo, args));
@@ -814,7 +839,7 @@ async fn git_clone(url: String, dest: String) -> Result<String, String> {
         }
         let mut cmd = git_command();
         cmd.args(["clone", "--progress", "--", url.trim()]).arg(&dest);
-        let r = finish_net(cmd);
+        let r = finish_net(cmd, 1);
         if r.as_ref().is_err_and(|e| e == CANCELED) {
             // 취소: 받다 만 폴더를 지움 (위에서 없거나 비어 있음을 확인한 폴더라 clone 이 쓴 것뿐). 끝난 프로세스가 파일을 놓을 때까지 잠깐 기다렸다가 한 번 더
             if std::fs::remove_dir_all(dp).is_err() {
@@ -853,6 +878,13 @@ fn classify(git_dir: &Path, work_dir: &Path, p: &Path) -> Option<Kind> {
         return None;
     }
     Some(Kind::Worktree)
+}
+
+/// linked worktree 가 본 저장소의 git 폴더에서 볼 변경: 함께 쓰는 branch, tag(refs, packed-refs)와 설정뿐.
+/// 본 worktree 의 index, HEAD 나 다른 worktree 의 폴더까지 보면 거기서 일할 때마다 이쪽이 새로 고쳐짐
+fn shared(rel: &Path) -> bool {
+    let first = rel.components().next().and_then(|c| c.as_os_str().to_str()).unwrap_or("");
+    matches!(first, "refs" | "packed-refs" | "config") && rel.extension().is_none_or(|e| e != "lock")
 }
 
 /// 저장소 감시기 상태 (한 번에 하나의 저장소만 감시).
@@ -929,9 +961,9 @@ fn watch_repo(app: tauri::AppHandle, state: tauri::State<WatchState>, path: Stri
     let git_dir = resolve_git_dir(&work);
     let common = common_git_dir(&git_dir);
     let (w, g, cm, emitted) = (work.clone(), git_dir.clone(), common.clone(), path.clone());
-    // 본 저장소의 git 폴더에서 온 변경: 이 worktree 의 것이 아니면 같은 규칙으로 보되, 다른 worktree 의 폴더(worktrees/…)는 무시
+    // 본 저장소의 git 폴더에서 온 변경 중 이 worktree 의 것이 아닌 것: 함께 쓰는 것만 봄 (shared)
     let kind_of = move |p: &Path| match &cm {
-        Some(c) if !p.starts_with(&g) && p.starts_with(c) => if p.strip_prefix(c).is_ok_and(|r| r.starts_with("worktrees")) { None } else { classify(c, &w, p) },
+        Some(c) if !p.starts_with(&g) && p.starts_with(c) => p.strip_prefix(c).ok().filter(|r| shared(r)).map(|_| Kind::Git),
         _ => classify(&g, &w, p),
     };
     let mut deb = new_debouncer(Duration::from_millis(300), move |res: DebounceEventResult| {
@@ -1626,6 +1658,8 @@ mod tests {
         assert_eq!(c(".git/logs/HEAD"), None);
         assert_eq!(c("src/a.ts"), Some(Kind::Worktree));
         assert_eq!(c("node_modules/x/y.js"), None);
+        assert!(shared(Path::new("refs/heads/x")) && shared(Path::new("packed-refs")) && shared(Path::new("config")));
+        assert!(!shared(Path::new("index")) && !shared(Path::new("HEAD")) && !shared(Path::new("worktrees/a/index")) && !shared(Path::new("refs/heads/x.lock")));
         assert_eq!(c(".git/fsmonitor--daemon/cookies/123-1"), None); // git status 마다 생겼다 지워짐: 변경으로 보면 새로고침이 끝없이 돎
         // submodule 의 상대 gitdir: 작업 폴더 밖으로 정리됨
         assert_eq!(tidy(&Path::new("C:/r/sub").join("../.git/modules/sub")), Path::new("C:/r/.git/modules/sub"));

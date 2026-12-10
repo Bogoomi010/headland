@@ -13,6 +13,8 @@ assert.equal(txTest('실행 파일(.exe)은 열지 않습니다.'), 'No .exe');
 assert.equal(txTest('닫기'), 'Close');
 assert.equal(txTest('fatal: not a git repository'), 'fatal: not a git repository');
 assert.equal(fill('{n}개 선택, {n}', { n: 3 }), '3개 선택, 3');
+// 더 구체적인 키가 먼저: 일반 키가 앞에 있어도 반만 번역되지 않음
+assert.equal(makeTx({ '{cmd} 실패: {err}': '{cmd} failed: {err}', 'git 실행 실패: {e}': 'Could not run git: {e}' })('git 실행 실패: x'), 'Could not run git: x');
 
 const root = path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'));
 const LANGS = ['en', 'ja', 'zh'] as const;
@@ -79,7 +81,8 @@ for (const f of fs.readdirSync(rsDir).filter((x) => x.endsWith('.rs'))) {
       const s = m[1];
       if (!/[가-힣]/.test(s) || s.includes('{0}') || line.slice(0, m.index).includes('//')) continue;
       const sample = s.replace(/\{[^}]*\}/g, 'X').replace(/\\n/g, '\n').replace(/\\"/g, '"');
-      if (rustTx(sample) === sample) rustMiss.push(`${f}:${i + 1}: ${s}`);
+      const got = rustTx(sample);
+      if (got === sample || /[가-힣]/.test(got)) rustMiss.push(`${f}:${i + 1}: ${s}`); // 한글이 남았으면 일반 키에 걸려 반만 번역된 것
     }
   });
 }
