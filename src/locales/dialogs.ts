@@ -216,6 +216,9 @@ export default {
     '← 뒤로': '← Back',
     '이 commit 직전의 내용으로 blame': 'Blame as of just before this commit',
     '충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 히스토리 위 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.': 'After resolving the conflicts, this commit has no changes left. Press Skip on the banner above the history to drop this commit and carry on.',
+    '그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).': 'That commit does not contain this file (it was deleted or renamed in that commit).',
+    'merge 취소 (reset --merge)': 'Cancel merge (reset --merge)',
+    '작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.': 'This repository has no working folder (a bare repository, or inside a .git folder). Open the working folder that holds the files.',
   },
   ja: {
     '취소': 'キャンセル',
@@ -423,6 +426,9 @@ export default {
     '← 뒤로': '← 戻る',
     '이 commit 직전의 내용으로 blame': 'この commit の直前の内容で blame',
     '충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 히스토리 위 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.': '競合を解決した結果、この commit に残る変更がありません。履歴の上の帯でスキップを押すと、この commit を除いて続行します。',
+    '그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).': 'その commit にはこのファイルがありません (その commit で削除または名前変更されたファイル)。',
+    'merge 취소 (reset --merge)': 'merge を取り消す (reset --merge)',
+    '작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.': '作業フォルダーのないリポジトリです (bare リポジトリ、または .git フォルダーの中)。ファイルのある作業フォルダーを開いてください。',
   },
   zh: {
     '취소': '取消',
@@ -630,5 +636,8 @@ export default {
     '← 뒤로': '← 返回',
     '이 commit 직전의 내용으로 blame': '以此 commit 之前的内容 blame',
     '충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 히스토리 위 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.': '解决冲突后，此 commit 已没有剩余更改。点击历史记录上方横幅中的跳过，即可略过此 commit 继续。',
+    '그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).': '该 commit 中没有此文件（在该 commit 中被删除或重命名）。',
+    'merge 취소 (reset --merge)': '取消 merge (reset --merge)',
+    '작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.': '此仓库没有工作文件夹 (bare 仓库，或位于 .git 文件夹内)。请打开包含文件的工作文件夹。',
   },
 } satisfies LocalePart;

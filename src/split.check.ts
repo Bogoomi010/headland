@@ -34,7 +34,13 @@ assert.deepEqual(parseReflog('aaa\x1fHEAD@{1765360000}\x1freset: moving to HEAD~
 assert.deepEqual(parseReflog(''), []);
 
 // 충돌 파일: XY 가 unmerged 짝인 것만 (그냥 추가, 수정은 아님)
-assert.deepEqual(parseStatus(['UU a.txt', 'AA b.txt', 'DU c.txt', 'A  d.txt', ' M e.txt', '?? f.txt', ''].join('\0')).conflicts, ['a.txt', 'b.txt', 'c.txt']);
+{
+  const st = parseStatus(['UU a.txt', 'AA b.txt', 'DU c.txt', 'A  d.txt', ' M e.txt', '?? f.txt', ''].join('\0'));
+  assert.deepEqual(st.conflicts, ['a.txt', 'b.txt', 'c.txt']);
+  // 충돌 파일은 stage 안 됨 쪽에만 (unstage 로 충돌 기록이 지워지지 않게)
+  assert.deepEqual(st.staged.map((e) => e.file), ['d.txt']);
+  assert.deepEqual(st.unstaged.map((e) => `${e.file}:${e.code}:${e.xy ?? ''}`), ['a.txt:U:UU', 'b.txt:U:AA', 'c.txt:U:DU', 'e.txt:M:', 'f.txt:?:']);
+}
 
 const d = parseDiff(['@@ -1,4 +1,5 @@ fn', ' a', '-b', '-c', '+B', '+C', '+D', ' e', '-f', '\\ No newline at end of file'].join('\n'));
 const s = toSplit(d.rows);

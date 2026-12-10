@@ -172,6 +172,8 @@ export default {
     '구간별로 고르기…': 'Pick per conflict…',
     "작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\ngit switch {name}\ngit stash pop": "Could not switch because your uncommitted changes overlap with '{name}'.\nStash the changes, switch, and then bring them back?\n\ngit stash push -u\ngit switch {name}\ngit stash pop",
     '넣어 둔 변경은 stash 목록에 그대로 있습니다.': 'The stashed changes are still in the stash list.',
+    "'{path}' 은(는) 이쪽에서 지운 파일입니다. 파일을 지우는 것으로 충돌을 해결할까요?": "'{path}' was deleted on this side. Resolve the conflict by deleting the file?",
+    '충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일이 있습니다. 충돌을 마저 해결하지 않고 진행하면 잘못된 내용이 commit됩니다. 그래도 진행할까요?': 'Some files still contain conflict markers (<<<<<<<, >>>>>>>). Going on without finishing the conflicts commits the wrong content. Go on anyway?',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -343,6 +345,8 @@ export default {
     '구간별로 고르기…': '競合ごとに選ぶ…',
     "작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\ngit switch {name}\ngit stash pop": '作業中の変更が「{name}」の内容と重なっているため切り替えられませんでした。\n変更を stash に入れて切り替えたあと、取り出しますか？\n\ngit stash push -u\ngit switch {name}\ngit stash pop',
     '넣어 둔 변경은 stash 목록에 그대로 있습니다.': '入れておいた変更は stash 一覧にそのまま残っています。',
+    "'{path}' 은(는) 이쪽에서 지운 파일입니다. 파일을 지우는 것으로 충돌을 해결할까요?": '「{path}」はこちら側で削除されたファイルです。ファイルを削除して競合を解決しますか？',
+    '충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일이 있습니다. 충돌을 마저 해결하지 않고 진행하면 잘못된 내용이 commit됩니다. 그래도 진행할까요?': '競合マーカー (<<<<<<<, >>>>>>>) が残っているファイルがあります。競合を解決しきらずに進めると、誤った内容が commit されます。それでも進めますか？',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -514,5 +518,7 @@ export default {
     '구간별로 고르기…': '逐处选择…',
     "작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\ngit switch {name}\ngit stash pop": '未提交的更改与“{name}”的内容重叠，无法切换。\n要先将更改放入 stash，切换后再取出吗？\n\ngit stash push -u\ngit switch {name}\ngit stash pop',
     '넣어 둔 변경은 stash 목록에 그대로 있습니다.': '放入的更改仍保留在 stash 列表中。',
+    "'{path}' 은(는) 이쪽에서 지운 파일입니다. 파일을 지우는 것으로 충돌을 해결할까요?": '“{path}”在这一方已被删除。要通过删除该文件来解决冲突吗？',
+    '충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일이 있습니다. 충돌을 마저 해결하지 않고 진행하면 잘못된 내용이 commit됩니다. 그래도 진행할까요?': '仍有文件包含冲突标记 (<<<<<<<, >>>>>>>)。未解决完冲突就继续会 commit 错误的内容。仍要继续吗？',
   },
 } satisfies LocalePart;

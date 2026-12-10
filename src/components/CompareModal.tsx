@@ -31,8 +31,9 @@ export default function CompareModal({ git, base, target, onClose }: Props) {
   };
   useEffect(() => {
     let live = true;
-    git(['diff', '--no-renames', '--numstat', ...range]).then((out) => {
+    git(['diff', '--no-renames', '--numstat', ...range, '--']).then((out) => {
       if (!live) return;
+      if (out === null) return onClose(); // 실패: 오류 창이 이미 떴으니 이 창은 닫음 ("같음"으로 보이지 않게)
       const fs = lines(out ?? '').map((l) => l.split('\t')).filter((p) => p.length >= 3).map(([a, d, ...rest]) => ({ file: rest.join('\t'), bin: a === '-', add: Number(a) || 0, del: Number(d) || 0 }));
       setFiles(fs);
       if (fs.length) open(fs[0].file);

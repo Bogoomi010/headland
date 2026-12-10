@@ -1,5 +1,6 @@
 // git status / numstat / diff 출력 파싱 (순수 로직)
-export type Entry = { file: string; code: string; untracked: boolean };
+// xy: 충돌 파일만. git status 의 두 글자 (UU = 양쪽이 고침, UD = 상대가 지움, DU = 내가 지움, AA = 양쪽이 추가 …)
+export type Entry = { file: string; code: string; untracked: boolean; xy?: string };
 export type Stat = { add: number; del: number } | 'bin';
 export type StatMap = Map<string, Stat>;
 // conflicts: 충돌이 풀리지 않은 파일 (merge, rebase, cherry-pick 이 멈춘 동안)
@@ -20,7 +21,9 @@ export function parseStatus(raw: string): { staged: Entry[]; unstaged: Entry[]; 
     if (x === 'R' || x === 'C' || y === 'R' || y === 'C') i++; // 원본 경로 필드 소비
     if (x === '?') { unstaged.push({ file, code: '?', untracked: true }); continue; }
     if (x === '!') continue;
-    if (UNMERGED.has(x + y)) conflicts.push(file);
+    // 충돌 파일은 stage 안 됨 쪽에만 한 줄: stage(git add)가 해결 표시. staged 쪽에 두면 unstage(restore --staged)가 index 의 충돌 기록을 지워
+    // 충돌이 없는 것처럼 보이고, 그대로 계속하면 상대 쪽 변경이 빠진 commit 이 됨
+    if (UNMERGED.has(x + y)) { conflicts.push(file); unstaged.push({ file, code: 'U', untracked: false, xy: x + y }); continue; }
     if (x !== ' ') staged.push({ file, code: x, untracked: false });
     if (y !== ' ') unstaged.push({ file, code: y, untracked: false });
   }

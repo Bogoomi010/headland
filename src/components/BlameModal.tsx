@@ -1,5 +1,6 @@
 // blame 창: 파일의 줄마다 그 줄을 마지막으로 고친 commit(짧은 해시, 작성자, 날짜)을 왼쪽에 보여 줌. 창 전체를 덮고 Esc 나 어두운 바깥으로 닫음
 // 같은 commit 이 이어지는 줄은 한 묶음: 첫 줄에만 정보를 적고 묶음마다 바탕을 번갈아 칠함. 묶음을 누르면 히스토리에서 그 commit 을 고름
+// ponytail: 직전 판도 같은 경로로 봄. 그 commit 이 파일 이름을 바꿨으면 "볼 수 없습니다" 가 나옴 (이름을 따라가려면 blame 출력의 previous 줄을 쓸 것)
 // 묶음 우클릭: 그 commit 직전의 내용으로 다시 blame (줄을 마지막으로 고친 commit 이 서식 정리 같은 것일 때 그 앞을 따라감). 머리의 뒤로 버튼으로 돌아옴
 import { useEffect, useMemo, useState } from 'react';
 import Badge from '../ui/Badge';
@@ -35,7 +36,7 @@ export default function BlameModal({ git, file, rev: first, loaded, onPick, onCl
     return () => { live = false; };
   }, [git, file, rev]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role="menu"]')) { e.stopPropagation(); onClose(); } }; // 우클릭 메뉴가 떠 있으면 Esc 는 메뉴만 닫음
     window.addEventListener('keydown', onKey, true); // 캡처 단계: 뒤에 있는 창이 같이 닫히지 않게
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);

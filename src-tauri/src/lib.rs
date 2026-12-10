@@ -591,7 +591,9 @@ async fn repo_root(path: String) -> Result<String, String> {
             return Err("경로가 비어 있습니다".to_string());
         }
         existing_dir(&path)?; // 없는 폴더는 "저장소가 아님"과 구별 (화면이 저장소가 아닌 폴더에만 새 저장소를 권함)
-        let out = finish(git_in(&path, ["rev-parse", "--show-toplevel"])).map_err(|_| format!("git 저장소가 아닙니다: {path}"))?;
+        // "저장소가 아님"일 때만 그 문장으로 (화면이 새 저장소를 권함). bare 저장소, .git 폴더 안, 소유자가 다른 저장소 같은 다른 실패는 git 의 말을 그대로
+        let out = finish(git_in(&path, ["rev-parse", "--show-toplevel"]))
+            .map_err(|e| if e.contains("not a git repository") { format!("git 저장소가 아닙니다: {path}") } else { e })?;
         Ok(normalize_path(out.trim()))
     })
     .await

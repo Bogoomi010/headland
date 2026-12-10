@@ -474,7 +474,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   }, [simple, changeN, commits, headHash, upName]);
   // 탐색기에서 폴더를 창에 끌어다 놓으면 저장소로 엶 (여러 개면 첫째만)
   useEffect(() => {
-    const un = getCurrentWebview().onDragDropEvent((e) => { if (e.payload.type === 'drop' && e.payload.paths[0]) openRepo(e.payload.paths[0]); });
+    const un = getCurrentWebview().onDragDropEvent((e) => { if (e.payload.type === 'drop' && e.payload.paths[0] && !document.querySelector('[role="dialog"]')) openRepo(e.payload.paths[0]); }); // 창이 떠 있으면 받지 않음: 확인을 기다리는 동작이 다른 저장소에서 실행되지 않게
     return () => { un.then((f) => f(), () => {}); };
   }, [openRepo]);
   const [pushFor, setPushFor] = useState(''); // push 창 대상 로컬 브랜치 ('' = 닫힘)
@@ -624,11 +624,22 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 충돌 파일을 한쪽 내용으로 정하고 stage (두 화면의 파일 메뉴 공통). 충돌 파일이 아니면 빈 목록
   // rebase 중에는 git 의 ours, theirs 가 뒤바뀜: ours = 올라탈 쪽, theirs = 옮기고 있는 내 commit. 그래서 라벨을 따로 둠
   const resolveMenu = (f: string): MenuItem[] => {
-    if (!changes?.conflicts.includes(f)) return [];
-    const pick = (side: 'ours' | 'theirs', label: string): MenuItem => ({ label, onClick: () => {
-      if (confirm(`${t("'{path}' 의 충돌을 아래 내용으로 정하고 stage할까요?", { path: f })}\n${label}\n\ngit checkout --${side} -- ${f}`)) exec(['checkout', `--${side}`, '--', f], label).then((ok) => ok && exec(['add', '--', f], t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) })));
+    const xy = changes?.unstaged.find((e) => e.file === f)?.xy;
+    if (!xy) return [];
+    const solved = t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) });
+    // 한쪽에서 지운 충돌(UD, DU 등)은 그쪽에 내용이 없음 (checkout 이 거부): 그쪽을 고르면 파일을 지우는 것으로 해결
+    const has = { ours: ['AU', 'UD', 'AA', 'UU'].includes(xy), theirs: ['UA', 'DU', 'AA', 'UU'].includes(xy) };
+    const pick = (side: 'ours' | 'theirs', label: string): MenuItem => ({ label, onClick: async () => {
+      if (has[side]) {
+        if (confirm(`${t("'{path}' 의 충돌을 아래 내용으로 정하고 stage할까요?", { path: f })}\n${label}\n\ngit checkout --${side} -- ${f}`)) exec(['checkout', `--${side}`, '--', f], label).then((ok) => ok && exec(['add', '--', f], solved));
+      } else if (confirm(`${t("'{path}' 은(는) 이쪽에서 지운 파일입니다. 파일을 지우는 것으로 충돌을 해결할까요?", { path: f })}\n${label}\n\ngit rm --cached -- ${f}`)) {
+        if (!(await exec(['rm', '--cached', '--', f], solved))) return;
+        await invoke('delete_files', { repo, files: [f] }).catch(() => {}); // index 에서 뺀 뒤 작업 폴더에 남은 파일도 지움 (이미 없으면 넘어감)
+        await refresh({ auto: true });
+      }
     } });
-    const each: MenuItem = { label: t('구간별로 고르기…'), onClick: () => setConflictFile(f) };
+    // 충돌 표시가 파일 안에 있는 것은 양쪽에 내용이 있을 때뿐
+    const each: MenuItem = { label: t('구간별로 고르기…'), disabled: !(has.ours && has.theirs), onClick: () => setConflictFile(f) };
     return [{ label: t('충돌 해결'), sub: op === 'rebase'
       ? [each, pick('theirs', t('내 commit 쪽 사용 (옮기는 commit)')), pick('ours', t('기준 쪽 사용 (올라탈 branch)'))]
       : [each, pick('ours', t('내 것 사용 (현재 branch)')), pick('theirs', t('상대 것 사용 (가져온 branch)'))] }];
@@ -754,8 +765,16 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // 멈춰 있는 작업을 잇거나(continue), 지금 commit 을 건너뛰거나(skip), 그만둠(abort). 다시 충돌로 멈추면 git 원문을 보여 주고 띠는 남음
   const [opBusy, setOpBusy] = useState(false);
+  // 충돌 표시가 남은 파일이 있는지: 충돌을 고치지 않고 stage 하면 git 은 그 표시째로 commit 함. 남았으면 진행할지 물음
+  // all: stage 하지 않은 파일도 봄 (멈춘 작업을 이어 갈 때: 해결했다고 stage 했다가 unstage 한 파일은 그 변경이 빠진 채 commit 됨)
+  const markersOk = async (all: boolean) => {
+    const find = async (cached: boolean) => lines(await git(['diff', ...(cached ? ['--cached'] : []), '--name-only', '-G^(<<<<<<<|>>>>>>>)( |$)'], true));
+    const left = [...new Set([...(await find(true)), ...(all ? await find(false) : [])])];
+    return !left.length || confirm(`${t('충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일이 있습니다. 충돌을 마저 해결하지 않고 진행하면 잘못된 내용이 commit됩니다. 그래도 진행할까요?')}\n\n${list(left)}`);
+  };
   const runOp = async (how: OpHow) => {
     if (!op) return;
+    if (how === 'continue' && !(await markersOk(true))) return;
     const ask = how === 'abort' ? t('{op} 을(를) 취소하고 시작하기 전 상태로 되돌릴까요?', { op }) : how === 'skip' ? t('지금 멈춘 commit을 건너뛸까요? 그 commit의 변경은 들어가지 않습니다.') : '';
     if (ask && !confirm(`${ask}\n\ngit ${op} --${how}`)) return;
     setOpBusy(true);
@@ -836,6 +855,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // 이미 원격에 있는 commit 을 고치면 해시가 달라져 원격과 갈라짐
     if (amend && curTrack?.upstream && !curTrack.track.gone && curTrack.track.ahead === 0
       && !confirm(t('마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?', { upstream: curTrack.upstream }))) return;
+    if (!(await markersOk(false))) return;
     if ((await git(['commit', ...(amend ? ['--amend'] : []), '-m', msg.replace(/\s+$/, '')])) === null) return;
     setMsg('');
     if (simple) setLeaving(true); else setSheet(null); // commit 이 되면 변경 창을 닫음 (실패하면 위에서 return 하므로 열린 채 오류를 봄)

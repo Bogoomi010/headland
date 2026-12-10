@@ -50,7 +50,8 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
     git(['show', '-s', '--format=%B', c.hash]).then((b) => {
       if (live && b !== null) setMsg(b.replace(/\s+$/, '') || c.subject);
     });
-    git(['show', '--numstat', '--format=', '--diff-merges=first-parent', c.hash]).then((out) => {
+    // --no-renames: 이름 바뀐 파일이 'old => new' 가 아니라 삭제 하나와 추가 하나로 나옴 (목록의 경로를 그대로 변경 내용, blame, 되돌리기에 넘기므로)
+    git(['show', '--numstat', '--no-renames', '--format=', '--diff-merges=first-parent', c.hash]).then((out) => {
       if (!live || out === null) return;
       setFiles(lines(out).map((l) => l.split('\t')).filter((p) => p.length >= 3).map(([a, d, ...rest]) => (
         { file: rest.join('\t'), a, d, add: Number(a) || 0, del: Number(d) || 0 }

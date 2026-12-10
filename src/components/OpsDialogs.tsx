@@ -76,7 +76,8 @@ export function MergeDialog({ repo, branch, locals, remotes, initial = '', done,
       {conflict && (
         <div className="rounded-btn bg-warn-subtle px-3 py-2 text-small text-ink">
           {t('충돌이 생겼습니다. 변경에서 충돌 파일을 고친 뒤 commit하거나, merge를 취소하세요.')}
-          <div className="mt-2"><Button size="xs" onClick={async () => { if (await exec(['merge', '--abort'], t('merge 취소함'))) onClose(); }}>{t('merge 취소 (merge --abort)')}</Button></div>
+          {/* --squash 는 MERGE_HEAD 를 남기지 않아 merge --abort 가 거부됨: reset --merge 가 같은 일을 함 */}
+          <div className="mt-2"><Button size="xs" onClick={async () => { if (await exec(squash ? ['reset', '--merge'] : ['merge', '--abort'], t('merge 취소함'))) onClose(); }}>{squash ? t('merge 취소 (reset --merge)') : t('merge 취소 (merge --abort)')}</Button></div>
         </div>
       )}
     </Dialog>
