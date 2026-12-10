@@ -2,7 +2,9 @@
 import { useEffect, useState } from 'react';
 import type { Exec, Done } from './BranchDialog';
 import type { Entry } from '../lib/changes';
+import { open } from '@tauri-apps/plugin-dialog';
 import { lines, lsGet, lsSet, tryGit } from '../lib/git';
+import { parentDir, repoName } from '../lib/repos';
 import { branchNameError } from '../push';
 import Dialog, { Choice, fieldCls } from '../ui/Dialog';
 import Button from '../ui/Button';
@@ -25,6 +27,43 @@ export function PullDialog({ upstream, ahead, behind, onPull, onClose }: { upstr
       <Choice on={how === 'rebase'} title="rebase" onPick={() => setHow('rebase')}>
         <div className="text-small text-gray">{t('내 commit을 원격 commit 뒤로 옮깁니다. 히스토리가 한 줄로 남고 내 commit의 해시가 바뀝니다.')}</div>
       </Choice>
+    </Dialog>
+  );
+}
+
+// ---------- 새 worktree ----------
+// branch 하나를 다른 폴더에 따로 checkout 해 둠 (git worktree add <폴더> <branch>). 기본 자리는 지금 저장소 폴더 옆
+export function WorktreeDialog({ repo, branch, onDone, onClose }: { repo: string; branch: string; onDone: (path: string) => void; onClose: () => void }) {
+  const [parent, setParent] = useState(() => parentDir(repo));
+  const [name, setName] = useState(() => `${repoName(repo)}-${branch.replace(/[\\/]/g, '-')}`);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const dest = parent.trim() && name.trim() ? `${parent.trim().replace(/[\\/]+$/, '')}\\${name.trim()}` : '';
+  const browse = async () => {
+    try { const p = await open({ directory: true, multiple: false, title: t('저장 위치 선택') }); if (typeof p === 'string') { setParent(p); setErr(''); } }
+    catch (e) { setErr(String(e)); }
+  };
+  const submit = async () => {
+    if (!dest) return;
+    setBusy(true);
+    const r = await tryGit(repo, ['worktree', 'add', dest, branch]);
+    setBusy(false);
+    if (r.ok) onDone(dest); else setErr(r.err);
+  };
+  return (
+    <Dialog title={t('새 worktree')} sub={branch} onClose={onClose} onSubmit={submit} submitLabel={t('worktree 만들기')} busy={busy}>
+      <div className="text-small text-gray">{t('이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.')}</div>
+      <label className="text-small text-gray">{t('저장 위치')}
+        <span className="mt-1 flex gap-2">
+          <input value={parent} spellCheck={false} onChange={(e) => { setParent(e.target.value); setErr(''); }} className={fieldCls} />
+          <Button onClick={browse} disabled={busy}>{t('찾아보기')}</Button>
+        </span>
+      </label>
+      <label className="text-small text-gray">{t('폴더 이름')}
+        <input value={name} spellCheck={false} onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`} />
+      </label>
+      <code className="block rounded-chip bg-canvas px-2.5 py-2 font-mono text-small break-all text-gray">{`git worktree add ${dest || '…'} ${branch}`}</code>
+      {err && <div className="text-small whitespace-pre-wrap text-danger">{err}</div>}
     </Dialog>
   );
 }

@@ -83,6 +83,8 @@
   - 원격 추적 표시: 추적 중 = 하늘색 ☁ 칩(같은 이름이면 "추적", 다르면 원격 이름), 추적 없음 = 점선 칩 안에 노트북 아이콘 (글자 없음, 툴팁에 설명)
   - 변경이 겹칠 때의 전환: 로컬 branch 로 전환(`git switch`)이 작업 중인 변경과 겹쳐 거부되면, 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음(`git stash push -u` → `git switch` → `git stash pop`). 꺼내다 충돌하면 충돌 파일이 변경에 나오고 넣어 둔 변경은 stash 목록에 그대로 남음. 전환이 다시 실패하면 넣은 변경을 바로 되돌려 놓음
   - worktree: 다른 worktree 에서 checkout 중인 로컬 branch 에는 `worktree` 배지(마우스를 올리면 그 폴더 경로. `for-each-ref` 의 `%(worktreepath)`). 그런 branch 는 git 이 checkout 을 거부하므로 우클릭 메뉴의 checkout 은 꺼지고 "worktree 열기 (경로)" 가 맨 위에 나와 그 폴더를 저장소로 엶. 더블클릭 등으로 checkout 을 시도해 거부되면 오류 창이 이유를 알려 줌
+  - worktree 구역: worktree 가 둘 이상인 저장소에만 지도의 넷째 구역으로 나옴(`git worktree list --porcelain`, 두 화면 공통). 줄마다 폴더 이름과 거기서 checkout 중인 branch(HEAD 분리면 짧은 해시), 지금 연 폴더에는 "현재", 폴더가 없어진 것에는 "폴더 없음". 클릭은 그 branch 의 commit 으로 이동, 더블클릭은 그 폴더를 저장소로 엶. 우클릭 메뉴: worktree 열기, 탐색기에서 보기, 경로 복사, worktree 제거(`git worktree remove`. commit 하지 않은 변경이나 추적하지 않는 파일이 있어 git 이 거부하면 한 번 더 묻고 `--force`. 주 worktree 와 지금 연 폴더는 꺼짐. 제거한 폴더는 열린 저장소 목록에서도 빠짐), 폴더가 없어진 것은 기록 정리(`git worktree prune`)
+  - 새 worktree(`WorktreeDialog`): 로컬 branch 우클릭 메뉴의 "새 worktree 로 열기…" (현재 branch 와 이미 다른 worktree 에서 checkout 중인 branch 는 꺼짐). 저장 위치(기본은 지금 저장소 폴더의 상위 폴더)와 폴더 이름(기본 `<저장소 이름>-<branch>`)을 정하면 `git worktree add <폴더> <branch>` 를 실행하고 그 폴더를 저장소로 엶. 새 branch 로 만들려면 먼저 branch 창에서 checkout 을 끄고 branch 를 만든 뒤 이 메뉴를 씀
   - 우클릭 메뉴(로컬): 체크아웃, 이 브랜치에서 새 브랜치(브랜치 창이 기준을 채운 채로 열림, 추적 설정 없음), 현재 브랜치로 병합, 재배치(rebase, 충돌 시 취소 제안), Fetch, 가져오기, 푸시하기(추적됨), 푸시 하기…, 원격 브랜치 추적(하위 메뉴, 추적 해제), 이름 변경, 삭제(병합 안 됐으면 강제 삭제 재확인). 현재 브랜치는 체크아웃, 병합, 재배치, 삭제 비활성
   - 우클릭 메뉴(원격): 추적 로컬 브랜치로 체크아웃, 이 브랜치에서 새 브랜치, 병합, 재배치, Fetch, 원격 서버에서 삭제
   - 원격: 최상위 폴더 = 원격 이름(`origin`)
@@ -202,6 +204,7 @@ node src/split.check.ts  # 나란히 보기 줄 짝짓기
   - `remote`: 목록, `add`, `set-url`, `remove` 만, 주소는 클론과 같은 검사
   - `clean`: `clean -f -- <파일>` 만 (폴더, 무시 파일 일괄 삭제 금지)
   - `rm`: `rm --cached -- <파일>` 만 (작업 폴더 파일 삭제 금지)
+  - `worktree`: `list --porcelain`, `add <폴더> <branch>`, `remove [--force] <폴더>`, `prune` 만
   - `ls-files`, `check-ignore`: 읽기 전용 (무시 목록 창이 씀)
   - `config` 는 허용 목록에 없음. 커밋 작성자는 `user.name`, `user.email` 두 키만 다루는 전용 명령으로 읽고 씀
 - 파일 열기, 탐색기, .gitignore 명령: 저장소 밖 경로 거부, 실행 파일(.exe, .bat, .cmd, .ps1 등)은 '열기'로 실행하지 않음, 무시 패턴은 한 줄만(줄바꿈과 `..` 거부, 중복 줄은 추가 안 함)

@@ -9,7 +9,9 @@ import { t } from '../i18n';
 
 // worktree: 이 branch 를 checkout 해 둔 worktree 의 경로 (없으면 ''. 현재 branch 는 지금 연 폴더)
 export type RailItem = { name: string; upstream: string; track: { ahead: number; behind: number; gone: boolean }; worktree: string };
-export type Rail = { local: RailItem[]; remote: string[] };
+// main: 주 worktree (제거할 수 없음), cur: 지금 연 폴더
+export type RailWorktree = { path: string; head: string; branch: string; prunable: boolean; main: boolean; cur: boolean };
+export type Rail = { local: RailItem[]; remote: string[]; worktrees: RailWorktree[] };
 
 type Props = {
   rail: Rail;
@@ -21,7 +23,8 @@ type Props = {
   onHover: (name: string | null) => void;
   onSwitch: (name: string) => void;
   onTrack: (remote: string) => void; // 원격 branch 더블클릭: 같은 이름의 로컬 branch 만들기 창
-  onMenu: (e: MouseEvent, kind: 'local' | 'remote' | 'tag', name: string) => void; // 우클릭 메뉴
+  onMenu: (e: MouseEvent, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string) => void; // 우클릭 메뉴 (worktree 는 name 이 폴더 경로)
+  onWorktree: (path: string) => void; // worktree 더블클릭: 그 폴더를 저장소로 열기
   simple?: boolean; // 심플 화면: 추적 칩은 '추적' 글자 없이 구름 아이콘만
 };
 
@@ -96,7 +99,7 @@ function Section({ id, title, count, icon, first, force, children }: { id: strin
   );
 }
 
-export default function BranchRail({ rail, tags, branch, settleTick, colorOf, onJump, onHover, onSwitch, onTrack, onMenu, simple }: Props) {
+export default function BranchRail({ rail, tags, branch, settleTick, colorOf, onJump, onHover, onSwitch, onTrack, onMenu, onWorktree, simple }: Props) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   // 이름으로 찾기: 로컬 branch, 원격 branch, tag 를 이름에 이 글자가 든 것만 남김 (대소문자 구분 없음). 찾는 동안은 폴더와 구역을 모두 펼침
   const [q, setQ] = useState('');
@@ -184,6 +187,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
     local: useDragWidth('ga.rail.simple.w.local', 232, 160, () => 720, 'right'),
     remote: useDragWidth('ga.rail.simple.w.remote', 232, 160, () => 720, 'right'),
     tag: useDragWidth('ga.rail.simple.w.tag', 232, 160, () => 720, 'right'),
+    worktree: useDragWidth('ga.rail.simple.w.worktree', 232, 160, () => 720, 'right'),
   };
   // 팝오버가 창 오른쪽 밖으로 나가지 않게: 남은 폭을 재서 최대 너비로 (넘치면 창들이 비율대로 줄어듦)
   const rootRef = useRef<HTMLDivElement>(null);
@@ -267,10 +271,33 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
             onContextMenu={(e) => onMenu(e, 'tag', n.full)}
           />
         ));
+  // worktree: 폴더 이름과 거기서 checkout 중인 branch. 클릭은 그 branch 로 이동, 더블클릭은 그 폴더를 저장소로 열기
+  const baseName = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
+  const wts = rail.worktrees.filter((w) => hit(baseName(w.path)) || hit(w.branch));
+  const wtList = wts.map((w) => (
+          <Item
+            key={w.path}
+            name={baseName(w.path)}
+            title={w.path}
+            depth={0}
+            current={w.cur}
+            color={w.branch ? colorOf(w.branch) : ''}
+            glyph={<FolderIcon className="flex-none text-gray" />}
+            onClick={() => { if (w.branch) onJump(w.branch); }}
+            onDoubleClick={() => { if (!w.cur && !w.prunable) onWorktree(w.path); }}
+            onContextMenu={(e) => onMenu(e, 'worktree', w.path)}
+          >
+            <span className="max-w-[55%] flex-none truncate text-small text-gray" title={w.branch || w.head}>{w.branch || w.head.slice(0, 7)}</span>
+            {w.cur && <Badge variant="brand" className="flex-none @max-[240px]/rail:hidden">{t('현재')}</Badge>}
+            {w.prunable && <Badge variant="neutral" className="flex-none text-silver" title={t('이 worktree 의 폴더가 없습니다. 우클릭 메뉴에서 기록을 정리할 수 있습니다.')}>{t('폴더 없음')}</Badge>}
+          </Item>
+        ));
   const parts = [
     { id: 'local', title: t('로컬 branch'), count: locals.length, icon: <LaptopIcon size={16} />, list: localList },
     { id: 'remote', title: t('원격 branch'), count: remotes.length, icon: <CloudIcon size={16} />, list: remoteList },
     { id: 'tag', title: t('tag'), count: tagsHit.length, icon: <TagIcon size={16} />, list: tagList },
+    // worktree 를 따로 만들어 쓰는 저장소에만 (주 worktree 하나뿐이면 구역을 내지 않음)
+    ...(rail.worktrees.length > 1 ? [{ id: 'worktree', title: 'worktree', count: wts.length, icon: <FolderIcon size={16} />, list: wtList }] : []),
   ];
 
   // 심플 화면(팝오버): 왼쪽 체크박스로 구역을 고르면, 고른 구역마다 오른쪽에 목록 창이 하나씩 붙어 팝오버가 옆으로 늘어남

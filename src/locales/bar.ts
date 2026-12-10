@@ -91,6 +91,8 @@ export default {
     '저장소 설정': 'Repo settings',
     '원격 저장소, commit 작성자': 'Remotes, commit author',
     'HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)': 'Where HEAD has been (bring back commits dropped from a branch)',
+    '이 worktree 의 폴더가 없습니다. 우클릭 메뉴에서 기록을 정리할 수 있습니다.': 'The folder of this worktree is gone. You can clean up its record from the right-click menu.',
+    '폴더 없음': 'Folder missing',
   },
   ja: {
     // 심플 화면 (SimpleFrame, App)
@@ -181,6 +183,8 @@ export default {
     '저장소 설정': 'リポジトリ設定',
     '원격 저장소, commit 작성자': 'リモート、commit 作成者',
     'HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)': 'HEAD がたどってきた記録（branch から外れた commit の復元）',
+    '이 worktree 의 폴더가 없습니다. 우클릭 메뉴에서 기록을 정리할 수 있습니다.': 'この worktree のフォルダーがありません。右クリックメニューから記録を整理できます。',
+    '폴더 없음': 'フォルダーなし',
   },
   zh: {
     // 심플 화면 (SimpleFrame, App)
@@ -271,5 +275,7 @@ export default {
     '저장소 설정': '仓库设置',
     '원격 저장소, commit 작성자': '远程仓库、commit 作者',
     'HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)': 'HEAD 经过的记录（恢复从 branch 中消失的 commit）',
+    '이 worktree 의 폴더가 없습니다. 우클릭 메뉴에서 기록을 정리할 수 있습니다.': '此 worktree 的文件夹不存在。可以在右键菜单中清理其记录。',
+    '폴더 없음': '文件夹不存在',
   },
 } satisfies LocalePart;

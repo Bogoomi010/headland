@@ -1,6 +1,6 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
-import { inlineMarks, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit } from './lib/changes.ts';
+import { inlineMarks, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit } from './lib/changes.ts';
 
 // 충돌 구간: Rust resolve_markers 의 검사와 같은 입력. 충돌 밖의 ======= 는 보통 글자, 원본 구간은 버림
 assert.deepEqual(parseConflicts('top\r\n<<<<<<< HEAD\r\nA1\r\n||||||| base\r\nO\r\n=======\r\nB1\r\nB2\r\n>>>>>>> side\r\ntitle\n=======\n<<<<<<< HEAD\nA2\n=======\n>>>>>>> side\nend'), [
@@ -61,4 +61,11 @@ assert.deepEqual(toSplit([{ t: 'add', n: 1, s: 'A' }, { t: 'del', o: 1, s: 'z' }
   const emo = inlineMarks([{ t: 'del', o: 1, s: 'say \u{1F600} hi there' }, { t: 'add', n: 1, s: 'say \u{1F601} hi there' }]);
   assert.deepEqual([...emo.values()], [[4, 6], [4, 6]]);
 }
+// worktree 목록: 주 worktree, branch 가 있는 것, HEAD 분리, 폴더가 없어진 것
+assert.deepEqual(
+  parseWorktrees('worktree C:/r/main\nHEAD aaa\nbranch refs/heads/main\n\nworktree C:/r/w a\nHEAD bbb\nbranch refs/heads/feat/x\n\nworktree C:/r/d\nHEAD ccc\ndetached\n\nworktree C:/r/gone\nHEAD ddd\nbranch refs/heads/o\nprunable gitdir file points to non-existent location\n\n'),
+  [{ path: 'C:\\r\\main', head: 'aaa', branch: 'main', prunable: false }, { path: 'C:\\r\\w a', head: 'bbb', branch: 'feat/x', prunable: false },
+    { path: 'C:\\r\\d', head: 'ccc', branch: '', prunable: false }, { path: 'C:\\r\\gone', head: 'ddd', branch: 'o', prunable: true }],
+);
+assert.deepEqual(parseWorktrees('worktree C:/r/bare.git\nbare\n\n'), []);
 console.log('split ok');

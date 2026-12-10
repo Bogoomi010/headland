@@ -154,6 +154,19 @@ export function toSplit(rows: DRow[]): SplitRow[] {
   return out;
 }
 
+// git worktree list --porcelain: 빈 줄로 나뉜 묶음마다 worktree 하나. 첫 묶음이 주 worktree (bare 저장소는 뺌)
+// branch '' = HEAD 분리, prunable = 폴더가 없어진 worktree. 경로는 Windows 식(\)으로
+export type Worktree = { path: string; head: string; branch: string; prunable: boolean };
+export function parseWorktrees(raw: string): Worktree[] {
+  return raw.split(/\r?\n\r?\n/).flatMap((b) => {
+    const ls = b.split(/\r?\n/);
+    const get = (k: string) => { const l = ls.find((x) => x === k || x.startsWith(k + ' ')); return l === undefined ? null : l.slice(k.length + 1); };
+    const path = get('worktree');
+    if (!path || get('bare') !== null) return [];
+    return [{ path: path.replace(/\//g, '\\'), head: get('HEAD') ?? '', branch: (get('branch') ?? '').replace(/^refs\/heads\//, ''), prunable: get('prunable') !== null }];
+  });
+}
+
 // 줄 안에서 바뀐 부분 [시작, 끝): 지운 줄 묶음 바로 뒤에 같은 수의 추가 줄 묶음이 오면 차례로 짝지어, 앞뒤의 같은 글자를 뺀 가운데를 돌려줌
 // 같은 글자가 절반에 못 미치면(다른 줄로 바뀐 것) 표시하지 않음. 들여쓰기는 같은 글자로 세지 않음
 // ponytail: 앞뒤 공통 부분만 뺌 (한 줄에서 두 군데가 바뀌면 그 사이도 칠함). 단어 단위로 나누려면 LCS 로 교체

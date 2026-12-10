@@ -7,7 +7,7 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { parseLog, layout, reachable, descendants, type Commit } from './graph';
 import { runGit, tryGit, lines, laneVar, lsGet, lsSet, type Git } from './lib/git';
 import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, type RepoTab } from './lib/repos';
-import { parseStatus, parseNumstat, ignoreEsc, extName, type Changes, type Entry } from './lib/changes';
+import { parseStatus, parseNumstat, parseWorktrees, ignoreEsc, extName, type Changes, type Entry } from './lib/changes';
 import { parseStashList, type Stash } from './lib/stash';
 import { useCommitSearch } from './lib/useCommitSearch';
 import TitleBar from './components/TitleBar';
@@ -26,7 +26,7 @@ import OpBanner, { type Op, type OpHow } from './components/OpBanner';
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
 import BranchDialog from './components/BranchDialog';
-import { MergeDialog, TagDialog, DiscardDialog, PullDialog } from './components/OpsDialogs';
+import { MergeDialog, TagDialog, DiscardDialog, PullDialog, WorktreeDialog } from './components/OpsDialogs';
 import IgnoreDialog from './components/IgnoreDialog';
 import { RepoSettingsDialog } from './components/RepoSettings';
 import ContextMenu, { type MenuItem } from './ui/ContextMenu';
@@ -63,7 +63,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const prevBranch = useRef({ repo: '', name: '' });
   const [tags, setTags] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [rail, setRail] = useState<Rail>({ local: [], remote: [] });
+  const [rail, setRail] = useState<Rail>({ local: [], remote: [], worktrees: [] });
   const [remotes, setRemotes] = useState<Set<string>>(() => new Set());
   const [commits, setCommits] = useState<Commit[]>([]);
   const [changes, setChanges] = useState<Changes | null>(null);
@@ -151,7 +151,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     });
     const remote = lines(await git(['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/remotes'])).filter((x) => !x.endsWith('/HEAD'));
     setRemotes(new Set(remote));
-    setRail({ local, remote });
+    // worktree 목록: 첫 줄이 주 worktree. 실패(오래된 git 등)는 조용히 빈 목록
+    const here = live.current.repo;
+    const wt = await tryGit(here, ['worktree', 'list', '--porcelain']);
+    const worktrees = (wt.ok ? parseWorktrees(wt.out) : []).map((w, i) => ({ ...w, main: i === 0, cur: samePath(w.path, here) }));
+    setRail({ local, remote, worktrees });
   }, [git]);
 
   const loadLog = useCallback(async () => {
@@ -498,7 +502,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   }, [git, refresh, setStatus]);
   const done = useCallback(async (m: string) => { if (m) setStatus(m); await refresh(); }, [refresh, setStatus]);
 
-  type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' } | { k: 'reflog' };
+  type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' } | { k: 'reflog' } | { k: 'worktree'; branch: string };
   const [dlg, setDlg] = useState<Dlg | null>(null);
   const closeDlg = useCallback(() => setDlg(null), []);
   const [blame, setBlame] = useState<{ file: string; rev: string } | null>(null); // rev '' = 작업 폴더의 지금 내용
@@ -681,7 +685,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setMenu({ x: ev.clientX, y: ev.clientY, items });
   };
 
-  const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag', name: string) => {
+  const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string) => {
     const fetchItem = (remote: string): MenuItem => ({ label: `Fetch ${remote}`, onClick: () => netExec('fetch', ['fetch', remote, '--prune'], t('{remote} 에서 fetch 중…', { remote }), t('{remote} fetch 완료', { remote })) });
     let items: MenuItem[];
     if (kind === 'local') {
@@ -695,6 +699,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         ...(away ? [{ label: t('worktree 열기 ({path})', { path: away }), onClick: () => { openRepo(away); } } as MenuItem] : []),
         { label: t('checkout {name}', { name }), disabled: isCur || !!away, onClick: () => doSwitch(name) },
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
+        // 이미 어느 worktree 에서 checkout 중인 branch 는 git 이 거부함 (현재 branch 포함)
+        { label: t('{name} 을(를) 새 worktree 로 열기…', { name }), disabled: isCur || !!away, onClick: () => setDlg({ k: 'worktree', branch: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, onClick: () => setDlg({ k: 'merge', src: name }) },
         { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: isCur || !branch, onClick: () => doRebase(name) },
         { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: branch || 'HEAD', target: name }) },
@@ -710,6 +716,32 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { sep: true },
         { label: t('{name} 이름 변경…', { name }), onClick: () => setDlg({ k: 'rename', name }) },
         { label: t('{name} 삭제', { name }), danger: true, disabled: isCur, onClick: () => doDeleteLocal(name) },
+      ];
+    } else if (kind === 'worktree') {
+      // name = worktree 폴더 경로
+      const w = rail.worktrees.find((x) => x.path === name);
+      if (!w) return;
+      const drop = async () => {
+        if (!confirm(`${t("'{path}' worktree 를 제거할까요?\n그 폴더가 지워집니다. branch와 commit은 그대로 남습니다.", { path: name })}\n\ngit worktree remove ${name}`)) return;
+        let r = await tryGit(repo, ['worktree', 'remove', name]);
+        // commit 하지 않은 변경이나 추적하지 않는 파일이 있으면 git 이 거부함: 그래도 지울지 한 번 더 물음
+        if (!r.ok && /use --force/.test(r.err)) {
+          if (!confirm(`${t('이 worktree 에 commit하지 않은 변경이나 추적하지 않는 파일이 있습니다. 그래도 제거하면 그 내용은 사라집니다. 제거할까요?')}\n\ngit worktree remove --force ${name}`)) return;
+          r = await tryGit(repo, ['worktree', 'remove', '--force', name]);
+        }
+        // 지워진 폴더가 열린 저장소 목록에 있으면 거기서도 뺌 (지금 연 폴더는 제거 대상이 될 수 없음)
+        if (r.ok) { setTabs(live.current.tabs.filter((x) => !samePath(x.path, name))); setStatus(t('worktree 제거함')); }
+        else setStatus(t('{cmd} 실패: {err}', { cmd: 'git worktree remove', err: r.err }), true);
+        await refresh({ auto: true });
+      };
+      items = [
+        { label: t('worktree 열기'), disabled: w.cur || w.prunable, onClick: () => { openRepo(name); } },
+        { label: t('탐색기에서 보기'), disabled: w.prunable, onClick: () => { invoke('open_folder', { path: name }).catch((er) => setStatus(String(er), true)); } },
+        { label: t('경로 복사'), onClick: () => copy(name, t('경로 복사됨: {path}', { path: name })) },
+        { sep: true },
+        ...(w.prunable ? [{ label: t('없는 worktree 기록 정리 (git worktree prune)'), onClick: () => { exec(['worktree', 'prune'], t('worktree 기록 정리함')); } } as MenuItem] : []),
+        // 주 worktree 는 git 이 제거를 거부하고, 지금 연 폴더는 여기서 지울 수 없음. 폴더가 없어진 것은 기록 정리로
+        { label: t('worktree 제거…'), danger: true, disabled: w.main || w.cur || w.prunable, onClick: drop },
       ];
     } else if (kind === 'tag') {
       // tag 이름은 늘 refs/tags/<이름> 으로 넘김: branch 와 이름이 같거나 '-' 로 시작해도 다른 ref 나 옵션으로 읽히지 않게
@@ -927,6 +959,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       onSwitch={doSwitch}
       onTrack={(r) => setDlg({ k: 'branch', tab: 'new', from: r, name: r.slice(r.indexOf('/') + 1) })}
       onMenu={onBranchMenu}
+      onWorktree={openRepo}
       simple={simple}
     />
   );
@@ -1164,6 +1197,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       )}
       {repo && dlg?.k === 'ignore' && <IgnoreDialog repo={repo} exec={exec} done={done} onClose={closeDlg} />}
       {repo && dlg?.k === 'settings' && <RepoSettingsDialog repo={repo} exec={exec} known={[...authors.byRepo.values()]} onAuthor={reloadAuthors} onClose={closeDlg} />}
+      {repo && dlg?.k === 'worktree' && (
+        <WorktreeDialog repo={repo} branch={dlg.branch} onClose={closeDlg} onDone={(p) => { closeDlg(); setStatus(t('worktree 만듦: {path}', { path: p })); openRepo(p); }} />
+      )}
       {repo && dlg?.k === 'rename' && (
         <PromptDialog
           title={t('branch 이름 변경')}

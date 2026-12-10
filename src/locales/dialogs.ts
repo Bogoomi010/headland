@@ -225,6 +225,9 @@ export default {
     '경로가 Windows 의 길이 제한(260자)을 넘습니다. 저장소를 더 짧은 경로로 옮기거나, 터미널에서 git config --global core.longpaths true 를 실행하세요.': 'A path is longer than the Windows limit (260 characters). Move the repository to a shorter path, or run git config --global core.longpaths true in a terminal.',
     '다른 프로그램이 파일을 쓰고 있어 바꾸지 못했습니다. 그 파일을 연 프로그램(편집기, 실행 중인 빌드 등)을 닫은 뒤 다시 하세요.': 'Another program is using a file, so it could not be changed. Close the program that has it open (an editor, a running build) and try again.',
     '원격 주소에서 저장소를 찾지 못했습니다. 저장소 설정의 원격 주소가 맞는지, 그 저장소를 볼 권한이 있는지 확인하세요.': 'No repository was found at the remote address. Check the remote address in the repository settings and that you have access to that repository.',
+    '새 worktree': 'New worktree',
+    'worktree 만들기': 'Create worktree',
+    '이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.': 'Checks this branch out into a separate folder. Your work in the current folder stays as it is, and you can work on this branch in that folder.',
   },
   ja: {
     '취소': 'キャンセル',
@@ -441,6 +444,9 @@ export default {
     '경로가 Windows 의 길이 제한(260자)을 넘습니다. 저장소를 더 짧은 경로로 옮기거나, 터미널에서 git config --global core.longpaths true 를 실행하세요.': 'パスが Windows の長さ制限 (260 文字) を超えています。リポジトリをより短いパスに移すか、ターミナルで git config --global core.longpaths true を実行してください。',
     '다른 프로그램이 파일을 쓰고 있어 바꾸지 못했습니다. 그 파일을 연 프로그램(편집기, 실행 중인 빌드 등)을 닫은 뒤 다시 하세요.': '別のプログラムがファイルを使用中のため変更できませんでした。そのファイルを開いているプログラム (エディター、実行中のビルドなど) を閉じてからやり直してください。',
     '원격 주소에서 저장소를 찾지 못했습니다. 저장소 설정의 원격 주소가 맞는지, 그 저장소를 볼 권한이 있는지 확인하세요.': 'リモートのアドレスにリポジトリが見つかりませんでした。リポジトリ設定のリモートアドレスが正しいか、そのリポジトリを見る権限があるか確認してください。',
+    '새 worktree': '新しい worktree',
+    'worktree 만들기': 'worktree を作成',
+    '이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.': 'この branch を別のフォルダーに checkout しておきます。今のフォルダーの作業はそのままに、そのフォルダーでこの branch を作業できます。',
   },
   zh: {
     '취소': '取消',
@@ -657,5 +663,8 @@ export default {
     '경로가 Windows 의 길이 제한(260자)을 넘습니다. 저장소를 더 짧은 경로로 옮기거나, 터미널에서 git config --global core.longpaths true 를 실행하세요.': '路径超过了 Windows 的长度限制 (260 个字符)。请把仓库移到更短的路径，或在终端中执行 git config --global core.longpaths true。',
     '다른 프로그램이 파일을 쓰고 있어 바꾸지 못했습니다. 그 파일을 연 프로그램(편집기, 실행 중인 빌드 등)을 닫은 뒤 다시 하세요.': '其他程序正在使用文件，因此无法更改。请关闭打开该文件的程序 (编辑器、正在运行的构建等) 后重试。',
     '원격 주소에서 저장소를 찾지 못했습니다. 저장소 설정의 원격 주소가 맞는지, 그 저장소를 볼 권한이 있는지 확인하세요.': '在远程地址上找不到仓库。请确认仓库设置中的远程地址是否正确，以及是否有权访问该仓库。',
+    '새 worktree': '新建 worktree',
+    'worktree 만들기': '创建 worktree',
+    '이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.': '将此 branch checkout 到另一个文件夹。当前文件夹的工作保持不变，可以在那个文件夹中处理此 branch。',
   },
 } satisfies LocalePart;

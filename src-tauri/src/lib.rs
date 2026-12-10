@@ -21,7 +21,7 @@ use std::os::windows::process::CommandExt;
 const ALLOWED: &[&str] = &[
     "status", "diff", "log", "show", "branch", "tag", "switch", "checkout", "add", "restore",
     "reset", "commit", "fetch", "pull", "push", "merge", "cherry-pick", "revert", "stash", "rev-parse",
-    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame",
+    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame", "worktree",
 ];
 
 /// 지정한 파일에만 쓰는 `<명령> <옵션> -- <경로...>` 형태만 허용.
@@ -42,6 +42,18 @@ fn validate_remote(args: &[String]) -> Result<(), String> {
         ["remote", "add" | "set-url", name, url] if name_ok(name) => validate_clone_url(url),
         ["remote", "remove", name] if name_ok(name) => Ok(()),
         _ => Err("허용되지 않은 remote 사용".into()),
+    }
+}
+
+/// worktree: 목록(`list --porcelain`), `add <폴더> <branch>`, `remove [--force] <폴더>`, `prune` 만 허용.
+fn validate_worktree(args: &[String]) -> Result<(), String> {
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    let ok = |s: &str| !s.is_empty() && !s.starts_with('-');
+    match a.as_slice() {
+        ["worktree", "list", "--porcelain"] | ["worktree", "prune"] => Ok(()),
+        ["worktree", "add", path, branch] if ok(path) && ok(branch) => Ok(()),
+        ["worktree", "remove", path] | ["worktree", "remove", "--force", path] if ok(path) => Ok(()),
+        _ => Err("허용되지 않은 worktree 사용".into()),
     }
 }
 
@@ -76,6 +88,7 @@ fn validate(args: &[String]) -> Result<(), String> {
         "clean" => validate_files_only(args, "-f"),
         "rebase" => validate_rebase(args),
         "rm" => validate_files_only(args, "--cached"),
+        "worktree" => validate_worktree(args),
         _ => Ok(()),
     }
 }
@@ -1348,6 +1361,13 @@ mod tests {
         assert!(v("rebase -ri main").is_err());
         assert!(v("rebase --interactive main").is_err());
         assert!(v("rebase -x ls main").is_err());
+        assert!(v("worktree list --porcelain").is_ok());
+        assert!(v("worktree add C:/w/x feat/x").is_ok());
+        assert!(v("worktree remove --force C:/w/x").is_ok());
+        assert!(v("worktree prune").is_ok());
+        assert!(v("worktree add -f C:/w/x main").is_err());
+        assert!(v("worktree add --detach C:/w/x").is_err());
+        assert!(v("worktree move a b").is_err());
         assert!(v("rm --cached -- a.txt").is_ok());
         assert!(v("rm -- a.txt").is_err());
         assert!(v("rm -r --cached -- dir").is_err());
