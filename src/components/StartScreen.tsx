@@ -91,6 +91,7 @@ export default function StartScreen({ recent, report, onOpen, onRemoveRecent, wi
             </label>
             <code className="my-3 block rounded-chip bg-canvas px-2.5 py-2 font-mono text-small break-all text-gray">{dest ? `→ ${dest}` : t('→ (주소, 저장 위치, 폴더 이름 입력 필요)')}</code>
             <Button variant="primary" disabled={busy || !url.trim() || !dest} onClick={clone}>{busy ? t('clone 중…') : t('clone')}</Button>
+            {busy && <Button className="ml-2" onClick={() => { invoke('net_cancel').catch(() => {}); }}>{t('취소')}</Button>}
             {busy && <div className="mt-2 text-small text-gray">{t('clone 중… 저장소 크기에 따라 시간이 걸립니다')}</div>}
           </div>
         )}

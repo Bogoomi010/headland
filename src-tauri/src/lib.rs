@@ -627,6 +627,40 @@ fn finish(mut cmd: Command) -> Result<String, String> {
     done(cmd.output().map_err(|e| format!("git 실행 실패: {e}"))?)
 }
 
+/// 지금 도는 네트워크 명령(fetch, pull, push, clone)의 git 프로세스 번호와, 취소했는지.
+// ponytail: 자리는 하나. 메인 창의 fetch 와 저장소 열기 창의 clone 이 겹치면 나중에 시작한 쪽만 취소됨. 필요해지면 호출마다 번호를 줄 것
+static NET: Mutex<(Option<u32>, bool)> = Mutex::new((None, false));
+/// 취소로 끝난 네트워크 명령의 오류 문장. 화면(App.tsx 의 setStatus)이 이 문장을 보고 오류 창 대신 상태줄에 알림
+const CANCELED: &str = "취소했습니다";
+
+/// 네트워크 명령 실행: 서버가 답하지 않아 멈춰 있을 때 취소(net_cancel)할 수 있게 프로세스 번호를 적어 둠
+fn finish_net(mut cmd: Command) -> Result<String, String> {
+    let run = |e: std::io::Error| format!("git 실행 실패: {e}");
+    let child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
+    *NET.lock().unwrap() = (Some(child.id()), false);
+    let out = child.wait_with_output();
+    if std::mem::replace(&mut *NET.lock().unwrap(), (None, false)).1 {
+        return Err(CANCELED.into());
+    }
+    done(out.map_err(run)?)
+}
+
+/// 도는 네트워크 명령을 끝냄. git 만 끝내면 자식(ssh, git-remote-https)이 남아 연결을 붙들고 있으므로 딸린 프로세스까지 끝냄(taskkill /T).
+// ponytail: 강제 종료라 git 이 잠금 파일을 치우지 못할 수 있음. fetch, push, clone 은 받다 만 임시 파일만 남고(gc 가 치움),
+// pull 은 받은 뒤 합치는 짧은 순간에 끊으면 .git/index.lock 이 남을 수 있음(git 이 그 파일을 지우라고 알려 줌). 문제가 되면 자식만 끝내 git 이 스스로 정리하게 할 것
+#[tauri::command(async)]
+fn net_cancel() {
+    let mut n = NET.lock().unwrap();
+    if let Some(pid) = n.0 {
+        n.1 = true;
+        let mut k = Command::new("taskkill");
+        k.args(["/T", "/F", "/PID", &pid.to_string()]).stdout(Stdio::null()).stderr(Stdio::null());
+        #[cfg(windows)]
+        k.creation_flags(0x08000000);
+        let _ = k.status();
+    }
+}
+
 /// 화면이 부른 git 실행. `--` 뒤 경로가 많아 명령줄 한도(Windows 약 32000자)를 넘을 호출은 경로를 stdin 으로 넘김 (clean 은 stdin 을 받지 않아 나눠 실행).
 fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     let run = |e: std::io::Error| format!("git 실행 실패: {e}");
@@ -639,6 +673,9 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     if let Some(m) = args.iter().position(|a| a == "-m").filter(|&m| args[0] == "commit" && args.get(m + 1).is_some_and(|v| v.len() > 20000)) {
         let rest = args[..m].iter().chain(&args[m + 2..]);
         return piped(git_in(repo, rest).args(["-F", "-"]), args[m + 1].as_bytes());
+    }
+    if matches!(args[0].as_str(), "fetch" | "pull" | "push") {
+        return finish_net(git_in(repo, args));
     }
     let Some(dd) = args.iter().position(|a| a == "--") else {
         return finish(git_in(repo, args));
@@ -777,7 +814,15 @@ async fn git_clone(url: String, dest: String) -> Result<String, String> {
         }
         let mut cmd = git_command();
         cmd.args(["clone", "--progress", "--", url.trim()]).arg(&dest);
-        finish(cmd)?;
+        let r = finish_net(cmd);
+        if r.as_ref().is_err_and(|e| e == CANCELED) {
+            // 취소: 받다 만 폴더를 지움 (위에서 없거나 비어 있음을 확인한 폴더라 clone 이 쓴 것뿐). 끝난 프로세스가 파일을 놓을 때까지 잠깐 기다렸다가 한 번 더
+            if std::fs::remove_dir_all(dp).is_err() {
+                std::thread::sleep(Duration::from_millis(500));
+                let _ = std::fs::remove_dir_all(dp);
+            }
+        }
+        r?;
         Ok(normalize_path(&dest))
     })
     .await
@@ -1301,7 +1346,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, net_cancel, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

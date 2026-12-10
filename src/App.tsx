@@ -107,6 +107,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [errDlg, setErrDlg] = useState<{ title: string; body: string } | null>(null);
   const setStatus = useCallback((text: string, err = false) => {
     clearTimeout(statusTimer.current);
+    // 취소한 네트워크 명령(Rust 의 CANCELED): 오류가 아니므로 창을 띄우지 않고 상태줄에 알림
+    if (err && /(^|: )취소했습니다$/.test(text.trim())) { err = false; text = tx('취소했습니다'); } // i18n-ok: Rust 문장과 견줌
     if (err) {
       text = tx(text); // Rust 쪽 '<제목>: <내용>' 문장은 통째로 옮겨야 제목도 현재 언어가 됨
       const m = /^([^\n:：]{1,60})[:：]\s*([\s\S]*)$/.exec(text);
@@ -1303,6 +1305,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <div key={net ? 'net' : toast!.n} role="status" className="fx-toast fixed right-4 bottom-9 z-20 flex max-w-96 items-center gap-2 rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">
           {net ? <span className="fx-spin text-brand" /> : <span className="font-bold text-success">✓</span>}
           <span className="truncate">{(net ?? toast!).text}</span>
+          {/* 서버가 답하지 않아 멈춰 있을 때 앱을 끄지 않고 그만두게 함 */}
+          {net && <button type="button" onClick={() => { invoke('net_cancel').catch(() => {}); }} className="flex-none rounded-btn px-1.5 py-0.5 text-small text-gray transition-colors hover:bg-fill hover:text-ink">{t('취소')}</button>}
         </div>
       )}
       {errDlg && <ErrorDialog title={errDlg.title} body={errDlg.body} onClose={closeErr} onSshKey={(h) => { closeErr(); setSshDlg(h); }} />}
