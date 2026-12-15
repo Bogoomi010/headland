@@ -1,5 +1,5 @@
 // 시험용 VM 에서 도는 Bonsai 의 웹뷰에 CDP 로 붙어 인자를 차례로 처리 (호스트에서 돌림).
-// 사용: CDP_HOST=<게스트 IP>:9223 node cdp.mjs '<JS 식>' 'shot:<png>' 'move:x,y' 'key:F5' ...
+// 사용: CDP_HOST=<게스트 IP>:9223 node cdp.mjs '<JS 식>' 'shot:<png>' 'move:x,y' 'key:F5' 'size:400,760' ...
 // 기본은 메인 창. CDP_WIN=ghost 처럼 주면 그 창(?win=ghost).
 import { writeFileSync } from 'node:fs';
 const host = process.env.CDP_HOST;
@@ -19,6 +19,11 @@ for (const arg of process.argv.slice(2)) {
     const [x, y] = arg.slice(5).split(',').map(Number);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     console.log('moved ' + x + ',' + y);
+  } else if (arg.startsWith('size:')) {
+    // size:400,760 처럼 화면 크기를 흉내 냄 (좁은 창 확인용. 이 실행이 끝나면 풀림)
+    const [width, height] = arg.slice(5).split(',').map(Number);
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    console.log('size ' + width + ',' + height);
   } else if (arg.startsWith('key:')) {
     // key:F5 처럼 키 이름 하나 (가상 키 코드는 F1~F12 만 계산)
     const key = arg.slice(4);

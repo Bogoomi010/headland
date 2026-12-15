@@ -61,6 +61,10 @@ export default {
     '변경 내용이 그사이 바뀌었습니다. 다시 고른 뒤 실행하세요.': 'The changes were modified in the meantime. Pick again and retry.',
     '변경 구간 머리를 읽지 못했습니다': 'Could not read the hunk header',
     '취소했습니다': 'Canceled',
+    'commit 을 찾지 못했습니다: {rev}': 'Commit not found: {rev}',
+    'merge commit 과 첫 commit 은 옮길 수 없습니다': 'Merge commits and root commits cannot be ported',
+    'git 2.40 이상이 필요합니다': 'Git 2.40 or later is required',
+    'commit 정보를 읽지 못했습니다': 'Could not read the commit details',
   },
   ja: {
     '설정 폴더를 찾지 못했습니다': '設定フォルダーが見つかりません',
@@ -121,6 +125,10 @@ export default {
     '변경 내용이 그사이 바뀌었습니다. 다시 고른 뒤 실행하세요.': '変更内容がその間に変わりました。選び直してから実行してください。',
     '변경 구간 머리를 읽지 못했습니다': '変更区間のヘッダーを読み取れませんでした',
     '취소했습니다': 'キャンセルしました',
+    'commit 을 찾지 못했습니다: {rev}': 'commit が見つかりません: {rev}',
+    'merge commit 과 첫 commit 은 옮길 수 없습니다': 'merge commit と最初の commit は移せません',
+    'git 2.40 이상이 필요합니다': 'git 2.40 以上が必要です',
+    'commit 정보를 읽지 못했습니다': 'commit の情報を読めませんでした',
   },
   zh: {
     '설정 폴더를 찾지 못했습니다': '找不到设置文件夹',
@@ -181,5 +189,9 @@ export default {
     '변경 내용이 그사이 바뀌었습니다. 다시 고른 뒤 실행하세요.': '更改内容在此期间已变化。请重新选择后再执行。',
     '변경 구간 머리를 읽지 못했습니다': '无法读取更改区段的标头',
     '취소했습니다': '已取消',
+    'commit 을 찾지 못했습니다: {rev}': '找不到 commit: {rev}',
+    'merge commit 과 첫 commit 은 옮길 수 없습니다': '无法移植 merge commit 和首个 commit',
+    'git 2.40 이상이 필요합니다': '需要 git 2.40 或更高版本',
+    'commit 정보를 읽지 못했습니다': '无法读取 commit 信息',
   },
 } satisfies LocalePart;

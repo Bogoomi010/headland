@@ -196,6 +196,7 @@ export default {
     '해결한 결과가 현재 내용과 같아 새 commit 없이 마쳤습니다.': 'The resolved result is the same as the current content, so it finished without a new commit.',
     '이 commit의 변경은 이미 되돌려져 있어 되돌릴 것이 없습니다.': "This commit's changes are already undone, so there is nothing to revert.",
     '충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.': '{n} conflicted file(s) could not be discarded (conflicts on files that are not in the last commit). Choose a side under Resolve conflict in the file menu, or cancel the stopped operation.',
+    'branch checkout': 'Checkout branch',
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
@@ -391,6 +392,7 @@ export default {
     '해결한 결과가 현재 내용과 같아 새 commit 없이 마쳤습니다.': '解決した結果が現在の内容と同じため、新しい commit なしで終わりました。',
     '이 commit의 변경은 이미 되돌려져 있어 되돌릴 것이 없습니다.': 'この commit の変更はすでに取り消されているため、元に戻すものがありません。',
     '충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.': '衝突ファイル {n} 個は破棄できませんでした (最後の commit にないファイルの衝突)。ファイルメニューの衝突の解決で選ぶか、止まっている作業を取り消してください。',
+    'branch checkout': 'branch を checkout',
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
@@ -586,5 +588,6 @@ export default {
     '해결한 결과가 현재 내용과 같아 새 commit 없이 마쳤습니다.': '解决后的结果与当前内容相同，因此未创建新 commit 即已完成。',
     '이 commit의 변경은 이미 되돌려져 있어 되돌릴 것이 없습니다.': '此 commit 的更改已被还原，没有可还原的内容。',
     '충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.': '有 {n} 个冲突文件未能丢弃（最后一次 commit 中不存在的文件的冲突）。请在文件菜单的解决冲突中选择，或取消已停止的操作。',
+    'branch checkout': 'checkout branch',
   },
 } satisfies LocalePart;

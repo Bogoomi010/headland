@@ -18,7 +18,30 @@ function Get-Wmi { Get-CimInstance -Namespace root\virtualization\v2 -ClassName 
 # 게스트에게 직접 물음: 호스트가 아는 주소(Get-VMNetworkAdapter)는 켠 직후 한동안 비어 있음
 function Get-Ip {
     $s = Get-Sess
-    Invoke-Command -Session $s { (Get-NetIPAddress -AddressFamily IPv4 | Where-Object IPAddress -notlike '127.*' | Where-Object IPAddress -notlike '169.254.*' | Select-Object -First 1).IPAddress }
+    # 호스트의 Default Switch 와 같은 대역의 주소를 먼저 (Join-HostNet 이 넣은 주소)
+    $near = (Get-HostNet) -replace '\d+$', ''
+    Invoke-Command -Session $s -ArgumentList $near { param($near) (Get-NetIPAddress -AddressFamily IPv4 | Where-Object IPAddress -notlike '127.*' | Where-Object IPAddress -notlike '169.254.*' | Sort-Object { -not $_.IPAddress.StartsWith($near) } | Select-Object -First 1).IPAddress }
+    Remove-PSSession $s
+}
+
+# 호스트 쪽 Default Switch 의 주소
+function Get-HostNet { (Get-NetIPAddress -InterfaceAlias 'vEthernet (Default Switch)' -AddressFamily IPv4).IPAddress }
+# 게스트를 호스트와 같은 대역에 둠. 검사점은 켜진 채 찍은 것이라 게스트가 그때의 주소를 들고 있는데, 호스트를 다시 켜면 Default Switch 의 대역이 바뀌어
+# 그 주소로는 호스트에서 닿지 않고(CDP 연결 실패), 게이트웨이와 DNS 도 없는 곳을 가리켜 게스트의 프로세스들이 응답을 기다리느라 수십 초씩 멈춤.
+# 주소를 다시 받게 해도(ipconfig /renew) 응답이 없으므로, 호스트 대역의 주소와 호스트를 게이트웨이, DNS 로 직접 넣음 (Default Switch 는 늘 /20)
+function Join-HostNet {
+    $h = Get-HostNet
+    $p = $h -split '\.'
+    $mine = ($p[0..2] -join '.') + '.' + (([int]$p[3] + 77) % 250 + 2)
+    $s = Get-Sess
+    Invoke-Command -Session $s -ArgumentList $h, $mine {
+        param($h, $mine)
+        $near = $h -replace '\d+$', ''
+        if (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress.StartsWith($near) }) { return }
+        $if = (Get-NetAdapter | Where-Object Status -eq 'Up' | Select-Object -First 1).Name
+        netsh interface ipv4 set address "$if" static $mine 255.255.240.0 $h | Out-Null
+        netsh interface ipv4 set dnsservers "$if" static $h primary validate=no | Out-Null
+    }
     Remove-PSSession $s
 }
 
@@ -50,6 +73,7 @@ switch ($Cmd) {
             Add-MpPreference -ExclusionPath 'C:\ga', 'C:\Program Files\Git' -ErrorAction SilentlyContinue
         }
         Remove-PSSession $s
+        Join-HostNet
         Get-Ip
     }
     'down' { Stop-VM $Name -TurnOff -Force }

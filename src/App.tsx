@@ -35,6 +35,9 @@ import StashSheet from './components/StashSheet';
 import StartScreen from './components/StartScreen';
 import BlameModal from './components/BlameModal';
 import CompareModal from './components/CompareModal';
+import SpreadDialog from './components/SpreadDialog';
+import BranchTableDialog from './components/BranchTableDialog';
+import FileSpreadModal from './components/FileSpreadModal';
 import ConflictModal from './components/ConflictModal';
 import PushDialog from './components/PushDialog';
 import ReflogDialog from './components/ReflogDialog';
@@ -567,12 +570,20 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   }, [git, refresh, setStatus]);
   const done = useCallback(async (m: string) => { await refresh(); if (m) setStatus(m); }, [refresh, setStatus]);
 
-  type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' } | { k: 'reflog' } | { k: 'worktree'; branch: string };
+  type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' } | { k: 'reflog' } | { k: 'worktree'; branch: string } | { k: 'spread'; hash: string } | { k: 'table'; base: string };
   const [dlg, setDlg] = useState<Dlg | null>(null);
   const closeDlg = useCallback(() => setDlg(null), []);
+  const spreadCommit = dlg?.k === 'spread' ? commits.find((c) => c.hash === dlg.hash) : undefined;
+  // ref 전체 이름을 화면에 쓸 짧은 이름으로. 짧은 이름이 다른 것(tag, 이름이 같은 로컬과 원격 branch)을 가리킬 수 있으면 그대로 둠
+  const refName = (ref: string) => {
+    const m = /^refs\/(heads|remotes)\/(.+)$/.exec(ref);
+    if (!m || tags.includes(m[2])) return ref;
+    return m[1] === 'heads' ? (rail.remote.includes(m[2]) ? ref : m[2]) : rail.local.some((l) => l.name === m[2]) ? ref : m[2];
+  };
   const [blame, setBlame] = useState<{ file: string; rev: string } | null>(null); // rev '' = 작업 폴더의 지금 내용
   const [conflictFile, setConflictFile] = useState<string | null>(null); // 충돌 해결 창 (구간별로 고르기)
   const [cmp, setCmp] = useState<{ base: string; target: string } | null>(null); // 비교 창. target '' = 작업 폴더
+  const [fileSpread, setFileSpread] = useState<string | null>(null); // 파일의 branch 별 보기 창
   const onAction = (a: TopAction) => {
     if (a === 'explorer' || a === 'terminal') {
       invoke(a === 'explorer' ? 'open_folder' : 'open_terminal', { path: repo }).catch((e) => setStatus(String(e), true));
@@ -782,6 +793,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ...resolveMenu(f),
       { sep: true },
       { label: t('이 파일 기록 보기'), onClick: () => { setSheet(null); search.onMode('file'); search.onQ(f); } },
+      { label: t('branch 별로 보기…'), disabled: e.untracked, onClick: () => setFileSpread(f) },
       { label: 'blame', disabled: e.untracked || e.code === 'A' || e.code === 'D', onClick: () => setBlame({ file: f, rev: '' }) },
     ];
     setMenu({ x: ev.clientX, y: ev.clientY, items });
@@ -816,6 +828,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, onClick: () => setDlg({ k: 'merge', src: name }) },
         { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: isCur || !branch, onClick: () => doRebase(ref) },
         { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: curRef, target: ref }) },
+        { label: t('{name} 기준 branch 비교표…', { name }), onClick: () => setDlg({ k: 'table', base: `refs/heads/${name}` }) },
         { sep: true },
         { ...fetchItem(r?.remote ?? rail.names[0] ?? 'origin'), disabled: !rail.names.length }, // 등록된 원격이 없으면 받아 올 곳이 없음
         { label: up ? t('pull {upstream} (추적됨)', { upstream: up }) : t('pull (추적 중인 원격 없음)'), disabled: !up || !isCur, onClick: doPull },
@@ -885,6 +898,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, onClick: () => setDlg({ k: 'merge', src: name }) },
         { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: !branch, onClick: () => doRebase(name) },
         { label: t('현재 branch와 {name} 비교', { name }), onClick: () => setCmp({ base: curRef, target: name }) },
+        { label: t('{name} 기준 branch 비교표…', { name }), onClick: () => setDlg({ k: 'table', base: `refs/remotes/${name}` }) },
         { sep: true },
         fetchItem(rn),
         { sep: true },
@@ -993,7 +1007,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       if (ask(t('현재 branch({branch})를 commit {hash} (으)로 reset할까요?\n이 commit 뒤의 commit은 branch에서 빠지고, 그 변경은 파일에 남습니다. 이미 push한 commit이면 원격과 어긋납니다.', { branch, hash: h }), `git reset --${mode} ${h}`)) exec(['reset', `--${mode}`, hash], t('{hash} (으)로 reset 완료', { hash: h }));
     };
     setMenu({ x: ev.clientX, y: ev.clientY, items: [
-      ...heads.map((n): MenuItem => ({ label: t('checkout {name}', { name: n }), onClick: () => doSwitch(n) })),
+      // 이 commit 에 로컬 branch 가 많으면 메뉴가 화면을 넘치므로 하위 메뉴로 묶음
+      ...(heads.length > 5
+        ? [{ label: t('branch checkout'), sub: heads.map((n): MenuItem => ({ label: n, onClick: () => doSwitch(n) })) } as MenuItem]
+        : heads.map((n): MenuItem => ({ label: t('checkout {name}', { name: n }), onClick: () => doSwitch(n) }))),
       { label: t('이 commit을 checkout (HEAD 분리)'), disabled: here && !branch, onClick: async () => { if (ask(t('branch 가 아니라 commit {hash} 을(를) checkout할까요? HEAD 가 분리됩니다.', { hash: h }), `git switch --detach ${h}`) && await orphanOk(hash)) exec(['switch', '--detach', hash], t('{name} checkout', { name: h })); } },
       { label: t('현재 branch로 이 commit을 merge…'), disabled: here || !branch, onClick: () => { if (ask(t('commit {hash} 을(를) 현재 branch({branch})로 merge할까요?', { hash: h, branch }), `git merge ${h}`)) runOrAbort('merge', [hash]); } },
       { label: t('현재 branch를 이 commit 위로 rebase…'), disabled: here || !branch, onClick: () => doRebase(h) },
@@ -1007,6 +1024,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ] },
       { label: t('이 commit을 revert…'), disabled: c.parents.length > 1, onClick: () => { if (ask(t('commit {hash} 의 변경을 되돌리는 새 commit을 만들까요?', { hash: h }), `git revert --no-edit ${h}`)) runOrAbort('revert', ['--no-edit', hash]); } },
       { label: t('이 commit을 cherry-pick'), disabled: here || c.parents.length > 1, onClick: () => { if (ask(t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h }), `git cherry-pick ${h}`)) runOrAbort('cherry-pick', [hash]); } },
+      { sep: true },
+      { label: t('이 변경이 든 branch…'), onClick: () => setDlg({ k: 'spread', hash }) },
       { sep: true },
       // 목록은 새 것이 위: 아래쪽(옛) commit 을 이전, 위쪽 commit 을 이후로 놓음
       { label: t('선택한 commit과 비교'), disabled: !selected || selected.hash === hash, onClick: () => { const [a, b] = [selected!.hash, hash].sort((x, y) => commits.findIndex((k) => k.hash === y) - commits.findIndex((k) => k.hash === x)); setCmp({ base: a, target: b }); } },
@@ -1283,6 +1302,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
               onFileMenu={(ev, file) => setMenu({ x: ev.clientX, y: ev.clientY, items: [
                 { label: 'blame', onClick: () => setBlame({ file, rev: selected.hash }) },
                 { label: t('이 파일 기록 보기'), onClick: () => { search.onMode('file'); search.onQ(file); } },
+                { label: t('branch 별로 보기…'), onClick: () => setFileSpread(file) },
                 { label: t('이 commit의 내용으로 파일 되돌리기…'), onClick: async () => {
                   const h = selected.hash.slice(0, 10);
                   if (!confirm(t("작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}", { path: file, hash: h }))) return;
@@ -1356,6 +1376,17 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onDone={() => { const f = conflictFile; setConflictFile(null); exec(['add', '--', f], t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) })); }} />
       )}
       {repo && cmp && <CompareModal key={`${cmp.base}:${cmp.target}`} git={git} base={cmp.base} target={cmp.target} onClose={() => setCmp(null)} />}
+      {repo && fileSpread !== null && <FileSpreadModal key={fileSpread} git={git} file={fileSpread} branch={branch} locals={rail.local} remotes={rail.remote} onClose={() => setFileSpread(null)} />}
+      {repo && dlg?.k === 'spread' && spreadCommit && (
+        <SpreadDialog key={dlg.hash} repo={repo} git={git} commit={spreadCommit} branch={branch} locals={rail.local} remotes={rail.remote} onClose={closeDlg}
+          onMoved={() => { refresh({ auto: true }); }}
+          onShow={(hash) => { closeDlg(); select(hash, true); }} />
+      )}
+      {/* 줄을 눌러 연 비교 창이 떠 있는 동안은 그리지 않음 (가운데 창이 비교 창 위에 놓임). 고른 기준은 dlg 에 두어 비교 창을 닫으면 그대로 돌아옴 */}
+      {repo && dlg?.k === 'table' && !cmp && (
+        <BranchTableDialog repo={repo} base={dlg.base} branch={branch} locals={rail.local} remotes={rail.remote} onClose={closeDlg} onBase={(base) => setDlg({ k: 'table', base })}
+          onCompare={(a, b) => setCmp({ base: refName(a), target: refName(b) })} />
+      )}
       {repo && dlg?.k === 'reflog' && (
         <ReflogDialog git={git} loaded={(h) => commits.some((c) => c.hash === h)} onClose={closeDlg}
           onBranch={(hash) => setDlg({ k: 'branch', tab: 'new', at: hash })}

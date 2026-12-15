@@ -68,12 +68,14 @@ export default function ContextMenu({ x, y, items, onClose }: { x: number; y: nu
     document.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('blur', onClose);
-    document.addEventListener('scroll', onClose, true);
+    // 긴 하위 메뉴 안에서 굴리는 것은 닫지 않음
+    const onScroll = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    document.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('blur', onClose);
-      document.removeEventListener('scroll', onClose, true);
+      document.removeEventListener('scroll', onScroll, true);
     };
   }, [onClose]);
   return (
