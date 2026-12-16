@@ -147,11 +147,13 @@ const Tiles = memo(function Tiles({ data, busy, dim, find }: { data: Data; busy:
     </g>
   ); });
 });
-// 섬 하나의 바탕 땅과 칸 (Tiles, 가라앉는 섬). 칸의 진하기, 점선은 위의 설명대로
+// 섬 하나의 절벽, 바탕 땅, 칸 (Tiles, 가라앉는 섬). 절벽 = 바탕 땅을 조금 아래로 내린 어두운 그림자 (바다 위로 솟은 땅처럼). 칸의 진하기, 점선은 위의 설명대로
 function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, fresh?: Map<string, number>, busy?: Props['busy']) {
   const base = 'color-mix(in srgb, var(--c) 16%, var(--color-canvas))';
+  const cliff = `color-mix(in srgb, ${base} 82%, #000)`;
   return (
     <>
+      <path d={hexPath(cells, 1)} transform={`translate(0 ${S * 0.3})`} fill={cliff} stroke={cliff} strokeWidth={S * 0.5} strokeLinejoin="round" />
       <g fill={base} stroke={base} strokeWidth={S * 0.5} strokeLinejoin="round">
         {isl.commits.map((h, k) => {
           const [x, y] = xy(cells[k]);
