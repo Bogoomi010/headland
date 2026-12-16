@@ -179,6 +179,12 @@ place(bigger, seedAt).cells.slice(1).forEach((c, i) => assert.deepEqual(c, was[i
   const big = [{ ...crowd[0], commits: [...crowd[0].commits, ...Array.from({ length: 120 }, (_, k) => 'g' + k)] }, ...crowd.slice(1)];
   const c2 = place(big, at(crowd, c1)).cells;
   assert.deepEqual(place(big, at(big, c2)).cells, c2, '아무것도 바뀌지 않았는데 섬이 옮김');
+  // 섬에 commit 이 하나 늘어 새 칸이 이웃 쪽으로 나도 그 섬과 이웃 모두 제자리, 있던 칸도 그대로
+  for (let j = 1; j < crowd.length; j++) {
+    const one = crowd.map((x, i) => (i === j ? { ...x, commits: [...x.commits, 'y'] } : x)), c3 = place(one, at(crowd, c1)).cells;
+    c3.forEach((c, i) => assert.deepEqual(c[0], c1[i][0], `${crowd[j].name} 에 commit 이 늘어 ${crowd[i].name} 이 옮김`));
+    assert.deepEqual(c3[j].slice(0, -1), c1[j], `${crowd[j].name} 의 칸이 옮김`);
+  }
 }
 // origin/x 를 따라가는 로컬 x 를 만들어도 섬의 자리, 모양이 그대로
 const as = (name: string, local: boolean) => place([many[0], { ...many[1], name, local }]).cells[1];

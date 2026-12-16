@@ -354,12 +354,21 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
   // 지난번 씨앗 칸(kept)에 섬이 제 모양 그대로 들어가면 거기서 먼저 자람: 다른 섬이 생기거나 없어지거나 커져도 섬들이 다시 놓이지 않게.
   // 부모 섬이 자리를 옮기거나 새로 생겨도(뒤처진 branch 를 checkout 해 그 섬의 아래쪽 기록을 넘겨받음) 제자리 (다리만 늘어남).
   // 나머지(새 섬, 자리를 잃은 섬)는 그 뒤에 순서대로 새로 찾음
-  const later: number[] = [];
+  const later: number[] = [], bent: [number, Cell][] = [];
   for (let i = 1; i < islands.length; i++) {
     const seed = kept?.(islands[i]), got = seed ? fits(i, seed, look(i)) : null;
     if (got) cells[i] = got;
+    else if (seed) bent.push([i, seed]);
     else later.push(i);
   }
+  // 제 모양이 이웃에 닿게 된 섬(commit 이 늘어 바닷가 칸이 이웃 쪽으로 남): 제자리에서 이웃을 피해 자람. 점수가 commit 수와 상관없어 있던 칸은 그대로, 새 칸만 다른 바닷가로.
+  // ponytail: 제 모양에서 벗어난 칸이 1/4 을 넘으면(이웃이 자라 섬 자리를 덮음) 새 자리로. 문턱은 눈대중
+  for (const [i, seed] of bent) {
+    const f = look(i), own = new Map(owner), free = new Set(solo(i, seed, f).map(cellKey)), got = room(seed) ? grow(i, seed, f.n, f.shape, f.bay, own) : [];
+    if (got.length === f.n && got.filter((c) => !free.has(cellKey(c))).length <= Math.max(2, f.n / 4)) { cells[i] = got; for (const c of got) owner.set(cellKey(c), i); }
+    else later.push(i);
+  }
+  later.sort((a, b) => a - b); // 부모 섬이 먼저 (fit 은 부모 섬의 칸을 봄)
   for (const i of later) {
     const f = fit(i)!, { n, shape, bay, pc, len, ang0, need } = f;
     // 갈라진 방향 둘레의 다섯 방향 중 빈 자리가 가장 가까운 쪽 (그 방향에 다른 땅이 있어 멀리 밀려나지 않게)
