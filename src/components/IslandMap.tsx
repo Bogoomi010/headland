@@ -50,10 +50,10 @@ const keepMain = (repo: string, name: string) => {
 // 그 seed 를 네 번째 값으로 기억 (다시 켜도 그대로)
 type SeedList = [string, [string, number, number, string?][]][];
 const seedsAll = (): SeedList => { try { const v = JSON.parse(lsGet('ga.map.seeds') ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
-const keptSeeds = (repo: string, islands: Island[], old: Island[]) => {
+const keptSeeds = (repo: string, islands: Island[], ren: Map<Island, Island>) => {
   const got = seedsAll().find(([p]) => p === repo.toLowerCase())?.[1];
   const rows = (Array.isArray(got) ? got : []).filter((e) => typeof e?.[1] === 'number' && typeof e[2] === 'number');
-  const m = new Map(rows.map(([k, q, r]) => [k, [q, r] as Cell])), seeds = new Map(rows.map(([k, , , s]) => [k, s])), ren = renamed(islands, old);
+  const m = new Map(rows.map(([k, q, r]) => [k, [q, r] as Cell])), seeds = new Map(rows.map(([k, , , s]) => [k, s]));
   for (const x of islands) { const o = ren.get(x), s = seeds.get(x.name + x.local); x.seed = o ? seedOf(o) : typeof s === 'string' ? s : undefined; }
   const names = islands.map(seedOf), twin = new Set(names.filter((s, i) => names.indexOf(s) !== i));
   return (x: Island) => m.get(x.name + x.local) ?? (twin.has(seedOf(x)) ? undefined : m.get(seedOf(x) + '~'));
@@ -734,7 +734,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       const { names, fresh: born } = freshTiles(islands, seen.current, ANIM), intro = !seen.current, out = pushed(list, commits);
       seen.current = names;
       // 섬은 지난번 자리에 (keptSeeds). 본섬이 커져 그 자리가 좁아지면 새 자리를 찾음: 바뀐 섬은 옛 자리에서 미끄러져 옴
-      const map = place(islands, keptSeeds(repo, islands, last.current?.islands ?? [])), at = new Map<string, [number, number]>(), moved = new Map<number, [number, number]>();
+      const ren = renamed(islands, last.current?.islands ?? []), map = place(islands, keptSeeds(repo, islands, ren)), at = new Map<string, [number, number]>(), moved = new Map<number, [number, number]>();
       keepSeeds(repo, islands, map.cells);
       islands.forEach((x, i) => {
         const n = xy(map.cells[i][0]) as [number, number], o = seenAt.current.get(x.name + x.local);
@@ -777,6 +777,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       }) : [];
       const near = reached(list, commits, true) ?? new Set<string>(), far = islands.map((x) => !x.local && x.commits.some((h) => !near.has(h)));
       last.current = { commits, islands, flags, ...map, where, out, near, far, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
+      for (const [x, o] of ren) setSel((s) => (s === o.name ? x.name : s)); // 고른 섬의 이름을 바꿔도 계속 고름
       setData(last.current);
     });
     return () => { off = true; };
