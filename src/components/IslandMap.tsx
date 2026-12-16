@@ -989,6 +989,12 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   onKey.current = (e) => {
     if (!mapKey()) return;
     const step = STEP[e.key];
+    // 섬만 고르고 commit 은 고르지 않았으면 기록 줄의 맨 위(가장 새것, End 면 가장 옛것)부터
+    if (step !== undefined && !spot && island && !drag && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      jump(island.commits[step === -Infinity ? 0 : island.commits.length - 1]);
+      return;
+    }
     if (step !== undefined && spot && !drag && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
       const isl = islands[spot[0]], k = Math.min(isl.commits.length - 1, Math.max(0, spot[1] + step));
       // 섬의 가장 오래된 commit 에서 더 옛것 쪽이면 갈라진 칸(첫 부모)으로 넘어감 (기록을 따라 섬을 건너감)
