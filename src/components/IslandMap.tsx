@@ -55,6 +55,7 @@ type Data = {
   fly: Map<string, [number, number]>; // 다른 섬에서 온 칸 → 옛 자리에서 오는 거리 (flights)
   gen: number; // 몇 번째로 읽은 자료인지 (자리가 바뀐 섬의 그림을 새로 만드는 key)
   gone: { key: string; isl: Island; cells: Cell[]; out: Set<string> | null }[]; // 지난번에 있다가 없어진 섬 (branch 를 지우거나 merge 로 본섬에 들어감): 옛 모습 그대로 옛 자리에서 가라앉음
+  unpinned: { key: string; x: number; y: number; i: number }[]; // 지난번에 있다가 없어진 깃발: 그 commit 이 아직 있으면 그 칸(섬 i 와 같이 미끄러짐), 없으면 옛 자리에서 오므라듦
 };
 // 처음 열 때 섬 위의 표시(이름표, 다리, merge 선, 현재 테두리, HEAD)는 섬들이 떠오른 뒤에 스며듦 (fx-fade 를 늦춤. 다음에 다시 그릴 때 늦춤만 빠져 움직임이 다시 돌지 않음)
 const LATE = { animationDelay: '500ms', animationFillMode: 'backwards' } as const;
@@ -711,7 +712,13 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       seenSpot.current = spots;
       const old = last.current;
       const gone = old ? old.islands.flatMap((x, i) => (at.has(x.name + x.local) ? [] : [{ key: x.name + x.local, isl: x, cells: old.cells[i], out: old.out }])) : [];
-      last.current = { commits, islands, flags, ...map, where, out, same: twins(commits), fresh, intro, moved, fly, gen: ++gen.current, gone };
+      const pins = new Set(flags.map((f) => f.name + f.local));
+      const unpinned = old ? old.flags.flatMap((f) => {
+        if (pins.has(f.name + f.local)) return [];
+        const w = where.get(old.islands[f.island].commits[f.index]), [x, y] = xy(w ? map.cells[w[0]][w[1]] : old.cells[f.island][f.index]);
+        return [{ key: f.name + f.local, x, y, i: w ? w[0] : -1 }];
+      }) : [];
+      last.current = { commits, islands, flags, ...map, where, out, same: twins(commits), fresh, intro, moved, fly, gen: ++gen.current, gone, unpinned };
       setData(last.current);
     });
     return () => { off = true; };
@@ -825,7 +832,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     <div className="px-3.5 py-2.5">
       <div className="pb-1 text-small font-semibold text-gray">{title}</div>
       {list.map((h) => (
-        <div key={h} role="button" tabIndex={0} onClick={() => jump(h)} onKeyDown={(e) => { if (e.key === 'Enter') jump(h); }}
+        <div key={h} role="button" tabIndex={0} onClick={() => { ring.current?.(null); jump(h); }} onKeyDown={(e) => { if (e.key === 'Enter') jump(h); }}
+          onMouseEnter={() => ring.current?.(h)} onMouseLeave={() => ring.current?.(null)}
           className="flex cursor-pointer gap-2 rounded-btn py-0.5 font-mono text-small hover:bg-fill">
           <span className="text-silver">{h.slice(0, 8)}</span>
           <span className="truncate text-tag">{islands[where.get(h)![0]].name}</span>
@@ -992,7 +1000,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
 
         <div ref={box} className="relative min-w-0 flex-1 p-3" onContextMenu={onContext}>
           {islands.length ? (
-            <svg ref={zoom.ref} viewBox={zoom.viewBox} onWheel={(e) => { showCard(null); zoom.onWheel(e); }} className={`block size-full select-none ${zoom.cursor}`} preserveAspectRatio="xMidYMid meet"
+            <svg ref={zoom.ref} viewBox={zoom.viewBox} onWheel={(e) => { showCard(null); zoom.onWheel(e); }} className={`block size-full select-none ${drag ? 'cursor-grabbing [&_*]:cursor-grabbing' : zoom.cursor}`} preserveAspectRatio="xMidYMid meet"
               onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onLostPointerCapture={zoom.panUp} onPointerLeave={onLeave}
               onClick={onClick} onDoubleClick={onDouble} {...zoom.noMiddle}>
               <Shallows shape={shape} data={data} />
@@ -1049,7 +1057,15 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 )}
               </g>
               <g pointerEvents="none">
-                {/* 다른 branch 가 가리키는 칸의 흰 점: 새로 생기면 박히듯 나타나고(처음 열 때는 섬이 떠오른 뒤), branch 가 옮기면 미끄러짐 */}
+                {/* 다른 branch 가 가리키는 칸의 흰 점: 새로 생기면 박히듯 나타나고(처음 열 때는 섬이 떠오른 뒤), branch 가 옮기면 미끄러지고, 없어지면 오므라듦 */}
+                {data.unpinned.map((f) => {
+                  const g = glideOf(data, f.i);
+                  return (
+                    <g key={f.key + data.gen} className={g.cls} style={g.vars}>
+                      <circle cx={f.x} cy={f.y} r={dot(3.5)} fill="var(--color-surface)" stroke="var(--color-ink)" strokeWidth={u(1.3)} className="fx-unpin" />
+                    </g>
+                  );
+                })}
                 {flags.map((f) => {
                   const [x, y] = xy(cells[f.island][f.index]);
                   return <circle key={f.name + f.local} cx={x} cy={y} r={dot(3.5)} fill="var(--color-surface)" stroke="var(--color-ink)" strokeWidth={u(1.3)} className="fx-move fx-pin"
