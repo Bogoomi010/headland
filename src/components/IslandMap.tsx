@@ -970,11 +970,13 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     else if (e.detail === 1) clearT.current = window.setTimeout(() => { setSel(null); setPick(null); }, 250);
   };
   // double click: 다른 branch 의 섬이면 그 branch 로 checkout (원격에만 있는 섬은 같은 이름의 로컬 branch 만들기. branch 지도의 double click 과 같음),
-  // 현재 branch 의 섬이면 그 섬에 맞춰 확대, 바다면 지도 전체로
+  // 현재 branch 의 섬이면 그 섬에 맞춰 확대, 바다면 지도 전체로. 첫 click 이 연 칸의 commit 패널은 닫음 (그 칸을 보려던 것이 아님)
   const onDouble = (e: MouseEvent) => {
     const p = at(e), l = labelAt(e), i = p ? p[0] : l;
     window.clearTimeout(clearT.current);
     if (i < 0) { zoom.fitAll(); return; }
+    setPick(null);
+    if (list.current) list.current.scrollTop = 0; // 첫 click 이 그 줄까지 내린 기록 줄도 섬을 고른 처음처럼 맨 위로
     if (i !== curI) { onSwitch(islands[i].name, islands[i].local); return; }
     const b = shape.land[i];
     zoom.frame(b.l, b.top, b.r, b.bot, S * 5);
