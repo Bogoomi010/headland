@@ -28,6 +28,7 @@ const corner = (x: number, y: number, deg: number) => [x + S * Math.cos((deg * M
 const num = (n: number) => n.toLocaleString();
 const ZOOM_MAX = 8; // 가장 크게: 지도 전체의 8배
 const ZOOM_OUT = 3; // 가장 작게: 지도 전체의 3분의 1
+const MIN_W = S * 50, MIN_H = S * 40; // 지도 전체 범위의 가장 작은 크기 (칸 반지름의 50배, 40배)
 // 섬 색: branch 이름에서만 고른 레인 색. 히스토리의 레인과 상관없어 checkout 해도 바뀌지 않음 (이웃 섬이 같은 색일 수 있음)
 const colorOf = (name: string) => laneVar(Math.abs(hashOf(name)) % 100);
 const MAX = 3000; // ponytail: 모든 branch 를 합쳐 최근 3000 commit 만 읽음. 더 오래된 commit 은 섬에서 빠짐
@@ -133,8 +134,9 @@ function shapes({ islands, cells, commits, where }: Data) {
     const a = at(from), b = at(to);
     return { from, to, fi: a.i, ti: b.i, a: a.p, b: b.p };
   });
-  const pad = S * 4;
-  const box = (islands.length ? [x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2] : [0, 0, 1, 1]) as Box;
+  // 전체 범위: 섬들 둘레에 pad. 작은 저장소도 칸이 화면 가득 커지지 않게 가로 MIN_W, 세로 MIN_H 보다 작으면 섬들을 가운데 두고 넓힘
+  const pad = S * 4, w = Math.max(x1 - x0 + pad * 2, MIN_W), h = Math.max(y1 - y0 + pad * 2, MIN_H);
+  const box = (islands.length ? [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h] : [0, 0, 1, 1]) as Box;
   return { land, merges, pts, box };
 }
 
