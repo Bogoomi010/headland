@@ -55,6 +55,7 @@ type Data = {
   moved: Map<number, [number, number]>; // 지난번과 자리가 바뀐 섬 → 옛 자리 - 새 자리 (지도 좌표)
   fly: Map<string, [number, number]>; // 다른 섬에서 온 칸, 다시 쓴 commit 의 칸 → 옛 자리에서 오는 거리 (flights)
   kept: Set<string>; // 지금 지도에 있는 commit 과, 다시 써서 새 칸이 이어받은 옛 commit (가라앉는 섬에서 그리지 않음)
+  novel: Set<string>; // 이번에 처음 생긴 commit (방금 push 된 것, 다시 써서 이어받은 것은 빼고): 그 merge 선이 그려짐
   gen: number; // 몇 번째로 읽은 자료인지 (자리가 바뀐 섬의 그림을 새로 만드는 key)
   // 지난번에 있다가 없어진 섬 (branch 를 지우거나 merge 로 본섬에 들어감): 옛 모습 그대로 옛 자리에서 가라앉음 (지도에 아직 있는 칸은 빼고).
   // bare = 섬은 남고 칸만 빠짐 (reset, amend): 빠진 칸만 가라앉음
@@ -726,6 +727,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       for (const h of born.keys()) if (!still(h)) fresh.set(h, fresh.size);
       for (const h of pushedNow(seenOut.current, out)) if (!fresh.has(h) && fresh.size < ANIM) fresh.set(h, fresh.size);
       seenOut.current = out;
+      const novel = new Set([...born.keys()].filter((h) => !from.has(h))); // 이번에 처음 생긴 commit (push, 이어받은 칸은 빼고)
       const came = new Map([...fresh.keys()].map((h) => [h, spots.get(h)!]));
       const fly = flights(came, from, shift, ANIM);
       seenSpot.current = spots;
@@ -740,7 +742,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         const w = where.get(old.islands[f.island].commits[f.index]), [x, y] = xy(w ? map.cells[w[0]][w[1]] : old.cells[f.island][f.index]);
         return [{ key: f.name + f.local, x, y, i: w ? w[0] : -1 }];
       }) : [];
-      last.current = { commits, islands, flags, ...map, where, out, same: twins(commits), fresh, intro, moved, fly, kept, gen: ++gen.current, gone, unpinned };
+      last.current = { commits, islands, flags, ...map, where, out, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
       setData(last.current);
     });
     return () => { off = true; };
@@ -1058,7 +1060,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 <g stroke="var(--color-ink)" strokeWidth={u(1.5)} className="fx-fade" style={data.intro ? LATE : undefined}>
                   {/* 방금 생긴 merge commit 의 선: 들어온 commit 에서 merge commit 쪽으로 그려지고 끝점이 박힘 */}
                   {merges.map((m) => {
-                    const born = data.fresh.has(m.to) && !data.fly.has(m.to);
+                    const born = data.novel.has(m.to);
                     return (
                       <g key={m.from + m.to} opacity={m.strong ? 0.75 : 0.14}>
                         <path d={arc(m.a, m.b)} pathLength={born ? 1 : undefined} className={born ? 'fx-path fx-draw' : 'fx-path'} />
