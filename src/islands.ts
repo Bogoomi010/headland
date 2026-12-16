@@ -213,10 +213,10 @@ export function shapeOf(name: string): (theta: number) => number {
  * 그리지 않은 commit 처럼 보임). 점수는 섬의 commit 수와 상관없어서 commit 이 늘어도 있던 칸은 그대로.
  * 새 섬의 씨앗은 부모 섬의 씨앗에서 갈라진 칸을 지나는 방향(이름으로 조금 흔듦)으로, 갈라진 칸 바로 바깥에서 출발해
  * 그 섬이 들어갈 만큼 둘레가 빈 자리까지 바다 쪽으로 옮김. 섬끼리는 늘 바다 한 칸을 띄움. 부모가 없는 섬은 첫 섬 둘레에.
- * 다 못 자라면 더 먼 바다에서 다시. 반환 cells[i][k] = 섬 i 의 k 번째 commit 이 놓인 칸
+ * 다 못 자라면 더 먼 바다에서 다시. kept = 섬마다 지난번 씨앗 칸 (있으면 그 자리 먼저). 반환 cells[i][k] = 섬 i 의 k 번째 commit 이 놓인 칸 (cells[i][0] = 씨앗)
  * ponytail: 칸마다 후보를 전부 훑음. commit 이 수만 개면 후보를 힙으로 관리
  */
-export function place(islands: Island[]): { cells: Cell[][]; owner: Map<string, number> } {
+export function place(islands: Island[], kept?: (isl: Island) => Cell | undefined): { cells: Cell[][]; owner: Map<string, number> } {
   const owner = new Map<string, number>();
   const cells: Cell[][] = [];
   const grow = (i: number, seed: Cell, n: number, shape: (th: number) => number, bay: (x: number, y: number) => number) => {
@@ -258,18 +258,35 @@ export function place(islands: Island[]): { cells: Cell[][]; owner: Map<string, 
     for (let q = -rad; q <= rad; q++) for (let r = -rad; r <= rad; r++) if (Math.abs(q + r) <= rad && owner.has(cellKey([c[0] + q, c[1] + r]))) return false;
     return true;
   };
-  islands.forEach((isl, i) => {
-    const n = isl.commits.length, shape = shapeOf(seedOf(isl)), bay = noiseOf(hashOf(seedOf(isl)));
-    if (i === 0) { cells.push(grow(0, [0, 0], n, shape, bay)); return; }
-    const p = cells[Math.max(isl.parent, 0)], pc = xy(p[0]), pf = xy(p[Math.min(isl.fork, p.length - 1)]);
+  // 섬 i 의 모양과 부모 쪽 방향(ang0), 둘레가 비어야 할 반지름(need). 부모 섬이 아직 놓이지 않았으면 null
+  const fit = (i: number) => {
+    const isl = islands[i], n = isl.commits.length, nh = hashOf(seedOf(isl)), shape = shapeOf(seedOf(isl)), bay = noiseOf(nh);
+    const p = cells[Math.max(isl.parent, 0)];
+    if (!p) return null;
+    const pc = xy(p[0]), pf = xy(p[Math.min(isl.fork, p.length - 1)]);
     const len = isl.parent < 0 ? 0 : Math.hypot(pf[0] - pc[0], pf[1] - pc[1]);
-    const nh = hashOf(seedOf(isl));
     const ang0 = len < 2 ? i * 2.4 : Math.atan2(pf[1] - pc[1], pf[0] - pc[0]) + (jitter([nh & 255, nh >> 8 & 255]) - 0.5) * 0.5;
     // 섬이 부모 쪽으로 뻗는 길이(칸): 넓이가 n 칸이 되는 크기 s 에 부모 쪽 방향의 반지름 배율을 곱함. 둘레가 이만큼 비어야 부모에 붙지 않음
     let area = 0;
     for (let k = 0; k < 64; k++) area += shape((k / 64) * 2 * Math.PI) ** 2;
     const s = Math.sqrt((SQ * n) / (area * (Math.PI / 32))), back = 1 + (shape(ang0 + Math.PI) - 1) * Math.min(1, s / RAMP);
-    const need = Math.min(8, Math.max(2, Math.round(s * back * 0.7) + 2));
+    return { n, shape, bay, pc, len, ang0, need: Math.min(8, Math.max(2, Math.round(s * back * 0.7) + 2)) };
+  };
+  if (islands.length) cells[0] = grow(0, [0, 0], islands[0].commits.length, shapeOf(seedOf(islands[0])), noiseOf(hashOf(seedOf(islands[0]))));
+  // 지난번 씨앗 칸(kept)이 아직 넉넉히 비어 있으면 거기서 먼저 자람: 다른 섬이 생기거나 없어지거나 커져도 섬들이 다시 놓이지 않게.
+  // 부모 섬이 먼저 놓여 있어야 함 (부모가 자리를 옮기면 따라감). 나머지(새 섬, 자리를 잃은 섬)는 그 뒤에 순서대로 새로 찾음
+  const later: number[] = [];
+  for (let i = 1; i < islands.length; i++) {
+    const seed = kept?.(islands[i]), f = seed && fit(i);
+    if (seed && f && clear(seed, f.need)) {
+      const got = grow(i, seed, f.n, f.shape, f.bay);
+      if (got.length === f.n) { cells[i] = got; continue; }
+      for (const c of got) owner.delete(cellKey(c));
+    }
+    later.push(i);
+  }
+  for (const i of later) {
+    const { n, shape, bay, pc, len, ang0, need } = fit(i)!;
     // 갈라진 방향 둘레의 다섯 방향 중 빈 자리가 가장 가까운 쪽 (그 방향에 다른 땅이 있어 멀리 밀려나지 않게)
     const spot = (a: number, d: number) => toHex(pc[0] + Math.cos(a) * d, pc[1] + Math.sin(a) * d);
     const reach = (a: number) => { let d = len + SQ; for (let k = 0; k < 200 && !clear(spot(a, d), need); k++) d += SQ; return d; };
@@ -278,10 +295,10 @@ export function place(islands: Island[]): { cells: Cell[][]; owner: Map<string, 
       const seed = spot(ang, d);
       if (!clear(seed, steps > 200 ? 2 : need) && steps < 400) continue;
       const got = grow(i, seed, n, shape, bay);
-      if (got.length === n || ++tries > 60 || steps >= 400) { cells.push(got); break; }
+      if (got.length === n || ++tries > 60 || steps >= 400) { cells[i] = got; break; }
       for (const c of got) owner.delete(cellKey(c));
     }
-  });
+  }
   return { cells, owner };
 }
 

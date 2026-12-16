@@ -44,6 +44,22 @@ const keepMain = (repo: string, name: string) => {
   if (last?.[0] === k && last[1] === name) return;
   lsSet('ga.map.main', JSON.stringify([...all.filter(([p]) => p !== k), [k, name]].slice(-MAINS)));
 };
+// 섬 자리 기억: ga.map.seeds 에 [저장소 경로(소문자), [열쇠, q, r][]] 목록 (최근에 쓴 MAINS 개). 앱을 다시 켜도 섬들이 그 씨앗 칸에 (place 의 kept).
+// 열쇠 = 이름 + 로컬 여부, 그리고 seedOf + '~': 원격에만 있던 branch 를 따라가는 로컬 branch 를 만들거나 로컬 branch 를 지워 원격 섬이 되어도
+// 그 자리를 이어받음 (둘 다 섬이면 '~' 는 쓰지 않음)
+type SeedList = [string, [string, number, number][]][];
+const seedsAll = (): SeedList => { try { const v = JSON.parse(lsGet('ga.map.seeds') ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const keptSeeds = (repo: string, islands: Island[]) => {
+  const got = seedsAll().find(([p]) => p === repo.toLowerCase())?.[1];
+  const m = new Map((Array.isArray(got) ? got : []).filter((e) => typeof e?.[1] === 'number' && typeof e[2] === 'number').map(([k, q, r]) => [k, [q, r] as Cell]));
+  const names = islands.map(seedOf), twin = new Set(names.filter((s, i) => names.indexOf(s) !== i));
+  return (x: Island) => m.get(x.name + x.local) ?? (twin.has(seedOf(x)) ? undefined : m.get(seedOf(x) + '~'));
+};
+const keepSeeds = (repo: string, islands: Island[], cells: Cell[][]) => {
+  const k = repo.toLowerCase(), m = new Map<string, Cell>();
+  for (const local of [false, true]) islands.forEach((x, i) => { if (x.local === local) m.set(seedOf(x) + '~', cells[i][0]).set(x.name + x.local, cells[i][0]); });
+  lsSet('ga.map.seeds', JSON.stringify([...seedsAll().filter(([p]) => p !== k), [k, [...m].map(([key, [q, r]]) => [key, q, r])]].slice(-MAINS)));
+};
 export type MapRef = { name: string; local: boolean; hash: string }; // 섬(branch)과 그 위의 commit 칸
 type Data = {
   commits: Map<string, ICommit>; islands: Island[]; flags: Flag[]; cells: Cell[][]; owner: Map<string, number>;
@@ -714,8 +730,9 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       const { islands, flags } = claim(list, commits, first);
       const { names, fresh: born } = freshTiles(islands, seen.current, ANIM), intro = !seen.current, out = pushed(list, commits);
       seen.current = names;
-      // 섬의 자리는 앞선 섬의 크기에 따라 바뀜 (본섬에 commit 하면 옆 섬이 밀려남): 바뀐 섬은 옛 자리에서 미끄러져 옴
-      const map = place(islands), at = new Map<string, [number, number]>(), moved = new Map<number, [number, number]>();
+      // 섬은 지난번 자리에 (keptSeeds). 본섬이 커져 그 자리가 좁아지면 새 자리를 찾음: 바뀐 섬은 옛 자리에서 미끄러져 옴
+      const map = place(islands, keptSeeds(repo, islands)), at = new Map<string, [number, number]>(), moved = new Map<number, [number, number]>();
+      keepSeeds(repo, islands, map.cells);
       islands.forEach((x, i) => {
         const n = xy(map.cells[i][0]) as [number, number], o = seenAt.current.get(x.name + x.local);
         at.set(x.name + x.local, n);

@@ -123,6 +123,17 @@ for (const name of ['main', 'feature/login', 'develop', 'fix/a', 'release/1.2'])
 }
 const shared = (a: string, b: string) => { const s = new Set(solo(a, 300).map((k) => k + '')); return solo(b, 300).filter((k) => s.has(k + '')).length / 300; };
 assert.ok(shared('main', 'feature/login') < 0.9 && shared('develop', 'fix/a') < 0.9, '이름이 달라도 모양이 같음');
+// 지난번 씨앗 칸을 주면 새 섬이 생기거나(앞 순서로 끼어도), 섬이 없어지거나, 본섬이 커져도 다른 섬은 제자리
+const base = [mk(300, -1, 0), mk(40, 0, 250), mk(12, 0, 10), mk(5, 1, 30), mk(7, -1, 0), mk(20, 0, 150)];
+const was = place(base).cells, wasOf = (x: Island) => was[base.findIndex((y) => y.name === x.name)];
+const seedAt = (x: Island) => wasOf(x)?.[0];
+const shift = (list: Island[], at: number, by: number) => list.map((x) => ({ ...x, parent: x.parent >= at ? x.parent + by : x.parent }));
+const added = [base[0], { ...mk(30, 0, 280), name: 'new' }, ...shift(base.slice(1), 1, 1)];
+place(added, seedAt).cells.forEach((c, i) => i !== 1 && assert.deepEqual(c, wasOf(added[i]), `새 섬 때문에 ${added[i].name} 이 옮김`));
+const removed = shift(base.filter((_, i) => i !== 2), 3, -1);
+place(removed, seedAt).cells.forEach((c, i) => assert.deepEqual(c, wasOf(removed[i]), `섬이 없어져 ${removed[i].name} 이 옮김`));
+const bigger = [{ ...base[0], commits: [...base[0].commits, 'x'] }, ...base.slice(1)];
+place(bigger, seedAt).cells.slice(1).forEach((c, i) => assert.deepEqual(c, was[i + 1], `본섬이 커져 ${base[i + 1].name} 이 옮김`));
 // origin/x 를 따라가는 로컬 x 를 만들어도 섬의 자리, 모양이 그대로
 const as = (name: string, local: boolean) => place([many[0], { ...many[1], name, local }]).cells[1];
 assert.deepEqual(as('origin/feature/x', false), as('feature/x', true));
