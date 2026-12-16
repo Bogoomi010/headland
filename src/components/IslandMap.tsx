@@ -368,7 +368,7 @@ const Shallows = memo(function Shallows({ shape, data }: { shape: Shape; data: D
 });
 
 // 왼쪽 기록 줄의 commit 목록 (새것이 위): 섬, 고른 commit 이 바뀔 때만 다시 그림 (지도가 미끄러지는 프레임마다 수천 줄을 다시 맞추지 않게)
-// 줄 우클릭은 그 commit 의 메뉴 (지도의 칸 우클릭, 히스토리의 줄 우클릭과 같음)
+// 줄 우클릭은 그 commit 의 메뉴 (지도의 칸 우클릭, 히스토리의 줄 우클릭과 같음). 방금 생긴 commit 의 줄은 스며듦
 const Rows = memo(function Rows({ data, i, pick, onPick, onMenu, ring, color }: {
   data: Data; i: number; pick: string | null; onPick: (h: string) => void; onMenu: (e: MouseEvent, h: string) => void; ring: Api<string | null>; color: (c: ICommit) => string;
 }) {
@@ -378,7 +378,7 @@ const Rows = memo(function Rows({ data, i, pick, onPick, onMenu, ring, color }: 
     return (
       <div key={h} data-h={h} role="button" tabIndex={0} onClick={() => onPick(h)} onKeyDown={(e) => { if (e.key === 'Enter') onPick(h); }} onContextMenu={(e) => onMenu(e, h)} style={ROW}
         onMouseEnter={() => ring.current?.(h)} onMouseLeave={() => ring.current?.(null)}
-        className={`relative cursor-pointer rounded-btn py-1.25 pr-2 pl-8.5 transition-colors ${pick === h ? 'bg-warn-subtle' : 'hover:bg-fill'}`}>
+        className={`relative cursor-pointer rounded-btn py-1.25 pr-2 pl-8.5 transition-colors ${pick === h ? 'bg-warn-subtle' : 'hover:bg-fill'} ${data.novel.has(h) ? 'fx-fade' : ''}`}>
         <i className="absolute inset-y-0 left-4 w-0.5 bg-line" />
         <i style={{ background: color(c) }} className="absolute top-2.5 left-3 box-content size-2 rounded-full border-2 border-surface" />
         <div title={c.subject} className="truncate text-caption text-ink">{c.subject}</div>
