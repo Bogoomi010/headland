@@ -190,6 +190,8 @@ assert.deepEqual(lay([one(0, 10, [0, 5])], [5], [], view, [{ x: 12, y: 7, i: 1 }
 // pref(지난번 자리)가 아직 맞으면 앞 후보가 비어 있어도 그 자리, 안 맞으면 처음 순서대로
 assert.deepEqual(lay([{ ...one(0, 10, [0, 5], [0, 20]), pref: 1 }], [5], [], view), [[0, 0, 20]]);
 assert.deepEqual(lay([{ ...one(0, 10, [0, 5], [0, 98]), pref: 1 }], [5], [], view), [[0, 0, 5]]);
+// 섬 땅 위(13번째 후보부터)는 지난번 자리여도 바닷가가 비면 바닷가로
+assert.deepEqual(lay([{ ...one(0, 10, ...Array.from({ length: 12 }, (): [number, number] => [0, 5]), [0, 20]), pref: 12 }], [5], [], view), [[0, 0, 5]]);
 assert.deepEqual(lay([one(200, 10, [50, 5]), one(40, 10, [50, 5])], [99, 1], [], view), [[1, 50, 5]]); // 범위 밖 섬은 자리를 막지 않음
 
 // first 는 다른 섬의 칸을 덮지 않는 자리를 먼저 찾고, 그런 자리가 없을 때만 덮음. first 가 아니면 못 씀
