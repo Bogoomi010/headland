@@ -65,7 +65,7 @@ const keptSeeds = (rows: SeedRow[], islands: Island[], ren: Map<Island, Island>)
 };
 const keepSeeds = (repo: string, islands: Island[], cells: Cell[][]) => {
   const k = repo.toLowerCase(), m = new Map<string, (number | string | null)[]>();
-  for (const local of [false, true]) islands.forEach((x, i) => { if (x.local === local) m.set(seedOf(x) + '~', cells[i][0]).set(x.name + x.local, [...cells[i][0], x.seed ?? null, x.commits[0]]); });
+  for (const local of [false, true]) islands.forEach((x, i) => { if (x.local === local) m.set(seedOf(x) + '~', [...cells[i][0], null, x.commits[0]]).set(x.name + x.local, [...cells[i][0], x.seed ?? null, x.commits[0]]); });
   lsSet('ga.map.seeds', JSON.stringify([...seedsAll().filter(([p]) => p !== k), [k, [...m].map(([key, v]) => [key, ...v])]].slice(-MAINS)));
 };
 export type MapRef = { name: string; local: boolean; hash: string }; // 섬(branch)과 그 위의 commit 칸
@@ -736,8 +736,13 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       const list = parseRefs(refs ?? ''), commits = parseCommits(log ?? '');
       const { first, keep } = mainOf(list, commits, defaultRef(refs ?? ''), branch, keptMain(repo));
       if (keep) keepMain(repo, keep);
+      // 섬의 뿌리 기억: 제 이름, 없으면 이번에 없어진 같은 끝의 섬(이름을 바꿈), 그다음 seedOf + '~' (로컬 짝을 만들거나 지움)
       const rows = seedRows(repo), roots = new Map(rows.flatMap((e) => (typeof e[4] === 'string' ? [[e[0], e[4]] as const] : [])));
-      const { islands, flags } = claimHere(list, commits, first, branch, (r) => roots.get(r.name + r.local));
+      const prev = last.current, now = new Set(list.map((r) => r.name + r.local)), had = new Set(prev ? [...prev.islands, ...prev.flags].map((x) => x.name + x.local) : []);
+      const lost = new Map((prev?.islands ?? []).filter((x) => !now.has(x.name + x.local)).map((x) => [x.commits[x.commits.length - 1], x.name + x.local]));
+      const rootOf = (r: { name: string; local: boolean; tip: string }) =>
+        roots.get(r.name + r.local) ?? (had.has(r.name + r.local) ? undefined : roots.get(lost.get(r.tip) ?? '')) ?? roots.get(seedOf(r) + '~');
+      const { islands, flags } = claimHere(list, commits, first, branch, rootOf);
       const { names, fresh: born } = freshTiles(islands, seen.current, ANIM), intro = !seen.current, out = pushed(list, commits);
       seen.current = names;
       // 섬은 지난번 자리에 (keptSeeds). 본섬이 커져 그 자리가 좁아지면 새 자리를 찾음: 바뀐 섬은 옛 자리에서 미끄러져 옴
