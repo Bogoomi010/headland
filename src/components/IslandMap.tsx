@@ -1071,11 +1071,11 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               <Ring data={data} api={ring} px={px} />
               <g fill="none" strokeLinecap="round" pointerEvents="none">
                 <g stroke="var(--color-ink)" strokeWidth={u(1.5)} className="fx-fade" style={data.intro ? LATE : undefined}>
-                  {/* 방금 생긴 merge commit 의 선: 들어온 commit 에서 merge commit 쪽으로 그려지고 끝점이 박힘 */}
+                  {/* 방금 생긴 merge commit 의 선: 들어온 commit 에서 merge commit 쪽으로 그려지고 끝점이 박힘. 고른 섬의 선이 아니어도 진하게 그려진 뒤 흐려짐 (fx-lit) */}
                   {merges.map((m) => {
                     const born = data.novel.has(m.to);
                     return (
-                      <g key={m.from + m.to} opacity={m.strong ? 0.75 : 0.14}>
+                      <g key={m.from + m.to} opacity={m.strong ? 0.75 : 0.14} className={born ? 'fx-lit' : undefined}>
                         <path d={arc(m.a, m.b)} pathLength={born ? 1 : undefined} className={born ? 'fx-path fx-draw' : 'fx-path'} />
                         <circle cx={m.b[0]} cy={m.b[1]} r={dot(2.5)} fill="var(--color-ink)" stroke="none" className={born ? 'fx-move fx-pin' : 'fx-move'} style={born ? { animationDelay: '600ms' } : undefined} />
                       </g>
