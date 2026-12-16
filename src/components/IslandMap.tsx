@@ -149,15 +149,25 @@ function shapes({ islands, cells, commits, where }: Data) {
 // 섬마다 바닷가(그 branch 의 최근 commit)일수록 branch 색이 진함 (tone: 날짜가 아니라 섬 안 순서). push 안 한 commit 은 테두리만 (나이와 상관없이 잘 보이는 진하기)
 // 끄는 중(dim = 끄는 섬)에는 놓을 수 없는 섬(끄는 섬 자신, 원격에만 있는 섬)이 흐려져 받을 수 있는 섬이 드러남.
 // 끄지 않을 때 find(브랜치 지도에서 찾는 글자)가 있으면 이름에 그 글자가 없는 섬이 흐려짐
+// 흐린 섬 아래에는 canvas 색 땅을 깔아 그 아래의 고른 섬 띠, 이름표 띠가 비쳐 섬이 칙칙해지지 않게
 const Tiles = memo(function Tiles({ data, busy, dim, find }: { data: Data; busy: Props['busy']; dim: number | null; find: string }) {
   const off = (isl: Island, i: number) => (dim !== null ? i === dim || !isl.local : !!find && !isl.name.toLowerCase().includes(find));
-  return data.islands.map((isl, i) => { const g = glideOf(data, i); return (
-    <g key={isl.name + isl.local + g.key} style={{ ['--c' as string]: colorOf(isl), animationDelay: data.intro ? `${Math.min(i * 60, 700)}ms` : undefined, ...g.vars }}
-      opacity={off(isl, i) ? (data.far[i] ? 0.18 : 0.3) : data.far[i] ? 0.45 : 1}
-      className={['fx-op', data.intro && 'fx-isle', !isl.local && (busy === 'fetch' || busy === 'pull') && 'fx-tide', g.cls].filter(Boolean).join(' ')}>
-      {land(isl, i, data.cells[i], data.out, { fresh: data.fresh, busy, fly: data.fly, gen: data.gen })}
-    </g>
-  ); });
+  return data.islands.map((isl, i) => {
+    const g = glideOf(data, i), o = off(isl, i) ? (data.far[i] ? 0.18 : 0.3) : data.far[i] ? 0.45 : 1, d = o < 1 ? hexPath(data.cells[i], 1) : '';
+    return (
+      <g key={isl.name + isl.local + g.key} style={{ ['--c' as string]: colorOf(isl), animationDelay: data.intro ? `${Math.min(i * 60, 700)}ms` : undefined, ...g.vars }}
+        className={[data.intro && 'fx-isle', g.cls].filter(Boolean).join(' ')}>
+        {d && (
+          <g fill="var(--color-canvas)" stroke="var(--color-canvas)" strokeWidth={S * 0.5} strokeLinejoin="round">
+            <path d={d} /><path d={d} transform={`translate(0 ${S * 0.3})`} />
+          </g>
+        )}
+        <g opacity={o} className={['fx-op', !isl.local && (busy === 'fetch' || busy === 'pull') && 'fx-tide'].filter(Boolean).join(' ')}>
+          {land(isl, i, data.cells[i], data.out, { fresh: data.fresh, busy, fly: data.fly, gen: data.gen })}
+        </g>
+      </g>
+    );
+  });
 });
 // 섬 하나의 절벽, 바탕 땅, 칸 (Tiles, 가라앉는 섬). 절벽 = 바탕 땅을 조금 아래로 내린 어두운 그림자 (바다 위로 솟은 땅처럼). 칸의 진하기, 점선은 위의 설명대로.
 // fly 에 있는 칸은 옛 자리에서 날아오고(fx-fly, 그 칸이 새로 생긴 것이면 순서대로 조금씩 늦게), 솟아오르지 않음.
