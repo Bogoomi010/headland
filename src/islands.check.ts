@@ -162,6 +162,12 @@ const removed = shift(base.filter((_, i) => i !== 2), 3, -1);
 place(removed, seedAt).cells.forEach((c, i) => assert.deepEqual(c, wasOf(removed[i]), `섬이 없어져 ${removed[i].name} 이 옮김`));
 const bigger = [{ ...base[0], commits: [...base[0].commits, 'x'] }, ...base.slice(1)];
 place(bigger, seedAt).cells.slice(1).forEach((c, i) => assert.deepEqual(c, was[i + 1], `본섬이 커져 ${base[i + 1].name} 이 옮김`));
+// 부모 섬이 새로 생겨도(뒤처진 branch 가 섬의 아래쪽 기록을 넘겨받음) 위쪽만 남은 섬은 지난번 자리에 그대로
+{
+  const a = [mk(300, -1, 0), { ...mk(40, 0, 250), name: 'c' }], ca = place(a).cells;
+  const b = [mk(300, -1, 0), { ...mk(12, 0, 250), name: 'p' }, { ...mk(28, 1, 11), name: 'c' }];
+  assert.deepEqual(place(b, (x) => (x.name === 'c' ? ca[1][0] : undefined)).cells[2][0], ca[1][0], '새 부모 섬을 따라 옮김');
+}
 // 섬이 빽빽해도: 본섬의 가장 오래된 commit 이 3000개 밖으로 빠져 갈라진 칸 순번이 밀려도 제자리,
 // 본섬이 크게 자라 몇 섬이 자리를 새로 찾은 뒤 그대로 다시 놓으면 모든 섬이 그대로
 {
