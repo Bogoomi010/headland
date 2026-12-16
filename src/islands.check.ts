@@ -123,6 +123,9 @@ for (const name of ['main', 'feature/login', 'develop', 'fix/a', 'release/1.2'])
 }
 const shared = (a: string, b: string) => { const s = new Set(solo(a, 300).map((k) => k + '')); return solo(b, 300).filter((k) => s.has(k + '')).length / 300; };
 assert.ok(shared('main', 'feature/login') < 0.9 && shared('develop', 'fix/a') < 0.9, '이름이 달라도 모양이 같음');
+// origin/x 를 따라가는 로컬 x 를 만들어도 섬의 자리, 모양이 그대로
+const as = (name: string, local: boolean) => place([many[0], { ...many[1], name, local }]).cells[1];
+assert.deepEqual(as('origin/feature/x', false), as('feature/x', true));
 // 새 섬은 부모 섬과 바다 한 칸 이상, 너무 멀지 않게 (갈라진 방향에 땅이 있으면 옆 방향으로)
 many.forEach((x, i) => {
   if (x.parent < 0) return;

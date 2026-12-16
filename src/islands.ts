@@ -166,6 +166,8 @@ const toHex = (x: number, y: number): Cell => {
 };
 
 export const hashOf = (s: string) => [...s].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7);
+/** 섬의 모양, 자리, 색을 정하는 이름: 원격 branch 는 remote 이름을 뺀 것 (origin/x 를 따라가는 로컬 x 를 만들거나 x 를 지워도 섬이 그대로) */
+export const seedOf = (isl: { name: string; local: boolean }) => (isl.local ? isl.name : isl.name.replace(/^[^/]+\//, ''));
 // 해시에서 뽑는 0..1 수열 (mulberry32)
 const rand = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -257,11 +259,11 @@ export function place(islands: Island[]): { cells: Cell[][]; owner: Map<string, 
     return true;
   };
   islands.forEach((isl, i) => {
-    const n = isl.commits.length, shape = shapeOf(isl.name), bay = noiseOf(hashOf(isl.name));
+    const n = isl.commits.length, shape = shapeOf(seedOf(isl)), bay = noiseOf(hashOf(seedOf(isl)));
     if (i === 0) { cells.push(grow(0, [0, 0], n, shape, bay)); return; }
     const p = cells[Math.max(isl.parent, 0)], pc = xy(p[0]), pf = xy(p[Math.min(isl.fork, p.length - 1)]);
     const len = isl.parent < 0 ? 0 : Math.hypot(pf[0] - pc[0], pf[1] - pc[1]);
-    const nh = hashOf(isl.name);
+    const nh = hashOf(seedOf(isl));
     const ang0 = len < 2 ? i * 2.4 : Math.atan2(pf[1] - pc[1], pf[0] - pc[0]) + (jitter([nh & 255, nh >> 8 & 255]) - 0.5) * 0.5;
     // 섬이 부모 쪽으로 뻗는 길이(칸): 넓이가 n 칸이 되는 크기 s 에 부모 쪽 방향의 반지름 배율을 곱함. 둘레가 이만큼 비어야 부모에 붙지 않음
     let area = 0;

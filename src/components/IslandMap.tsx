@@ -14,7 +14,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { flushSync } from 'react-dom';
 import { fmtDate, laneVar, lsGet, lsSet, type Git } from '../lib/git';
 import {
-  LOG_ARGS, REF_ARGS, claim, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, tileIndex, twins,
+  LOG_ARGS, REF_ARGS, claim, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, seedOf, tileIndex, twins,
   carry, into, seenOf, type Box, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
@@ -30,7 +30,7 @@ const ZOOM_MAX = 8; // 가장 크게: 지도 전체의 8배
 const ZOOM_OUT = 3; // 가장 작게: 지도 전체의 3분의 1
 const MIN_W = S * 50, MIN_H = S * 40; // 지도 전체 범위의 가장 작은 크기 (칸 반지름의 50배, 40배)
 // 섬 색: branch 이름에서만 고른 레인 색. 히스토리의 레인과 상관없어 checkout 해도 바뀌지 않음 (이웃 섬이 같은 색일 수 있음)
-const colorOf = (name: string) => laneVar(Math.abs(hashOf(name)) % 100);
+const colorOf = (isl: { name: string; local: boolean }) => laneVar(Math.abs(hashOf(seedOf(isl))) % 100);
 const MAX = 3000; // ponytail: 모든 branch 를 합쳐 최근 3000 commit 만 읽음. 더 오래된 commit 은 섬에서 빠짐
 const ANIM = 400; // ponytail: 한 번에 움직이는 칸 수의 한도. 넘으면 움직임 없이 그림
 // 본섬 기억 (원격 기본 branch 가 없는 저장소): ga.map.main 에 [저장소 경로(소문자), branch] 목록, 최근에 쓴 MAINS 개만.
@@ -152,7 +152,7 @@ function shapes({ islands, cells, commits, where }: Data) {
 const Tiles = memo(function Tiles({ data, busy, dim, find }: { data: Data; busy: Props['busy']; dim: number | null; find: string }) {
   const off = (isl: Island, i: number) => (dim !== null ? i === dim || !isl.local : !!find && !isl.name.toLowerCase().includes(find));
   return data.islands.map((isl, i) => { const g = glideOf(data, i); return (
-    <g key={isl.name + isl.local + g.key} style={{ ['--c' as string]: colorOf(isl.name), animationDelay: data.intro ? `${Math.min(i * 60, 700)}ms` : undefined, ...g.vars }}
+    <g key={isl.name + isl.local + g.key} style={{ ['--c' as string]: colorOf(isl), animationDelay: data.intro ? `${Math.min(i * 60, 700)}ms` : undefined, ...g.vars }}
       opacity={off(isl, i) ? (data.far[i] ? 0.18 : 0.3) : data.far[i] ? 0.45 : 1}
       className={['fx-op', data.intro && 'fx-isle', !isl.local && (busy === 'fetch' || busy === 'pull') && 'fx-tide', g.cls].filter(Boolean).join(' ')}>
       {land(isl, i, data.cells[i], data.out, { fresh: data.fresh, busy, fly: data.fly, gen: data.gen })}
@@ -328,7 +328,7 @@ function Card({ data, api }: { data: Data; api: Api<Hover> }) {
     <div data-card="" style={{ left: h.x, top: h.y, transform: `translate(${h.fx ? 'calc(-100% - 14px)' : '14px'}, ${h.fy ? 'calc(-100% - 10px)' : '18px'})` }}
       className="fx-fade pointer-events-none absolute z-10 w-max max-w-72 rounded-card border border-line bg-surface px-3 py-2 shadow-subtle">
       <div className="flex min-w-0 items-center gap-1.5 text-small font-semibold text-ink">
-        <i style={{ background: colorOf(isl.name) }} className="size-2 flex-none rounded-full" />
+        <i style={{ background: colorOf(isl) }} className="size-2 flex-none rounded-full" />
         <span className="truncate">{isl.name}</span>
       </div>
       {marks.length > 0 && <div className="truncate font-mono text-micro text-tag">{marks.join(', ')}</div>}
@@ -754,11 +754,15 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
 
   const shape = useMemo(() => (data ? shapes(data) : null), [data]);
   const hideCard = () => { window.clearTimeout(cardT.current); cardOn.current = false; card.current?.(null); };
-  // 다시 읽으면(자동 fetch 등) 칸 카드, 이름표 띠, 끌던 섬을 지움: 섬 번호, 칸 순번으로 기억해 다른 commit, 섬을 가리킬 수 있음 (끌던 섬이면 다른 branch 를 merge)
+  // 다시 읽으면(자동 fetch 등) 칸 카드, 이름표 띠, 끌던 섬을 지움: 섬 번호, 칸 순번으로 기억해 다른 commit, 섬을 가리킬 수 있음 (끌던 섬이면 다른 branch 를 merge).
+  // 없어진 섬, commit 의 선택도 지움 (남겨 두면 같은 이름이 다시 생길 때 패널이 저절로 열림)
   useEffect(() => {
     hideCard(); lit.current?.(-1);
     if (down.current) { down.current = null; skip.current = true; }
     setDrag(null);
+    if (!data) return;
+    setSel((s) => (s && data.islands.some((x) => x.name === s) ? s : null));
+    setPick((p) => (p && data.where.has(p) ? p : null));
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const zoom = useZoom(shape?.box ?? null);
   // 포인터는 그대로인데 지도가 움직이면(미끄러지는 카메라, 창 크기 바꾸기) 칸 카드가 옛 칸을 가리키므로 지움 (다음에 움직이면 다시 뜸)
@@ -1056,7 +1060,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               </g>
               <Outline shape={shape} api={lit} px={px} />
               {data.gone.map((g) => (
-                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl.name) }} opacity={g.far ? 0.45 : 1}>{land(g.isl, -1, g.cells, g.out, { hide: data.kept, bare: g.bare })}</g>
+                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl) }} opacity={g.far ? 0.45 : 1}>{land(g.isl, -1, g.cells, g.out, { hide: data.kept, bare: g.bare })}</g>
               ))}
               {/* 고른 섬(검정)과 끌어다 놓을 섬(보라)의 둘레 띠: 바탕 땅보다 조금 넓게 먼저 그림 */}
               {islands.map((_, i) => (i === aim || i === selI) && (
@@ -1127,13 +1131,13 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 <g pointerEvents="none" className={drop.ok ? 'fx-sink' : 'fx-return'}
                   style={{ ['--x' as string]: `${drop.x}px`, ['--y' as string]: `${drop.y}px`, ['--s' as string]: drop.s, ['--nx' as string]: `${-drop.ox}px`, ['--ny' as string]: `${-drop.oy}px` }}
                   onAnimationEnd={() => setDrop(null)}>
-                  <Ghost cells={cells[drop.i]} color={colorOf(islands[drop.i].name)} />
+                  <Ghost cells={cells[drop.i]} color={colorOf(islands[drop.i])} />
                 </g>
               )}
               {/* 끌기 표시: 섬의 반투명한 사본이 포인터를 따라가고, 그 옆에 branch 이름과 지금 놓으면 할 일 (받는 섬 위면 보라) */}
               {drag && (
                 <g pointerEvents="none" data-drag-ghost={islands[drag.i].name}>
-                  <g transform={`translate(${drag.x} ${drag.y}) scale(${shrink(drag.i)}) translate(${-drag.ox} ${-drag.oy})`}><Ghost cells={cells[drag.i]} color={colorOf(islands[drag.i].name)} /></g>
+                  <g transform={`translate(${drag.x} ${drag.y}) scale(${shrink(drag.i)}) translate(${-drag.ox} ${-drag.oy})`}><Ghost cells={cells[drag.i]} color={colorOf(islands[drag.i])} /></g>
                   <g stroke="var(--color-canvas)" strokeWidth={u(3)} paintOrder="stroke" textAnchor={flip ? 'end' : 'start'}>
                     <text x={drag.x + u(flip ? -14 : 14)} y={drag.y - u(10)} fontSize={u(LABEL)} fill="var(--color-ink)" className="font-semibold">{short(islands[drag.i].name)}</text>
                     <text data-hint="" x={drag.x + u(flip ? -14 : 14)} y={drag.y + u(6)} fontSize={u(LABEL - 1)} fill={aim >= 0 ? 'var(--color-brand-dark)' : 'var(--color-gray)'} className="font-medium">{hint}</text>
