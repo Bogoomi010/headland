@@ -70,6 +70,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [tags, setTags] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [rail, setRail] = useState<Rail>({ local: [], remote: [], worktrees: [], names: [] });
+  const [refStamp, setRefStamp] = useState(''); // 모든 branch 끝 commit. 섬 지도를 다시 읽을 때 (불러온 히스토리 밖 branch 가 움직여도)
   const [remotes, setRemotes] = useState<Set<string>>(() => new Set());
   const [commits, setCommits] = useState<Commit[]>([]);
   const [changes, setChanges] = useState<Changes | null>(null);
@@ -164,15 +165,17 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // 이름은 refs/heads/ 뒤 그대로 (refname:short 는 같은 이름의 tag 가 있으면 heads/v1 로 바뀌어 branch --show-current 와 어긋남)
     // upstream 은 원격 branch 일 때만 (로컬 branch 를 추적하는 설정은 pull, push 대상이 아님)
     const here = live.current.repo;
-    const raw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(upstream)%09%(upstream:track,nobracket)%09%(worktreepath)', 'refs/heads']);
+    const raw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(upstream)%09%(upstream:track,nobracket)%09%(worktreepath)%09%(objectname)', 'refs/heads']);
     const local = lines(raw).map((l) => {
       const [name, up = '', track = '', worktree = ''] = l.split('\t');
       const upstream = up.startsWith('refs/remotes/') ? up.slice('refs/remotes/'.length) : '';
       return { name, upstream, track: parseTrack(upstream ? track : ''), worktree };
     });
-    const remote = lines(await git(['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/remotes'])).filter((x) => !x.endsWith('/HEAD'));
+    const rraw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(objectname)', 'refs/remotes']);
+    const remote = lines(rraw).map((l) => l.split('\t')[0]).filter((x) => !x.endsWith('/HEAD'));
     if (live.current.repo !== here) return;
     setRemotes(new Set(remote));
+    setRefStamp(`${raw}\n${rraw}`);
     // worktree 목록. 실패(오래된 git 등)는 조용히 빈 목록
     const wt = await tryGit(here, ['worktree', 'list', '--porcelain']);
     const worktrees = (wt.ok ? parseWorktrees(wt.out) : []).map((w) => ({ ...w, cur: samePath(w.path, here) }));
@@ -451,9 +454,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
 
   // 불러온 commit 에 HEAD 표시가 있으면 그것(목록과 늘 맞음), 없으면 git 에 물은 값(HEAD 가 불러온 범위 밖)
   const headHash = useMemo(() => commits.find((c) => c.refs.includes('HEAD'))?.hash ?? head, [commits, head]);
-  // 섬 지도를 다시 읽을 때: 불러온 commit 에 붙은 ref 가 움직이면 바뀜
-  // ponytail: 히스토리 범위가 '현재 branch' 면 다른 branch 의 움직임은 못 봄. 필요해지면 for-each-ref 결과로 바꿈
-  const refStamp = useMemo(() => commits.filter((c) => c.refs.length).map((c) => c.hash + c.refs.join()).join(';'), [commits]);
   const changeN = useMemo(() => (changes ? new Set([...changes.staged, ...changes.unstaged].map((e) => e.file)).size : 0), [changes]);
   // 심플 화면: 커밋 안 한 변경을 HEAD 위의 가짜 커밋 한 줄로 그림 (레인 배치는 layout 이 그대로 처리)
   const viewCommits = useMemo<Commit[]>(() => (simple && changeN
