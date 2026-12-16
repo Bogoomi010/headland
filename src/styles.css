@@ -162,6 +162,16 @@
 }
 .fx-return { animation: fx-return 300ms cubic-bezier(0.4, 0, 0.6, 1) forwards; }
 .fx-sink { animation: fx-sink 240ms ease-in forwards; }
+/* 다시 그릴 때 자리가 바뀐 섬이 옛 자리(--gx, --gy 만큼 떨어진 곳)에서 미끄러져 오고, 다리와 merge 선은 모양이 따라 휘고,
+   그 섬의 이름표는 다 온 뒤에 나타남. fx-tide 보다 뒤에 둬 깜빡이는 중에도 미끄러짐이 이김 */
+@keyframes fx-glide { from { transform: translate(var(--gx), var(--gy)); } }
+.fx-glide { animation: fx-glide 520ms cubic-bezier(0.3, 0.9, 0.4, 1); }
+.fx-path { transition: d 520ms cubic-bezier(0.3, 0.9, 0.4, 1); }
+@keyframes fx-late { 0%, 70% { opacity: 0; } }
+.fx-late { animation: fx-late 700ms ease-out; }
+/* 없어진 섬(branch 를 지우거나 본섬에 merge)이 옛 자리에서 가라앉으며 사라짐 */
+@keyframes fx-gone { to { opacity: 0; transform: translateY(6px) scale(0.9); } }
+.fx-gone { transform-box: fill-box; transform-origin: center; animation: fx-gone 640ms ease-in forwards; }
 
 /* 숫자 넘김(ui/Roll.tsx): 옛 숫자는 위로 빠지고 새 숫자는 아래에서 올라옴 */
 @keyframes fx-roll-out { to { transform: translateY(-100%); opacity: 0; } }
@@ -218,9 +228,10 @@ html.ghost-win, html.ghost-win body { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .fx-spin { animation: none; border-right-color: currentColor; opacity: 0.6; }
   .fx-progress::after { animation: none; left: 0; width: 100%; opacity: 0.6; }
-  .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up, .fx-dock-in, .fx-land, .fx-tide, .fx-isle, .fx-fade, .fx-ping { animation: none; }
+  .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up, .fx-dock-in, .fx-land, .fx-tide, .fx-isle, .fx-fade, .fx-ping, .fx-glide, .fx-late { animation: none; }
   .fx-here { animation: none; opacity: 0; }
-  .fx-move, .fx-tile, .fx-op { transition: none; }
+  .fx-gone { display: none; }
+  .fx-move, .fx-tile, .fx-op, .fx-path { transition: none; }
   .fx-return, .fx-sink { animation-duration: 1ms; }
   .fx-dock { display: none; }
   .fx-sheet-down { animation-duration: 1ms; }
