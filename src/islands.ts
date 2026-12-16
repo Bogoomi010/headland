@@ -362,10 +362,11 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
     else later.push(i);
   }
   // 제 모양이 이웃에 닿게 된 섬(commit 이 늘어 바닷가 칸이 이웃 쪽으로 남): 제자리에서 이웃을 피해 자람. 점수가 commit 수와 상관없어 있던 칸은 그대로, 새 칸만 다른 바닷가로.
-  // ponytail: 제 모양에서 벗어난 칸이 1/4 을 넘으면(이웃이 자라 섬 자리를 덮음) 새 자리로. 문턱은 눈대중
+  // 제 모양에서 벗어난 칸이 절반을 넘으면(이웃이 자라 섬 자리를 덮음) 새 자리로.
+  // ponytail: 먼저 있던 섬을 모름: 제 모양인 이웃이 자라 일그러진 섬의 씨앗 칸에 닿으면 일그러진 쪽이 새 자리로. 막으려면 지난번 칸을 place 에 넘겨 먼저 있던 땅을 비켜 자라게
   for (const [i, seed] of bent) {
     const f = look(i), own = new Map(owner), free = new Set(solo(i, seed, f).map(cellKey)), got = room(seed) ? grow(i, seed, f.n, f.shape, f.bay, own) : [];
-    if (got.length === f.n && got.filter((c) => !free.has(cellKey(c))).length <= Math.max(2, f.n / 4)) { cells[i] = got; for (const c of got) owner.set(cellKey(c), i); }
+    if (got.length === f.n && got.filter((c) => !free.has(cellKey(c))).length <= Math.max(3, f.n / 2)) { cells[i] = got; for (const c of got) owner.set(cellKey(c), i); }
     else later.push(i);
   }
   later.sort((a, b) => a - b); // 부모 섬이 먼저 (fit 은 부모 섬의 칸을 봄)
