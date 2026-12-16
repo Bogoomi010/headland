@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins, type Island } from './islands.ts';
+import { carry, into, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -204,4 +204,11 @@ for (let k = 1; k < 50; k++) assert.ok(tone(k, 50) >= tone(k - 1, 50));
 assert.deepEqual(pushedNow(new Set(['a']), new Set(['a', 'b'])), ['b']);
 assert.deepEqual(pushedNow(null, new Set(['a'])), []);
 assert.deepEqual(pushedNow(new Set(['a']), null), []);
+// 카메라: 왼쪽에 300px 패널이 열려도 배율(화면 1px = 지도 1)과 화면 x=500 에 있던 지도 점(500)이 그대로
+const panel = carry([0, 0, 1000, 500], { l: 0, t: 0, w: 1000, h: 500 }, { l: 300, t: 0, w: 700, h: 500 }, 2), seen = seenOf(panel, [700, 500]);
+assert.deepEqual([seen[2] / 700, seen[0] + (500 - 300)], [1, 500]);
+// into: 밖의 사각형은 가장 적게 옮겨 들이고, 보이면 그대로, 이 배율로 안 들어가면 null
+assert.deepEqual(into([0, 0, 100, 50], [120, 10, 130, 20], [200, 100]), [30, 0, 100, 50]);
+assert.deepEqual(into([0, 0, 100, 50], [10, 10, 20, 20], [200, 100]), [0, 0, 100, 50]);
+assert.equal(into([0, 0, 100, 50], [0, 0, 300, 20], [200, 100]), null);
 console.log('islands ok');

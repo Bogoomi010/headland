@@ -367,3 +367,26 @@ export function layLabels(
   }
   return out;
 }
+
+// 섬 지도 카메라 (IslandMap 의 useZoom). Box = viewBox [x, y, 너비, 높이], 화면에는 가운데 맞춤(meet)으로 그림. 지도 밖으로 나가지 않게 당기는 것은 부르는 쪽
+export type Box = [number, number, number, number];
+type Area = { l: number; t: number; w: number; h: number }; // 지도 칸의 화면 자리와 크기 (px)
+/** 범위 v 로 크기 s(화면 px)인 칸에 실제로 보이는 범위: 가운데 맞춤이라 남는 쪽 여백까지 */
+export function seenOf(v: Box, s: [number, number] | null): Box {
+  if (!s || !s[0] || !s[1]) return v;
+  const k = Math.max(v[2] / s[0], v[3] / s[1]);
+  return [v[0] + (v[2] - s[0] * k) / 2, v[1] + (v[3] - s[1] * k) / 2, s[0] * k, s[1] * k];
+}
+/** 사각형 q(x0, y0, x1, y1)가 보이게 v 를 가장 적게 옮긴 범위. 이 배율로 안 들어가면 null */
+export function into(v: Box, q: number[], s: [number, number] | null): Box | null {
+  const [sx, sy, sw, sh] = seenOf(v, s);
+  if (q[2] - q[0] > sw || q[3] - q[1] > sh) return null;
+  const d = (lo: number, hi: number, o: number, l: number) => (lo < o ? lo - o : hi > o + l ? hi - o - l : 0);
+  return [v[0] + d(q[0], q[2], sx, sw), v[1] + d(q[1], q[3], sy, sh), v[2], v[3]];
+}
+/** 지도 칸의 화면 자리가 o 에서 r 로 바뀔 때(옆 패널): v 의 배율과 지도 점의 화면 자리를 그대로 둔 범위. a = 지도 비율(너비 / 높이) */
+export function carry(v: Box, o: Area, r: Area, a: number): Box {
+  const k = Math.max(v[2] / o.w, v[3] / o.h), vw = Math.min(r.w * k, r.h * k * a), vh = vw / a;
+  const cx = v[0] + v[2] / 2 + (r.l + r.w / 2 - o.l - o.w / 2) * k, cy = v[1] + v[3] / 2 + (r.t + r.h / 2 - o.t - o.h / 2) * k;
+  return [cx - vw / 2, cy - vh / 2, vw, vh];
+}

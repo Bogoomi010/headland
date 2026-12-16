@@ -172,6 +172,11 @@
 /* 없어진 섬(branch 를 지우거나 본섬에 merge)이 옛 자리에서 가라앉으며 사라짐 */
 @keyframes fx-gone { to { opacity: 0; transform: translateY(6px) scale(0.9); } }
 .fx-gone { transform-box: fill-box; transform-origin: center; animation: fx-gone 640ms ease-in forwards; }
+/* 새 branch 의 흰 점이 박히듯 나타남, checkout 으로 떠난 섬의 테두리가 사라짐 */
+@keyframes fx-pin { from { transform: scale(0); } 60% { transform: scale(1.5); } }
+.fx-pin { transform-box: fill-box; transform-origin: center; animation: fx-pin 420ms cubic-bezier(0.3, 1.4, 0.5, 1) backwards; }
+@keyframes fx-out { to { opacity: 0; } }
+.fx-out { animation: fx-out 360ms ease-out forwards; }
 
 /* 숫자 넘김(ui/Roll.tsx): 옛 숫자는 위로 빠지고 새 숫자는 아래에서 올라옴 */
 @keyframes fx-roll-out { to { transform: translateY(-100%); opacity: 0; } }
@@ -230,7 +235,8 @@ html.ghost-win, html.ghost-win body { background: transparent; }
   .fx-progress::after { animation: none; left: 0; width: 100%; opacity: 0.6; }
   .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up, .fx-dock-in, .fx-land, .fx-tide, .fx-isle, .fx-fade, .fx-ping, .fx-glide, .fx-late { animation: none; }
   .fx-here { animation: none; opacity: 0; }
-  .fx-gone { display: none; }
+  .fx-gone, .fx-out { display: none; }
+  .fx-pin { animation: none; }
   .fx-move, .fx-tile, .fx-op, .fx-path { transition: none; }
   .fx-return, .fx-sink { animation-duration: 1ms; }
   .fx-dock { display: none; }
