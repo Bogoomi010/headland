@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins, type Island } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedOf, tileIndex, twins, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -137,6 +137,12 @@ place(bigger, seedAt).cells.slice(1).forEach((c, i) => assert.deepEqual(c, was[i
 // origin/x 를 따라가는 로컬 x 를 만들어도 섬의 자리, 모양이 그대로
 const as = (name: string, local: boolean) => place([many[0], { ...many[1], name, local }]).cells[1];
 assert.deepEqual(as('origin/feature/x', false), as('feature/x', true));
+// 이름을 바꾼 섬은 옛 섬의 seed 를 이어받아 자리, 모양이 그대로. 이름이 남아 있거나 끝 commit 이 다르면 짝이 아님
+const renames = base.map((x, i) => (i === 2 ? { ...x, name: 'b12-new' } : i === 5 ? { ...x, name: 'b20-new', commits: x.commits.slice(0, -1) } : x));
+const ren = renamed(renames, base);
+assert.deepEqual([...ren].map(([x, o]) => [x.name, o.name]), [['b12-new', 'b12']]);
+for (const [x, o] of ren) x.seed = seedOf(o);
+assert.deepEqual(place(renames, (x) => seedAt(ren.get(x) ?? x)).cells[2], was[2]);
 // 새 섬은 부모 섬과 바다 한 칸 이상, 너무 멀지 않게 (갈라진 방향에 땅이 있으면 옆 방향으로)
 many.forEach((x, i) => {
   if (x.parent < 0) return;

@@ -11,8 +11,8 @@ export const jitter = (c: Cell) => { const v = Math.sin(c[0] * 127.1 + c[1] * 31
 export type IRef = { name: string; local: boolean; tip: string; tracked?: boolean };
 /** parent: 첫 부모, merged: merge 로 들어온 나머지 부모 */
 export type ICommit = { hash: string; parent: string | null; merged: string[]; at: number; author: string; subject: string };
-/** parent: 갈라져 나온 섬 번호(-1 = 없음), fork: 그 섬에서 갈라진 commit 의 순번. commits 는 오래된 순 */
-export type Island = { name: string; local: boolean; parent: number; fork: number; commits: string[] };
+/** parent: 갈라져 나온 섬 번호(-1 = 없음), fork: 그 섬에서 갈라진 commit 의 순번. commits 는 오래된 순. seed: 이름을 바꾼 섬의 옛 seedOf (renamed) */
+export type Island = { name: string; local: boolean; parent: number; fork: number; commits: string[]; seed?: string };
 /** 자기 commit 없이 다른 섬의 칸을 가리키기만 하는 branch */
 export type Flag = { name: string; local: boolean; island: number; index: number };
 
@@ -167,7 +167,14 @@ const toHex = (x: number, y: number): Cell => {
 
 export const hashOf = (s: string) => [...s].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7);
 /** 섬의 모양, 자리, 색을 정하는 이름: 원격 branch 는 remote 이름을 뺀 것 (origin/x 를 따라가는 로컬 x 를 만들거나 x 를 지워도 섬이 그대로) */
-export const seedOf = (isl: { name: string; local: boolean }) => (isl.local ? isl.name : isl.name.replace(/^[^/]+\//, ''));
+export const seedOf = (isl: { name: string; local: boolean; seed?: string }) => isl.seed ?? (isl.local ? isl.name : isl.name.replace(/^[^/]+\//, ''));
+/** 이름을 바꾼 섬: 지난번에 없던 섬 → 끝 commit 이 같고 이번에 없어진 옛 섬 (branch -m, 섬을 차지하던 branch 를 지워 같은 칸의 다른 branch 가 차지) */
+export function renamed(islands: Island[], old: Island[]) {
+  const key = (x: Island) => x.name + x.local, tip = (x: Island) => x.commits[x.commits.length - 1];
+  const now = new Set(islands.map(key)), was = new Set(old.map(key));
+  const lost = new Map(old.filter((o) => !now.has(key(o))).map((o) => [tip(o), o]));
+  return new Map(islands.flatMap((x) => { const o = was.has(key(x)) ? undefined : lost.get(tip(x)); return o ? [[x, o] as const] : []; }));
+}
 // 해시에서 뽑는 0..1 수열 (mulberry32)
 const rand = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
