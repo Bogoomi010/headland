@@ -14,7 +14,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { flushSync } from 'react-dom';
 import { fmtDate, laneVar, lsGet, lsSet, type Git } from '../lib/git';
 import {
-  LOG_ARGS, REF_ARGS, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, seedAll, seedOf, stickEnd, tileIndex, twins,
+  LOG_ARGS, REF_ARGS, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, keptSeeds, seedOf, stickEnd, tileIndex, twins,
   carry, into, seenOf, type Box, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
@@ -56,16 +56,6 @@ const seedsAll = (): SeedList => { try { const v = JSON.parse(lsGet('ga.map.seed
 const seedRows = (repo: string) => {
   const got = seedsAll().find(([p]) => p === repo.toLowerCase())?.[1];
   return (Array.isArray(got) ? got : []).filter((e) => typeof e?.[1] === 'number' && typeof e[2] === 'number');
-};
-const keptSeeds = (rows: SeedRow[], islands: Island[], ren: Map<Island, Island>) => {
-  const m = new Map(rows.map(([k, q, r]) => [k, [q, r] as Cell])), seeds = new Map(rows.map(([k, , , s]) => [k, s]));
-  seedAll(islands, ren, (x) => { const s = seeds.get(x.name + x.local); return typeof s === 'string' ? s : undefined; });
-  const names = islands.map(seedOf), twin = new Set(names.filter((s, i) => names.indexOf(s) !== i));
-  const was = (x: Island) => { const o = ren.get(x); return o && m.get(o.name + o.local); }; // 이름을 바꾼 섬: 옛 이름의 자리 (원격 쌍둥이가 섬이라 '~' 를 못 써도)
-  // 뿌리(가장 오래된 commit, 섬 가운데)가 같던 섬의 자리가 먼저: 뒤처진 branch 를 checkout 해 섬의 아래쪽 기록을 넘겨받으면 그 branch 가 가운데 땅째 제자리에,
-  // 위쪽만 남은 섬이 새 자리로 (다시 합쳐지면 제자리로 돌아옴)
-  const byRoot = new Map(rows.flatMap(([, q, r, , root]) => (typeof root === 'string' ? [[root, [q, r] as Cell] as const] : [])));
-  return (x: Island) => byRoot.get(x.commits[0]) ?? m.get(x.name + x.local) ?? was(x) ?? (twin.has(seedOf(x)) ? undefined : m.get(seedOf(x) + '~'));
 };
 // 기억해 둔 섬 (열쇠 = 이름 + 로컬 여부, 끝 commit 을 적은 줄만): 지도를 처음 그릴 때의 지난번 섬
 const rowIslands = (rows: SeedRow[]): Island[] => rows.flatMap(([k, , , s, , tip]) => {
@@ -260,7 +250,7 @@ const Ghost = memo(function Ghost({ cells, color }: { cells: Cell[]; color: stri
 // 이름표도 섬을 끄는 손잡이: data-i 와 data-label 을 달고 칸과 같은 지도 이벤트로 처리됨
 const PAD = 3, GAP = 4, BADGE = LABEL * 0.8; // 이름표 양옆 여백, 이름과 배지 사이, 배지 글자 크기 (화면 px)
 const pill = (s: string) => textWidth(s, BADGE, 500) + 10; // 배지 너비 (화면 px)
-type Spot = { x: number; y: number; name: string; detached: boolean };
+type Spot = { x: number; y: number; name: string; detached: boolean; on: number }; // on = 그 칸이 있는 섬
 // find(브랜치 지도에서 찾는 글자)가 있으면 맞는 섬의 이름표가 먼저 자리를 잡고, 안 맞는 섬의 이름표는 흐림.
 // 자리가 바뀐 섬의 이름표는 섬이 미끄러져 온 뒤에 나타남 (fx-late)
 function Labels({ data, shape, px, view, cur, sel, spot, onHover, find }: {
@@ -273,24 +263,24 @@ function Labels({ data, shape, px, view, cur, sel, spot, onHover, find }: {
   // 이름표 너비 (화면 px): 이름만 / 이름 + 배지 / 배지 모양 이름만
   const width = (name: string, kind: 'plain' | 'current' | 'detached') =>
     kind === 'detached' ? pill(name) + PAD * 2 : textWidth(short(name)) + PAD * 2 + (kind === 'current' ? GAP + pill(badge) : 0);
-  const sx = spot?.x, sy = spot?.y, sn = spot?.name, sd = spot?.detached;
+  const sx = spot?.x, sy = spot?.y, sn = spot?.name, sd = spot?.detached, so = spot?.on;
   const was = useRef(new Map<string, number>()); // 섬(이름, spot 은 '') → 지난번에 고른 후보 번호 (layLabels 의 pref)
   const keyOf = (i: number) => (i < islands.length ? islands[i].name + islands[i].local : '');
   const placed = useMemo(() => {
-    const items = islands.map((isl, i) => {
+    const items: Parameters<typeof layLabels>[0] = islands.map((isl, i) => {
       const { l, top, r, bot, own } = shape.land[i], w = width(isl.name, i === cur ? 'current' : 'plain') * px;
       return { box: { x: l - S * 1.25, y: top - S * 1.25, w: r - l + S * 2.5, h: bot - top + S * 2.5 }, cands: labelCands(own, w, h, edge), pref: was.current.get(keyOf(i)) };
     });
     if (sx !== undefined && sy !== undefined && sn !== undefined) {
       const w = width(sn, sd ? 'detached' : 'current') * px;
-      items.push({ box: { x: sx - S, y: sy - S, w: S * 2, h: S * 2 }, cands: labelCands([{ x: sx, y: sy }], w, h, S * 0.3 + 4 * px), pref: was.current.get('') });
+      items.push({ box: { x: sx - S, y: sy - S, w: S * 2, h: S * 2 }, cands: labelCands([{ x: sx, y: sy }], w, h, S * 0.3 + 4 * px), pref: was.current.get(''), on: so });
     }
     const size = [...islands.map((x) => x.commits.length), 0];
     const hits = find ? islands.flatMap((x, i) => (x.name.toLowerCase().includes(find) ? [i] : [])) : [];
     const got = layLabels(items, size, [islands.length, cur, sel, ...hits], { x: vx, y: vy, w: vw, h: vh }, shape.pts, S);
     for (const [i, r] of got) was.current.set(keyOf(i), items[i].cands.indexOf(r));
     return got;
-  }, [islands, shape, px, cur, sel, sx, sy, sn, sd, vx, vy, vw, vh, edge, h, find]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [islands, shape, px, cur, sel, sx, sy, sn, sd, so, vx, vy, vw, vh, edge, h, find]); // eslint-disable-line react-hooks/exhaustive-deps
   // 배지: canvas 위에 brand-subtle 을 겹쳐 지도 위에서도 BranchRail 의 배지와 같은 색. x0 = 왼쪽 끝 (지도 좌표)
   const tag = (x0: number, y: number, s: string, mark: string) => {
     const w = pill(s) * px;
@@ -893,7 +883,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   })();
   const curName = branch || 'detached HEAD';
   const hereXY = here && xy(cells[here[0]][here[1]]);
-  const spotTag = curI < 0 && hereXY ? { x: hereXY[0], y: hereXY[1], name: curName, detached: !branch } : null;
+  const spotTag = curI < 0 && hereXY ? { x: hereXY[0], y: hereXY[1], name: curName, detached: !branch, on: here[0] } : null;
   const mates = (picked ? data.same.get(picked.hash) ?? [] : []).filter((h) => where.has(h));
   const joined = (picked?.merged ?? []).filter((h) => where.has(h));
   const merges = shape.merges

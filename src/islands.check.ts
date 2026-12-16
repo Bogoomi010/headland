@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, tileIndex, twins, type Cell, type Island } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, tileIndex, twins, type Cell, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -186,6 +186,12 @@ place(bigger, seedAt).cells.slice(1).forEach((c, i) => assert.deepEqual(c, was[i
     assert.deepEqual(c3[j].slice(0, -1), c1[j], `${crowd[j].name} 의 칸이 옮김`);
   }
 }
+// 뒤처진 branch w 가 섬 x 의 아래쪽(뿌리 s1)을 넘겨받으면 w 가 x 의 자리를, 위쪽만 남은 x 는 이름으로 찾은 그 자리를 버림 (w 가 일그러져 밀려나도 x 가 차지하지 않게)
+{
+  const w: Island = { name: 'w', local: true, parent: 0, fork: 0, commits: ['s1', 's2'] }, x: Island = { name: 'x', local: true, parent: 1, fork: 1, commits: ['u1'] };
+  const k = keptSeeds([['xtrue', 5, -3, null, 's1', 'u1'], ['x~', 5, -3, null, 's1']], [many[0], w, x], new Map());
+  assert.deepEqual([k(w), k(x)], [[5, -3], undefined]);
+}
 // origin/x 를 따라가는 로컬 x 를 만들어도 섬의 자리, 모양이 그대로
 const as = (name: string, local: boolean) => place([many[0], { ...many[1], name, local }]).cells[1];
 assert.deepEqual(as('origin/feature/x', false), as('feature/x', true));
@@ -255,6 +261,8 @@ assert.deepEqual(lay([one(200, 10, [50, 5]), one(40, 10, [50, 5])], [99, 1], [],
 
 // first 는 다른 섬의 칸을 덮지 않는 자리를 먼저 찾고, 그런 자리가 없을 때만 덮음. first 가 아니면 못 씀
 assert.deepEqual(lay([one(0, 10, [0, 5], [40, 5]), one(30, 10, [80, 5])], [5, 9], [0], view, [{ x: 3, y: 7, i: 1 }]), [[0, 40, 5], [1, 80, 5]]);
+// 섬 없는 현재 branch 의 이름표(on = 올라앉은 섬): 바다 자리가 없으면 이웃 섬 대신 올라앉은 섬의 칸을 덮음
+assert.deepEqual(lay([{ ...one(50, 50, [0, 5], [40, 5], [80, 5]), on: 2 }], [5], [0], view, [{ x: 3, y: 7, i: 1 }, { x: 43, y: 7, i: 2 }, { x: 83, y: 7, i: 1 }]), [[0, 40, 5]]);
 // 후보: 12 방향의 바다 위(첫째는 위, 섬 칸에서 gap 떨어짐), 그 뒤로 섬 땅 위 (칸이 많은 줄 셋까지, 가장 많은 줄 가운데부터)
 const land = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 40, y: 0 }, { x: 10, y: 16 }];
 const cs = labelCands(land, 30, 10, 5);

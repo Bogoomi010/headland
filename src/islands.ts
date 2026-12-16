@@ -231,6 +231,25 @@ export function seedAll(islands: Island[], ren: Map<Island, Island>, kept: (x: I
     taken.add(seedOf(x));
   }
 }
+/**
+ * 섬마다 지난번 자리(place 의 kept)와 seed. rows = 섬 자리 기억 [열쇠, q, r, seed, 뿌리 commit, 끝 commit] (IslandMap 의 ga.map.seeds).
+ * 뿌리(가장 오래된 commit, 섬 가운데)가 같던 섬의 자리가 먼저: 뒤처진 branch 를 checkout 해 섬의 아래쪽 기록을 넘겨받으면 그 branch 가 가운데 땅째 제자리에,
+ * 위쪽만 남은 섬은 이름으로 찾은 자리가 그 자리면 버리고 새 자리로 (다시 합쳐지면 제자리로 돌아옴).
+ * 그다음 제 이름, 이름을 바꾼 섬은 옛 이름 (원격 쌍둥이가 섬이라 '~' 를 못 써도), 마지막으로 seedOf + '~'
+ */
+export function keptSeeds(rows: [string, number, number, (string | null)?, string?, string?][], islands: Island[], ren: Map<Island, Island>) {
+  const m = new Map(rows.map(([k, q, r]) => [k, [q, r] as Cell])), seeds = new Map(rows.map(([k, , , s]) => [k, s]));
+  seedAll(islands, ren, (x) => { const s = seeds.get(x.name + x.local); return typeof s === 'string' ? s : undefined; });
+  const names = islands.map(seedOf), twin = new Set(names.filter((s, i) => names.indexOf(s) !== i));
+  const was = (x: Island) => { const o = ren.get(x); return o && m.get(o.name + o.local); };
+  const byRoot = new Map(rows.flatMap(([, q, r, , root]) => (typeof root === 'string' ? [[root, [q, r] as Cell] as const] : [])));
+  const rooted = new Map(islands.flatMap((x) => { const c = byRoot.get(x.commits[0]); return c ? [[cellKey(c), x] as const] : []; }));
+  return (x: Island) => {
+    const c = byRoot.get(x.commits[0]) ?? m.get(x.name + x.local) ?? was(x) ?? (twin.has(seedOf(x)) ? undefined : m.get(seedOf(x) + '~'));
+    const o = c && rooted.get(cellKey(c));
+    return o && o !== x ? undefined : c;
+  };
+}
 // 해시에서 뽑는 0..1 수열 (mulberry32)
 const rand = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -519,7 +538,7 @@ export function labelCands(pts: { x: number; y: number }[], w: number, h: number
  * ponytail: 후보마다 보이는 칸을 전부 훑음. 섬이 수백 개, 보이는 칸이 수만 개면 칸을 격자에 나눠 담음
  */
 export function layLabels(
-  items: { box: Rect; cands: Rect[]; pref?: number }[], size: number[], first: number[], view: Rect,
+  items: { box: Rect; cands: Rect[]; pref?: number; on?: number }[], size: number[], first: number[], view: Rect,
   tiles: { x: number; y: number; i: number }[] = [], r = 0,
 ): Map<number, Rect> {
   const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -528,13 +547,14 @@ export function layLabels(
   const head = [...new Set(first)].filter((i) => live.has(i));
   const rest = [...live].filter((i) => !head.includes(i)).sort((a, b) => size[b] - size[a] || a - b);
   const near = tiles.filter((p) => p.x > view.x - r && p.x < view.x + view.w + r && p.y > view.y - r && p.y < view.y + view.h + r);
-  const covers = (i: number, b: Rect) => near.some((p) => p.i !== i && p.x > b.x - r && p.x < b.x + b.w + r && p.y > b.y - r && p.y < b.y + b.h + r);
+  const covers = (i: number, b: Rect, on = i) => near.some((p) => p.i !== i && p.i !== on && p.x > b.x - r && p.x < b.x + b.w + r && p.y > b.y - r && p.y < b.y + b.h + r);
   const out = new Map<number, Rect>();
   for (const i of [...head, ...rest]) {
     const free = (c: Rect) => inside(c) && ![...out.values()].some((p) => hit(p, c));
-    const { cands, pref } = items[i], p = pref !== undefined && pref < AROUND.length ? cands[pref] : undefined;
+    const { cands, pref, on } = items[i], p = pref !== undefined && pref < AROUND.length ? cands[pref] : undefined;
     const order = p ? [p, ...cands.filter((c) => c !== p)] : cands;
-    const b = order.find((c) => free(c) && !covers(i, c)) ?? (head.includes(i) ? order.find(free) : undefined);
+    // on = 이름표가 올라앉은 섬 (섬 없는 현재 branch 의 HEAD 칸): 바다 자리가 없으면 그 섬의 칸은 덮어도 됨 (이웃 섬 위에 얹혀 그 섬의 이름처럼 보이지 않게)
+    const b = order.find((c) => free(c) && !covers(i, c)) ?? (on !== undefined ? order.find((c) => free(c) && !covers(i, c, on)) : undefined) ?? (head.includes(i) ? order.find(free) : undefined);
     if (b) out.set(i, b);
   }
   return out;
