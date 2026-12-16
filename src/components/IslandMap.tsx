@@ -54,7 +54,9 @@ type Data = {
   moved: Map<number, [number, number]>; // 지난번과 자리가 바뀐 섬 → 옛 자리 - 새 자리 (지도 좌표)
   fly: Map<string, [number, number]>; // 다른 섬에서 온 칸 → 옛 자리에서 오는 거리 (flights)
   gen: number; // 몇 번째로 읽은 자료인지 (자리가 바뀐 섬의 그림을 새로 만드는 key)
-  gone: { key: string; isl: Island; cells: Cell[]; out: Set<string> | null }[]; // 지난번에 있다가 없어진 섬 (branch 를 지우거나 merge 로 본섬에 들어감): 옛 모습 그대로 옛 자리에서 가라앉음
+  // 지난번에 있다가 없어진 섬 (branch 를 지우거나 merge 로 본섬에 들어감): 옛 모습 그대로 옛 자리에서 가라앉음 (지도에 아직 있는 칸은 빼고).
+  // bare = 섬은 남고 칸만 빠짐 (reset, amend): 빠진 칸만 가라앉음
+  gone: { key: string; isl: Island; cells: Cell[]; out: Set<string> | null; bare: boolean }[];
   unpinned: { key: string; x: number; y: number; i: number }[]; // 지난번에 있다가 없어진 깃발: 그 commit 이 아직 있으면 그 칸(섬 i 와 같이 미끄러짐), 없으면 옛 자리에서 오므라듦
 };
 // 처음 열 때 섬 위의 표시(이름표, 다리, merge 선, 현재 테두리, HEAD)는 섬들이 떠오른 뒤에 스며듦 (fx-fade 를 늦춤. 다음에 다시 그릴 때 늦춤만 빠져 움직임이 다시 돌지 않음)
@@ -152,20 +154,23 @@ const Tiles = memo(function Tiles({ data, busy, dim, find }: { data: Data; busy:
   ); });
 });
 // 섬 하나의 절벽, 바탕 땅, 칸 (Tiles, 가라앉는 섬). 절벽 = 바탕 땅을 조금 아래로 내린 어두운 그림자 (바다 위로 솟은 땅처럼). 칸의 진하기, 점선은 위의 설명대로.
-// fly 에 있는 칸은 옛 자리에서 날아오고(fx-fly, 그 칸이 새로 생긴 것이면 순서대로 조금씩 늦게), 솟아오르지 않음. hide 에 있는 칸은 그리지 않음 (가라앉는 섬에서 다른 섬으로 날아간 칸)
-type LandFx = { fresh?: Map<string, number>; busy?: Props['busy']; fly?: Map<string, [number, number]>; gen?: number; hide?: Map<string, unknown> };
-function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { fresh, busy, fly, gen, hide }: LandFx = {}) {
+// fly 에 있는 칸은 옛 자리에서 날아오고(fx-fly, 그 칸이 새로 생긴 것이면 순서대로 조금씩 늦게), 솟아오르지 않음.
+// 가라앉는 섬에서는 hide(지금 지도에 있는 칸: 다른 섬으로 갔거나 남은 칸)를 그리지 않고, bare 면 절벽과 바탕 땅도 그리지 않음
+type LandFx = { fresh?: Map<string, number>; busy?: Props['busy']; fly?: Map<string, [number, number]>; gen?: number; hide?: Map<string, unknown>; bare?: boolean };
+function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { fresh, busy, fly, gen, hide, bare }: LandFx = {}) {
   const base = 'color-mix(in srgb, var(--c) 16%, var(--color-canvas))';
   const cliff = `color-mix(in srgb, ${base} 82%, #000)`;
   return (
     <>
-      <path d={hexPath(cells, 1)} transform={`translate(0 ${S * 0.3})`} fill={cliff} stroke={cliff} strokeWidth={S * 0.5} strokeLinejoin="round" />
-      <g fill={base} stroke={base} strokeWidth={S * 0.5} strokeLinejoin="round">
-        {isl.commits.map((h, k) => {
-          const [x, y] = xy(cells[k]);
-          return <polygon key={h} data-i={i} data-k={k} points={hexPoints(x, y)} />;
-        })}
-      </g>
+      {!bare && <path d={hexPath(cells, 1)} transform={`translate(0 ${S * 0.3})`} fill={cliff} stroke={cliff} strokeWidth={S * 0.5} strokeLinejoin="round" />}
+      {!bare && (
+        <g fill={base} stroke={base} strokeWidth={S * 0.5} strokeLinejoin="round">
+          {isl.commits.map((h, k) => {
+            const [x, y] = xy(cells[k]);
+            return <polygon key={h} data-i={i} data-k={k} points={hexPoints(x, y)} />;
+          })}
+        </g>
+      )}
       {isl.commits.map((h, k) => {
         if (hide?.has(h)) return null;
         const [x, y] = xy(cells[k]), n = fresh?.get(h), f = fly?.get(h), solid = !out || out.has(h);
@@ -711,7 +716,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       const fly = flights(came, seenSpot.current, (h) => moved.get(where.get(h)![0]) ?? [0, 0], ANIM);
       seenSpot.current = spots;
       const old = last.current;
-      const gone = old ? old.islands.flatMap((x, i) => (at.has(x.name + x.local) ? [] : [{ key: x.name + x.local, isl: x, cells: old.cells[i], out: old.out }])) : [];
+      const gone = old ? old.islands.flatMap((x, i) => {
+        const bare = at.has(x.name + x.local);
+        return bare && x.commits.every((h) => where.has(h)) ? [] : [{ key: x.name + x.local, isl: x, cells: old.cells[i], out: old.out, bare }];
+      }) : [];
       const pins = new Set(flags.map((f) => f.name + f.local));
       const unpinned = old ? old.flags.flatMap((f) => {
         if (pins.has(f.name + f.local)) return [];
@@ -1019,7 +1027,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               </g>
               <Outline shape={shape} api={lit} px={px} />
               {data.gone.map((g) => (
-                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl.name) }} opacity={g.isl.local ? 1 : 0.45}>{land(g.isl, -1, g.cells, g.out, { hide: data.fly })}</g>
+                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl.name) }} opacity={g.isl.local ? 1 : 0.45}>{land(g.isl, -1, g.cells, g.out, { hide: data.where, bare: g.bare })}</g>
               ))}
               {/* 고른 섬(검정)과 끌어다 놓을 섬(보라)의 둘레 띠: 바탕 땅보다 조금 넓게 먼저 그림 */}
               {islands.map((_, i) => (i === aim || i === selI) && (
