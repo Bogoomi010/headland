@@ -697,11 +697,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       const { first, keep } = mainOf(list, commits, defaultRef(refs ?? ''), branch, keptMain(repo));
       if (keep) keepMain(repo, keep);
       const { islands, flags } = claim(list, commits, first);
-      const { names, fresh } = freshTiles(islands, seen.current, ANIM), intro = !seen.current, out = pushed(list, commits);
-      // 방금 push 된 칸도 솟아오름 (점선 빈 칸이 채워지며)
-      for (const h of pushedNow(seenOut.current, out)) if (!fresh.has(h) && fresh.size < ANIM) fresh.set(h, fresh.size);
+      const { names, fresh: born } = freshTiles(islands, seen.current, ANIM), intro = !seen.current, out = pushed(list, commits);
       seen.current = names;
-      seenOut.current = out;
       // 섬의 자리는 앞선 섬의 크기에 따라 바뀜 (본섬에 commit 하면 옆 섬이 밀려남): 바뀐 섬은 옛 자리에서 미끄러져 옴
       const map = place(islands), at = new Map<string, [number, number]>(), moved = new Map<number, [number, number]>();
       islands.forEach((x, i) => {
@@ -714,13 +711,20 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       // ponytail: 섬 모양만 바뀐 칸은 날리지 않음 (바탕 땅은 새 모양으로 바로 바뀌어 칸이 바다 위를 떠다님). 바탕 땅도 칸마다 움직이게 되면 그때
       const where = tileIndex(islands), spots = new Map<string, number[]>();
       islands.forEach((x, i) => x.commits.forEach((h, k) => spots.set(h, xy(map.cells[i][k]))));
+      // 솟아오를 칸: 새 칸, 섬이 바뀐 칸 중 자리도 바뀐 것 (branch 이름만 바꾸면 그대로), 방금 push 된 칸 (점선 빈 칸이 채워지며)
+      const before = seenSpot.current, still = (h: string) => { const o = before.get(h), n = spots.get(h); return !!o && !!n && o[0] === n[0] && o[1] === n[1]; };
+      const fresh = new Map<string, number>();
+      for (const h of born.keys()) if (!still(h)) fresh.set(h, fresh.size);
+      for (const h of pushedNow(seenOut.current, out)) if (!fresh.has(h) && fresh.size < ANIM) fresh.set(h, fresh.size);
+      seenOut.current = out;
       const came = new Map([...fresh.keys()].map((h) => [h, spots.get(h)!]));
-      const fly = flights(came, seenSpot.current, (h) => moved.get(where.get(h)![0]) ?? [0, 0], ANIM);
+      const fly = flights(came, before, (h) => moved.get(where.get(h)![0]) ?? [0, 0], ANIM);
       seenSpot.current = spots;
       const old = last.current;
+      // 칸이 모두 제자리에 있는 섬(이름만 바뀜)은 가라앉지 않음
       const gone = old ? old.islands.flatMap((x, i) => {
         const bare = at.has(x.name + x.local);
-        return bare && x.commits.every((h) => where.has(h)) ? [] : [{ key: x.name + x.local, isl: x, cells: old.cells[i], out: old.out, bare }];
+        return (bare && x.commits.every((h) => where.has(h))) || x.commits.every(still) ? [] : [{ key: x.name + x.local, isl: x, cells: old.cells[i], out: old.out, bare }];
       }) : [];
       const pins = new Set(flags.map((f) => f.name + f.local));
       const unpinned = old ? old.flags.flatMap((f) => {
