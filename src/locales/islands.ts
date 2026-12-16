@@ -23,6 +23,7 @@ export default {
     '작성자, 시각, 제목이 같은 commit': 'Commits with the same author, time and subject',
     '됨': 'Yes',
     '안 됨': 'No',
+    '원격에만 있음': 'Remote only',
   },
   ja: {
     '히스토리 대신 branch를 섬으로 그린 지도를 가운데에': '履歴の代わりに branch を島として描いた地図を中央に表示',
@@ -45,6 +46,7 @@ export default {
     '작성자, 시각, 제목이 같은 commit': '作成者、時刻、件名が同じ commit',
     '됨': '済み',
     '안 됨': '未',
+    '원격에만 있음': 'リモートのみ',
   },
   zh: {
     '히스토리 대신 branch를 섬으로 그린 지도를 가운데에': '在中间用把 branch 画成岛屿的地图代替历史',
@@ -67,5 +69,6 @@ export default {
     '작성자, 시각, 제목이 같은 commit': '作者、时间、标题相同的 commit',
     '됨': '是',
     '안 됨': '否',
+    '원격에만 있음': '仅在远程',
   },
 } satisfies LocalePart;

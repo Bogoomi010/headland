@@ -1169,7 +1169,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 [t('작성자'), <span style={{ color: color(picked) }}>{picked.author}</span>],
                 [t('날짜'), fmtDate(picked.at)],
                 ['branch', islands[spot[0]].name],
-                ...(data.out ? [['push', data.out.has(picked.hash) ? t('됨') : t('안 됨')] as [string, ReactNode]] : []),
+                ...(data.out ? [['push', !data.near.has(picked.hash) ? t('원격에만 있음') : data.out.has(picked.hash) ? t('됨') : t('안 됨')] as [string, ReactNode]] : []),
               ]} />
               <div className="min-h-0 flex-1 overflow-y-auto">
                 {flagsAt(spot[0], spot[1]).length > 0 && (
