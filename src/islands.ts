@@ -339,9 +339,12 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
   };
   // 섬 i 를 씨앗 칸에서 이웃과 상관없는 제 모양 그대로 키워, 그 칸들이 다른 섬과 바다 한 칸 이상 떨어져 있을 때만 차지 (아니면 null).
   // 섬 모양이 놓는 순서와 상관없어서, 아무것도 바뀌지 않았으면 다시 놓아도 모든 섬이 지난번 자리에 그대로
-  const fits = (i: number, seed: Cell, f: { n: number; shape: (th: number) => number; bay: (x: number, y: number) => number }) => {
-    const got = grow(i, seed, f.n, f.shape, f.bay, new Map());
-    if (!got.every((c) => !owner.has(cellKey(c)) && NEIGHBORS.every((d) => !owner.has(cellKey([c[0] + d[0], c[1] + d[1]]))))) return null;
+  type Fit = { n: number; shape: (th: number) => number; bay: (x: number, y: number) => number };
+  const solo = (i: number, seed: Cell, f: Fit) => grow(i, seed, f.n, f.shape, f.bay, new Map());
+  const room = (c: Cell) => !owner.has(cellKey(c)) && NEIGHBORS.every((d) => !owner.has(cellKey([c[0] + d[0], c[1] + d[1]])));
+  const fits = (i: number, seed: Cell, f: Fit) => {
+    const got = solo(i, seed, f);
+    if (!got.every(room)) return null;
     for (const c of got) owner.set(cellKey(c), i);
     return got;
   };
@@ -360,13 +363,18 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
     const spot = (a: number, d: number) => toHex(pc[0] + Math.cos(a) * d, pc[1] + Math.sin(a) * d);
     const reach = (a: number) => { let d = len + SQ; for (let k = 0; k < 200 && !clear(spot(a, d), need(spot(a, d))); k++) d += SQ; return d; };
     const ang = [0, 0.45, -0.45, 0.9, -0.9].map((o) => ang0 + o).reduce((a, b) => (reach(b) < reach(a) ? b : a));
-    for (let d = reach(ang) - SQ, steps = 0, tries = 0; ; d += SQ, steps++) {
+    // 처음 키워 본 제 모양(free)을 다음 씨앗들에 먼저 옮겨 대 봄: 큰 섬도 씨앗마다 다시 키우지 않게.
+    // 칸마다 흔들림이 달라 모양이 바닷가에서 조금 다를 수 있어, 다른 섬과 겹치는 칸이 없을 때만 그 자리에서 다시 키워 확인 (fits.
+    // 바다 한 칸 띄움까지 보면 실제로는 들어가는 자리를 건너뛰어 섬이 멀어짐)
+    let free: Cell[] | undefined;
+    for (let d = reach(ang) - SQ, steps = 0; ; d += SQ, steps++) {
       const seed = spot(ang, d);
       if (!clear(seed, steps > 200 ? 2 : need(seed)) && steps < 400) continue;
-      const got = fits(i, seed, f);
+      free ??= solo(i, seed, f);
+      const [q0, r0] = free[0], got = free.every(([q, r]) => !owner.has(cellKey([q - q0 + seed[0], r - r0 + seed[1]]))) ? fits(i, seed, f) : null;
       if (got) { cells[i] = got; break; }
-      // ponytail: 끝내 제 모양이 들어갈 자리를 못 찾으면 이웃을 피해 일그러진 채로 (다음에 다시 놓을 때 자리가 바뀔 수 있음)
-      if (++tries > 60 || steps >= 400) { cells[i] = grow(i, seed, n, shape, bay); break; }
+      // ponytail: 400 칸을 가도 제 모양이 들어갈 자리가 없으면(사실상 없는 일) 이웃을 피해 일그러진 채로
+      if (steps >= 400) { cells[i] = grow(i, seed, n, shape, bay); break; }
     }
   }
   return { cells, owner };
@@ -391,6 +399,23 @@ export function freshTiles(islands: Island[], prev: Map<string, string> | null, 
   }
   if (fresh.size > limit) fresh.clear();
   return { names, fresh };
+}
+
+/**
+ * 읽는 범위(git log 순서로 최근 max 개)의 경계를 넘나든 commit (git 에는 그대로 있어 가라앉거나 솟지 않음). 목록 순서 = git log 가 자른 순서
+ * (작성 시각으로 재면 오래전에 쓴 commit 을 rebase 해 push 한 것이 새 commit 이 아니게 됨).
+ * drop = 지난번 목록에서 이번 마지막 commit 보다 뒤에 있다가 빠진 것 (이번 마지막 commit 이 지난번에 없으면 범위가 넓어진 것이라 없음).
+ * back = 이번 목록에서 지난번 commit 중 아직 남은 마지막 것보다 뒤에 오는 새 commit (지난번 마지막 commit 이 지워져도: 오래된 branch 를 지움)
+ */
+export function edgeMoves(old: Map<string, unknown>, now: Map<string, unknown>, max: number) {
+  const after = (a: Map<string, unknown>, b: Map<string, unknown>, walk: boolean) => {
+    const ka = [...a.keys()], kb = [...b.keys()];
+    let j = a.size >= max ? ka.length - 1 : -1;
+    while (walk && j >= 0 && !b.has(ka[j])) j--;
+    const k = j < 0 ? -1 : kb.indexOf(ka[j]);
+    return k < 0 ? [] : kb.slice(k + 1);
+  };
+  return { drop: new Set(after(now, old, false).filter((h) => !now.has(h))), back: new Set(after(old, now, true).filter((h) => !old.has(h))) };
 }
 
 /**
