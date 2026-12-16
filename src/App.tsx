@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -12,7 +12,7 @@ import { parseStashList, type Stash } from './lib/stash';
 import { useCommitSearch } from './lib/useCommitSearch';
 import TitleBar from './components/TitleBar';
 import appIcon from '../src-tauri/icons/source/gitassist.svg?url';
-import type { DockSide } from './lib/uiMode';
+import { centerView, subscribeUi, type DockSide } from './lib/uiMode';
 import AuthorMenu from './components/AuthorMenu';
 import { authorOf, inView, loadView, sameAuthor, saveView, useRepoAuthors, type Author } from './lib/authors';
 import TopBar, { type CurBranch, type TopAction } from './components/TopBar';
@@ -23,8 +23,8 @@ import { useDragWidth } from './ui/useDragWidth';
 import { useMedia } from './ui/useMedia';
 import DetailPanel from './components/DetailPanel';
 import OpBanner, { type Op, type OpHow } from './components/OpBanner';
-import MapView from './components/MapView';
-import type { MapRef } from './components/IslandMap';
+import TerritoryView from './components/TerritoryView';
+import IslandMap, { type MapRef } from './components/IslandMap';
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
 import BranchDialog from './components/BranchDialog';
@@ -99,7 +99,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [scrollReq, setScrollReq] = useState<ScrollReq | null>(null);
   const [head, setHead] = useState<string | null>(null); // HEAD 의 commit (없으면 null: 갓 만든 저장소)
   const [sheet, setSheet] = useState<'changes' | 'stash' | null>(null);
-  const [mapView, setMapView] = useState(false); // 가운데를 히스토리 대신 폴더 지도로
+  const center = useSyncExternalStore(subscribeUi, centerView); // 설정 "가운데 보기": 히스토리 대신 폴더 지도나 섬 지도
   const [msg, setMsg] = useState('');
   const [status, setStatusText] = useState('');
 
@@ -449,7 +449,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
 
   // 불러온 commit 에 HEAD 표시가 있으면 그것(목록과 늘 맞음), 없으면 git 에 물은 값(HEAD 가 불러온 범위 밖)
   const headHash = useMemo(() => commits.find((c) => c.refs.includes('HEAD'))?.hash ?? head, [commits, head]);
-  // branch 섬 지도를 다시 읽을 때: 불러온 commit 에 붙은 ref 가 움직이면 바뀜
+  // 섬 지도를 다시 읽을 때: 불러온 commit 에 붙은 ref 가 움직이면 바뀜
   // ponytail: 히스토리 범위가 '현재 branch' 면 다른 branch 의 움직임은 못 봄. 필요해지면 for-each-ref 결과로 바꿈
   const refStamp = useMemo(() => commits.filter((c) => c.refs.length).map((c) => c.hash + c.refs.join()).join(';'), [commits]);
   const changeN = useMemo(() => (changes ? new Set([...changes.staged, ...changes.unstaged].map((e) => e.file)).size : 0), [changes]);
@@ -1139,7 +1139,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     { label: 'reflog', onClick: () => onAction('reflog') },
     { label: t('변경 폐기'), danger: true, disabled: !changeN, onClick: () => onAction('discard') },
     { sep: true },
-    { label: mapView ? t('히스토리') : t('폴더 지도'), onClick: () => setMapView((v) => !v) },
     { label: t('무시 목록'), onClick: () => onAction('ignore') },
     { label: t('저장소 설정'), onClick: () => onAction('settings') },
     { sep: true },
@@ -1271,8 +1270,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         onSheet={openSheet}
         onAction={onAction}
         net={net?.kind ?? null}
-        map={mapView}
-        onMap={() => setMapView((v) => !v)}
       />
       )}
       {!repo && (
@@ -1290,12 +1287,14 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         className={!repo ? 'hidden' : simple ? `mx-3 flex min-h-0 overflow-hidden rounded-chip border border-line bg-surface ${bar ? 'mb-3' : ''}` : 'flex min-h-0'}
       >
         {!simple && branchRail}
-        {/* 지도 보기: 히스토리와 상세 패널 자리를 지도가 씀. 멈춘 작업의 띠는 지도 위에 그대로 */}
-        {mapView ? (
+        {/* 가운데 보기가 지도면 히스토리와 상세 패널 자리를 지도가 씀. 멈춘 작업의 띠는 지도 위에 그대로 */}
+        {center !== 'history' ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {opBanner}
           <div className="flex min-h-0 flex-1">
-            <MapView repo={repo} head={headHash} stamp={refStamp} git={git} branch={branch} colorOf={mapColorOf} onMenu={onMapMenu} onDrop={onMapDrop} onMerge={onMapMerge} busy={net?.kind ?? null} />
+            {center === 'folder'
+              ? <TerritoryView repo={repo} head={headHash} git={git} onMenu={onMapMenu} />
+              : <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} colorOf={mapColorOf} onMenu={onMapMenu} onDrop={onMapDrop} onMerge={onMapMerge} busy={net?.kind ?? null} />}
           </div>
         </div>
         ) : (

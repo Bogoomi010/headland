@@ -1,4 +1,4 @@
-// branch 섬 지도: 섬 하나가 branch 하나(그 branch 에만 있는 commit), 칸 하나가 commit 하나.
+// 섬 지도: 섬 하나가 branch 하나(그 branch 에만 있는 commit), 칸 하나가 commit 하나.
 // 섬 가운데가 오래된 commit, 바닷가가 최근 commit. 갈라져 나온 섬은 갈라진 칸과 다리로 이어짐.
 // 칸을 누르면 왼쪽에서 그 섬의 기록 줄이, 오른쪽에서 그 commit 의 세부가 밀려 나옴
 // git 기능이 지도에서 보이는 모습:
@@ -172,11 +172,10 @@ type Props = {
   onDrop: (e: PointerEvent, ref: MapRef) => void; // 다른 섬의 칸을 현재 branch 의 섬에 끌어다 놓음
   onMerge: (name: string) => void; // 다른 섬의 이름표를 현재 branch 의 섬에 끌어다 놓음: 그 branch(섬에 적힌 ref 이름)를 merge
   busy: 'fetch' | 'pull' | 'push' | null; // 진행 중인 원격 작업
-  modes?: ReactNode;
 };
 
 // 지도 화면: 자료 읽기, 고르기와 끌어 놓기 상태, 왼쪽 기록 줄, 가운데 지도, 오른쪽 commit 세부
-export default function IslandMap({ repo, stamp, git, branch, head, colorOf, onMenu, onDrop, onMerge, busy, modes }: Props) {
+export default function IslandMap({ repo, stamp, git, branch, head, colorOf, onMenu, onDrop, onMerge, busy }: Props) {
   const [data, setData] = useState<Data | null>(null);
   const [sel, setSel] = useState<string | null>(null); // 왼쪽 패널: 고른 섬(branch 이름)
   const [pick, setPick] = useState<string | null>(null); // 오른쪽 패널: 고른 commit
@@ -215,7 +214,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, colorOf, onM
     return () => window.removeEventListener('keydown', f);
   }, []);
 
-  const bar = (body: ReactNode) => <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-small text-gray">{body}<span className="flex-1" />{modes}</div>;
+  const bar = (body: ReactNode) => <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-small text-gray">{body}</div>;
   if (!data || !shape) {
     return (
       <main className="flex min-w-0 flex-1 flex-col bg-canvas">

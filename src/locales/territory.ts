@@ -1,12 +1,13 @@
-// MapView.tsx, TerritoryView.tsx(폴더 지도), IslandMap.tsx(branch 섬 지도), 그 보기로 바꾸는 툴바 버튼과 메뉴 항목
+// TerritoryView.tsx(폴더 지도), IslandMap.tsx(섬 지도), 설정의 "가운데 보기"
 import type { LocalePart } from '../i18n';
 
 export default {
   en: {
+    '가운데 보기': 'Center view',
+    '히스토리 대신 지도로 볼 수 있습니다': 'Show a map instead of the history',
+    '섬 지도': 'Island map',
     '폴더 지도': 'Folder map',
     '히스토리': 'History',
-    '히스토리로 돌아가기': 'Back to history',
-    '폴더별로 바뀐 양을 지도로 보기': 'Show how much each folder changed as a map',
     '변경 줄': 'Lines changed',
     '바뀐 폴더': 'Folders changed',
     '최근 commit {n}개 기준': 'Based on the latest {n} commits',
@@ -19,7 +20,6 @@ export default {
     '이 구간에서는 바뀌지 않은 폴더입니다': 'This folder did not change in this range',
     '지도에 표시할 파일이 없습니다': 'No files to show on the map',
     '영향 범위: 폴더 {n}개': 'Touched folders: {n}',
-    '지도 종류': 'Map type',
     '갈라진 곳': 'Forked from',
     '마지막 commit': 'Last commit',
     '이 commit을 가리키는 branch': 'Branches pointing at this commit',
@@ -35,10 +35,11 @@ export default {
     '현재 branch의 섬에 놓으면 merge': 'Drop on the current branch\'s island to merge',
   },
   ja: {
+    '가운데 보기': '中央の表示',
+    '히스토리 대신 지도로 볼 수 있습니다': '履歴の代わりに地図で表示できます',
+    '섬 지도': '島地図',
     '폴더 지도': 'フォルダー地図',
     '히스토리': '履歴',
-    '히스토리로 돌아가기': '履歴に戻る',
-    '폴더별로 바뀐 양을 지도로 보기': 'フォルダーごとの変更量を地図で表示',
     '변경 줄': '変更行数',
     '바뀐 폴더': '変更されたフォルダー',
     '최근 commit {n}개 기준': '直近の commit {n} 件が対象',
@@ -51,7 +52,6 @@ export default {
     '이 구간에서는 바뀌지 않은 폴더입니다': 'この区間では変更されていないフォルダーです',
     '지도에 표시할 파일이 없습니다': '地図に表示するファイルがありません',
     '영향 범위: 폴더 {n}개': '影響範囲: フォルダー {n} 個',
-    '지도 종류': '地図の種類',
     '갈라진 곳': '分岐元',
     '마지막 commit': '最後の commit',
     '이 commit을 가리키는 branch': 'この commit を指す branch',
@@ -67,10 +67,11 @@ export default {
     '현재 branch의 섬에 놓으면 merge': '現在の branch の島に置くと merge',
   },
   zh: {
+    '가운데 보기': '中间视图',
+    '히스토리 대신 지도로 볼 수 있습니다': '可以用地图代替历史显示',
+    '섬 지도': '岛屿地图',
     '폴더 지도': '文件夹地图',
     '히스토리': '历史',
-    '히스토리로 돌아가기': '返回历史',
-    '폴더별로 바뀐 양을 지도로 보기': '用地图查看各文件夹的变更量',
     '변경 줄': '变更行数',
     '바뀐 폴더': '有变更的文件夹',
     '최근 commit {n}개 기준': '基于最近 {n} 个 commit',
@@ -83,7 +84,6 @@ export default {
     '이 구간에서는 바뀌지 않은 폴더입니다': '此区间内该文件夹没有变更',
     '지도에 표시할 파일이 없습니다': '没有可在地图上显示的文件',
     '영향 범위: 폴더 {n}개': '影响范围: {n} 个文件夹',
-    '지도 종류': '地图类型',
     '갈라진 곳': '分叉自',
     '마지막 commit': '最后一个 commit',
     '이 commit을 가리키는 branch': '指向此 commit 的 branch',

@@ -161,8 +161,8 @@ export const mapEsc = (e: KeyboardEvent) => {
   return e.key === 'Escape' && !document.querySelector('[role="dialog"], [role="menu"]') && !(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable));
 };
 
-// onMenu: 지도 우클릭 (현재 branch 의 메뉴를 띄움). modes: 위 띠에 놓을 지도 종류 선택
-export default function TerritoryView({ repo, head, git, onMenu, modes }: { repo: string; head: string | null; git: Git; onMenu: (e: MouseEvent) => void; modes?: ReactNode }) {
+// onMenu: 지도 우클릭 (현재 branch 의 메뉴를 띄움)
+export default function TerritoryView({ repo, head, git, onMenu }: { repo: string; head: string | null; git: Git; onMenu: (e: MouseEvent) => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [seg, setSeg] = useState(-1); // -1 = 전체
   const [sel, setSel] = useState<number | 'all' | null>(null); // 왼쪽 패널: 땅 번호, 'all' = 전체 기록, null = 닫힘
@@ -193,7 +193,7 @@ export default function TerritoryView({ repo, head, git, onMenu, modes }: { repo
     window.addEventListener('keydown', f);
     return () => window.removeEventListener('keydown', f);
   }, []);
-  if (!data || !shape) return <main className="flex min-w-0 flex-1 flex-col bg-canvas"><div className="flex flex-none justify-end px-4 py-2.5">{modes}</div><div className="flex flex-1 items-center justify-center text-caption text-gray">{t('불러오는 중…')}</div></main>;
+  if (!data || !shape) return <main className="flex min-w-0 flex-1 flex-col bg-canvas"><div className="flex flex-1 items-center justify-center text-caption text-gray">{t('불러오는 중…')}</div></main>;
 
   const { regions, commits, segs } = data;
   const idx = new Map(regions.map((r, i) => [r.name, i]));
@@ -221,7 +221,6 @@ export default function TerritoryView({ repo, head, git, onMenu, modes }: { repo
         <span>{t('바뀐 폴더')} <b className="font-semibold text-ink">{vals.filter(Boolean).length} / {regions.length}</b></span>
         {commits.length >= MAX && <span className="text-silver">{t('최근 commit {n}개 기준', { n: MAX })}</span>}
         <span className="flex-1" />
-        {modes}
         <Button size="xs" variant={sel === 'all' ? 'subtle' : 'secondary'} aria-pressed={sel === 'all'} onClick={() => setSel(sel === 'all' ? null : 'all')}>{t('전체 기록')}</Button>
       </div>
 

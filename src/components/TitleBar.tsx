@@ -3,12 +3,13 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import appIcon from '../../src-tauri/icons/source/gitassist.svg?url';
 import Switch from '../ui/Switch';
+import Segmented from '../ui/Segmented';
 import { fieldCls } from '../ui/Dialog';
 import { ChevronIcon, DownloadIcon, ImageIcon, PinIcon, ResetIcon } from '../ui/icons';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
-import { isSimple, setSimple, subscribeUi } from '../lib/uiMode';
+import { centerView, isSimple, setCenterView, setSimple, subscribeUi, type CenterView } from '../lib/uiMode';
 import { getDim, hasBackground, setBackground, setDim } from '../lib/background';
 import { diffMaxOn, setDiffMax } from './DiffPanel';
 import { open as pickFile } from '@tauri-apps/plugin-dialog';
@@ -98,6 +99,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
   const lang = getLang();
   const [langOpen, setLangOpen] = useState(false);
   const simple = useSyncExternalStore(subscribeUi, isSimple);
+  const center = useSyncExternalStore(subscribeUi, centerView);
   const [diffMax, setDiffMaxV] = useState(diffMaxOn);
   // 배경: 이미지 파일(PNG, JPEG, GIF, WebP)을 골라 저장하거나('' 이면 없앰), 실패하면 메뉴 안에 이유를 보여 줌
   const [bg, setBg] = useState(hasBackground);
@@ -174,6 +176,15 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
                 <div className="text-small text-gray">{t('히스토리를 가운데에, 조작은 위아래에')}</div>
               </div>
               <Switch label={t('심플 화면')} checked={simple} onChange={setSimple} />
+            </div>
+            {/* 가운데 보기: 히스토리(기본) 대신 폴더 지도나 섬 지도를 가운데에 (두 화면 공통) */}
+            <div className="mt-3.5 border-t border-line pt-3">
+              <div className="text-body font-medium">{t('가운데 보기')}</div>
+              <div className="text-small text-gray">{t('히스토리 대신 지도로 볼 수 있습니다')}</div>
+              <div className="mt-2">
+                <Segmented<CenterView> small label={t('가운데 보기')} value={center} onChange={setCenterView}
+                  items={[{ key: 'history', label: t('히스토리') }, { key: 'folder', label: t('폴더 지도') }, { key: 'island', label: t('섬 지도') }]} />
+              </div>
             </div>
             <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
               <div>

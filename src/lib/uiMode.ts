@@ -1,6 +1,7 @@
 // 화면 종류(심플, 노멀). 값은 Rust 가 앱 설정 폴더의 파일에 보관 (창이 뜨기 전에 창 크기를 맞추려고), 여기서는 현재 값과 구독만
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { lsGet, lsSet } from './git';
 
 let simple = true; // 고른 적이 없으면 심플
 /** 탐색기 창의 어느 쪽에 붙어 있는지 ('' 이면 붙어 있지 않음). 좌우는 세로 패널, 위아래는 가로 띠 */
@@ -13,6 +14,20 @@ export const isSimple = () => simple;
 export const showSimple = () => simple || dock !== '';
 export const dockSide = () => dock;
 export const subscribeUi = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+
+/**
+ * 설정 "가운데 보기": 창 가운데에 히스토리(기본), 폴더 지도, 섬 지도 중 무엇을 그릴지. ga.center 에 두고, 바꾸면 subscribeUi 로 바로 알림.
+ * 예전에 지도 안에서 고르던 종류(ga.map.mode)는 지도를 여는 버튼과 함께 없어져 지움 (고른 적 없는 사람은 히스토리로 시작)
+ */
+export type CenterView = 'history' | 'folder' | 'island';
+let center: CenterView = lsGet('ga.center') === 'folder' ? 'folder' : lsGet('ga.center') === 'island' ? 'island' : 'history';
+try { localStorage.removeItem('ga.map.mode'); } catch { /* 저장소를 못 쓰는 환경 */ }
+export const centerView = () => center;
+export function setCenterView(v: CenterView) {
+  center = v;
+  lsSet('ga.center', v);
+  subs.forEach((f) => f());
+}
 
 /** 앱을 그리기 전에 한 번 */
 export async function loadUi() {

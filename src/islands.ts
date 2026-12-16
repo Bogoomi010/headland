@@ -1,4 +1,4 @@
-// branch 섬 지도의 계산 (React 의존 없음): commit 을 branch 별 섬으로 나누고, 섬을 육각 칸으로 배치
+// 섬 지도의 계산 (React 의존 없음): commit 을 branch 별 섬으로 나누고, 섬을 육각 칸으로 배치
 // 섬 = 그 branch 에만 있는 commit 들. 칸 하나가 commit 하나, 섬 가운데가 오래된 commit, 바닷가가 최근 commit
 import { NEIGHBORS, cellKey, dist, jitter, type Cell } from './territory.ts';
 

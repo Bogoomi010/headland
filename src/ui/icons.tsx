@@ -53,7 +53,6 @@ export const IgnoreIcon = I(<><path d="M9.5 1.8H4a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1
 export const SettingsIcon = I(<><path d="M2 4.5h6.8M12.2 4.5H14M2 11.5h1.8M7.2 11.5H14" /><circle cx="10.5" cy="4.5" r="1.7" /><circle cx="5.5" cy="11.5" r="1.7" /></>);
 export const FolderLargeIcon = I(<path d="M2 4.5V12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3.5H3a1 1 0 0 0-1 1z" />);
 export const TerminalIcon = I(<><rect x="1.8" y="2.5" width="12.4" height="11" rx="1.2" /><path d="M4.6 6.2 6.8 8l-2.2 1.8M8.4 10.2h3" /></>);
-export const MapIcon = I(<><path d="M8 1.8 13.4 4.9v6.2L8 14.2 2.6 11.1V4.9z" /><path d="M8 8v6.2M8 8 2.6 4.9M8 8l5.4-3.1" /></>);
 export const RefreshIcon = I(<><path d="M13.2 6.5A5.4 5.4 0 0 0 3.4 5M2.8 9.5a5.4 5.4 0 0 0 9.8 1.5" /><path d="M3.2 2.4v2.8H6M12.8 13.6v-2.8H10" /></>);
 // 설정 메뉴의 배경 줄: 이미지 고르기, 배경 초기화(반시계 방향 원형 화살표)
 export const ImageIcon = I(<><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><circle cx="10.6" cy="6" r="0.9" fill="currentColor" stroke="none" /><path d="M2.3 11.3l3.3-3.3a1 1 0 0 1 1.4 0l4.6 4.6" /><path d="M9.7 10.3l.9-.9a1 1 0 0 1 1.4 0l1.7 1.7" /></>);

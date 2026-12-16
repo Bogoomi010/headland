@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RepoTab } from '../lib/repos';
 import { samePath } from '../lib/repos';
-import { AllBranchesIcon, BranchIcon, ChangesIcon, ChevronIcon, DiscardIcon, ReflogIcon, FetchIcon, FolderIcon, FolderLargeIcon, IgnoreIcon, MapIcon, MergeIcon, PullIcon, PushIcon, RefreshIcon, SettingsIcon, StashIcon, TagLargeIcon, TerminalIcon } from '../ui/icons';
+import { BranchIcon, ChangesIcon, ChevronIcon, DiscardIcon, ReflogIcon, FetchIcon, FolderIcon, FolderLargeIcon, IgnoreIcon, MergeIcon, PullIcon, PushIcon, RefreshIcon, SettingsIcon, StashIcon, TagLargeIcon, TerminalIcon } from '../ui/icons';
 import Roll from '../ui/Roll';
 import { t } from '../i18n';
 
@@ -27,8 +27,6 @@ type Props = {
   onSheet: (s: 'changes' | 'stash') => void;
   onAction: (a: TopAction) => void;
   net: 'fetch' | 'pull' | 'push' | null; // 진행 중인 원격 작업
-  map: boolean; // 가운데가 폴더 지도인지 (아니면 히스토리)
-  onMap: () => void;
 };
 
 export type TopAction = 'branch' | 'merge' | 'tag' | 'reflog' | 'discard' | 'ignore' | 'settings' | 'explorer' | 'terminal';
@@ -151,7 +149,7 @@ function Tool({ icon, label, title, onClick, disabled, busy, count = 0 }: {
   );
 }
 
-export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, track, onPush, onPull, onSheet, onAction, net, map, onMap }: Props) {
+export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, track, onPush, onPull, onSheet, onAction, net }: Props) {
   const bar = <i aria-hidden className="mx-1 h-9 w-px flex-none bg-line @max-[65rem]/top:mx-0.5 @max-[65rem]/top:h-5" />;
   return (
     // 창이 좁아지면(@container/top): 65rem 아래는 버튼 이름을 빼고 아이콘만(이름은 툴팁), 44rem 아래는 현재 branch 알약도 뺌(branch 지도에 보임)
@@ -178,8 +176,6 @@ export default function TopBar({ tabs, active, cur,branchTick, branchFrom, chang
           <Tool icon={<TagLargeIcon />} label={t('tag')} title={t('tag 만들기')} onClick={() => onAction('tag')} />
           <Tool icon={<ReflogIcon />} label="reflog" title={t('HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)')} onClick={() => onAction('reflog')} />
           <Tool icon={<DiscardIcon />} label={t('폐기')} disabled={!changeN} title={t('작업 중인 변경 되돌리기')} onClick={() => onAction('discard')} />
-          {bar}
-          <Tool icon={map ? <AllBranchesIcon size={20} /> : <MapIcon />} label={map ? t('히스토리') : t('폴더 지도')} title={map ? t('히스토리로 돌아가기') : t('폴더별로 바뀐 양을 지도로 보기')} onClick={onMap} />
           {bar}
           <Tool icon={<IgnoreIcon />} label={t('무시 목록')} title={t('.gitignore 편집')} onClick={() => onAction('ignore')} />
           <Tool icon={<SettingsIcon />} label={t('저장소 설정')} title={t('원격 저장소, commit 작성자')} onClick={() => onAction('settings')} />
