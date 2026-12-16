@@ -2,7 +2,7 @@
 // 섬 가운데가 오래된 commit, 바닷가가 최근 commit. 갈라져 나온 섬은 갈라진 칸과 다리로 이어짐.
 // 칸을 누르면 왼쪽에서 그 섬의 기록 줄이, 오른쪽에서 그 commit 의 세부가 밀려 나옴
 // git 기능이 지도에서 보이는 모습:
-//   push 안 한 commit = 점선 테두리의 빈 칸 (push 중에는 깜빡임), 원격에만 있는 branch = 흐린 섬 (fetch, pull 중에는 깜빡임)
+//   push 안 한 commit = 점선 테두리의 빈 칸 (push 중에는 깜빡임), 원격에만 있는 commit 의 섬 = 흐린 섬 (fetch, pull 중에는 원격 섬이 깜빡임)
 //   fetch, pull, commit, merge, cherry-pick 뒤 새로 생기거나 주인이 바뀐 칸 = 솟아오르는 움직임
 //   merge = 들어온 commit 칸에서 merge commit 칸으로 가는 실선 (고른 섬, 고른 commit 에 닿는 것만 진하게),
 //   같은 변경(cherry-pick, rebase) = 고른 칸에서 짝 칸으로 가는 점선
@@ -14,7 +14,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { flushSync } from 'react-dom';
 import { fmtDate, laneVar, lsGet, lsSet, type Git } from '../lib/git';
 import {
-  LOG_ARGS, REF_ARGS, claim, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins,
+  LOG_ARGS, REF_ARGS, claim, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, tileIndex, twins,
   carry, into, seenOf, type Box, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
@@ -49,6 +49,8 @@ type Data = {
   commits: Map<string, ICommit>; islands: Island[]; flags: Flag[]; cells: Cell[][]; owner: Map<string, number>;
   where: Map<string, [number, number]>; // commit → [섬, 순번]
   out: Set<string> | null; // push 된 commit (원격이 없으면 null)
+  near: Set<string>; // 로컬 branch 에서 닿는 commit (나머지 = 원격에만 있는 commit)
+  far: boolean[]; // 섬마다 흐리게 그릴지: 원격 branch 의 섬에 원격에만 있는 commit 이 있음 (pull 로 merge 해 와 로컬에 다 들어오면 진하게)
   same: Map<string, string[]>; // 같은 변경의 다른 commit
   fresh: Map<string, number>; // 방금 생겼거나 섬이 바뀐 commit → 움직임 순서
   intro: boolean; // 이 지도를 처음 그림 (섬들이 차례로 떠오름)
@@ -59,7 +61,7 @@ type Data = {
   gen: number; // 몇 번째로 읽은 자료인지 (자리가 바뀐 섬의 그림을 새로 만드는 key)
   // 지난번에 있다가 없어진 섬 (branch 를 지우거나 merge 로 본섬에 들어감): 옛 모습 그대로 옛 자리에서 가라앉음 (지도에 아직 있는 칸은 빼고).
   // bare = 섬은 남고 칸만 빠짐 (reset, amend): 빠진 칸만 가라앉음
-  gone: { key: string; isl: Island; cells: Cell[]; out: Set<string> | null; bare: boolean }[];
+  gone: { key: string; isl: Island; cells: Cell[]; out: Set<string> | null; bare: boolean; far: boolean }[];
   unpinned: { key: string; x: number; y: number; i: number }[]; // 지난번에 있다가 없어진 깃발: 그 commit 이 아직 있으면 그 칸(섬 i 와 같이 미끄러짐), 없으면 옛 자리에서 오므라듦
 };
 // 처음 열 때 섬 위의 표시(이름표, 다리, merge 선, 현재 테두리, HEAD)는 섬들이 떠오른 뒤에 스며듦 (fx-fade 를 늦춤. 다음에 다시 그릴 때 늦춤만 빠져 움직임이 다시 돌지 않음)
@@ -151,7 +153,7 @@ const Tiles = memo(function Tiles({ data, busy, dim, find }: { data: Data; busy:
   const off = (isl: Island, i: number) => (dim !== null ? i === dim || !isl.local : !!find && !isl.name.toLowerCase().includes(find));
   return data.islands.map((isl, i) => { const g = glideOf(data, i); return (
     <g key={isl.name + isl.local + g.key} style={{ ['--c' as string]: colorOf(isl.name), animationDelay: data.intro ? `${Math.min(i * 60, 700)}ms` : undefined, ...g.vars }}
-      opacity={off(isl, i) ? (isl.local ? 0.3 : 0.18) : isl.local ? 1 : 0.45}
+      opacity={off(isl, i) ? (data.far[i] ? 0.18 : 0.3) : data.far[i] ? 0.45 : 1}
       className={['fx-op', data.intro && 'fx-isle', !isl.local && (busy === 'fetch' || busy === 'pull') && 'fx-tide', g.cls].filter(Boolean).join(' ')}>
       {land(isl, i, data.cells[i], data.out, { fresh: data.fresh, busy, fly: data.fly, gen: data.gen })}
     </g>
@@ -290,7 +292,7 @@ function Labels({ data, shape, px, view, cur, sel, spot, onHover, find }: {
 function Legend({ data, shape }: { data: Data; shape: Shape }) {
   const items: [ReactNode, string][] = [];
   if (data.out && data.out.size < data.where.size) items.push([<polygon points={LEGEND_HEX} fill="none" stroke="var(--color-gray)" strokeWidth="1.4" strokeDasharray="2.4 1.8" />, t('push 안 한 commit')]);
-  if (data.islands.some((x) => !x.local)) items.push([<polygon points={LEGEND_HEX} fill="var(--color-gray)" stroke="var(--color-gray)" strokeWidth="1.6" strokeLinejoin="round" opacity="0.45" />, t('원격에만 있는 commit')]);
+  if (data.far.some(Boolean)) items.push([<polygon points={LEGEND_HEX} fill="var(--color-gray)" stroke="var(--color-gray)" strokeWidth="1.6" strokeLinejoin="round" opacity="0.45" />, t('원격에만 있는 commit')]);
   if (data.islands.length > 1) items.push([<path d="M1 8H15" stroke="var(--color-silver)" strokeWidth="2.2" strokeDasharray="1 3.4" strokeLinecap="round" />, t('갈라진 곳')]);
   if (shape.merges.length) items.push([<path d="M1 8H15" stroke="var(--color-ink)" strokeWidth="1.6" strokeLinecap="round" />, 'merge']);
   if (data.same.size) items.push([<path d="M1 8H15" stroke="var(--color-warn)" strokeWidth="1.6" strokeDasharray="3 2.4" />, t('같은 변경')]);
@@ -321,7 +323,7 @@ function Card({ data, api }: { data: Data; api: Api<Hover> }) {
   const isl = h && data.islands[h.i], hash = isl?.commits[h!.k], c = hash ? data.commits.get(hash) : undefined;
   if (!h || !isl || !hash || !c) return null;
   const marks = data.flags.filter((f) => f.island === h.i && f.index === h.k).map((f) => f.name);
-  const state = !isl.local ? t('원격에만 있는 commit') : data.out && !data.out.has(hash) ? t('push 안 한 commit') : null;
+  const state = !data.near.has(hash) ? t('원격에만 있는 commit') : data.out && !data.out.has(hash) ? t('push 안 한 commit') : null;
   return (
     <div data-card="" style={{ left: h.x, top: h.y, transform: `translate(${h.fx ? 'calc(-100% - 14px)' : '14px'}, ${h.fy ? 'calc(-100% - 10px)' : '18px'})` }}
       className="fx-fade pointer-events-none absolute z-10 w-max max-w-72 rounded-card border border-line bg-surface px-3 py-2 shadow-subtle">
@@ -734,7 +736,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       // 칸이 모두 제자리에 있는 섬(이름만 바뀜)은 가라앉지 않음
       const gone = old ? old.islands.flatMap((x, i) => {
         const bare = at.has(x.name + x.local);
-        return (bare && x.commits.every((h) => kept.has(h))) || x.commits.every(still) ? [] : [{ key: x.name + x.local, isl: x, cells: old.cells[i], out: old.out, bare }];
+        return (bare && x.commits.every((h) => kept.has(h))) || x.commits.every(still) ? [] : [{ key: x.name + x.local, isl: x, cells: old.cells[i], out: old.out, bare, far: old.far[i] }];
       }) : [];
       const pins = new Set(flags.map((f) => f.name + f.local));
       const unpinned = old ? old.flags.flatMap((f) => {
@@ -742,7 +744,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         const w = where.get(old.islands[f.island].commits[f.index]), [x, y] = xy(w ? map.cells[w[0]][w[1]] : old.cells[f.island][f.index]);
         return [{ key: f.name + f.local, x, y, i: w ? w[0] : -1 }];
       }) : [];
-      last.current = { commits, islands, flags, ...map, where, out, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
+      const near = reached(list, commits, true) ?? new Set<string>(), far = islands.map((x) => !x.local && x.commits.some((h) => !near.has(h)));
+      last.current = { commits, islands, flags, ...map, where, out, near, far, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
       setData(last.current);
     });
     return () => { off = true; };
@@ -1043,7 +1046,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               </g>
               <Outline shape={shape} api={lit} px={px} />
               {data.gone.map((g) => (
-                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl.name) }} opacity={g.isl.local ? 1 : 0.45}>{land(g.isl, -1, g.cells, g.out, { hide: data.kept, bare: g.bare })}</g>
+                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl.name) }} opacity={g.far ? 0.45 : 1}>{land(g.isl, -1, g.cells, g.out, { hide: data.kept, bare: g.bare })}</g>
               ))}
               {/* 고른 섬(검정)과 끌어다 놓을 섬(보라)의 둘레 띠: 바탕 땅보다 조금 넓게 먼저 그림 */}
               {islands.map((_, i) => (i === aim || i === selI) && (

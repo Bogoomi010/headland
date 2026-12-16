@@ -121,8 +121,10 @@ export function tone(k: number, n: number): number {
 }
 
 /** 원격 branch 에서 닿는 commit (push 된 것). 원격 branch 가 하나도 없으면 null (push 여부를 따질 수 없음) */
-export function pushed(refs: IRef[], commits: Map<string, ICommit>): Set<string> | null {
-  const todo = refs.filter((r) => !r.local).map((r) => r.tip);
+export const pushed = (refs: IRef[], commits: Map<string, ICommit>) => reached(refs, commits, false);
+/** 로컬(local) 또는 원격 branch 에서 부모를 따라(merge 로 들어온 쪽도) 닿는 commit. 그쪽 branch 가 하나도 없으면 null */
+export function reached(refs: IRef[], commits: Map<string, ICommit>, local: boolean): Set<string> | null {
+  const todo = refs.filter((r) => r.local === local).map((r) => r.tip);
   if (!todo.length) return null;
   const out = new Set<string>();
   for (let h = todo.pop(); h; h = todo.pop()) {

@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins, type Island } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -138,6 +138,8 @@ assert.equal(pushed(refs, commits)!.size, 8);
 const onlyMain = pushed(parseRefs('refs/heads/feat\tf2\nrefs/remotes/origin/main\tc4'), commits)!;
 assert.deepEqual([...onlyMain].sort(), ['c1', 'c2', 'c3', 'c4']);
 assert.equal(pushed(parseRefs('refs/heads/main\tc5'), commits), null);
+// 로컬 branch 에서 닿는 commit: origin/main 만 앞선 c6 은 빠짐 (c6 를 merge 해 오면 들어옴)
+assert.deepEqual([...reached(refs, commits, true)!].sort(), ['c1', 'c2', 'c3', 'c4', 'c5', 'f1', 'f2']);
 // 같은 변경: 작성자, 시각, 제목이 같고 hash 가 다른 commit. merge commit 은 뺌
 const tw = twins(parseCommits([['a1', 'p', 50, 'kim', 'fix'], ['b1', 'q', 50, 'kim', 'fix'], ['b2', 'q', 51, 'kim', 'fix'], ['m1', 'p q', 50, 'kim', 'fix']].map((x) => x.join('\x1f')).join('\n')));
 assert.deepEqual([...tw], [['a1', ['b1']], ['b1', ['a1']]]);
