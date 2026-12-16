@@ -350,14 +350,15 @@ const Shallows = memo(function Shallows({ shape, data }: { shape: Shape; data: D
 });
 
 // 왼쪽 기록 줄의 commit 목록 (새것이 위): 섬, 고른 commit 이 바뀔 때만 다시 그림 (지도가 미끄러지는 프레임마다 수천 줄을 다시 맞추지 않게)
-const Rows = memo(function Rows({ data, i, pick, onPick, ring, color }: {
-  data: Data; i: number; pick: string | null; onPick: (h: string) => void; ring: Api<string | null>; color: (c: ICommit) => string;
+// 줄 우클릭은 그 commit 의 메뉴 (지도의 칸 우클릭, 히스토리의 줄 우클릭과 같음)
+const Rows = memo(function Rows({ data, i, pick, onPick, onMenu, ring, color }: {
+  data: Data; i: number; pick: string | null; onPick: (h: string) => void; onMenu: (e: MouseEvent, h: string) => void; ring: Api<string | null>; color: (c: ICommit) => string;
 }) {
   const isl = data.islands[i];
   return [...isl.commits].reverse().map((h, n) => {
     const c = data.commits.get(h)!, k = isl.commits.length - 1 - n, marks = data.flags.filter((f) => f.island === i && f.index === k);
     return (
-      <div key={h} data-h={h} role="button" tabIndex={0} onClick={() => onPick(h)} onKeyDown={(e) => { if (e.key === 'Enter') onPick(h); }} style={ROW}
+      <div key={h} data-h={h} role="button" tabIndex={0} onClick={() => onPick(h)} onKeyDown={(e) => { if (e.key === 'Enter') onPick(h); }} onContextMenu={(e) => onMenu(e, h)} style={ROW}
         onMouseEnter={() => ring.current?.(h)} onMouseLeave={() => ring.current?.(null)}
         className={`relative cursor-pointer rounded-btn py-1.25 pr-2 pl-8.5 transition-colors ${pick === h ? 'bg-warn-subtle' : 'hover:bg-fill'}`}>
         <i className="absolute inset-y-0 left-4 w-0.5 bg-line" />
@@ -708,6 +709,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const color = useCallback((c: ICommit) => laneVar(authors.indexOf(c.author)), [authors]); // 작성자 색
   const pickNow = useRef<(h: string) => void>(() => {});
   const onPick = useCallback((h: string) => pickNow.current(h), []); // 기록 줄 click (늘 같은 함수라 Rows 가 다시 그려지지 않음)
+  const menuNow = useRef<(e: MouseEvent, h: string) => void>(() => {});
+  const onRowMenu = useCallback((e: MouseEvent, h: string) => menuNow.current(e, h), []); // 기록 줄 우클릭 (같은 까닭으로 늘 같은 함수)
   useEffect(() => {
     const f = (e: KeyboardEvent) => onKey.current(e);
     window.addEventListener('keydown', f);
@@ -803,6 +806,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     <button type="button" onClick={to} className="max-w-full cursor-pointer truncate text-left hover:text-brand-dark">{label}</button>
   );
   pickNow.current = toggle;
+  menuNow.current = (e, h) => { e.preventDefault(); const [i, k] = where.get(h)!; onMenu(e, refOf(i, k)); };
   const link = (title: string, list: string[]) => list.length > 0 && (
     <div className="px-3.5 py-2.5">
       <div className="pb-1 text-small font-semibold text-gray">{title}</div>
@@ -966,7 +970,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               ]} />
               {/* key: 다른 섬을 고르면 맨 위(가장 새것)부터 */}
               <div key={island.name} ref={list} className="relative min-h-0 flex-1 overflow-y-auto py-1.5 pr-1">
-                <Rows data={data} i={selI} pick={pick} onPick={onPick} ring={ring} color={color} />
+                <Rows data={data} i={selI} pick={pick} onPick={onPick} onMenu={onRowMenu} ring={ring} color={color} />
               </div>
             </>
           )}
