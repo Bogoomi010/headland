@@ -762,6 +762,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       // 옛 칸의 자리(from)에서 오고, 옛 칸은 가라앉지 않음 (kept). cherry-pick 은 옛 commit 이 남아 있어 새 칸으로 솟아오름
       const before = seenSpot.current, old = last.current, from = new Map(before), kept = new Set(where.keys());
       if (old) for (const [h, o] of heirs(born.keys(), commits, old.commits)) { const p = before.get(o); if (p) { from.set(h, p); kept.add(o); } }
+      // 읽는 범위(최근 MAX 개)가 차 있으면 그 밖으로 밀려난 오래된 commit 도 가라앉히지 않음 (git 에는 그대로 있음)
+      if (old && commits.size >= MAX) { const edge = Math.min(...[...commits.values()].map((c) => c.at)); for (const [h, c] of old.commits) if (!commits.has(h) && c.at <= edge) kept.add(h); }
       // 솟아오를 칸: 새 칸, 섬이 바뀐 칸 중 자리도 바뀐 것 (섬과 같이 옮겼거나 branch 이름만 바꾸면 그대로), 방금 push 된 칸 (점선 빈 칸이 채워지며)
       const shift = (h: string) => moved.get(where.get(h)![0]) ?? [0, 0];
       const still = (h: string) => {
