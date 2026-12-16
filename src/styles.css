@@ -167,9 +167,10 @@
 @keyframes fx-glide { from { transform: translate(var(--gx), var(--gy)); } }
 .fx-glide { animation: fx-glide 520ms cubic-bezier(0.3, 0.9, 0.4, 1); }
 .fx-path { transition: d 520ms cubic-bezier(0.3, 0.9, 0.4, 1); }
-/* 다른 섬에서 온 칸(fast-forward merge, pull)이 옛 자리(--tx, --ty 만큼 떨어진 곳)에서 날아옴 */
-@keyframes fx-fly { from { transform: translate(var(--tx), var(--ty)); } }
-.fx-fly { animation: fx-fly 600ms cubic-bezier(0.3, 0.9, 0.4, 1) backwards; }
+/* 다른 섬에서 온 칸(fast-forward merge, pull)이 옛 자리(--tx, --ty 만큼 떨어진 곳)에서 날아옴: 옮기기(translate)와 가운데서 살짝 떠오르기(transform)를 겹쳐 포물선처럼 */
+@keyframes fx-fly { from { translate: var(--tx) var(--ty); } }
+@keyframes fx-hop { 50% { transform: translateY(-8px) scale(1.2); } }
+.fx-fly { transform-box: fill-box; transform-origin: center; animation: fx-fly 640ms cubic-bezier(0.45, 0, 0.25, 1) backwards, fx-hop 640ms ease-in-out backwards; }
 /* 새 merge 선이 한쪽 끝에서 그려짐 (pathLength=1 인 path 에: 선 전체가 한 토막) */
 @keyframes fx-draw { from { stroke-dashoffset: 1; } }
 .fx-draw { stroke-dasharray: 1; animation: fx-draw 600ms cubic-bezier(0.4, 0, 0.2, 1) backwards; }
