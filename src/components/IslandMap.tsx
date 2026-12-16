@@ -188,6 +188,7 @@ const Ghost = memo(function Ghost({ cells, color }: { cells: Cell[]; color: stri
 
 // 섬 이름표: 화면 px 크기로, 지금 보이는 범위(view) 안의 섬만. 자리 후보는 바닷가 둘레 12 방향, 마지막으로 자기 땅 위 (labelCands).
 // 범위 밖으로 잘리거나 겹치거나 다른 섬을 덮는 자리는 건너뛰고, 맞는 자리가 없으면 그리지 않음 (현재 branch, 고른 섬, 큰 섬 순).
+// 지난번 자리가 아직 맞으면 그 자리를 먼저 씀 (확대, 옮기기 중에 이름표가 이쪽저쪽으로 뛰지 않게).
 // 현재 branch 의 이름 바로 뒤(GAP)에 "현재" 배지. 현재 branch 가 섬 없이 남의 칸에 있으면 spot(그 칸과 이름)에 같은 이름표를 따로 두고,
 // HEAD 분리면 spot 에 "detached HEAD" 를 배지 모양으로만 (현재 배지 없음). 이름표의 너비는 그리는 모양 그대로 (잰 글자 폭 + 여백 + 배지)
 // 이름표도 섬을 끄는 손잡이: data-i 와 data-label 을 달고 칸과 같은 지도 이벤트로 처리됨
@@ -207,18 +208,22 @@ function Labels({ data, shape, px, view, cur, sel, spot, onHover, find }: {
   const width = (name: string, kind: 'plain' | 'current' | 'detached') =>
     kind === 'detached' ? pill(name) + PAD * 2 : textWidth(short(name)) + PAD * 2 + (kind === 'current' ? GAP + pill(badge) : 0);
   const sx = spot?.x, sy = spot?.y, sn = spot?.name, sd = spot?.detached;
+  const was = useRef(new Map<string, number>()); // 섬(이름, spot 은 '') → 지난번에 고른 후보 번호 (layLabels 의 pref)
+  const keyOf = (i: number) => (i < islands.length ? islands[i].name + islands[i].local : '');
   const placed = useMemo(() => {
     const items = islands.map((isl, i) => {
       const { l, top, r, bot, own } = shape.land[i], w = width(isl.name, i === cur ? 'current' : 'plain') * px;
-      return { box: { x: l - S * 1.25, y: top - S * 1.25, w: r - l + S * 2.5, h: bot - top + S * 2.5 }, cands: labelCands(own, w, h, edge) };
+      return { box: { x: l - S * 1.25, y: top - S * 1.25, w: r - l + S * 2.5, h: bot - top + S * 2.5 }, cands: labelCands(own, w, h, edge), pref: was.current.get(keyOf(i)) };
     });
     if (sx !== undefined && sy !== undefined && sn !== undefined) {
       const w = width(sn, sd ? 'detached' : 'current') * px;
-      items.push({ box: { x: sx - S, y: sy - S, w: S * 2, h: S * 2 }, cands: labelCands([{ x: sx, y: sy }], w, h, S * 0.3 + 4 * px) });
+      items.push({ box: { x: sx - S, y: sy - S, w: S * 2, h: S * 2 }, cands: labelCands([{ x: sx, y: sy }], w, h, S * 0.3 + 4 * px), pref: was.current.get('') });
     }
     const size = [...islands.map((x) => x.commits.length), 0];
     const hits = find ? islands.flatMap((x, i) => (x.name.toLowerCase().includes(find) ? [i] : [])) : [];
-    return layLabels(items, size, [islands.length, cur, sel, ...hits], { x: vx, y: vy, w: vw, h: vh }, shape.pts, S);
+    const got = layLabels(items, size, [islands.length, cur, sel, ...hits], { x: vx, y: vy, w: vw, h: vh }, shape.pts, S);
+    for (const [i, r] of got) was.current.set(keyOf(i), items[i].cands.indexOf(r));
+    return got;
   }, [islands, shape, px, cur, sel, sx, sy, sn, sd, vx, vy, vw, vh, edge, h, find]); // eslint-disable-line react-hooks/exhaustive-deps
   // 배지: canvas 위에 brand-subtle 을 겹쳐 지도 위에서도 BranchRail 의 배지와 같은 색. x0 = 왼쪽 끝 (지도 좌표)
   const tag = (x0: number, y: number, s: string, mark: string) => {

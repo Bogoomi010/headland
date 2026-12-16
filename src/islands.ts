@@ -345,11 +345,12 @@ export function labelCands(pts: { x: number; y: number }[], w: number, h: number
  * 순서 = first(고른 섬, 현재 branch 의 섬), 그다음 commit 이 많은 섬부터. 섬마다 후보 자리(cands)를 앞에서부터 보고
  * view 안에 다 들어가고 이미 놓인 이름표와 겹치지 않는 첫 자리를 씀. 맞는 자리가 없으면 그 섬은 이름 없음.
  * tiles 를 주면 다른 섬의 칸(중심에서 r 안쪽)을 덮는 자리도 못 씀. first 만은 그런 자리밖에 없으면 덮고라도 그림.
- * 반환: 섬 번호 → 고른 자리
+ * pref = 지난번에 고른 후보 번호: 아직 맞으면 그 자리를 먼저 봄 (확대, 옮기기 중에 이름표가 이쪽저쪽으로 뛰지 않게)
+ * 반환: 섬 번호 → 고른 자리 (cands 의 그 객체)
  * ponytail: 후보마다 보이는 칸을 전부 훑음. 섬이 수백 개, 보이는 칸이 수만 개면 칸을 격자에 나눠 담음
  */
 export function layLabels(
-  items: { box: Rect; cands: Rect[] }[], size: number[], first: number[], view: Rect,
+  items: { box: Rect; cands: Rect[]; pref?: number }[], size: number[], first: number[], view: Rect,
   tiles: { x: number; y: number; i: number }[] = [], r = 0,
 ): Map<number, Rect> {
   const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -362,7 +363,9 @@ export function layLabels(
   const out = new Map<number, Rect>();
   for (const i of [...head, ...rest]) {
     const free = (c: Rect) => inside(c) && ![...out.values()].some((p) => hit(p, c));
-    const b = items[i].cands.find((c) => free(c) && !covers(i, c)) ?? (head.includes(i) ? items[i].cands.find(free) : undefined);
+    const { cands, pref } = items[i], p = pref !== undefined ? cands[pref] : undefined;
+    const order = p ? [p, ...cands.filter((c) => c !== p)] : cands;
+    const b = order.find((c) => free(c) && !covers(i, c)) ?? (head.includes(i) ? order.find(free) : undefined);
     if (b) out.set(i, b);
   }
   return out;
