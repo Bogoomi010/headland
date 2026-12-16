@@ -1029,7 +1029,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                   </g>
                 )}
               </g>
-              <Labels data={data} shape={shape} px={px} view={zoom.view} cur={curI} sel={selI} spot={spotTag} onHover={(i) => lit.current?.(drag ? -1 : i)} find={find} />
+              {/* 이름표는 아래쪽 범례 줄(약 24px)에는 놓지 않음 (범례에 가려지지 않게) */}
+              <Labels data={data} shape={shape} px={px} view={[zoom.view[0], zoom.view[1], zoom.view[2], zoom.view[3] - u(24)]} cur={curI} sel={selI} spot={spotTag} onHover={(i) => lit.current?.(drag ? -1 : i)} find={find} />
               {drop && cells[drop.i] && (
                 <g pointerEvents="none" className={drop.ok ? 'fx-sink' : 'fx-return'}
                   style={{ ['--x' as string]: `${drop.x}px`, ['--y' as string]: `${drop.y}px`, ['--s' as string]: drop.s, ['--nx' as string]: `${-drop.ox}px`, ['--ny' as string]: `${-drop.oy}px` }}
