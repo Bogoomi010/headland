@@ -55,6 +55,8 @@ type Data = {
   gen: number; // 몇 번째로 읽은 자료인지 (자리가 바뀐 섬의 그림을 새로 만드는 key)
   gone: { key: string; isl: Island; cells: Cell[]; out: Set<string> | null }[]; // 지난번에 있다가 없어진 섬 (branch 를 지우거나 merge 로 본섬에 들어감): 옛 모습 그대로 옛 자리에서 가라앉음
 };
+// 처음 열 때 섬 위의 표시(이름표, 다리, merge 선, 현재 테두리, HEAD)는 섬들이 떠오른 뒤에 스며듦 (fx-fade 를 늦춤. 다음에 다시 그릴 때 늦춤만 빠져 움직임이 다시 돌지 않음)
+const LATE = { animationDelay: '500ms', animationFillMode: 'backwards' } as const;
 // 자리가 바뀐 섬 i 의 그림: key 에 gen 을 붙여 새로 만들고, 옛 자리에서 미끄러져 오게 (fx-glide). 이름표, 다리, 깃발은 따로 (fx-late, fx-path, fx-move)
 const glideOf = (data: Data, i: number) => {
   const m = data.moved.get(i);
@@ -255,12 +257,12 @@ function Labels({ data, shape, px, view, cur, sel, spot, onHover, find }: {
         const at = placed.get(i);
         if (!at) return null;
         const hover = { onPointerEnter: () => onHover(i), onPointerLeave: () => onHover(-1), opacity: find && !isl.name.toLowerCase().includes(find) ? 0.35 : undefined };
-        const g = glideOf(data, i), key = isl.name + isl.local + g.key, cls = `${g.cls ? 'fx-late' : 'fx-fade'} cursor-grab`;
-        if (i === cur) return <g key={key} data-i={i} data-label="" data-current-label="" className={cls} {...hover}>{current(at, isl.name)}</g>;
-        return <g key={key} className={cls} {...hover}>{name(at.x + at.w / 2, at.y, isl.name, 'middle', { 'data-i': i, 'data-label': '' })}</g>;
+        const g = glideOf(data, i), key = isl.name + isl.local + g.key, cls = `${g.cls ? 'fx-late' : 'fx-fade'} cursor-grab`, style = data.intro ? LATE : undefined;
+        if (i === cur) return <g key={key} data-i={i} data-label="" data-current-label="" className={cls} style={style} {...hover}>{current(at, isl.name)}</g>;
+        return <g key={key} className={cls} style={style} {...hover}>{name(at.x + at.w / 2, at.y, isl.name, 'middle', { 'data-i': i, 'data-label': '' })}</g>;
       })}
       {spot && sp && (
-        <g data-current-label="" pointerEvents="none" className="fx-fade">
+        <g data-current-label="" pointerEvents="none" className="fx-fade" style={data.intro ? LATE : undefined}>
           {spot.detached ? tag(sp.x + PAD * px, sp.y, spot.name, 'data-detached-head') : current(sp, spot.name)}
         </g>
       )}
@@ -339,7 +341,10 @@ function Outline({ shape, api, px }: { shape: Shape; api: Api<number>; px: numbe
 const Shallows = memo(function Shallows({ shape, data }: { shape: Shape; data: Data }) {
   return (
     <g fill="none" stroke="color-mix(in srgb, var(--color-tag) 7%, var(--color-canvas))" strokeWidth={S * 2.6} strokeLinejoin="round" pointerEvents="none">
-      {shape.land.map((l, i) => { const g = glideOf(data, i); return <path key={i + g.key} d={l.hex} className={g.cls} style={g.vars} />; })}
+      {shape.land.map((l, i) => {
+        const g = glideOf(data, i);
+        return <path key={i + g.key} d={l.hex} className={g.cls || (data.intro ? 'fx-isle' : undefined)} style={{ ...g.vars, animationDelay: data.intro ? `${Math.min(i * 60, 700)}ms` : undefined }} />;
+      })}
     </g>
   );
 });
@@ -976,13 +981,13 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               {/* 현재 branch 의 섬: 늘 보이는 진한 보라 테두리. 바탕 땅에서 canvas 틈만큼 떨어뜨려, 안쪽의 고른 섬, 놓을 섬 띠와 함께 보임 */}
               {curI >= 0 && (
                 <g key={islands[curI].name + glideOf(data, curI).key} data-current-outline={islands[curI].name} pointerEvents="none" fill="none" strokeLinejoin="round"
-                  className={glideOf(data, curI).cls || 'fx-fade'} style={glideOf(data, curI).vars}>
+                  className={glideOf(data, curI).cls || 'fx-fade'} style={{ ...glideOf(data, curI).vars, ...(data.intro ? LATE : null) }}>
                   {curLine(curI)}
                 </g>
               )}
               {/* checkout 으로 떠난 섬의 테두리: 잠깐 남아 사라짐 */}
               {wasI >= 0 && wasI !== curI && <g key={was!.n} className="fx-out" pointerEvents="none" fill="none" strokeLinejoin="round">{curLine(wasI)}</g>}
-              <g fill="none" stroke="var(--color-silver)" strokeWidth={u(2.4)} strokeDasharray={dash(1.5, 4)} strokeLinecap="round" pointerEvents="none">
+              <g fill="none" stroke="var(--color-silver)" strokeWidth={u(2.4)} strokeDasharray={dash(1.5, 4)} strokeLinecap="round" pointerEvents="none" className="fx-fade" style={data.intro ? LATE : undefined}>
                 {/* 고른 섬의 다리(갈라져 나온 곳, 거기서 갈라져 나간 섬)는 진하게 */}
                 {shape.land.map((l, i) => l.bridge && <path key={islands[i].name + islands[i].local} d={l.bridge} className="fx-path" stroke={selI >= 0 && (i === selI || islands[i].parent === selI) ? 'var(--color-ink)' : undefined} />)}
               </g>
@@ -1002,7 +1007,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               </g>
               <Ring data={data} api={ring} px={px} />
               <g fill="none" strokeLinecap="round" pointerEvents="none">
-                <g stroke="var(--color-ink)" strokeWidth={u(1.5)}>
+                <g stroke="var(--color-ink)" strokeWidth={u(1.5)} className="fx-fade" style={data.intro ? LATE : undefined}>
                   {merges.map((m) => (
                     <g key={m.from + m.to} opacity={m.strong ? 0.75 : 0.14}>
                       <path d={arc(m.a, m.b)} className="fx-path" />
@@ -1034,7 +1039,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 })}
                 {/* HEAD 칸 ("여기"): 진한 보라로 채운 점과 고리 (깃발보다 크고 색이 다름). HEAD 가 옮기면 새 칸으로 미끄러지고 그 자리에서 물결이 세 번 퍼짐 */}
                 {hereXY && (
-                  <g data-head={curName}>
+                  <g data-head={curName} className="fx-fade" style={data.intro ? LATE : undefined}>
                     <circle cx={hereXY[0]} cy={hereXY[1]} r={Math.max(S * 0.5, u(9))} fill="none" stroke="var(--color-brand)" strokeWidth={u(2)} className="fx-here" key={here!.join()} />
                     <circle cx={hereXY[0]} cy={hereXY[1]} r={Math.max(S * 0.5, u(9))} fill="none" stroke="var(--color-brand-dark)" strokeWidth={u(2.4)} className="fx-move" />
                     <circle cx={hereXY[0]} cy={hereXY[1]} r={u(4.5)} fill="var(--color-brand-dark)" stroke="var(--color-canvas)" strokeWidth={u(1.5)} className="fx-move" />
