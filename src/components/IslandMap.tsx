@@ -646,7 +646,7 @@ const mapKey = () => {
   const a = document.activeElement as HTMLElement | null;
   return !document.querySelector('[role="dialog"], [role="menu"], [data-diff-modal], [data-diff-side]') && !(a && (a.closest('input, textarea, select') || a.isContentEditable));
 };
-// ↑, ↓ = 고른 commit 의 섬에서 한 칸씩 새것, 옛것 쪽 (기록 줄의 위, 아래). PageUp, PageDown = 10칸씩, Home, End = 가장 새것, 가장 옛것
+// ↑, ↓ = 고른 commit 의 섬에서 한 칸씩 새것, 옛것 쪽 (기록 줄의 위, 아래). PageUp, PageDown = 10칸씩, Home, End = 가장 새것, 가장 옛것. 가장 옛것에서 더 옛것 쪽은 갈라진 칸으로
 const STEP: Record<string, number> = { ArrowUp: 1, ArrowDown: -1, PageUp: 10, PageDown: -10, Home: Infinity, End: -Infinity };
 
 type Props = {
@@ -991,9 +991,11 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     const step = STEP[e.key];
     if (step !== undefined && spot && !drag && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
       const isl = islands[spot[0]], k = Math.min(isl.commits.length - 1, Math.max(0, spot[1] + step));
-      if (k === spot[1]) return;
+      // 섬의 가장 오래된 commit 에서 더 옛것 쪽이면 갈라진 칸(첫 부모)으로 넘어감 (기록을 따라 섬을 건너감)
+      const to = k !== spot[1] ? isl.commits[k] : step < 0 && isl.parent >= 0 ? islands[isl.parent].commits[isl.fork] : null;
+      if (!to) return;
       e.preventDefault();
-      jump(isl.commits[k]);
+      jump(to);
       return;
     }
     if (e.key !== 'Escape') return;
