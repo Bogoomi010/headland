@@ -63,12 +63,13 @@ export function parseCommits(raw: string): Map<string, ICommit> {
  *   4) 로컬 먼저 (같은 commit 을 가리키는 origin/x 는 x 섬의 깃발), 그다음 이름 순
  * 이름이 같은 로컬 branch 가 있는 원격 branch(origin/x 와 x)는 그 로컬 branch 보다 먼저 차지하지 않음 (공개 여부도 로컬 짝을 따름):
  * 땅은 로컬 branch 것이고, 원격이 앞선 commit 만 따로 섬이 됨 (fetch 로 들어와 아직 pull 하지 않은 commit).
- * kept = 지난번 섬의 뿌리(가장 오래된 commit). first 다음으로, 뿌리가 아직 자기 줄기 위에 있는 branch 가 (끝에서 뿌리까지 긴 것부터, 로컬 짝이 있는 원격 branch 는 빼고)
+ * kept = 지난번 섬의 뿌리(가장 오래된 commit). first 다음으로, 뿌리가 아직 자기 줄기 위에 있는 branch 가 (top 먼저, 그다음 끝에서 뿌리까지 긴 것부터)
  * 뿌리까지만 먼저 차지: 줄기 길이가 바뀌거나 checkout 해도 함께 쓰는 기록이 이 섬 저 섬으로 옮겨 다니지 않게.
+ * 로컬 짝이 있는 원격 branch, 끝이 다른 branch 의 줄기 위(그 끝보다 아래)에 있는 뒤처진 branch 는 기억을 쓰지 않음 (3)대로 깃발).
  * 그다음 위 순서대로, 뿌리까지 차지한 branch 는 그 아래 주인 없는 commit 을 이어 차지하고(그 아래 섬의 branch 가 지워짐) 나머지는 끝에서부터.
  * 섬 순서는 갈라져 나온 섬이 늘 먼저 (place 가 부모 섬부터 놓음)
  */
-export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string[] = [], kept?: (r: IRef) => string | undefined): { islands: Island[]; flags: Flag[] } {
+export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string[] = [], kept?: (r: IRef) => string | undefined, top?: string): { islands: Island[]; flags: Flag[] } {
   const rank = (r: IRef) => { const i = first.indexOf(r.name); return i < 0 ? first.length : i; };
   const len = (h: string | null) => { let n = 0; for (; h && commits.has(h); h = commits.get(h)!.parent) n++; return n; };
   const mine = new Map(refs.filter((r) => r.local && commits.has(r.tip)).map((r) => [r.name, r]));
@@ -84,8 +85,12 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
   const span = (r: IRef, root: string) => { let n = 1; for (let h: string | null = r.tip; h && commits.has(h); h = commits.get(h)!.parent, n++) if (h === root) return n; return 0; };
   const all = order.map((_, j) => j), lead = all.filter((j) => rank(order[j].r) < first.length);
   lead.forEach((j) => walk(j, order[j].r.tip));
-  const mem = all.filter((j) => !lead.includes(j) && !order[j].twin).flatMap((j) => { const root = kept?.(order[j].r), n = root ? span(order[j].r, root) : 0; return n ? [{ j, root: root!, n }] : []; })
-    .sort((a, b) => b.n - a.n || a.j - b.j);
+  const under = new Set<string>(); // 로컬 짝이 있는 원격 branch 를 뺀 branch 들의 끝 아래 줄기
+  for (const { r, twin } of order) if (!twin) for (let h = commits.get(r.tip)!.parent; h && commits.has(h) && !under.has(h); h = commits.get(h)!.parent) under.add(h);
+  const isTop = (j: number) => order[j].r.local && order[j].r.name === top;
+  const mem = all.filter((j) => !lead.includes(j) && !order[j].twin && (isTop(j) || !under.has(order[j].r.tip)))
+    .flatMap((j) => { const root = kept?.(order[j].r), n = root ? span(order[j].r, root) : 0; return n ? [{ j, root: root!, n }] : []; })
+    .sort((a, b) => Number(isTop(b.j)) - Number(isTop(a.j)) || b.n - a.n || a.j - b.j);
   const ext = new Set(mem.filter(({ j, root }) => walk(j, order[j].r.tip, root)).map(({ j }) => j));
   const done = new Set([...lead, ...mem.map(({ j }) => j)]);
   for (const j of all) {
@@ -111,12 +116,14 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
 }
 
 /**
- * claim 하되 현재 branch 가 깃발(자기 commit 없음)이면 현재 branch 가 first 다음으로 먼저 차지하게 다시 (현재 branch 는 늘 섬, 그 테두리로 보임).
- * 자기 commit 이 있으면 그대로: checkout 할 때마다 함께 쓰는 기록이 현재 branch 의 섬으로 옮겨 가며 지도가 뒤섞이지 않게
+ * claim 하되 현재 branch 가 깃발(자기 commit 없음)이면, 그 깃발이 꽂힌 섬의 뿌리까지를 현재 branch 가 먼저 차지하게 다시 (현재 branch 는 늘 섬, 그 테두리로 보임.
+ * 그 섬 아래의 다른 섬은 그대로). 자기 commit 이 있으면 그대로: checkout 할 때마다 함께 쓰는 기록이 현재 branch 의 섬으로 옮겨 가며 지도가 뒤섞이지 않게
  */
 export function claimHere(refs: IRef[], commits: Map<string, ICommit>, first: string[], branch: string, kept?: (r: IRef) => string | undefined) {
-  const got = claim(refs, commits, first, kept);
-  return branch && got.flags.some((f) => f.local && f.name === branch) ? claim(refs, commits, [...first, branch], kept) : got;
+  const got = claim(refs, commits, first, kept), f = branch ? got.flags.find((x) => x.local && x.name === branch) : undefined;
+  if (!f) return got;
+  const root = got.islands[f.island].commits[0];
+  return claim(refs, commits, first, (r) => (r.local && r.name === branch ? root : kept?.(r)), branch);
 }
 
 /**
