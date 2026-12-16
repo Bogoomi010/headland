@@ -321,9 +321,11 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
     for (let q = -rad; q <= rad; q++) for (let r = -rad; r <= rad; r++) if (Math.abs(q + r) <= rad && owner.has(cellKey([c[0] + q, c[1] + r]))) return false;
     return true;
   };
+  // 섬 i 의 칸 수와 모양
+  const look = (i: number) => { const isl = islands[i]; return { n: isl.commits.length, shape: shapeOf(seedOf(isl)), bay: noiseOf(hashOf(seedOf(isl))) }; };
   // 섬 i 의 모양과 부모 쪽 방향(ang0), 씨앗 칸 c 둘레가 비어야 할 반지름 need(c). 부모 섬이 아직 놓이지 않았으면 null
   const fit = (i: number) => {
-    const isl = islands[i], n = isl.commits.length, nh = hashOf(seedOf(isl)), shape = shapeOf(seedOf(isl)), bay = noiseOf(nh);
+    const isl = islands[i], { n, shape, bay } = look(i), nh = hashOf(seedOf(isl));
     const p = cells[Math.max(isl.parent, 0)];
     if (!p) return null;
     const pc = xy(p[0]), pf = xy(p[Math.min(isl.fork, p.length - 1)]);
@@ -350,10 +352,11 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
   };
   if (islands.length) cells[0] = grow(0, [0, 0], islands[0].commits.length, shapeOf(seedOf(islands[0])), noiseOf(hashOf(seedOf(islands[0]))));
   // 지난번 씨앗 칸(kept)에 섬이 제 모양 그대로 들어가면 거기서 먼저 자람: 다른 섬이 생기거나 없어지거나 커져도 섬들이 다시 놓이지 않게.
-  // 부모 섬이 먼저 놓여 있어야 함 (부모가 자리를 옮기면 따라감). 나머지(새 섬, 자리를 잃은 섬)는 그 뒤에 순서대로 새로 찾음
+  // 부모 섬이 자리를 옮기거나 새로 생겨도(뒤처진 branch 를 checkout 해 그 섬의 아래쪽 기록을 넘겨받음) 제자리 (다리만 늘어남).
+  // 나머지(새 섬, 자리를 잃은 섬)는 그 뒤에 순서대로 새로 찾음
   const later: number[] = [];
   for (let i = 1; i < islands.length; i++) {
-    const seed = kept?.(islands[i]), f = seed && fit(i), got = seed && f ? fits(i, seed, f) : null;
+    const seed = kept?.(islands[i]), got = seed ? fits(i, seed, look(i)) : null;
     if (got) cells[i] = got;
     else later.push(i);
   }

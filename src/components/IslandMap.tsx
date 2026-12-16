@@ -62,7 +62,10 @@ const keptSeeds = (rows: SeedRow[], islands: Island[], ren: Map<Island, Island>)
   seedAll(islands, ren, (x) => { const s = seeds.get(x.name + x.local); return typeof s === 'string' ? s : undefined; });
   const names = islands.map(seedOf), twin = new Set(names.filter((s, i) => names.indexOf(s) !== i));
   const was = (x: Island) => { const o = ren.get(x); return o && m.get(o.name + o.local); }; // 이름을 바꾼 섬: 옛 이름의 자리 (원격 쌍둥이가 섬이라 '~' 를 못 써도)
-  return (x: Island) => m.get(x.name + x.local) ?? was(x) ?? (twin.has(seedOf(x)) ? undefined : m.get(seedOf(x) + '~'));
+  // 뿌리(가장 오래된 commit, 섬 가운데)가 같던 섬의 자리가 먼저: 뒤처진 branch 를 checkout 해 섬의 아래쪽 기록을 넘겨받으면 그 branch 가 가운데 땅째 제자리에,
+  // 위쪽만 남은 섬이 새 자리로 (다시 합쳐지면 제자리로 돌아옴)
+  const byRoot = new Map(rows.flatMap(([, q, r, , root]) => (typeof root === 'string' ? [[root, [q, r] as Cell] as const] : [])));
+  return (x: Island) => byRoot.get(x.commits[0]) ?? m.get(x.name + x.local) ?? was(x) ?? (twin.has(seedOf(x)) ? undefined : m.get(seedOf(x) + '~'));
 };
 // 기억해 둔 섬 (열쇠 = 이름 + 로컬 여부, 끝 commit 을 적은 줄만): 지도를 처음 그릴 때의 지난번 섬
 const rowIslands = (rows: SeedRow[]): Island[] => rows.flatMap(([k, , , s, , tip]) => {
