@@ -16,11 +16,11 @@ export const dockSide = () => dock;
 export const subscribeUi = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
 /**
- * 설정 "가운데 보기": 창 가운데에 히스토리(기본), 폴더 지도, 섬 지도 중 무엇을 그릴지. ga.center 에 두고, 바꾸면 subscribeUi 로 바로 알림.
- * 예전에 지도 안에서 고르던 종류(ga.map.mode)는 지도를 여는 버튼과 함께 없어져 지움 (고른 적 없는 사람은 히스토리로 시작)
+ * 설정 "섬 지도"(가운데 보기): 창 가운데에 히스토리(기본)와 섬 지도 중 무엇을 그릴지. ga.center 에 두고, 바꾸면 subscribeUi 로 바로 알림.
+ * 예전에 지도 안에서 고르던 종류(ga.map.mode)는 지도를 여는 버튼과 함께 없어져 지움. 없어진 폴더 지도('folder')를 골라 뒀으면 히스토리로 시작
  */
-export type CenterView = 'history' | 'folder' | 'island';
-let center: CenterView = lsGet('ga.center') === 'folder' ? 'folder' : lsGet('ga.center') === 'island' ? 'island' : 'history';
+export type CenterView = 'history' | 'island';
+let center: CenterView = lsGet('ga.center') === 'island' ? 'island' : 'history';
 try { localStorage.removeItem('ga.map.mode'); } catch { /* 저장소를 못 쓰는 환경 */ }
 export const centerView = () => center;
 export function setCenterView(v: CenterView) {

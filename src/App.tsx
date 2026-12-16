@@ -23,8 +23,7 @@ import { useDragWidth } from './ui/useDragWidth';
 import { useMedia } from './ui/useMedia';
 import DetailPanel from './components/DetailPanel';
 import OpBanner, { type Op, type OpHow } from './components/OpBanner';
-import TerritoryView from './components/TerritoryView';
-import IslandMap, { type MapRef } from './components/IslandMap';
+import IslandMap, { type BranchDrop, type MapRef } from './components/IslandMap';
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
 import BranchDialog from './components/BranchDialog';
@@ -99,7 +98,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [scrollReq, setScrollReq] = useState<ScrollReq | null>(null);
   const [head, setHead] = useState<string | null>(null); // HEAD 의 commit (없으면 null: 갓 만든 저장소)
   const [sheet, setSheet] = useState<'changes' | 'stash' | null>(null);
-  const center = useSyncExternalStore(subscribeUi, centerView); // 설정 "가운데 보기": 히스토리 대신 폴더 지도나 섬 지도
+  const center = useSyncExternalStore(subscribeUi, centerView); // 설정 "섬 지도": 히스토리 대신 섬 지도
   const [msg, setMsg] = useState('');
   const [status, setStatusText] = useState('');
 
@@ -301,6 +300,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (!samePath(prev, root)) setMsg((cur) => { if (prev) drafts.current.set(prev, cur); return drafts.current.get(root) ?? ''; });
     live.current.repo = root;
     setRepo(root);
+    setLoaded(false); // 섬 지도는 loaded 일 때만 그림: 새 저장소의 branch, HEAD 를 읽기 전에 앞 저장소 값으로 그리지 않게
     watch.current.pending = null;
     try {
       await invoke('watch_repo', { path: root });
@@ -314,7 +314,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setSelectedHash(null);
     live.current.limit = PAGE;
     setLimit(PAGE);
-    setLoaded(false);
     await refresh();
     return true;
   }, [refresh, setStatus]);
@@ -465,8 +464,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     return m;
   }, [rows]);
   const colorOf = useCallback((n: string) => refColor.get(n) ?? 'var(--color-silver)', [refColor]);
-  // 지도 섬 색: 히스토리에 그려진 ref 는 그 레인 색, 없으면 이름에서 고른 레인 색 (다시 그려도 같은 색)
-  const mapColorOf = useCallback((n: string) => refColor.get(n) ?? laneVar(Math.abs([...n].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)) % 100), [refColor]);
   const focusHash = hoverHash ?? selectedHash;
   const focus = useMemo<FocusInfo | null>(() => {
     const c = focusHash ? commits.find((x) => x.hash === focusHash) : null;
@@ -918,9 +915,21 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // 섬 지도: 칸(commit)을 현재 branch 로 가져오는 항목
   const pickItem = (hash: string): MenuItem => ({ label: t('이 commit을 cherry-pick'), disabled: hash === headHash || !branch, onClick: () => { const h = hash.slice(0, 10); if (confirm(`${t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h })}\n\ngit cherry-pick ${h}`)) runOrAbort('cherry-pick', [hash]); } });
-  // 다른 섬의 칸을 현재 branch 의 섬에 끌어다 놓음: 그 commit 만 가져올지, branch 를 통째로 합칠지 고름
-  const onMapDrop = (e: Pt, ref: MapRef) => setMenu({ x: e.clientX, y: e.clientY, items: [pickItem(ref.hash), { label: t('현재 branch로 {name} merge', { name: ref.name }), disabled: !branch, onClick: () => setDlg({ k: 'merge', src: ref.name }) }] });
-  const onMapMerge = (name: string) => { if (branch && name !== branch && !opBlocks()) setDlg({ k: 'merge', src: name }); };
+  // 섬(branch)을 다른 로컬 branch 의 섬에 끌어다 놓음: 놓은 자리에 메뉴. 받는 쪽이 현재 branch 면 merge 창(그 commit 칸에서 끌기 시작했으면 cherry-pick 도),
+  // 다른 branch 면 먼저 그 branch 로 전환(doSwitch 가 묻고, 전환을 그만두거나 실패하면 거기서 끝)한 뒤 merge 창. 멈춘 작업이 있으면 막음
+  const onMapBranchDrop = (e: Pt, d: BranchDrop) => {
+    const toCur = d.dst === branch;
+    const merge = async () => {
+      if (opBlocks()) return;
+      if (!toCur && !(await doSwitch(d.dst))) return;
+      setDlg({ k: 'merge', src: d.src });
+    };
+    const busyWt = !toCur && !!rail.local.find((l) => l.name === d.dst)?.worktree; // 다른 worktree 에서 checkout 중이면 git 이 전환을 거부함
+    setMenu({ x: e.clientX, y: e.clientY, items: [
+      { label: toCur ? t('{dst}로 {src} merge', { dst: d.dst, src: d.src }) : t('{dst} checkout 후 {src} merge', { dst: d.dst, src: d.src }), disabled: busyWt, onClick: () => { void merge(); } },
+      ...(toCur && d.hash ? [pickItem(d.hash)] : []),
+    ] });
+  };
   // 지도 우클릭: 섬 위면 그 branch 의 메뉴. 그 밖에는 로컬 branch 로 전환하는 목록 + 현재 branch 의 메뉴 (HEAD 가 분리돼 있으면 전환 목록만)
   const onMapMenu = (e: Pt, ref?: MapRef) => {
     if (ref) return onBranchMenu(e, ref.local ? 'local' : 'remote', ref.name, [pickItem(ref.hash), { sep: true }]);
@@ -1056,11 +1065,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       { label: t('SHA 복사'), onClick: () => copy(hash, t('SHA 복사됨: {hash}', { hash: h })) },
     ] });
   };
+  // branch 전환. 전환했으면 true (묻는 창에서 그만두거나 실패하면 false)
   const doSwitch = async (name: string) => {
-    if (!confirm(t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name })) || !(await orphanOk())) return;
+    if (!confirm(t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name })) || !(await orphanOk())) return false;
     const r = await tryGit(repo, ['switch', name]);
-    if (r.ok) return void (await refresh());
-    const fail = (cmd: string, err: string) => setStatus(t('{cmd} 실패: {err}', { cmd, err }), true);
+    if (r.ok) { await refresh(); return true; }
+    const fail = (cmd: string, err: string) => { setStatus(t('{cmd} 실패: {err}', { cmd, err }), true); return false; };
     // 작업 중인 변경이 겹쳐서 거부되면: 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음. 꺼내다 충돌하면 stash 는 목록에 그대로 남음 (git stash pop 의 동작)
     if (!/would be overwritten by checkout/i.test(r.err) || !confirm(t("작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\ngit switch {name}\ngit stash pop", { name }))) return fail('git switch', r.err);
     const st = await tryGit(repo, ['stash', 'push', '-u']);
@@ -1073,6 +1083,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     else if (!pop.ok) fail('git stash pop', `${pop.err}\n\n${t('넣어 둔 변경은 stash 목록에 그대로 있습니다.')}`);
     else setStatus(t('{name} checkout', { name }));
     await refresh({ auto: true });
+    return sw.ok;
   };
   // 마지막 commit 수정(amend): 켜면 빈 메시지 칸에 마지막 commit 메시지를 채움 (끄면 손대지 않은 경우만 비움)
   // HEAD 가 바뀌면(commit, branch 전환, 저장소 전환) 꺼짐. 멈춘 작업 중에는 git 이 amend 를 거부하므로 잠금
@@ -1288,13 +1299,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       >
         {!simple && branchRail}
         {/* 가운데 보기가 지도면 히스토리와 상세 패널 자리를 지도가 씀. 멈춘 작업의 띠는 지도 위에 그대로 */}
-        {center !== 'history' ? (
+        {center === 'island' ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {opBanner}
           <div className="flex min-h-0 flex-1">
-            {center === 'folder'
-              ? <TerritoryView repo={repo} head={headHash} git={git} onMenu={onMapMenu} />
-              : <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} colorOf={mapColorOf} onMenu={onMapMenu} onDrop={onMapDrop} onMerge={onMapMerge} busy={net?.kind ?? null} />}
+            {/* 저장소가 열리고 첫 읽기(branch, HEAD, ref)가 끝난 뒤에만: 시작 화면이나 실행 직후의 빈 저장소로 git 을 부르지 않게 */}
+            {repo && loaded && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} busy={net?.kind ?? null} />}
           </div>
         </div>
         ) : (

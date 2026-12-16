@@ -1,6 +1,5 @@
 import assert from 'node:assert';
-import { claim, defaultRef, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, tileIndex, twins, type Island } from './islands.ts';
-import { cellKey } from './territory.ts';
+import { cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, tileIndex, twins, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -36,6 +35,43 @@ assert.equal(claim(parseRefs('refs/remotes/origin/x\tc3\nrefs/heads/x\tc3'), com
 // 기본 branch 를 먼저 주면 줄기가 짧아도 본섬이 되고, 그보다 앞선 commit 은 다리로 이어진 섬이 됨
 const led = claim(refs, commits, ['main']);
 assert.deepEqual(led.islands.map((x) => [x.name, x.parent, x.fork, x.commits.length]), [['main', -1, 0, 5], ['origin/main', 0, 4, 1], ['feat', 0, 1, 2]]);
+// 본섬과 함께 쓰는 기록 (VM 에서 본 두 경우와 옛 branch 함정). m1..m40 위에 main 은 m41, cA 는 a1 (줄기 길이 같음),
+// release/2.0 은 m30 에서 r1..r5, old 는 m5 에 멈춘 branch. 4번째 칸이 있으면 upstream 추적
+{
+  const rows: [string, string][] = [];
+  for (let k = 1; k <= 41; k++) rows.push(['m' + k, k > 1 ? 'm' + (k - 1) : '']);
+  rows.push(['a1', 'm40']);
+  for (let k = 1; k <= 5; k++) rows.push(['r' + k, k > 1 ? 'r' + (k - 1) : 'm30']);
+  const hist = parseCommits(rows.map(([h, p], i) => [h, p, i, 'kim', h].join('\x1f')).join('\n'));
+  const R = (...l: string[]) => parseRefs(l.join('\n'));
+  const tiles = (rs: ReturnType<typeof parseRefs>, first: string[] = []) => claim(rs, hist, first).islands.map((x) => [x.name, x.commits.length]);
+  assert.deepEqual(R('refs/heads/main\tm41\t\torigin/main', 'refs/heads/x\tm1\t\t').map((r) => r.tracked), [true, false]);
+  // 1) cA 를 main 에서 갈라 만듦: 줄기 길이가 같고 이름은 cA 가 앞서지만, upstream 을 추적하는 main 이 기록을 가짐
+  const caseA = R('refs/heads/cA\ta1\t\t', 'refs/heads/main\tm41\t\torigin/main', 'refs/remotes/origin/main\tm41\t\t');
+  assert.deepEqual(tiles(caseA), [['main', 41], ['cA', 1]]);
+  assert.deepEqual(mainOf(caseA, hist, null, 'cA', null), { first: ['main'], keep: 'main' }); // 처음 고를 때 추적하지 않는 현재 branch 보다 추적하는 branch
+  assert.deepEqual(mainOf(caseA, hist, null, 'main', null), { first: ['main'], keep: 'main' });
+  // 2) release/2.0 을 checkout 한 채 다시 켬: 기억해 둔 본섬(main)이 그대로 기록을 가짐. 기억한 branch 가 없어지면 새로 고름
+  const caseR = R('refs/heads/main\tm41\t\torigin/main', 'refs/heads/release/2.0\tr5\t\torigin/release/2.0');
+  const kept = mainOf(caseR, hist, null, 'release/2.0', 'main');
+  assert.deepEqual(kept, { first: ['main'], keep: 'main' });
+  assert.deepEqual(tiles(caseR, kept.first), [['main', 41], ['release/2.0', 5]]);
+  assert.deepEqual(mainOf(caseR, hist, null, 'release/2.0', 'gone').keep, 'release/2.0'); // 둘 다 추적하면 현재 branch
+  assert.deepEqual(mainOf(R('refs/heads/main\tm41\t\torigin/main', 'refs/heads/release/2.0\tr5\t\t'), hist, null, 'release/2.0', null).keep, 'main');
+  // 원격 기본 branch 가 있으면 그것이 먼저 (기억하지 않음)
+  assert.deepEqual(mainOf(caseR, hist, 'origin/main', 'release/2.0', null), { first: ['main', 'origin/main', 'release/2.0'], keep: null });
+  // HEAD 분리: 추적하는 branch 가 있으면 그것, 없으면 아무것도 고르지 않음
+  assert.deepEqual(mainOf(caseR, hist, null, '', null).keep, 'main');
+  assert.deepEqual(mainOf(R('refs/heads/main\tm41\t\t'), hist, null, '', null), { first: [], keep: null });
+  // 3) 함정: m5 에 멈춘 old 는 main 의 처음 기록을 차지하지 않고 main 섬의 깃발. old 만 추적해도 본섬으로 고르지 않음
+  const trap = R('refs/heads/main\tm41\t\torigin/main', 'refs/heads/old\tm5\t\torigin/old');
+  assert.deepEqual(tiles(trap), [['main', 41]]);
+  assert.deepEqual(claim(trap, hist).flags.map((f) => [f.name, f.island, f.index]), [['old', 0, 4]]);
+  const trapU = R('refs/heads/main\tm41\t\t', 'refs/heads/old\tm5\t\torigin/old');
+  const pick = mainOf(trapU, hist, null, 'main', null);
+  assert.deepEqual(pick, { first: ['main'], keep: 'main' });
+  assert.deepEqual(tiles(trapU, pick.first), [['main', 41]]);
+}
 assert.equal(defaultRef('refs/heads/main\tc5\t\nrefs/remotes/origin/HEAD\tc5\torigin/main\nrefs/remotes/origin/main\tc5\t'), 'origin/main');
 assert.equal(defaultRef('refs/heads/main\tc5\t'), null);
 
@@ -53,6 +89,46 @@ assert.deepEqual(place(many).cells, cells);
 // 오래된 commit 이 가운데: 첫 칸(씨앗)에서 마지막 칸까지가 중간 칸까지보다 멀다
 const far = (c: number[]) => Math.hypot(c[0] - cells[0][0][0] + (c[1] - cells[0][0][1]) / 2, (c[1] - cells[0][0][1]) * 0.866);
 assert.ok(far(cells[0][299]) > far(cells[0][30]));
+
+// 섬 모양: 커져도 있던 칸은 그대로(첫 섬, 자리를 옮기지 않은 새 섬), 호수 없음, 정육각형이 아님, 이름마다 다름, 작은 섬은 뭉쳐 있음
+const hd = (a: number[], b: number[]) => (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[0] + a[1] - b[0] - b[1])) / 2;
+const solo = (name: string, n: number) => place([{ name, local: true, parent: -1, fork: 0, commits: Array.from({ length: n }, (_, k) => 'c' + k) }]).cells[0];
+assert.deepEqual(solo('main', 301).slice(0, 300), solo('main', 300));
+const grown = place([...many.slice(0, 2), { ...many[2], commits: [...many[2].commits, 'extra'] }]).cells;
+assert.deepEqual(grown[2].slice(0, many[2].commits.length), place(many.slice(0, 3)).cells[2]);
+const N6 = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+const lakes = (c: number[][]) => {
+  const own = new Set(c.map((k) => k + '')), qs = c.map((k) => k[0]), rs = c.map((k) => k[1]);
+  const [q0, q1, r0, r1] = [Math.min(...qs) - 1, Math.max(...qs) + 1, Math.min(...rs) - 1, Math.max(...rs) + 1];
+  const sea = new Set<string>(), todo = [[q0, r0]];
+  for (let p = todo.pop(); p; p = todo.pop()) {
+    const k = p + '';
+    if (p[0] < q0 || p[0] > q1 || p[1] < r0 || p[1] > r1 || sea.has(k) || own.has(k)) continue;
+    sea.add(k);
+    for (const d of N6) todo.push([p[0] + d[0], p[1] + d[1]]);
+  }
+  return (q1 - q0 + 1) * (r1 - r0 + 1) - sea.size - own.size;
+};
+const xy = (k: number[]) => [Math.sqrt(3) * (k[0] + k[1] / 2), 1.5 * k[1]];
+const coastRatio = (c: number[][]) => {
+  const own = new Set(c.map((k) => k + '')), p = c.map(xy);
+  const cx = p.reduce((s, v) => s + v[0], 0) / p.length, cy = p.reduce((s, v) => s + v[1], 0) / p.length;
+  const far = c.filter((k) => N6.some((d) => !own.has([k[0] + d[0], k[1] + d[1]] + ''))).map(xy).map(([x, y]) => Math.hypot(x - cx, y - cy));
+  return Math.max(...far) / Math.min(...far); // 정육각형 섬은 1.15
+};
+for (const name of ['main', 'feature/login', 'develop', 'fix/a', 'release/1.2']) {
+  for (const n of [60, 300, 2000]) assert.equal(lakes(solo(name, n)), 0, `${name} ${n} 칸 섬에 호수`);
+  assert.ok(coastRatio(solo(name, 300)) > 1.5, `${name} 섬이 정육각형에 가까움`);
+  for (let n = 2; n <= 6; n++) { const c = solo(name, n); assert.ok(c.every((a) => c.every((b) => hd(a, b) <= 3)), `${name} ${n} 칸 섬이 가늘게 뻗음`); }
+}
+const shared = (a: string, b: string) => { const s = new Set(solo(a, 300).map((k) => k + '')); return solo(b, 300).filter((k) => s.has(k + '')).length / 300; };
+assert.ok(shared('main', 'feature/login') < 0.9 && shared('develop', 'fix/a') < 0.9, '이름이 달라도 모양이 같음');
+// 새 섬은 부모 섬과 바다 한 칸 이상, 너무 멀지 않게 (갈라진 방향에 땅이 있으면 옆 방향으로)
+many.forEach((x, i) => {
+  if (x.parent < 0) return;
+  const gap = Math.min(...cells[i].flatMap((a) => cells[x.parent].map((b) => hd(a, b))));
+  assert.ok(gap >= 2 && gap <= 6, `섬 ${i} 와 부모의 거리 ${gap}`);
+});
 
 // merge 의 나머지 부모
 assert.deepEqual(commits.get('c5')!.merged, ['f1']);
@@ -91,4 +167,37 @@ assert.deepEqual(lay([one(0, 10, [0, 5]), one(30, 10, [30, 5])], [5, 9], [0], vi
 assert.deepEqual(lay([one(0, 10, [0, 5])], [5], [], view, [{ x: 12, y: 7, i: 1 }], 3), []);
 assert.deepEqual(lay([one(200, 10, [50, 5]), one(40, 10, [50, 5])], [99, 1], [], view), [[1, 50, 5]]); // 범위 밖 섬은 자리를 막지 않음
 
+// first 는 다른 섬의 칸을 덮지 않는 자리를 먼저 찾고, 그런 자리가 없을 때만 덮음. first 가 아니면 못 씀
+assert.deepEqual(lay([one(0, 10, [0, 5], [40, 5]), one(30, 10, [80, 5])], [5, 9], [0], view, [{ x: 3, y: 7, i: 1 }]), [[0, 40, 5], [1, 80, 5]]);
+// 후보: 12 방향의 바다 위(첫째는 위, 섬 칸에서 gap 떨어짐), 그 뒤로 섬 땅 위 (칸이 많은 줄 셋까지, 가장 많은 줄 가운데부터)
+const land = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 40, y: 0 }, { x: 10, y: 16 }];
+const cs = labelCands(land, 30, 10, 5);
+assert.equal(cs.length, 14); // 줄이 둘뿐이라 땅 위 후보는 둘
+assert.deepEqual([cs[0].y + cs[0].h, cs[1].y, cs[2].x, cs[3].x + cs[3].w].map((v) => Math.round(v)), [-5, 21, 45, -5]);
+assert.deepEqual([cs[12].x + 15, cs[12].y + 5], [20, 0]); // 가장 넓은 줄(y=0) 가운데
+// 붐비는 지도 (VM 시험 저장소의 섬 크기): 960x515 창의 맞춘 화면(지도 칸 930x370 px), 이름표 12px 에서 모든 섬에 이름이 붙음
+{
+  const spec: [string, number, number, number][] = [['main', 151, -1, 0], ['release/2.0', 70, 0, 120], ['feature/login', 45, 0, 90], ['feature/report', 22, 0, 60], ['experiment', 14, 0, 30], ['hotfix/crash', 6, 1, 50], ['feature/small', 3, 0, 140]];
+  const isl: Island[] = spec.map(([name, n, parent, fork]) => ({ name, local: true, parent, fork, commits: Array.from({ length: n }, (_, k) => name + k) }));
+  const S = 11, own = place(isl).cells.map((cs) => cs.map(([q, r]) => ({ x: S * Math.sqrt(3) * (q + r / 2), y: S * 1.5 * r })));
+  const all = own.flat(), xs = all.map((p) => p.x), ys = all.map((p) => p.y), pad = S * 4;
+  const bw = Math.max(...xs) - Math.min(...xs) + pad * 2, bh = Math.max(...ys) - Math.min(...ys) + pad * 2, px = Math.max(bw / 930, bh / 370);
+  const seen = { x: Math.min(...xs) - pad - (930 * px - bw) / 2, y: Math.min(...ys) - pad - (370 * px - bh) / 2, w: 930 * px, h: 370 * px };
+  const tiles = own.flatMap((b, i) => b.map((p) => ({ ...p, i })));
+  for (const cur of [0, 1]) {
+    const items = isl.map((s, i) => {
+      const b = own[i], l = Math.min(...b.map((p) => p.x)), t = Math.min(...b.map((p) => p.y));
+      const box = { x: l - S, y: t - S, w: Math.max(...b.map((p) => p.x)) - l + S * 2, h: Math.max(...b.map((p) => p.y)) - t + S * 2 };
+      return { box, cands: labelCands(b, (s.name.length * 7.2 + 6 + (i === cur ? 33 : 0)) * px, 15 * px, S * 1.25 + 4 * px) };
+    });
+    const got = layLabels(items, spec.map((s) => s[1]), [cur], seen, tiles, S);
+    assert.deepEqual(spec.filter((_, i) => !got.has(i)).map((s) => s[0]), [], `현재 ${spec[cur][0]}`);
+    const placed = [...got.values()];
+    placed.forEach((a, n) => placed.slice(n + 1).forEach((b) => assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y)));
+  }
+}
+
+// 칸 진하기: 섬 안 순서로만. 바닷가 100, 큰 섬 가운데 28, 작은 섬은 폭이 좁고 칸 하나는 중간
+assert.deepEqual([tone(0, 100), tone(99, 100), tone(0, 1), tone(0, 2), tone(1, 2), tone(0, 3), tone(2, 3)], [28, 100, 70, 76, 100, 52, 100]);
+for (let k = 1; k < 50; k++) assert.ok(tone(k, 50) >= tone(k - 1, 50));
 console.log('islands ok');

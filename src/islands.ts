@@ -1,8 +1,14 @@
 // 섬 지도의 계산 (React 의존 없음): commit 을 branch 별 섬으로 나누고, 섬을 육각 칸으로 배치
 // 섬 = 그 branch 에만 있는 commit 들. 칸 하나가 commit 하나, 섬 가운데가 오래된 commit, 바닷가가 최근 commit
-import { NEIGHBORS, cellKey, dist, jitter, type Cell } from './territory.ts';
 
-export type IRef = { name: string; local: boolean; tip: string };
+export type Cell = [number, number]; // 육각 축 좌표 (q, r)
+export const NEIGHBORS: Cell[] = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]; // 이웃 칸, 둘레를 도는 순서
+export const cellKey = (c: Cell) => c[0] + ',' + c[1];
+// 칸마다 정해진 흔들림 값 0..1: 같은 저장소는 열 때마다 같은 지도가 나옴
+export const jitter = (c: Cell) => { const v = Math.sin(c[0] * 127.1 + c[1] * 311.7) * 43758.5453; return v - Math.floor(v); };
+
+/** tracked: 로컬 branch 가 upstream 을 추적함 (원격 branch 는 늘 false) */
+export type IRef = { name: string; local: boolean; tip: string; tracked?: boolean };
 /** parent: 첫 부모, merged: merge 로 들어온 나머지 부모 */
 export type ICommit = { hash: string; parent: string | null; merged: string[]; at: number; author: string; subject: string };
 /** parent: 갈라져 나온 섬 번호(-1 = 없음), fork: 그 섬에서 갈라진 commit 의 순번. commits 는 오래된 순 */
@@ -10,16 +16,16 @@ export type Island = { name: string; local: boolean; parent: number; fork: numbe
 /** 자기 commit 없이 다른 섬의 칸을 가리키기만 하는 branch */
 export type Flag = { name: string; local: boolean; island: number; index: number };
 
-export const REF_ARGS = ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(symref:short)', 'refs/heads', 'refs/remotes'];
+export const REF_ARGS = ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(symref:short)%09%(upstream:short)', 'refs/heads', 'refs/remotes'];
 export const LOG_ARGS = ['--branches', '--remotes', '--format=%H%x1f%P%x1f%at%x1f%an%x1f%s'];
 
 export function parseRefs(raw: string): IRef[] {
   const out: IRef[] = [];
   for (const l of raw.split('\n')) {
-    const [ref, tip] = l.replace(/\r$/, '').split('\t');
+    const [ref, tip, , up] = l.replace(/\r$/, '').split('\t');
     if (!tip || ref.endsWith('/HEAD')) continue;
     const local = ref.startsWith('refs/heads/');
-    out.push({ name: ref.replace(/^refs\/(heads|remotes)\//, ''), local, tip });
+    out.push({ name: ref.replace(/^refs\/(heads|remotes)\//, ''), local, tip, tracked: local && !!up });
   }
   return out;
 }
@@ -47,17 +53,25 @@ export function parseCommits(raw: string): Map<string, ICommit> {
 /**
  * commit 을 섬에 나눠 줌. 첫 부모 줄기가 긴 branch 부터 자기 끝에서 내려가며 commit 을 차지하고,
  * 이미 주인이 있는 commit 을 만나면 거기가 갈라진 자리. 차지할 commit 이 없는 branch 는 그 칸의 깃발이 됨.
- * 길이가 같으면 로컬 branch 가 먼저 (같은 commit 을 가리키는 origin/x 는 x 섬의 깃발).
- * 이름이 같은 로컬 branch 가 있는 원격 branch(origin/x 와 x)는 그 로컬 branch 보다 먼저 차지하지 않음:
+ * 차지하는 순서 (먼저 차지한 branch 가 함께 쓰는 옛 기록을 가짐):
+ *   1) first 에 적힌 순서 (원격 기본 branch 와 그 로컬 branch, 아니면 기억해 둔 본섬. mainOf 참고)
+ *   2) 공개된 기록 먼저: upstream 을 추적하는 로컬 branch 와 로컬 짝이 없는 원격 branch 가, 추적하지 않는 로컬 branch
+ *      (대개 새로 갈라 만든 것)보다 먼저
+ *   3) 첫 부모 줄기가 긴 branch 먼저. 한 branch 의 끝이 다른 branch 의 첫 부모 줄기 위에 있으면 줄기가 긴 쪽(앞선 쪽)이
+ *      함께 쓰는 기록을 갖고, 뒤처진 쪽은 자기 commit 이 없어 그 칸의 깃발이 됨. 옛 commit 에 멈춘 branch 가
+ *      앞선 branch 의 처음 기록을 차지해 뿌리가 되는 일이 없게
+ *   4) 로컬 먼저 (같은 commit 을 가리키는 origin/x 는 x 섬의 깃발), 그다음 이름 순
+ * 이름이 같은 로컬 branch 가 있는 원격 branch(origin/x 와 x)는 그 로컬 branch 보다 먼저 차지하지 않음 (공개 여부도 로컬 짝을 따름):
  * 땅은 로컬 branch 것이고, 원격이 앞선 commit 만 따로 섬이 됨 (fetch 로 들어와 아직 pull 하지 않은 commit).
- * first: 줄기 길이와 상관없이 맨 먼저 차지할 branch 이름들 (기본 branch 를 본섬으로 두려고). 앞에 적힌 이름이 먼저
  */
 export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string[] = []): { islands: Island[]; flags: Flag[] } {
   const rank = (r: IRef) => { const i = first.indexOf(r.name); return i < 0 ? first.length : i; };
   const len = (h: string | null) => { let n = 0; for (; h && commits.has(h); h = commits.get(h)!.parent) n++; return n; };
-  const mine = new Map(refs.filter((r) => r.local && commits.has(r.tip)).map((r) => [r.name, len(r.tip)]));
-  const order = refs.filter((r) => commits.has(r.tip)).map((r) => ({ r, n: Math.min(len(r.tip), (!r.local && mine.get(r.name.replace(/^[^/]+\//, ''))) || Infinity) }))
-    .sort((a, b) => rank(a.r) - rank(b.r) || b.n - a.n || Number(b.r.local) - Number(a.r.local) || a.r.name.localeCompare(b.r.name));
+  const mine = new Map(refs.filter((r) => r.local && commits.has(r.tip)).map((r) => [r.name, r]));
+  const order = refs.filter((r) => commits.has(r.tip)).map((r) => {
+    const twin = r.local ? undefined : mine.get(r.name.replace(/^[^/]+\//, ''));
+    return { r, pub: twin ? !!twin.tracked : !r.local || !!r.tracked, n: Math.min(len(r.tip), twin ? len(twin.tip) : Infinity) };
+  }).sort((a, b) => rank(a.r) - rank(b.r) || Number(b.pub) - Number(a.pub) || b.n - a.n || Number(b.r.local) - Number(a.r.local) || a.r.name.localeCompare(b.r.name));
   const owner = new Map<string, [number, number]>();
   const islands: Island[] = [];
   const flags: Flag[] = [];
@@ -72,6 +86,38 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
     islands.push({ name: r.name, local: r.local, parent: at ? at[0] : -1, fork: at ? at[1] : 0, commits: got });
   }
   return { islands, flags };
+}
+
+/**
+ * 본섬(맨 먼저 차지할 branch) 고르기. 반환 first 는 claim 에 그대로, keep 은 기억해 둘 본섬 (없으면 null: 기억을 바꾸지 않음).
+ * 원격 기본 branch(def, 예: 'origin/main')가 있으면 그 로컬 branch, def, 현재 branch 순 (기억하지 않음).
+ * 없으면 기억해 둔 본섬(kept)이 로컬 branch 로 남아 있는 동안 그것. 처음 고를 때는 현재 branch 가 upstream 을 추적하면 그것,
+ * 아니면 추적하는 로컬 branch 중 첫 부모 줄기가 가장 긴 것(같으면 이름 순), 그것도 없으면 현재 branch.
+ * 단 끝이 현재 branch 의 첫 부모 줄기 위에 있는(현재 branch 보다 뒤처진) branch 는 고르지 않음: 옛 commit 에 멈춘 branch 가 본섬이 되지 않게.
+ * HEAD 분리(branch = '')에 추적하는 branch 도 없으면 아무것도 고르지 않음 (claim 의 나머지 순서대로)
+ */
+export function mainOf(refs: IRef[], commits: Map<string, ICommit>, def: string | null, branch: string, kept: string | null): { first: string[]; keep: string | null } {
+  if (def) return { first: [def.replace(/^[^/]+\//, ''), def, branch].filter(Boolean), keep: null };
+  const locals = refs.filter((r) => r.local && commits.has(r.tip));
+  if (kept && locals.some((r) => r.name === kept)) return { first: [kept], keep: kept };
+  const len = (h: string | null) => { let n = 0; for (; h && commits.has(h); h = commits.get(h)!.parent) n++; return n; };
+  const cur = locals.find((r) => r.name === branch);
+  const behind = new Set<string>();
+  for (let h = cur?.tip ?? null; h && commits.has(h); h = commits.get(h)!.parent) behind.add(h);
+  const best = locals.filter((r) => r.tracked && !behind.has(r.tip)).sort((a, b) => len(b.tip) - len(a.tip) || a.name.localeCompare(b.name))[0];
+  const pick = cur?.tracked ? cur : best ?? cur;
+  return pick ? { first: [pick.name], keep: pick.name } : { first: [], keep: null };
+}
+
+/**
+ * 칸 색의 진하기(%): 섬 안의 순서로만 정함 (날짜와 상관없음). k = 섬의 몇 번째 commit (0 = 가장 오래된 것), n = 섬의 commit 수.
+ * 바닷가(가장 최근)가 100, 가운데로 갈수록 옅어져 큰 섬의 가운데는 28. 작은 섬은 옅어지는 폭을 줄임 (칸 둘이면 76..100),
+ * 칸 하나뿐인 섬은 중간(70)
+ */
+export function tone(k: number, n: number): number {
+  if (n <= 1) return 70;
+  const floor = Math.max(28, 100 - 24 * (n - 1));
+  return Math.round(floor + (100 - floor) * Math.pow(k / (n - 1), 1.5));
 }
 
 /** 원격 branch 에서 닿는 commit (push 된 것). 원격 branch 가 하나도 없으면 null (push 여부를 따질 수 없음) */
@@ -117,41 +163,118 @@ const toHex = (x: number, y: number): Cell => {
   return [a, b];
 };
 
+export const hashOf = (s: string) => [...s].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7);
+// 해시에서 뽑는 0..1 수열 (mulberry32)
+const rand = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const RAMP = 3; // 씨앗에서 이만큼(칸)까지는 둥글게, 그 바깥부터 섬마다의 모양이 다 나옴 (작은 섬이 가늘게 뻗지 않게)
+const JAG = 0.8; // 바닷가를 들쭉날쭉하게 하는 칸마다의 흔들림
+const FILL = 0.7; // 이미 차지한 이웃이 셋 이상인 칸의 덤 (오목한 곳부터 메움). 다섯 이상이면 바로 차지
+const BAY = 0.8; // 자리마다의 굴곡(값 잡음)이 반지름을 바꾸는 정도: 만과 곶을 만듦
+
+// 이름마다 다른 부드러운 값 잡음 (0..1): 정수 격자의 값을 이어 붙이고, 크기가 다른 두 겹을 더함
+const noiseOf = (h: number) => {
+  const at = (i: number, j: number) => { const v = Math.sin(i * 127.1 + j * 311.7 + h * 0.0137) * 43758.5453; return v - Math.floor(v); };
+  const one = (x: number, y: number) => {
+    const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+    return (at(i, j) * (1 - su) + at(i + 1, j) * su) * (1 - sv) + (at(i, j + 1) * (1 - su) + at(i + 1, j + 1) * su) * sv;
+  };
+  return (x: number, y: number) => one(x / 5, y / 5) * 0.65 + one(x / 2.2 + 17, y / 2.2 + 9) * 0.35;
+};
+
 /**
- * 섬 배치. 섬마다 씨앗 칸에서 가까운 빈 칸을 commit 순서대로 차지 (오래된 commit 이 가운데).
- * 새 섬의 씨앗은 부모 섬 가운데에서 갈라진 칸을 지나는 방향의 바다에 놓고(방향은 섬 이름으로 조금 흔들어 섬이 자라도 그대로),
- * 섬끼리는 늘 바다 한 칸을 띄움. 부모가 없는 섬은 첫 섬 둘레에, 자리가 좁아 다 못 자라면 더 먼 바다에서 다시.
- * 반환 cells[i][k] = 섬 i 의 k 번째 commit 이 놓인 칸
+ * 섬 모양: 방향마다 반지름 배율 r(θ) = (1 + Σ a_k cos(kθ + φ_k), k = 1..5, 0.45~1.8 로 자름) 에 이름으로 정한 축의 길쭉함을 곱함.
+ * a_k, φ_k, 축, 길쭉함은 모두 이름의 해시에서 나와 branch 마다 다르고 늘 같음
+ */
+export function shapeOf(name: string): (theta: number) => number {
+  const r = rand(hashOf(name));
+  const terms = [0.2, 0.34, 0.26, 0.17, 0.1].map((a, k) => [k + 1, a * (0.35 + 0.65 * r()), r() * 2 * Math.PI]);
+  const axis = r() * Math.PI, el = 1 + r() * 0.7;
+  return (th) => {
+    let v = 1;
+    for (const [k, a, ph] of terms) v += a * Math.cos(k * th + ph);
+    const c = Math.cos(th - axis), s = Math.sin(th - axis);
+    return (Math.min(1.8, Math.max(0.45, v)) * Math.sqrt(el)) / Math.sqrt(c * c + el * el * s * s);
+  };
+}
+
+/**
+ * 섬 배치. 섬마다 씨앗 칸에서 commit 순서대로 칸을 차지 (오래된 commit 이 가운데, 최근 commit 이 바닷가).
+ * 다음 칸 = 바닷가 후보 중 점수가 가장 낮은 칸. 점수 = 씨앗까지 거리 / (그 방향의 반지름 배율(shapeOf) x 그 자리의 굴곡(noiseOf), 씨앗 가까이는 둥글게)
+ * + 칸마다의 흔들림 - 이미 차지한 이웃이 셋 이상이면 덤. 만을 닫아 호수를 만드는 칸은 다른 후보가 없을 때만 (섬 안에 빈 칸이 생기면
+ * 그리지 않은 commit 처럼 보임). 점수는 섬의 commit 수와 상관없어서 commit 이 늘어도 있던 칸은 그대로.
+ * 새 섬의 씨앗은 부모 섬의 씨앗에서 갈라진 칸을 지나는 방향(이름으로 조금 흔듦)으로, 갈라진 칸 바로 바깥에서 출발해
+ * 그 섬이 들어갈 만큼 둘레가 빈 자리까지 바다 쪽으로 옮김. 섬끼리는 늘 바다 한 칸을 띄움. 부모가 없는 섬은 첫 섬 둘레에.
+ * 다 못 자라면 더 먼 바다에서 다시. 반환 cells[i][k] = 섬 i 의 k 번째 commit 이 놓인 칸
  * ponytail: 칸마다 후보를 전부 훑음. commit 이 수만 개면 후보를 힙으로 관리
  */
 export function place(islands: Island[]): { cells: Cell[][]; owner: Map<string, number> } {
   const owner = new Map<string, number>();
   const cells: Cell[][] = [];
-  const grow = (i: number, seed: Cell, n: number) => {
+  const grow = (i: number, seed: Cell, n: number, shape: (th: number) => number, bay: (x: number, y: number) => number) => {
     const out: Cell[] = [];
-    const front = new Map<string, [Cell, number]>();
+    const front = new Map<string, { c: Cell; base: number; nb: number; shut: boolean }>();
+    const [sx, sy] = xy(seed);
+    const base = (c: Cell) => {
+      const [x, y] = xy(c), d = Math.hypot(x - sx, y - sy) / SQ;
+      const ramp = Math.min(1, d / RAMP);
+      const r = d ? (1 + (shape(Math.atan2(y - sy, x - sx)) - 1) * ramp) * (1 + BAY * (bay((x - sx) / SQ, (y - sy) / SQ) - 0.5) * ramp) : 1;
+      return d / r + jitter(c) * JAG;
+    };
     const ok = (c: Cell) => !owner.has(cellKey(c)) && NEIGHBORS.every((d) => { const o = owner.get(cellKey([c[0] + d[0], c[1] + d[1]])); return o === undefined || o === i; });
+    // 둘레의 내 칸이 두 덩이 이상으로 끊겨 있는 칸: 차지하면 그 사이의 바다가 갇혀 호수가 됨
+    const shut = (c: Cell) => {
+      const mine = NEIGHBORS.map((d) => owner.get(cellKey([c[0] + d[0], c[1] + d[1]])) === i);
+      return mine.filter((v, k) => v && !mine[(k + 5) % 6]).length > 1;
+    };
     const add = (c: Cell) => {
       owner.set(cellKey(c), i); out.push(c); front.delete(cellKey(c));
-      for (const d of NEIGHBORS) { const m: Cell = [c[0] + d[0], c[1] + d[1]]; if (!front.has(cellKey(m)) && ok(m)) front.set(cellKey(m), [m, dist(m, seed) + jitter(m) * 1.6]); }
+      for (const d of NEIGHBORS) {
+        const m: Cell = [c[0] + d[0], c[1] + d[1]], f = front.get(cellKey(m));
+        if (f) { f.nb++; f.shut = shut(m); }
+        else if (ok(m)) front.set(cellKey(m), { c: m, base: base(m), nb: 1, shut: false });
+      }
     };
     add(seed);
-    while (out.length < n && front.size) { let best: [Cell, number] | null = null; for (const v of front.values()) if (!best || v[1] < best[1]) best = v; add(best![0]); }
+    while (out.length < n && front.size) {
+      let best: Cell | null = null, bs = Infinity;
+      for (const f of front.values()) {
+        const s = (f.shut ? 1e9 : 0) + (f.nb >= 5 ? f.base - 1e6 : f.base - FILL * Math.max(0, f.nb - 2));
+        if (s < bs) { bs = s; best = f.c; }
+      }
+      add(best!);
+    }
     return out;
   };
-  const clear = (c: Cell) => { for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) if (Math.abs(q + r) <= 2 && owner.has(cellKey([c[0] + q, c[1] + r]))) return false; return true; };
+  const clear = (c: Cell, rad: number) => {
+    for (let q = -rad; q <= rad; q++) for (let r = -rad; r <= rad; r++) if (Math.abs(q + r) <= rad && owner.has(cellKey([c[0] + q, c[1] + r]))) return false;
+    return true;
+  };
   islands.forEach((isl, i) => {
-    const n = isl.commits.length;
-    if (i === 0) { cells.push(grow(0, [0, 0], n)); return; }
+    const n = isl.commits.length, shape = shapeOf(isl.name), bay = noiseOf(hashOf(isl.name));
+    if (i === 0) { cells.push(grow(0, [0, 0], n, shape, bay)); return; }
     const p = cells[Math.max(isl.parent, 0)], pc = xy(p[0]), pf = xy(p[Math.min(isl.fork, p.length - 1)]);
     const len = isl.parent < 0 ? 0 : Math.hypot(pf[0] - pc[0], pf[1] - pc[1]);
-    const nh = [...isl.name].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7);
-    const ang = len < 2 ? i * 2.4 : Math.atan2(pf[1] - pc[1], pf[0] - pc[0]) + (jitter([nh & 255, nh >> 8 & 255]) - 0.5) * 0.5;
-    for (let d = len + (Math.sqrt(n) * 0.6 + 3) * SQ, tries = 0; ; d += SQ * 1.5) {
-      const seed = toHex(pc[0] + Math.cos(ang) * d, pc[1] + Math.sin(ang) * d);
-      if (!clear(seed)) continue;
-      const got = grow(i, seed, n);
-      if (got.length === n || ++tries > 60) { cells.push(got); break; }
+    const nh = hashOf(isl.name);
+    const ang0 = len < 2 ? i * 2.4 : Math.atan2(pf[1] - pc[1], pf[0] - pc[0]) + (jitter([nh & 255, nh >> 8 & 255]) - 0.5) * 0.5;
+    // 섬이 부모 쪽으로 뻗는 길이(칸): 넓이가 n 칸이 되는 크기 s 에 부모 쪽 방향의 반지름 배율을 곱함. 둘레가 이만큼 비어야 부모에 붙지 않음
+    let area = 0;
+    for (let k = 0; k < 64; k++) area += shape((k / 64) * 2 * Math.PI) ** 2;
+    const s = Math.sqrt((SQ * n) / (area * (Math.PI / 32))), back = 1 + (shape(ang0 + Math.PI) - 1) * Math.min(1, s / RAMP);
+    const need = Math.min(8, Math.max(2, Math.round(s * back * 0.7) + 2));
+    // 갈라진 방향 둘레의 다섯 방향 중 빈 자리가 가장 가까운 쪽 (그 방향에 다른 땅이 있어 멀리 밀려나지 않게)
+    const spot = (a: number, d: number) => toHex(pc[0] + Math.cos(a) * d, pc[1] + Math.sin(a) * d);
+    const reach = (a: number) => { let d = len + SQ; for (let k = 0; k < 200 && !clear(spot(a, d), need); k++) d += SQ; return d; };
+    const ang = [0, 0.45, -0.45, 0.9, -0.9].map((o) => ang0 + o).reduce((a, b) => (reach(b) < reach(a) ? b : a));
+    for (let d = reach(ang) - SQ, steps = 0, tries = 0; ; d += SQ, steps++) {
+      const seed = spot(ang, d);
+      if (!clear(seed, steps > 200 ? 2 : need) && steps < 400) continue;
+      const got = grow(i, seed, n, shape, bay);
+      if (got.length === n || ++tries > 60 || steps >= 400) { cells.push(got); break; }
       for (const c of got) owner.delete(cellKey(c));
     }
   });
@@ -193,11 +316,30 @@ export function mergeLinks(commits: Map<string, ICommit>, where: Map<string, [nu
 }
 
 export type Rect = { x: number; y: number; w: number; h: number };
+const AROUND = [-90, 90, 0, 180, -60, -120, 60, 120, -30, -150, 30, 150]; // 이름표 방향(도, y 아래로): 위, 아래, 오른쪽, 왼쪽, 그다음 비스듬히
+/**
+ * 섬 하나의 이름표 후보 자리 (w x h 상자). pts = 그 섬의 칸 중심.
+ * 1) 섬 가운데에서 12 방향(AROUND 순)으로, 그 방향 바닷가(가장 멀리 나간 칸)에서 gap 만큼 떨어진 바다 위.
+ * 2) 마지막 수단: 섬 땅 위, 칸이 많은 가로줄 셋의 가운데 (이름표의 canvas 색 테두리로 읽힘. 자기 칸만 덮음)
+ */
+export function labelCands(pts: { x: number; y: number }[], w: number, h: number, gap: number): Rect[] {
+  const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+  const out = AROUND.map((deg) => {
+    const ux = Math.cos((deg * Math.PI) / 180), uy = Math.sin((deg * Math.PI) / 180);
+    const reach = Math.max(...pts.map((p) => (p.x - cx) * ux + (p.y - cy) * uy)) + gap + Math.abs(ux) * w / 2 + Math.abs(uy) * h / 2;
+    return { x: cx + ux * reach - w / 2, y: cy + uy * reach - h / 2, w, h };
+  });
+  const rows = new Map<number, number[]>();
+  for (const p of pts) { const k = Math.round(p.y); rows.set(k, [...(rows.get(k) ?? []), p.x]); }
+  const wide = [...rows].sort((a, b) => b[1].length - a[1].length || Math.abs(a[0] - cy) - Math.abs(b[0] - cy)).slice(0, 3);
+  for (const [y, xs] of wide) out.push({ x: (Math.min(...xs) + Math.max(...xs)) / 2 - w / 2, y: y - h / 2, w, h });
+  return out;
+}
 /**
  * 섬 이름표 배치 (좌표는 한 가지로만 주면 됨). 지금 보이는 범위(view)와 상자(box)가 겹치는 섬만 다룸.
  * 순서 = first(고른 섬, 현재 branch 의 섬), 그다음 commit 이 많은 섬부터. 섬마다 후보 자리(cands)를 앞에서부터 보고
  * view 안에 다 들어가고 이미 놓인 이름표와 겹치지 않는 첫 자리를 씀. 맞는 자리가 없으면 그 섬은 이름 없음.
- * tiles 를 주면 first 가 아닌 이름표는 다른 섬의 칸(중심에서 r 안쪽)을 덮는 자리도 못 씀.
+ * tiles 를 주면 다른 섬의 칸(중심에서 r 안쪽)을 덮는 자리도 못 씀. first 만은 그런 자리밖에 없으면 덮고라도 그림.
  * 반환: 섬 번호 → 고른 자리
  * ponytail: 후보마다 보이는 칸을 전부 훑음. 섬이 수백 개, 보이는 칸이 수만 개면 칸을 격자에 나눠 담음
  */
@@ -214,7 +356,8 @@ export function layLabels(
   const covers = (i: number, b: Rect) => near.some((p) => p.i !== i && p.x > b.x - r && p.x < b.x + b.w + r && p.y > b.y - r && p.y < b.y + b.h + r);
   const out = new Map<number, Rect>();
   for (const i of [...head, ...rest]) {
-    const b = items[i].cands.find((c) => inside(c) && ![...out.values()].some((p) => hit(p, c)) && (head.includes(i) || !covers(i, c)));
+    const free = (c: Rect) => inside(c) && ![...out.values()].some((p) => hit(p, c));
+    const b = items[i].cands.find((c) => free(c) && !covers(i, c)) ?? (head.includes(i) ? items[i].cands.find(free) : undefined);
     if (b) out.set(i, b);
   }
   return out;
