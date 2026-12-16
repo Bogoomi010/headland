@@ -1014,8 +1014,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               {/* checkout 으로 떠난 섬의 테두리: 잠깐 남아 사라짐 */}
               {wasI >= 0 && wasI !== curI && <g key={was!.n} className="fx-out" pointerEvents="none" fill="none" strokeLinejoin="round">{curLine(wasI)}</g>}
               <g fill="none" stroke="var(--color-silver)" strokeWidth={u(2.4)} strokeDasharray={dash(1.5, 4)} strokeLinecap="round" pointerEvents="none" className="fx-fade" style={data.intro ? LATE : undefined}>
-                {/* 고른 섬의 다리(갈라져 나온 곳, 거기서 갈라져 나간 섬)는 진하게 */}
-                {shape.land.map((l, i) => l.bridge && <path key={islands[i].name + islands[i].local} d={l.bridge} className="fx-path" stroke={selI >= 0 && (i === selI || islands[i].parent === selI) ? 'var(--color-ink)' : undefined} />)}
+                {/* 고른 섬의 다리(갈라져 나온 곳, 거기서 갈라져 나간 섬)는 진하게. 새 섬의 다리는 스며듦 (fx-fade 는 처음 그릴 때만 돎) */}
+                {shape.land.map((l, i) => l.bridge && <path key={islands[i].name + islands[i].local} d={l.bridge} className="fx-path fx-fade" stroke={selI >= 0 && (i === selI || islands[i].parent === selI) ? 'var(--color-ink)' : undefined} />)}
               </g>
               <Outline shape={shape} api={lit} px={px} />
               {data.gone.map((g) => (
@@ -1034,12 +1034,16 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               <Ring data={data} api={ring} px={px} />
               <g fill="none" strokeLinecap="round" pointerEvents="none">
                 <g stroke="var(--color-ink)" strokeWidth={u(1.5)} className="fx-fade" style={data.intro ? LATE : undefined}>
-                  {merges.map((m) => (
-                    <g key={m.from + m.to} opacity={m.strong ? 0.75 : 0.14}>
-                      <path d={arc(m.a, m.b)} className="fx-path" />
-                      <circle cx={m.b[0]} cy={m.b[1]} r={dot(2.5)} fill="var(--color-ink)" stroke="none" className="fx-move" />
-                    </g>
-                  ))}
+                  {/* 방금 생긴 merge commit 의 선: 들어온 commit 에서 merge commit 쪽으로 그려지고 끝점이 박힘 */}
+                  {merges.map((m) => {
+                    const born = data.fresh.has(m.to) && !data.fly.has(m.to);
+                    return (
+                      <g key={m.from + m.to} opacity={m.strong ? 0.75 : 0.14}>
+                        <path d={arc(m.a, m.b)} pathLength={born ? 1 : undefined} className={born ? 'fx-path fx-draw' : 'fx-path'} />
+                        <circle cx={m.b[0]} cy={m.b[1]} r={dot(2.5)} fill="var(--color-ink)" stroke="none" className={born ? 'fx-move fx-pin' : 'fx-move'} style={born ? { animationDelay: '600ms' } : undefined} />
+                      </g>
+                    );
+                  })}
                 </g>
                 {spot && mates.map((h) => {
                   const a = xy(cells[spot[0]][spot[1]]), b = pos(h);
