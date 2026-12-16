@@ -512,6 +512,7 @@ function useZoom(box: Box | null) {
   const halt = () => { cancelAnimationFrame(anim.current); trip.current = null; goal.current = now.current; };
 
   // 휠 한 칸(100)에 약 1.2배, 터치패드처럼 잘게 오는 휠은 그만큼 잘게. 가리키는 점의 화면 위치는 goal 에서도 같게.
+  // 터치패드 pinch 는 웹뷰가 Ctrl + 휠(배율 = exp(-deltaY / 100))로 보내 손가락을 벌린 만큼 확대되게 5배 (Ctrl + 마우스 휠도 빨라짐, 한 번에 1.65배까지)
   // 가로 휠(터치패드 두 손가락 가로 밀기, Shift + 휠)은 옆으로 옮김
   const onWheel = (e: WheelEvent<SVGSVGElement>) => {
     const m = e.currentTarget.getScreenCTM();
@@ -526,7 +527,7 @@ function useZoom(box: Box | null) {
     const c = now.current ?? base, g = goal.current ?? base;
     const fx = (p.x - c[0]) / c[2], fy = (p.y - c[1]) / c[3];
     const dy = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
-    const nw = Math.min(bw * ZOOM_OUT, Math.max(bw / ZOOM_MAX, g[2] * Math.exp(Math.max(-0.5, Math.min(0.5, dy * 0.002)))));
+    const nw = Math.min(bw * ZOOM_OUT, Math.max(bw / ZOOM_MAX, g[2] * Math.exp(Math.max(-0.5, Math.min(0.5, dy * (e.ctrlKey ? 0.01 : 0.002))))));
     const nh = bh * (nw / bw), ax = g[0] + fx * g[2], ay = g[1] + fy * g[3];
     focus.current = null;
     fly(clamp([ax - fx * nw, ay - fy * nh, nw, nh]), 160);
