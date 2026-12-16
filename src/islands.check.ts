@@ -74,7 +74,7 @@ assert.deepEqual(led.islands.map((x) => [x.name, x.parent, x.fork, x.commits.len
 }
 // 섬의 뿌리 기억(kept): main 위 s1..s3 에서 x(x1, x2)와 y(y1, y2)가 갈라짐. 함께 쓰는 s1..s3 은 지난번 주인이 그대로 가짐
 {
-  const H = parseCommits([['m1', ''], ['m2', 'm1'], ['m3', 'm2'], ['s1', 'm3'], ['s2', 's1'], ['s3', 's2'], ['x1', 's3'], ['x2', 'x1'], ['y1', 's3'], ['y2', 'y1']].map(([h, p], i) => [h, p, i, 'kim', h].join('\x1f')).join('\n'));
+  const H = parseCommits([['m1', ''], ['m2', 'm1'], ['m3', 'm2'], ['s1', 'm3'], ['s2', 's1'], ['s3', 's2'], ['x1', 's3'], ['x2', 'x1'], ['y1', 's3'], ['y2', 'y1'], ['y3', 'y2']].map(([h, p], i) => [h, p, i, 'kim', h].join('\x1f')).join('\n'));
   const R = (...l: string[]) => parseRefs(['refs/heads/main\tm3', ...l].join('\n'));
   const see = (got: ReturnType<typeof claim>) => [...got.islands.map((x) => `${x.name}:${x.commits.join('')}<${x.parent}.${x.fork}`), ...got.flags.map((f) => `${f.name}@${f.island}`)];
   const run = (branch: string, m: Record<string, string>, ...l: string[]) => see(claimHere(R(...l), H, ['main'], branch, (r) => m[r.name]));
@@ -89,6 +89,8 @@ assert.deepEqual(led.islands.map((x) => [x.name, x.parent, x.fork, x.commits.len
   assert.deepEqual(run('', { x: 's1', w: 's1' }, 'refs/heads/x\tx2', 'refs/heads/w\tx1'), ['main:m1m2m3<-1.0', 'x:s1s2s3x1x2<0.2', 'w@1']);
   assert.deepEqual(run('w', { x: 's1' }, 'refs/heads/x\tx2', 'refs/heads/w\tx1'), ['main:m1m2m3<-1.0', 'w:s1s2s3x1<0.2', 'x:x2<1.3']);
   assert.deepEqual(run('x', { x: 'x2', w: 's1' }, 'refs/heads/x\tx2', 'refs/heads/w\tx1'), ['main:m1m2m3<-1.0', 'x:s1s2s3x1x2<0.2', 'w@1']);
+  // 그렇게 나눠 가진 뒤 다시 읽어도 그대로: w 의 끝 아래에서 갈라진 y 가 뿌리 아래 기록(s1..s3)을 가져가 w 가 x1 하나만 남지 않음
+  assert.deepEqual(run('w', { w: 's1', x: 'x2', y: 'y1' }, 'refs/heads/x\tx2', 'refs/heads/y\ty3', 'refs/heads/w\tx1'), ['main:m1m2m3<-1.0', 'w:s1s2s3x1<0.2', 'y:y1y2y3<1.2', 'x:x2<1.3']);
   // x 가 지워지면 y 가 뿌리 아래 주인 없는 s1..s3 을 이어 차지
   assert.deepEqual(run('', { y: 'y1' }, 'refs/heads/y\ty2'), ['main:m1m2m3<-1.0', 'y:s1s2s3y1y2<0.2']);
   // y 의 뿌리 아래 s1..s3 은 순서가 앞선 x 가 먼저 차지 (기억 없는 x)

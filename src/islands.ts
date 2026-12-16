@@ -120,7 +120,8 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
  * 그 섬 아래의 다른 섬은 그대로). 자기 commit 이 있으면 그대로: checkout 할 때마다 함께 쓰는 기록이 현재 branch 의 섬으로 옮겨 가며 지도가 뒤섞이지 않게
  */
 export function claimHere(refs: IRef[], commits: Map<string, ICommit>, first: string[], branch: string, kept?: (r: IRef) => string | undefined) {
-  const got = claim(refs, commits, first, kept), f = branch ? got.flags.find((x) => x.local && x.name === branch) : undefined;
+  // 현재 branch 는 뒤처져 있어도 처음부터 제 뿌리 기억을 씀: 넘겨받은 아래쪽 기록에 제 commit 이 섞여 깃발이 아니게 되어도, 다시 읽을 때 다른 섬이 그 기록을 가져가지 않게
+  const got = claim(refs, commits, first, kept, branch), f = branch ? got.flags.find((x) => x.local && x.name === branch) : undefined;
   if (!f) return got;
   const root = got.islands[f.island].commits[0];
   return claim(refs, commits, first, (r) => (r.local && r.name === branch ? root : kept?.(r)), branch);
