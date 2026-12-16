@@ -402,20 +402,29 @@ export function freshTiles(islands: Island[], prev: Map<string, string> | null, 
 }
 
 /**
- * 읽는 범위(git log 순서로 최근 max 개)의 경계를 넘나든 commit (git 에는 그대로 있어 가라앉거나 솟지 않음). 목록 순서 = git log 가 자른 순서
+ * 읽는 범위(git log 순서로 최근 몇 개)의 경계를 넘나든 commit (git 에는 그대로 있어 가라앉거나 솟지 않음). oldCut, nowCut = 그 목록의 끝이 잘렸음 (더 오래된 commit 이 있음).
+ * 목록 순서 = git log 가 자른 순서
  * (작성 시각으로 재면 오래전에 쓴 commit 을 rebase 해 push 한 것이 새 commit 이 아니게 됨).
  * drop = 지난번 목록에서 이번 마지막 commit 보다 뒤에 있다가 빠진 것 (이번 마지막 commit 이 지난번에 없으면 범위가 넓어진 것이라 없음).
  * back = 이번 목록에서 지난번 commit 중 아직 남은 마지막 것보다 뒤에 오는 새 commit (지난번 마지막 commit 이 지워져도: 오래된 branch 를 지움)
  */
-export function edgeMoves(old: Map<string, unknown>, now: Map<string, unknown>, max: number) {
-  const after = (a: Map<string, unknown>, b: Map<string, unknown>, walk: boolean) => {
+/** 끝이 잘린 commit 목록 now 를 지난번 목록 old 의 commit 중 now 에 아직 남은 마지막 것에서 자름 (그보다 뒤의 commit 을 now 에서 지움) */
+export function stickEnd(now: Map<string, unknown>, old: Map<string, unknown>) {
+  const ks = [...old.keys()];
+  let j = ks.length - 1, past = false;
+  while (j >= 0 && !now.has(ks[j])) j--;
+  if (j >= 0) for (const h of [...now.keys()]) { if (past) now.delete(h); else past = h === ks[j]; }
+}
+
+export function edgeMoves(old: Map<string, unknown>, now: Map<string, unknown>, oldCut: boolean, nowCut: boolean) {
+  const after = (a: Map<string, unknown>, b: Map<string, unknown>, cut: boolean, walk: boolean) => {
     const ka = [...a.keys()], kb = [...b.keys()];
-    let j = a.size >= max ? ka.length - 1 : -1;
+    let j = cut ? ka.length - 1 : -1;
     while (walk && j >= 0 && !b.has(ka[j])) j--;
     const k = j < 0 ? -1 : kb.indexOf(ka[j]);
     return k < 0 ? [] : kb.slice(k + 1);
   };
-  return { drop: new Set(after(now, old, false).filter((h) => !now.has(h))), back: new Set(after(old, now, true).filter((h) => !old.has(h))) };
+  return { drop: new Set(after(now, old, nowCut, false).filter((h) => !now.has(h))), back: new Set(after(old, now, oldCut, true).filter((h) => !old.has(h))) };
 }
 
 /**

@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, tileIndex, twins, type Cell, type Island } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, tileIndex, twins, type Cell, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -295,13 +295,17 @@ const cm = (hash: string, subject: string, merged: string[] = []) => ({ hash, pa
 const before = new Map([['a', cm('a', 'A')], ['b', cm('b', 'B')], ['m', cm('m', 'M', ['b'])]]);
 assert.deepEqual([...heirs(['a2', 'c', 'm2'], new Map([['a2', cm('a2', 'A')], ['b', cm('b', 'B')], ['c', cm('c', 'C')], ['m2', cm('m2', 'M', ['b'])]]), before)], [['a2', 'a']]);
 assert.equal(heirs(['a2'], new Map([['a', cm('a', 'A')], ['a2', cm('a2', 'A')]]), before).size, 0);
-// 읽는 범위(여기선 3개) 경계: commit 하면 가장 오래된 것이 밀려나고, reset 하거나 가장 오래된 commit 의 branch 를 지우면 그 앞 commit 이 다시 들어옴.
-// 지운 commit 은 어느 쪽도 아님 (가라앉음). 범위가 차 있지 않으면 없음
+// 읽는 범위 경계 (끝이 잘린 목록): commit 하면 가장 오래된 것이 밀려나고, reset 하거나 가장 오래된 commit 의 branch 를 지우면 그 앞 commit 이 다시 들어옴.
+// 지운 commit 은 어느 쪽도 아님 (가라앉음). 끝이 잘리지 않았으면(저장소 전체) 없음
 {
-  const L = (...h: string[]) => new Map(h.map((x) => [x, 0])), em = (o: string[], n: string[], max = 3) => { const r = edgeMoves(L(...o), L(...n), max); return [[...r.drop], [...r.back]]; };
+  const L = (...h: string[]) => new Map(h.map((x) => [x, 0])), em = (o: string[], n: string[], cut = true) => { const r = edgeMoves(L(...o), L(...n), cut, cut); return [[...r.drop], [...r.back]]; };
   assert.deepEqual(em(['c4', 'c3', 'c2'], ['c5', 'c4', 'c3']), [['c2'], []]);
   assert.deepEqual(em(['c5', 'c4', 'c3'], ['c4', 'c3', 'c2']), [[], ['c2']]);
   assert.deepEqual(em(['c4', 'c3', 's'], ['c4', 'c3', 'c2']), [[], ['c2']]);
-  assert.deepEqual(em(['c4', 'c3', 'c2'], ['c5', 'c4', 'c3'], 5), [[], []]);
+  assert.deepEqual(em(['c4', 'c3', 'c2'], ['c5', 'c4', 'c3'], false), [[], []]);
+  // 끝 묶기: branch 를 지워 끝으로 들어온 더 오래된 commit 은 잘라 냄 (지운 commit 이 지난번 끝이어도 아직 남은 그 앞에서). 새 commit 은 그대로
+  const st = (n: string[], o: string[]) => { const m = L(...n); stickEnd(m, L(...o)); return [...m.keys()]; };
+  assert.deepEqual(st(['c5', 'c4', 'c3', 'x1', 'x2'], ['c4', 'c3', 's']), ['c5', 'c4', 'c3']);
+  assert.deepEqual(st(['c5', 'c4', 'c3'], ['c4', 'c3', 'c2']), ['c5', 'c4', 'c3']);
 }
 console.log('islands ok');

@@ -14,7 +14,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { flushSync } from 'react-dom';
 import { fmtDate, laneVar, lsGet, lsSet, type Git } from '../lib/git';
 import {
-  LOG_ARGS, REF_ARGS, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, seedAll, seedOf, tileIndex, twins,
+  LOG_ARGS, REF_ARGS, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, seedAll, seedOf, stickEnd, tileIndex, twins,
   carry, into, seenOf, type Box, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
@@ -71,6 +71,7 @@ const keepSeeds = (repo: string, islands: Island[], cells: Cell[][]) => {
 export type MapRef = { name: string; local: boolean; hash: string }; // 섬(branch)과 그 위의 commit 칸
 type Data = {
   commits: Map<string, ICommit>; islands: Island[]; flags: Flag[]; cells: Cell[][]; owner: Map<string, number>;
+  limited: boolean; // 읽는 범위(최근 MAX 개)가 차서 더 오래된 commit 은 읽지 않음
   where: Map<string, [number, number]>; // commit → [섬, 순번]
   out: Set<string> | null; // push 된 commit (원격이 없으면 null)
   near: Set<string>; // 로컬 branch 에서 닿는 commit (나머지 = 원격에만 있는 commit)
@@ -733,7 +734,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     Promise.all([git(REF_ARGS, true), git(['log', ...LOG_ARGS, '-n', String(MAX)], true)]).then(([refs, log]) => {
       // 다시 읽다가 git 이 실패하면(빈 저장소는 빈 글자) 지난번 지도를 그대로: 모든 섬이 가라앉았다 다시 솟거나 섬 자리 기억이 지워지지 않게
       if (off || ((refs === null || log === null) && last.current)) return;
-      const list = parseRefs(refs ?? ''), commits = parseCommits(log ?? '');
+      const list = parseRefs(refs ?? ''), commits = parseCommits(log ?? ''), limited = commits.size >= MAX;
+      // 읽는 범위가 차 있으면 그 끝을 지난번 끝(그중 아직 남은 마지막 commit)에 묶음: branch 를 지워 commit 이 빠져도(squash merge 뒤 지우기, fetch --prune)
+      // 더 오래된 commit 이 끝으로 들어와 본섬 뿌리가 자라고 이웃 섬들이 자리를 옮기지 않게. 새 commit 이 쌓이면 끝이 다시 밀려남. 앱을 다시 켜면 풀림
+      if (limited && last.current?.limited) stickEnd(commits, last.current.commits);
       const { first, keep } = mainOf(list, commits, defaultRef(refs ?? ''), branch, keptMain(repo));
       if (keep) keepMain(repo, keep);
       // 섬의 뿌리 기억: 제 이름, 없으면 이번에 없어진 같은 끝의 섬(이름을 바꿈), 그다음 seedOf + '~' (로컬 짝을 만들거나 지움)
@@ -763,7 +767,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       const before = seenSpot.current, old = last.current, from = new Map(before), kept = new Set(where.keys());
       if (old) for (const [h, o] of heirs(born.keys(), commits, old.commits)) { const p = before.get(o); if (p) { from.set(h, p); kept.add(o); } }
       // 읽는 범위(최근 MAX 개)의 경계를 넘나든 오래된 commit 은 가라앉거나 솟지 않음 (git 에는 그대로 있음): 밀려난 것(drop)은 kept, 다시 들어온 것(back)은 솟지 않음
-      const { drop, back } = old ? edgeMoves(old.commits, commits, MAX) : { drop: new Set<string>(), back: new Set<string>() };
+      const { drop, back } = old ? edgeMoves(old.commits, commits, old.limited, limited) : { drop: new Set<string>(), back: new Set<string>() };
       for (const h of drop) kept.add(h);
       // 솟아오를 칸: 새 칸, 섬이 바뀐 칸 중 자리도 바뀐 것 (섬과 같이 옮겼거나 branch 이름만 바꾸면 그대로), 방금 push 된 칸 (점선 빈 칸이 채워지며)
       const shift = (h: string) => moved.get(where.get(h)![0]) ?? [0, 0];
@@ -791,7 +795,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         return [{ key: f.name + f.local, x, y, i: w ? w[0] : -1 }];
       }) : [];
       const near = reached(list, commits, true) ?? new Set<string>(), far = islands.map((x) => !x.local && x.commits.some((h) => !near.has(h)));
-      last.current = { commits, islands, flags, ...map, where, out, near, far, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
+      last.current = { commits, limited, islands, flags, ...map, where, out, near, far, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
       for (const [x, o] of ren) setSel((s) => (s === o.name ? x.name : s)); // 고른 섬의 이름을 바꿔도 계속 고름
       setData(last.current);
     });
@@ -1069,7 +1073,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         </button>
         <span>branch <b className="font-semibold text-ink">{num(islands.length + flags.length)}</b></span>
         <span>commit <b className="font-semibold text-ink">{num(commits.size)}</b></span>
-        {commits.size >= MAX && <span className="text-silver">{t('최근 commit {n}개 기준', { n: MAX })}</span>}
+        {data.limited && <span className="text-silver">{t('최근 commit {n}개 기준', { n: MAX })}</span>}
       </>)}
 
       <div className="flex min-h-0 flex-1">
