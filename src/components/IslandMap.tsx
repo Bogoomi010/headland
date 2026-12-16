@@ -53,7 +53,8 @@ type Data = {
   fresh: Map<string, number>; // 방금 생겼거나 섬이 바뀐 commit → 움직임 순서
   intro: boolean; // 이 지도를 처음 그림 (섬들이 차례로 떠오름)
   moved: Map<number, [number, number]>; // 지난번과 자리가 바뀐 섬 → 옛 자리 - 새 자리 (지도 좌표)
-  fly: Map<string, [number, number]>; // 다른 섬에서 온 칸 → 옛 자리에서 오는 거리 (flights)
+  fly: Map<string, [number, number]>; // 다른 섬에서 온 칸, 다시 쓴 commit 의 칸 → 옛 자리에서 오는 거리 (flights)
+  kept: Set<string>; // 지금 지도에 있는 commit 과, 다시 써서 새 칸이 이어받은 옛 commit (가라앉는 섬에서 그리지 않음)
   gen: number; // 몇 번째로 읽은 자료인지 (자리가 바뀐 섬의 그림을 새로 만드는 key)
   // 지난번에 있다가 없어진 섬 (branch 를 지우거나 merge 로 본섬에 들어감): 옛 모습 그대로 옛 자리에서 가라앉음 (지도에 아직 있는 칸은 빼고).
   // bare = 섬은 남고 칸만 빠짐 (reset, amend): 빠진 칸만 가라앉음
@@ -157,8 +158,8 @@ const Tiles = memo(function Tiles({ data, busy, dim, find }: { data: Data; busy:
 });
 // 섬 하나의 절벽, 바탕 땅, 칸 (Tiles, 가라앉는 섬). 절벽 = 바탕 땅을 조금 아래로 내린 어두운 그림자 (바다 위로 솟은 땅처럼). 칸의 진하기, 점선은 위의 설명대로.
 // fly 에 있는 칸은 옛 자리에서 날아오고(fx-fly, 그 칸이 새로 생긴 것이면 순서대로 조금씩 늦게), 솟아오르지 않음.
-// 가라앉는 섬에서는 hide(지금 지도에 있는 칸: 다른 섬으로 갔거나 남은 칸)를 그리지 않고, bare 면 절벽과 바탕 땅도 그리지 않음
-type LandFx = { fresh?: Map<string, number>; busy?: Props['busy']; fly?: Map<string, [number, number]>; gen?: number; hide?: Map<string, unknown>; bare?: boolean };
+// 가라앉는 섬에서는 hide(Data.kept: 다른 섬으로 갔거나 남은 칸, 새 칸이 이어받은 칸)를 그리지 않고, bare 면 절벽과 바탕 땅도 그리지 않음
+type LandFx = { fresh?: Map<string, number>; busy?: Props['busy']; fly?: Map<string, [number, number]>; gen?: number; hide?: Set<string>; bare?: boolean };
 function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { fresh, busy, fly, gen, hide, bare }: LandFx = {}) {
   const base = 'color-mix(in srgb, var(--c) 16%, var(--color-canvas))';
   const cliff = `color-mix(in srgb, ${base} 82%, #000)`;
@@ -711,20 +712,29 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       // ponytail: 섬 모양만 바뀐 칸은 날리지 않음 (바탕 땅은 새 모양으로 바로 바뀌어 칸이 바다 위를 떠다님). 바탕 땅도 칸마다 움직이게 되면 그때
       const where = tileIndex(islands), spots = new Map<string, number[]>();
       islands.forEach((x, i) => x.commits.forEach((h, k) => spots.set(h, xy(map.cells[i][k]))));
-      // 솟아오를 칸: 새 칸, 섬이 바뀐 칸 중 자리도 바뀐 것 (branch 이름만 바꾸면 그대로), 방금 push 된 칸 (점선 빈 칸이 채워지며)
-      const before = seenSpot.current, still = (h: string) => { const o = before.get(h), n = spots.get(h); return !!o && !!n && o[0] === n[0] && o[1] === n[1]; };
+      // 다시 쓴 commit (rebase, 메시지를 그대로 둔 amend: 작성자, 작성 시각, 제목이 같은 옛 commit 이 지도에서 빠짐)은 옛 칸을 이어받음:
+      // 옛 칸의 자리(from)에서 오고, 옛 칸은 가라앉지 않음 (kept). cherry-pick 은 옛 commit 이 남아 있어 새 칸으로 솟아오름
+      const before = seenSpot.current, old = last.current, from = new Map(before), kept = new Set(where.keys());
+      const sig = (c: ICommit) => [c.author, c.at, c.subject].join('\x1f'), lost = new Map<string, string>();
+      if (old) for (const h of before.keys()) { const c = old.commits.get(h); if (!spots.has(h) && c && !c.merged.length) lost.set(sig(c), h); }
+      for (const h of born.keys()) { const o = !before.has(h) && lost.get(sig(commits.get(h)!)); if (o) { from.set(h, before.get(o)!); kept.add(o); } }
+      // 솟아오를 칸: 새 칸, 섬이 바뀐 칸 중 자리도 바뀐 것 (섬과 같이 옮겼거나 branch 이름만 바꾸면 그대로), 방금 push 된 칸 (점선 빈 칸이 채워지며)
+      const shift = (h: string) => moved.get(where.get(h)![0]) ?? [0, 0];
+      const still = (h: string) => {
+        const o = from.get(h), n = spots.get(h), s = n && shift(h);
+        return !!o && !!n && !!s && Math.abs(o[0] - n[0] - s[0]) <= 0.5 && Math.abs(o[1] - n[1] - s[1]) <= 0.5;
+      };
       const fresh = new Map<string, number>();
       for (const h of born.keys()) if (!still(h)) fresh.set(h, fresh.size);
       for (const h of pushedNow(seenOut.current, out)) if (!fresh.has(h) && fresh.size < ANIM) fresh.set(h, fresh.size);
       seenOut.current = out;
       const came = new Map([...fresh.keys()].map((h) => [h, spots.get(h)!]));
-      const fly = flights(came, before, (h) => moved.get(where.get(h)![0]) ?? [0, 0], ANIM);
+      const fly = flights(came, from, shift, ANIM);
       seenSpot.current = spots;
-      const old = last.current;
       // 칸이 모두 제자리에 있는 섬(이름만 바뀜)은 가라앉지 않음
       const gone = old ? old.islands.flatMap((x, i) => {
         const bare = at.has(x.name + x.local);
-        return (bare && x.commits.every((h) => where.has(h))) || x.commits.every(still) ? [] : [{ key: x.name + x.local, isl: x, cells: old.cells[i], out: old.out, bare }];
+        return (bare && x.commits.every((h) => kept.has(h))) || x.commits.every(still) ? [] : [{ key: x.name + x.local, isl: x, cells: old.cells[i], out: old.out, bare }];
       }) : [];
       const pins = new Set(flags.map((f) => f.name + f.local));
       const unpinned = old ? old.flags.flatMap((f) => {
@@ -732,7 +742,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         const w = where.get(old.islands[f.island].commits[f.index]), [x, y] = xy(w ? map.cells[w[0]][w[1]] : old.cells[f.island][f.index]);
         return [{ key: f.name + f.local, x, y, i: w ? w[0] : -1 }];
       }) : [];
-      last.current = { commits, islands, flags, ...map, where, out, same: twins(commits), fresh, intro, moved, fly, gen: ++gen.current, gone, unpinned };
+      last.current = { commits, islands, flags, ...map, where, out, same: twins(commits), fresh, intro, moved, fly, kept, gen: ++gen.current, gone, unpinned };
       setData(last.current);
     });
     return () => { off = true; };
@@ -1033,7 +1043,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               </g>
               <Outline shape={shape} api={lit} px={px} />
               {data.gone.map((g) => (
-                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl.name) }} opacity={g.isl.local ? 1 : 0.45}>{land(g.isl, -1, g.cells, g.out, { hide: data.where, bare: g.bare })}</g>
+                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl.name) }} opacity={g.isl.local ? 1 : 0.45}>{land(g.isl, -1, g.cells, g.out, { hide: data.kept, bare: g.bare })}</g>
               ))}
               {/* 고른 섬(검정)과 끌어다 놓을 섬(보라)의 둘레 띠: 바탕 땅보다 조금 넓게 먼저 그림 */}
               {islands.map((_, i) => (i === aim || i === selI) && (
