@@ -752,13 +752,16 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   }, [repo, stamp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shape = useMemo(() => (data ? shapes(data) : null), [data]);
+  const hideCard = () => { window.clearTimeout(cardT.current); cardOn.current = false; card.current?.(null); };
   // 다시 읽으면(자동 fetch 등) 칸 카드, 이름표 띠, 끌던 섬을 지움: 섬 번호, 칸 순번으로 기억해 다른 commit, 섬을 가리킬 수 있음 (끌던 섬이면 다른 branch 를 merge)
   useEffect(() => {
-    window.clearTimeout(cardT.current); cardOn.current = false; card.current?.(null); lit.current?.(-1);
+    hideCard(); lit.current?.(-1);
     if (down.current) { down.current = null; skip.current = true; }
     setDrag(null);
-  }, [data]);
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const zoom = useZoom(shape?.box ?? null);
+  // 포인터는 그대로인데 지도가 움직이면(미끄러지는 카메라, 창 크기 바꾸기) 칸 카드가 옛 칸을 가리키므로 지움 (다음에 움직이면 다시 뜸)
+  useEffect(hideCard, [zoom.viewBox, zoom.px]); // eslint-disable-line react-hooks/exhaustive-deps
   const authors = useMemo(() => [...new Set([...(data?.commits.values() ?? [])].map((c) => c.author))], [data]);
   const color = useCallback((c: ICommit) => laneVar(authors.indexOf(c.author)), [authors]); // 작성자 색
   const pickNow = useRef<(h: string) => void>(() => {});
