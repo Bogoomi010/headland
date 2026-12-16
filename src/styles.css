@@ -135,6 +135,33 @@
 .fx-land { transform-box: fill-box; transform-origin: center; animation: fx-land 520ms cubic-bezier(0.3, 1.4, 0.5, 1) backwards; }
 @keyframes fx-tide { 50% { opacity: 0.2; } }
 .fx-tide { animation: fx-tide 1.1s ease-in-out infinite; }
+/* 처음 열 때 섬들이 차례로 떠오름 (지연은 섬마다 style 로) */
+@keyframes fx-isle { from { opacity: 0; transform: translateY(8px) scale(0.94); } }
+.fx-isle { transform-box: fill-box; transform-origin: center; animation: fx-isle 560ms cubic-bezier(0.3, 1.25, 0.5, 1) backwards; }
+/* 새로 나타나는 표시(이름표, 현재 branch 테두리, 고른 섬 띠)가 스며듦 */
+@keyframes fx-fade { from { opacity: 0; } }
+.fx-fade { animation: fx-fade 240ms ease-out; }
+/* 고른 칸의 테두리가 크게 나타나 제자리로 줄어듦 (눈이 그 칸을 찾게) */
+@keyframes fx-ping { from { transform: scale(2.2); opacity: 0; } 50% { opacity: 1; } }
+.fx-ping { transform-box: fill-box; transform-origin: center; animation: fx-ping 380ms cubic-bezier(0.2, 0.8, 0.3, 1); }
+/* 섬 지도의 HEAD 물결: 나타나거나 옮길 때 세 번만 퍼지고 멈춤 (계속 돌면 가만히 있는 동안에도 지도를 다시 그림) */
+.fx-here { transform-box: fill-box; transform-origin: center; animation: fx-ripple 2s ease-out 3 forwards; }
+/* HEAD 표시가 checkout, commit 때 새 칸으로 미끄러짐 */
+.fx-move { transition: cx 480ms cubic-bezier(0.3, 0.9, 0.4, 1), cy 480ms cubic-bezier(0.3, 0.9, 0.4, 1); }
+/* 끄는 동안 놓을 수 없는 섬이 흐려지고 돌아옴 */
+.fx-op { transition: opacity 200ms ease-out; }
+/* 가리킨 칸이 밝아짐 */
+.fx-tile { transition: filter 120ms ease-out; }
+.fx-tile:hover { filter: brightness(1.15) saturate(1.15); }
+/* 끌던 섬을 놓았을 때: 받는 섬이 없으면 제자리, 제 크기로 돌아가며 사라지고, 있으면 놓은 자리에서 오그라들며 가라앉음.
+   놓은 자리 = translate(--x, --y) scale(--s) translate(--nx, --ny) (포인터, 줄인 배율, 누른 점의 반대) */
+@keyframes fx-return { from { transform: translate(var(--x), var(--y)) scale(var(--s)) translate(var(--nx), var(--ny)); } to { transform: none; opacity: 0; } }
+@keyframes fx-sink {
+  from { transform: translate(var(--x), var(--y)) scale(var(--s)) translate(var(--nx), var(--ny)); }
+  to { transform: translate(var(--x), var(--y)) scale(calc(var(--s) * 0.5)) translate(var(--nx), var(--ny)); opacity: 0; }
+}
+.fx-return { animation: fx-return 300ms cubic-bezier(0.4, 0, 0.6, 1) forwards; }
+.fx-sink { animation: fx-sink 240ms ease-in forwards; }
 
 /* 숫자 넘김(ui/Roll.tsx): 옛 숫자는 위로 빠지고 새 숫자는 아래에서 올라옴 */
 @keyframes fx-roll-out { to { transform: translateY(-100%); opacity: 0; } }
@@ -191,7 +218,10 @@ html.ghost-win, html.ghost-win body { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .fx-spin { animation: none; border-right-color: currentColor; opacity: 0.6; }
   .fx-progress::after { animation: none; left: 0; width: 100%; opacity: 0.6; }
-  .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up, .fx-dock-in, .fx-land, .fx-tide { animation: none; }
+  .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up, .fx-dock-in, .fx-land, .fx-tide, .fx-isle, .fx-fade, .fx-ping { animation: none; }
+  .fx-here { animation: none; opacity: 0; }
+  .fx-move, .fx-tile, .fx-op { transition: none; }
+  .fx-return, .fx-sink { animation-duration: 1ms; }
   .fx-dock { display: none; }
   .fx-sheet-down { animation-duration: 1ms; }
   .fx-bounce::after, .fx-roll-out { display: none; }

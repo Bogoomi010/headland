@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, tileIndex, twins, type Island } from './islands.ts';
+import { cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -200,4 +200,8 @@ assert.deepEqual([cs[12].x + 15, cs[12].y + 5], [20, 0]); // 가장 넓은 줄(y
 // 칸 진하기: 섬 안 순서로만. 바닷가 100, 큰 섬 가운데 28, 작은 섬은 폭이 좁고 칸 하나는 중간
 assert.deepEqual([tone(0, 100), tone(99, 100), tone(0, 1), tone(0, 2), tone(1, 2), tone(0, 3), tone(2, 3)], [28, 100, 70, 76, 100, 52, 100]);
 for (let k = 1; k < 50; k++) assert.ok(tone(k, 50) >= tone(k - 1, 50));
+// pushedNow: 새로 원격에 올라간 것만, 지난번을 모르거나 원격이 없었으면 없음
+assert.deepEqual(pushedNow(new Set(['a']), new Set(['a', 'b'])), ['b']);
+assert.deepEqual(pushedNow(null, new Set(['a'])), []);
+assert.deepEqual(pushedNow(new Set(['a']), null), []);
 console.log('islands ok');

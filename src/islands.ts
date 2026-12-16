@@ -302,6 +302,11 @@ export function freshTiles(islands: Island[], prev: Map<string, string> | null, 
   return { names, fresh };
 }
 
+/** 이번에 push 된 commit: 지난번(prev)엔 원격에 없고 지금(now)은 있는 것. 지난번을 모르거나 원격이 없었으면 없음 (처음 열 때, 원격을 처음 붙일 때 모든 칸이 움직이지 않게) */
+export function pushedNow(prev: Set<string> | null, now: Set<string> | null): string[] {
+  return prev && now ? [...now].filter((h) => !prev.has(h)) : [];
+}
+
 /**
  * merge 선: [들어온 commit, merge commit]. 두 commit 이 지도에 있고 다른 섬일 때만
  * ponytail: 들어온 쪽 branch 가 지워져 어느 섬에도 없는 commit 은 그리지 않음

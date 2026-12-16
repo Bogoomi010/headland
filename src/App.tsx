@@ -23,7 +23,7 @@ import { useDragWidth } from './ui/useDragWidth';
 import { useMedia } from './ui/useMedia';
 import DetailPanel from './components/DetailPanel';
 import OpBanner, { type Op, type OpHow } from './components/OpBanner';
-import IslandMap, { type BranchDrop, type MapRef } from './components/IslandMap';
+import IslandMap, { type BranchDrop, type MapCtl, type MapRef } from './components/IslandMap';
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
 import BranchDialog from './components/BranchDialog';
@@ -421,8 +421,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   }, []);
 
   const branchHead = (name: string) => commits.find((c) => c.refs.includes(name))?.hash ?? null;
-  // 브랜치 지도 클릭: 선택(상세 패널) 없이 그래프 이동 + 효과만
+  // 브랜치 지도 click: 선택(상세 패널) 없이 그래프 이동 + 효과만. 섬 지도를 보고 있으면 그 섬으로
+  const mapCtl = useRef<MapCtl | null>(null);
+  const [railFind, setRailFind] = useState(''); // 브랜치 지도에서 찾는 글자 (섬 지도가 맞는 섬만 또렷하게)
   const jumpTo = (name: string) => {
+    if (center === 'island') { if (mapCtl.current && !mapCtl.current.go(name)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name })); return; }
     const h = branchHead(name);
     if (h) setScrollReq((s) => ({ hash: h, n: (s?.n ?? 0) + 1, fx: true }));
     else if (name.startsWith('tag: ')) jumpToTag(name.slice(5));
@@ -1065,6 +1068,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       { label: t('SHA 복사'), onClick: () => copy(hash, t('SHA 복사됨: {hash}', { hash: h })) },
     ] });
   };
+  // 원격 branch 를 따라가는 같은 이름의 로컬 branch 만들기 창 (branch 지도와 섬 지도의 double click)
+  const onTrackRemote = (r: string) => setDlg({ k: 'branch', tab: 'new', from: r, name: r.slice(r.indexOf('/') + 1) });
   // branch 전환. 전환했으면 true (묻는 창에서 그만두거나 실패하면 false)
   const doSwitch = async (name: string) => {
     if (!confirm(t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name })) || !(await orphanOk())) return false;
@@ -1166,12 +1171,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       settleTick={bfx.settle}
       colorOf={colorOf}
       onJump={jumpTo}
-      onHover={(name) => hover(name ? branchHead(name) : null)}
+      onHover={(name) => (center === 'island' ? mapCtl.current?.peek(name) : hover(name ? branchHead(name) : null))}
       onSwitch={doSwitch}
-      onTrack={(r) => setDlg({ k: 'branch', tab: 'new', from: r, name: r.slice(r.indexOf('/') + 1) })}
+      onTrack={onTrackRemote}
       onMenu={onBranchMenu}
       onWorktree={openRepo}
       simple={simple}
+      onFind={setRailFind}
     />
   );
   const setScope = (all: boolean) => { live.current.allBranches = all; setAllBranches(all); loadLog(); };
@@ -1304,7 +1310,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           {opBanner}
           <div className="flex min-h-0 flex-1">
             {/* 저장소가 열리고 첫 읽기(branch, HEAD, ref)가 끝난 뒤에만: 시작 화면이나 실행 직후의 빈 저장소로 git 을 부르지 않게 */}
-            {repo && loaded && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} busy={net?.kind ?? null} />}
+            {repo && loaded && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} />}
           </div>
         </div>
         ) : (

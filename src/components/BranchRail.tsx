@@ -27,6 +27,7 @@ type Props = {
   onMenu: (e: MouseEvent, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string) => void; // 우클릭 메뉴 (worktree 는 name 이 폴더 경로)
   onWorktree: (path: string) => void; // worktree 더블클릭: 그 폴더를 저장소로 열기
   simple?: boolean; // 심플 화면: 추적 칩은 '추적' 글자 없이 구름 아이콘만
+  onFind?: (needle: string) => void; // 찾는 글자(소문자, 앞뒤 공백 뺌)가 바뀔 때: 섬 지도가 맞는 섬만 또렷하게
 };
 
 const C_KEY = 'ga.rail.collapsed'; // 접힌 폴더 키 `<구역>:<경로>` 의 JSON 배열
@@ -58,7 +59,7 @@ function Item({ title, name, depth, current, flash = 0, color, hollow, glyph, on
     >
       {flash > 0 && <span key={flash} data-row-flash className="fx-flash rounded-chip" />}
       {glyph ?? <i className={`size-2 flex-none rounded-full ${hollow ? 'bg-transparent ring-[1.5px] ring-(--c) ring-inset' : 'bg-(--c)'} ${current ? 'fx-dot-breathe' : ''}`} />}
-      <span className="flex-1 truncate" title={title}>{name}</span>
+      <span className="min-w-10 flex-1 truncate" title={title}>{name}</span>
       {children}
     </div>
   );
@@ -100,12 +101,14 @@ function Section({ id, title, count, icon, first, force, children }: { id: strin
   );
 }
 
-export default function BranchRail({ rail, tags, branch, settleTick, colorOf, onJump, onHover, onSwitch, onTrack, onMenu, onWorktree, simple }: Props) {
+export default function BranchRail({ rail, tags, branch, settleTick, colorOf, onJump, onHover, onSwitch, onTrack, onMenu, onWorktree, simple, onFind }: Props) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   // 이름으로 찾기: 로컬 branch, 원격 branch, tag 를 이름에 이 글자가 든 것만 남김 (대소문자 구분 없음). 찾는 동안은 폴더와 구역을 모두 펼침
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
   const hit = (name: string) => !needle || name.toLowerCase().includes(needle);
+  useEffect(() => onFind?.(needle), [needle]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onFind?.(''), []); // eslint-disable-line react-hooks/exhaustive-deps -- 닫히면(심플 화면의 팝오버) 지도도 원래대로
   const find = (
     <div className="relative flex flex-none items-center">
       <SearchIcon size={13} className="pointer-events-none absolute left-2.5 text-silver" />
@@ -235,10 +238,10 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
               {gone && <Badge variant="neutral" className="text-silver" title={t('원격 branch({upstream})가 삭제됨 — merge가 끝났다면 로컬 branch 정리 후보', { upstream: it.upstream })}>{t('원격 삭제됨')}</Badge>}
               {/* 원격 추적 여부를 확실히: 추적 중 = 하늘색 구름 칩(이름이 다르면 원격 이름까지), 추적 없음 = 점선 칩 안에 노트북 아이콘 (두 화면 모두 글자 없이, 뜻은 툴팁) */}
               {live ? (
-                <span title={t('원격 추적: {upstream}', { upstream: it.upstream })} className="inline-flex h-4.5 max-w-28 flex-none items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--color-track)_16%,transparent)] px-1.5 text-[11px] leading-4.5 text-(--color-sky)">
+                <span title={t('원격 추적: {upstream}', { upstream: it.upstream })} className="inline-flex h-4.5 max-w-28 min-w-0 shrink items-center gap-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-track)_16%,transparent)] px-1.5 text-[11px] leading-4.5 text-(--color-sky)">
                   <CloudIcon size={11} />
-                  {/* 원격 이름이 같으면 '추적' 한 마디, 다르면 원격 이름. 심플 화면은 '추적' 글자를 빼고 구름만 (툴팁에 원격 이름) */}
-                  {it.upstream.slice(it.upstream.indexOf('/') + 1) !== it.name ? <span className="truncate">{it.upstream}</span> : !simple && <span className="truncate">{t('추적')}</span>}
+                  {/* 원격 이름이 같으면 '추적' 한 마디, 다르면 원격 이름. 심플 화면과 좁은 목록(280px 아래)은 '추적' 글자를 빼고 구름만 (툴팁에 원격 이름). 이름이 먼저 보이게 칩이 줄어듦 */}
+                  {it.upstream.slice(it.upstream.indexOf('/') + 1) !== it.name ? <span className="truncate">{it.upstream}</span> : !simple && <span className="truncate @max-[280px]/rail:hidden">{t('추적')}</span>}
                 </span>
               ) : !gone && (
                 <span title={t('원격 branch를 추적하지 않는 로컬 전용 branch')} className="inline-flex h-4.5 flex-none items-center rounded-full border border-dashed border-line px-1.5 text-gray"><LaptopIcon size={12} /></span>
