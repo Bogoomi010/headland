@@ -168,12 +168,30 @@ const toHex = (x: number, y: number): Cell => {
 export const hashOf = (s: string) => [...s].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7);
 /** 섬의 모양, 자리, 색을 정하는 이름: 원격 branch 는 remote 이름을 뺀 것 (origin/x 를 따라가는 로컬 x 를 만들거나 x 를 지워도 섬이 그대로) */
 export const seedOf = (isl: { name: string; local: boolean; seed?: string }) => isl.seed ?? (isl.local ? isl.name : isl.name.replace(/^[^/]+\//, ''));
-/** 이름을 바꾼 섬: 지난번에 없던 섬 → 끝 commit 이 같고 이번에 없어진 옛 섬 (branch -m, 섬을 차지하던 branch 를 지워 같은 칸의 다른 branch 가 차지) */
+/**
+ * 이름을 바꾼 섬: 지난번에 없던 섬 → 끝 commit 이 같고 이번에 없어진 옛 섬 (branch -m, 섬을 차지하던 branch 를 지워 같은 칸의 다른 branch 가 차지,
+ * checkout -b 로 만든 현재 branch 가 섬을 넘겨받음)
+ */
 export function renamed(islands: Island[], old: Island[]) {
   const key = (x: Island) => x.name + x.local, tip = (x: Island) => x.commits[x.commits.length - 1];
   const now = new Set(islands.map(key)), was = new Set(old.map(key));
   const lost = new Map(old.filter((o) => !now.has(key(o))).map((o) => [tip(o), o]));
   return new Map(islands.flatMap((x) => { const o = was.has(key(x)) ? undefined : lost.get(tip(x)); return o ? [[x, o] as const] : []; }));
+}
+/**
+ * 섬마다 seed 를 정함: 이름을 바꾼 섬(ren)은 옛 섬의 seedOf, 아니면 기억해 둔 것(kept).
+ * 로컬 섬 둘이 같은 seed 면(checkout -b 로 섬을 넘겨받은 branch 와 넘겨준 branch 가 갈라짐) 앞 섬(먼저 차지해 함께 쓰는 기록을 가진 쪽)이 갖고,
+ * 뒤 섬은 넘겨받은 seed 면 버려 제 이름으로, 제 이름이면 살짝 바꿈 ('). 원격 섬은 로컬 짝과 같은 seed 그대로 (같은 색)
+ */
+export function seedAll(islands: Island[], ren: Map<Island, Island>, kept: (x: Island) => string | undefined) {
+  const taken = new Set<string>();
+  for (const x of islands) {
+    const o = ren.get(x);
+    x.seed = o ? seedOf(o) : kept(x);
+    if (!x.local) continue;
+    if (taken.has(seedOf(x))) x.seed = x.seed && x.seed !== x.name && !taken.has(x.name) ? undefined : seedOf(x) + "'";
+    taken.add(seedOf(x));
+  }
 }
 // 해시에서 뽑는 0..1 수열 (mulberry32)
 const rand = (seed: number) => () => {

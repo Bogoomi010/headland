@@ -14,7 +14,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { flushSync } from 'react-dom';
 import { fmtDate, laneVar, lsGet, lsSet, type Git } from '../lib/git';
 import {
-  LOG_ARGS, REF_ARGS, claim, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, seedOf, tileIndex, twins,
+  LOG_ARGS, REF_ARGS, claim, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, seedAll, seedOf, tileIndex, twins,
   carry, into, seenOf, type Box, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
@@ -48,15 +48,17 @@ const keepMain = (repo: string, name: string) => {
 // 열쇠 = 이름 + 로컬 여부, 그리고 seedOf + '~': 원격에만 있던 branch 를 따라가는 로컬 branch 를 만들거나 로컬 branch 를 지워 원격 섬이 되어도
 // 그 자리를 이어받음 (둘 다 섬이면 '~' 는 쓰지 않음). 이름을 바꾼 섬(renamed)은 옛 섬의 seedOf 를 이어받아 모양, 색, 자리가 그대로:
 // 그 seed 를 네 번째 값으로 기억 (다시 켜도 그대로)
+// ponytail: 다시 읽을 때마다 목록 전체를 읽고 씀 (섬 수백 개인 저장소 50개면 수 MB). 그만큼 커지면 저장소마다 열쇠를 나눔
 type SeedList = [string, [string, number, number, string?][]][];
-const seedsAll = (): SeedList => { try { const v = JSON.parse(lsGet('ga.map.seeds') ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const seedsAll = (): SeedList => { try { const v = JSON.parse(lsGet('ga.map.seeds') ?? '[]'); return Array.isArray(v) ? (v.filter(Array.isArray) as SeedList) : []; } catch { return []; } };
 const keptSeeds = (repo: string, islands: Island[], ren: Map<Island, Island>) => {
   const got = seedsAll().find(([p]) => p === repo.toLowerCase())?.[1];
   const rows = (Array.isArray(got) ? got : []).filter((e) => typeof e?.[1] === 'number' && typeof e[2] === 'number');
   const m = new Map(rows.map(([k, q, r]) => [k, [q, r] as Cell])), seeds = new Map(rows.map(([k, , , s]) => [k, s]));
-  for (const x of islands) { const o = ren.get(x), s = seeds.get(x.name + x.local); x.seed = o ? seedOf(o) : typeof s === 'string' ? s : undefined; }
+  seedAll(islands, ren, (x) => { const s = seeds.get(x.name + x.local); return typeof s === 'string' ? s : undefined; });
   const names = islands.map(seedOf), twin = new Set(names.filter((s, i) => names.indexOf(s) !== i));
-  return (x: Island) => m.get(x.name + x.local) ?? (twin.has(seedOf(x)) ? undefined : m.get(seedOf(x) + '~'));
+  const was = (x: Island) => { const o = ren.get(x); return o && m.get(o.name + o.local); }; // 이름을 바꾼 섬: 옛 이름의 자리 (원격 쌍둥이가 섬이라 '~' 를 못 써도)
+  return (x: Island) => m.get(x.name + x.local) ?? was(x) ?? (twin.has(seedOf(x)) ? undefined : m.get(seedOf(x) + '~'));
 };
 const keepSeeds = (repo: string, islands: Island[], cells: Cell[][]) => {
   const k = repo.toLowerCase(), m = new Map<string, (number | string)[]>();
@@ -726,7 +728,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   useEffect(() => {
     let off = false;
     Promise.all([git(REF_ARGS, true), git(['log', ...LOG_ARGS, '-n', String(MAX)], true)]).then(([refs, log]) => {
-      if (off) return;
+      // 다시 읽다가 git 이 실패하면(빈 저장소는 빈 글자) 지난번 지도를 그대로: 모든 섬이 가라앉았다 다시 솟거나 섬 자리 기억이 지워지지 않게
+      if (off || ((refs === null || log === null) && last.current)) return;
       const list = parseRefs(refs ?? ''), commits = parseCommits(log ?? '');
       const { first, keep } = mainOf(list, commits, defaultRef(refs ?? ''), branch, keptMain(repo));
       if (keep) keepMain(repo, keep);
@@ -735,7 +738,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       seen.current = names;
       // 섬은 지난번 자리에 (keptSeeds). 본섬이 커져 그 자리가 좁아지면 새 자리를 찾음: 바뀐 섬은 옛 자리에서 미끄러져 옴
       const ren = renamed(islands, last.current?.islands ?? []), map = place(islands, keptSeeds(repo, islands, ren)), at = new Map<string, [number, number]>(), moved = new Map<number, [number, number]>();
-      keepSeeds(repo, islands, map.cells);
+      if (islands.length) keepSeeds(repo, islands, map.cells);
       islands.forEach((x, i) => {
         const n = xy(map.cells[i][0]) as [number, number], o = seenAt.current.get(x.name + x.local);
         at.set(x.name + x.local, n);

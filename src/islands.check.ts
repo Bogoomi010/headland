@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedOf, tileIndex, twins, type Island } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, tileIndex, twins, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -141,7 +141,14 @@ assert.deepEqual(as('origin/feature/x', false), as('feature/x', true));
 const renames = base.map((x, i) => (i === 2 ? { ...x, name: 'b12-new' } : i === 5 ? { ...x, name: 'b20-new', commits: x.commits.slice(0, -1) } : x));
 const ren = renamed(renames, base);
 assert.deepEqual([...ren].map(([x, o]) => [x.name, o.name]), [['b12-new', 'b12']]);
-for (const [x, o] of ren) x.seed = seedOf(o);
+seedAll(renames, ren, () => undefined);
+assert.equal(seedOf(renames[2]), 'b12');
+// checkout -b 로 섬을 넘겨받았던 exp2 (기억한 seed 'exp') 와 exp 가 갈라지면 앞 섬이 seed 를 갖고 뒤 섬은 제 이름(넘겨받은 것) 또는 살짝 바꾼 이름.
+// 이름을 바꾼 b 와 원격 쌍둥이 origin/a 는 같은 seed 그대로
+const split = (...names: string[]) => [...names.map((name, i) => ({ ...mk(9 - i, i - 1, 3), name })), { ...mk(3, 0, 4), name: 'b' }, { ...mk(1, 2, 2), name: 'origin/a', local: false }];
+const seeds = (list: Island[]) => (seedAll(list, new Map(), (x) => ({ exp2: 'exp', b: 'a' })[x.name]), list.map(seedOf));
+assert.deepEqual(seeds(split('exp', 'exp2')), ['exp', 'exp2', 'a', 'a']);
+assert.deepEqual(seeds(split('exp2', 'exp')), ['exp', "exp'", 'a', 'a']);
 assert.deepEqual(place(renames, (x) => seedAt(ren.get(x) ?? x)).cells[2], was[2]);
 // 새 섬은 부모 섬과 바다 한 칸 이상, 너무 멀지 않게 (갈라진 방향에 땅이 있으면 옆 방향으로)
 many.forEach((x, i) => {
