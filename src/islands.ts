@@ -63,43 +63,72 @@ export function parseCommits(raw: string): Map<string, ICommit> {
  *   4) 로컬 먼저 (같은 commit 을 가리키는 origin/x 는 x 섬의 깃발), 그다음 이름 순
  * 이름이 같은 로컬 branch 가 있는 원격 branch(origin/x 와 x)는 그 로컬 branch 보다 먼저 차지하지 않음 (공개 여부도 로컬 짝을 따름):
  * 땅은 로컬 branch 것이고, 원격이 앞선 commit 만 따로 섬이 됨 (fetch 로 들어와 아직 pull 하지 않은 commit).
+ * kept = 지난번 섬의 뿌리(가장 오래된 commit). first 다음으로, 뿌리가 아직 자기 줄기 위에 있는 branch 가 (끝에서 뿌리까지 긴 것부터, 로컬 짝이 있는 원격 branch 는 빼고)
+ * 뿌리까지만 먼저 차지: 줄기 길이가 바뀌거나 checkout 해도 함께 쓰는 기록이 이 섬 저 섬으로 옮겨 다니지 않게.
+ * 그다음 위 순서대로, 뿌리까지 차지한 branch 는 그 아래 주인 없는 commit 을 이어 차지하고(그 아래 섬의 branch 가 지워짐) 나머지는 끝에서부터.
+ * 섬 순서는 갈라져 나온 섬이 늘 먼저 (place 가 부모 섬부터 놓음)
  */
-export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string[] = []): { islands: Island[]; flags: Flag[] } {
+export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string[] = [], kept?: (r: IRef) => string | undefined): { islands: Island[]; flags: Flag[] } {
   const rank = (r: IRef) => { const i = first.indexOf(r.name); return i < 0 ? first.length : i; };
   const len = (h: string | null) => { let n = 0; for (; h && commits.has(h); h = commits.get(h)!.parent) n++; return n; };
   const mine = new Map(refs.filter((r) => r.local && commits.has(r.tip)).map((r) => [r.name, r]));
   const order = refs.filter((r) => commits.has(r.tip)).map((r) => {
     const twin = r.local ? undefined : mine.get(r.name.replace(/^[^/]+\//, ''));
-    return { r, pub: twin ? !!twin.tracked : !r.local || !!r.tracked, n: Math.min(len(r.tip), twin ? len(twin.tip) : Infinity) };
+    return { r, twin: !!twin, pub: twin ? !!twin.tracked : !r.local || !!r.tracked, n: Math.min(len(r.tip), twin ? len(twin.tip) : Infinity) };
   }).sort((a, b) => rank(a.r) - rank(b.r) || Number(b.pub) - Number(a.pub) || b.n - a.n || Number(b.r.local) - Number(a.r.local) || a.r.name.localeCompare(b.r.name));
-  const owner = new Map<string, [number, number]>();
-  const islands: Island[] = [];
-  const flags: Flag[] = [];
-  for (const { r } of order) {
-    const got: string[] = [];
-    let h: string | null = r.tip;
-    for (; h && commits.has(h) && !owner.has(h); h = commits.get(h)!.parent) got.push(h);
-    const at = h ? owner.get(h) : undefined;
-    if (!got.length) { flags.push({ name: r.name, local: r.local, island: at![0], index: at![1] }); continue; }
-    got.reverse();
-    got.forEach((m, k) => owner.set(m, [islands.length, k]));
-    islands.push({ name: r.name, local: r.local, parent: at ? at[0] : -1, fork: at ? at[1] : 0, commits: got });
+  const owner = new Map<string, number>(), chain = order.map((): string[] => []); // commit → order 번호, 차지한 commit (끝부터)
+  const walk = (j: number, from: string | null, stop?: string) => {
+    for (let h = from; h && commits.has(h) && !owner.has(h); h = commits.get(h)!.parent) { owner.set(h, j); chain[j].push(h); if (h === stop) return true; }
+    return false;
+  };
+  const span = (r: IRef, root: string) => { let n = 1; for (let h: string | null = r.tip; h && commits.has(h); h = commits.get(h)!.parent, n++) if (h === root) return n; return 0; };
+  const all = order.map((_, j) => j), lead = all.filter((j) => rank(order[j].r) < first.length);
+  lead.forEach((j) => walk(j, order[j].r.tip));
+  const mem = all.filter((j) => !lead.includes(j) && !order[j].twin).flatMap((j) => { const root = kept?.(order[j].r), n = root ? span(order[j].r, root) : 0; return n ? [{ j, root: root!, n }] : []; })
+    .sort((a, b) => b.n - a.n || a.j - b.j);
+  const ext = new Set(mem.filter(({ j, root }) => walk(j, order[j].r.tip, root)).map(({ j }) => j));
+  const done = new Set([...lead, ...mem.map(({ j }) => j)]);
+  for (const j of all) {
+    if (ext.has(j)) walk(j, commits.get(chain[j][chain[j].length - 1])!.parent);
+    else if (!done.has(j)) walk(j, order[j].r.tip);
   }
+  // 섬 만들기: 위 순서 그대로 (기억 유무로 섬 순서가 바뀌면 place 의 씨앗 자리 검사가 달라져 섬이 옮김), 갈라져 나온 섬(가장 오래된 commit 의 첫 부모의 주인)만 먼저
+  const below = (j: number) => { const p = commits.get(chain[j][chain[j].length - 1])!.parent; return p === null ? undefined : owner.get(p); };
+  const num = new Map<number, number>(), islands: Island[] = [];
+  const emit = (j: number) => {
+    if (num.has(j) || !chain[j].length) return;
+    const p = below(j);
+    if (p !== undefined) emit(p);
+    num.set(j, islands.length);
+    islands.push({ name: order[j].r.name, local: order[j].r.local, parent: -1, fork: 0, commits: [...chain[j]].reverse() });
+  };
+  all.forEach(emit);
+  const pos = new Map<string, [number, number]>();
+  islands.forEach((x, i) => x.commits.forEach((h, k) => pos.set(h, [i, k])));
+  for (const i of num.values()) { const p = commits.get(islands[i].commits[0])!.parent, at = p === null ? undefined : pos.get(p); if (at) [islands[i].parent, islands[i].fork] = at; }
+  const flags: Flag[] = all.filter((j) => !chain[j].length).map((j) => { const [island, index] = pos.get(order[j].r.tip)!; return { name: order[j].r.name, local: order[j].r.local, island, index }; });
   return { islands, flags };
 }
 
 /**
+ * claim 하되 현재 branch 가 깃발(자기 commit 없음)이면 현재 branch 가 first 다음으로 먼저 차지하게 다시 (현재 branch 는 늘 섬, 그 테두리로 보임).
+ * 자기 commit 이 있으면 그대로: checkout 할 때마다 함께 쓰는 기록이 현재 branch 의 섬으로 옮겨 가며 지도가 뒤섞이지 않게
+ */
+export function claimHere(refs: IRef[], commits: Map<string, ICommit>, first: string[], branch: string, kept?: (r: IRef) => string | undefined) {
+  const got = claim(refs, commits, first, kept);
+  return branch && got.flags.some((f) => f.local && f.name === branch) ? claim(refs, commits, [...first, branch], kept) : got;
+}
+
+/**
  * 본섬(맨 먼저 차지할 branch) 고르기. 반환 first 는 claim 에 그대로, keep 은 기억해 둘 본섬 (없으면 null: 기억을 바꾸지 않음).
- * 원격 기본 branch(def, 예: 'origin/main')가 있으면 그 로컬 branch, def, 현재 branch 순 (기억하지 않음).
+ * 원격 기본 branch(def, 예: 'origin/main')가 있으면 그 로컬 branch, def 순 (기억하지 않음. 현재 branch 는 claimHere 가 필요할 때만).
  * 없으면 기억해 둔 본섬(kept)이 로컬 branch 로 남아 있는 동안 그것. 처음 고를 때는 현재 branch 가 upstream 을 추적하면 그것,
  * 아니면 추적하는 로컬 branch 중 첫 부모 줄기가 가장 긴 것(같으면 이름 순), 그것도 없으면 현재 branch.
  * 단 끝이 현재 branch 의 첫 부모 줄기 위에 있는(현재 branch 보다 뒤처진) branch 는 고르지 않음: 옛 commit 에 멈춘 branch 가 본섬이 되지 않게.
  * HEAD 분리(branch = '')에 추적하는 branch 도 없으면 아무것도 고르지 않음 (claim 의 나머지 순서대로)
  */
 export function mainOf(refs: IRef[], commits: Map<string, ICommit>, def: string | null, branch: string, kept: string | null): { first: string[]; keep: string | null } {
-  // ponytail: 갈라진 두 branch 사이를 checkout 하면 함께 쓰는 기록이 현재 branch 의 섬으로 옮겨 감. 현재 branch 가 깃발일 때만 먼저 차지하게
-  // 바꾸려면 줄기 길이가 같을 때 지난번 주인을 따르는 규칙이 먼저 필요 (없으면 commit 할 때마다 기록이 이 섬 저 섬으로 옮겨 다님)
-  if (def) return { first: [def.replace(/^[^/]+\//, ''), def, branch].filter(Boolean), keep: null };
+  if (def) return { first: [def.replace(/^[^/]+\//, ''), def], keep: null };
   const locals = refs.filter((r) => r.local && commits.has(r.tip));
   if (kept && locals.some((r) => r.name === kept)) return { first: [kept], keep: kept };
   const len = (h: string | null) => { let n = 0; for (; h && commits.has(h); h = commits.get(h)!.parent) n++; return n; };

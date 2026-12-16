@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, tileIndex, twins, type Island } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, claimHere, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, tileIndex, twins, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -59,7 +59,7 @@ assert.deepEqual(led.islands.map((x) => [x.name, x.parent, x.fork, x.commits.len
   assert.deepEqual(mainOf(caseR, hist, null, 'release/2.0', 'gone').keep, 'release/2.0'); // 둘 다 추적하면 현재 branch
   assert.deepEqual(mainOf(R('refs/heads/main\tm41\t\torigin/main', 'refs/heads/release/2.0\tr5\t\t'), hist, null, 'release/2.0', null).keep, 'main');
   // 원격 기본 branch 가 있으면 그것이 먼저 (기억하지 않음)
-  assert.deepEqual(mainOf(caseR, hist, 'origin/main', 'release/2.0', null), { first: ['main', 'origin/main', 'release/2.0'], keep: null });
+  assert.deepEqual(mainOf(caseR, hist, 'origin/main', 'release/2.0', null), { first: ['main', 'origin/main'], keep: null });
   // HEAD 분리: 추적하는 branch 가 있으면 그것, 없으면 아무것도 고르지 않음
   assert.deepEqual(mainOf(caseR, hist, null, '', null).keep, 'main');
   assert.deepEqual(mainOf(R('refs/heads/main\tm41\t\t'), hist, null, '', null), { first: [], keep: null });
@@ -71,6 +71,28 @@ assert.deepEqual(led.islands.map((x) => [x.name, x.parent, x.fork, x.commits.len
   const pick = mainOf(trapU, hist, null, 'main', null);
   assert.deepEqual(pick, { first: ['main'], keep: 'main' });
   assert.deepEqual(tiles(trapU, pick.first), [['main', 41]]);
+}
+// 섬의 뿌리 기억(kept): main 위 s1..s3 에서 x(x1, x2)와 y(y1, y2)가 갈라짐. 함께 쓰는 s1..s3 은 지난번 주인이 그대로 가짐
+{
+  const H = parseCommits([['m1', ''], ['m2', 'm1'], ['m3', 'm2'], ['s1', 'm3'], ['s2', 's1'], ['s3', 's2'], ['x1', 's3'], ['x2', 'x1'], ['y1', 's3'], ['y2', 'y1']].map(([h, p], i) => [h, p, i, 'kim', h].join('\x1f')).join('\n'));
+  const R = (...l: string[]) => parseRefs(['refs/heads/main\tm3', ...l].join('\n'));
+  const see = (got: ReturnType<typeof claim>) => [...got.islands.map((x) => `${x.name}:${x.commits.join('')}<${x.parent}.${x.fork}`), ...got.flags.map((f) => `${f.name}@${f.island}`)];
+  const run = (branch: string, m: Record<string, string>, ...l: string[]) => see(claimHere(R(...l), H, ['main'], branch, (r) => m[r.name]));
+  const xy = ['refs/heads/x\tx2', 'refs/heads/y\ty2'];
+  assert.deepEqual(run('y', {}, ...xy), ['main:m1m2m3<-1.0', 'x:s1s2s3x1x2<0.2', 'y:y1y2<1.2']); // 기억이 없으면 줄기 길이, 이름 순
+  assert.deepEqual(run('x', { x: 'x1', y: 's1' }, ...xy), ['main:m1m2m3<-1.0', 'y:s1s2s3y1y2<0.2', 'x:x1x2<1.2']); // 현재 branch 가 아니라 기억대로
+  // checkout -b z (x 와 같은 끝): 깃발이 될 현재 branch 가 먼저 차지하고 x 가 깃발
+  assert.deepEqual(run('z', { x: 's1', y: 'y1' }, ...xy, 'refs/heads/z\tx2'), ['main:m1m2m3<-1.0', 'z:s1s2s3x1x2<0.2', 'y:y1y2<1.2', 'x@1']);
+  // x 가 지워지면 y 가 뿌리 아래 주인 없는 s1..s3 을 이어 차지
+  assert.deepEqual(run('', { y: 'y1' }, 'refs/heads/y\ty2'), ['main:m1m2m3<-1.0', 'y:s1s2s3y1y2<0.2']);
+  // y 의 뿌리 아래 s1..s3 은 순서가 앞선 x 가 먼저 차지 (기억 없는 x)
+  assert.deepEqual(run('', { y: 'y1' }, ...xy), ['main:m1m2m3<-1.0', 'x:s1s2s3x1x2<0.2', 'y:y1y2<1.2']);
+  // 섬 순서는 이름 순(e, zd)이지만 e 가 zd 에서 갈라져 나왔으므로 zd 가 앞 (부모 섬 먼저)
+  assert.deepEqual(run('', { zd: 's1', e: 'x1' }, 'refs/heads/zd\ty2', 'refs/heads/e\tx2'), ['main:m1m2m3<-1.0', 'zd:s1s2s3y1y2<0.2', 'e:x1x2<1.2']);
+  // y 를 d 에 fast-forward merge: 끝에서 뿌리까지 긴 d 가 모두 갖고 y 는 깃발
+  assert.deepEqual(run('', { d: 's1', y: 'y1' }, 'refs/heads/d\ty2', 'refs/heads/y\ty2'), ['main:m1m2m3<-1.0', 'd:s1s2s3y1y2<0.2', 'y@1']);
+  // 원격에만 있던 origin/y 를 따라가는 로컬 y 를 만들면 (checkout 하지 않아도) 땅은 로컬 y 것
+  assert.deepEqual(run('', { 'origin/y': 's1' }, 'refs/remotes/origin/y\ty2', 'refs/heads/y\ty2'), ['main:m1m2m3<-1.0', 'y:s1s2s3y1y2<0.2', 'origin/y@1']);
 }
 assert.equal(defaultRef('refs/heads/main\tc5\t\nrefs/remotes/origin/HEAD\tc5\torigin/main\nrefs/remotes/origin/main\tc5\t'), 'origin/main');
 assert.equal(defaultRef('refs/heads/main\tc5\t'), null);
