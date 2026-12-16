@@ -97,6 +97,8 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
  * HEAD 분리(branch = '')에 추적하는 branch 도 없으면 아무것도 고르지 않음 (claim 의 나머지 순서대로)
  */
 export function mainOf(refs: IRef[], commits: Map<string, ICommit>, def: string | null, branch: string, kept: string | null): { first: string[]; keep: string | null } {
+  // ponytail: 갈라진 두 branch 사이를 checkout 하면 함께 쓰는 기록이 현재 branch 의 섬으로 옮겨 감. 현재 branch 가 깃발일 때만 먼저 차지하게
+  // 바꾸려면 줄기 길이가 같을 때 지난번 주인을 따르는 규칙이 먼저 필요 (없으면 commit 할 때마다 기록이 이 섬 저 섬으로 옮겨 다님)
   if (def) return { first: [def.replace(/^[^/]+\//, ''), def, branch].filter(Boolean), keep: null };
   const locals = refs.filter((r) => r.local && commits.has(r.tip));
   if (kept && locals.some((r) => r.name === kept)) return { first: [kept], keep: kept };
