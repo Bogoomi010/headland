@@ -762,8 +762,11 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       // 옛 칸의 자리(from)에서 오고, 옛 칸은 가라앉지 않음 (kept). cherry-pick 은 옛 commit 이 남아 있어 새 칸으로 솟아오름
       const before = seenSpot.current, old = last.current, from = new Map(before), kept = new Set(where.keys());
       if (old) for (const [h, o] of heirs(born.keys(), commits, old.commits)) { const p = before.get(o); if (p) { from.set(h, p); kept.add(o); } }
-      // 읽는 범위(최근 MAX 개)가 차 있으면 그 밖으로 밀려난 오래된 commit 도 가라앉히지 않음 (git 에는 그대로 있음)
-      if (old && commits.size >= MAX) { const edge = Math.min(...[...commits.values()].map((c) => c.at)); for (const [h, c] of old.commits) if (!commits.has(h) && c.at <= edge) kept.add(h); }
+      // 읽는 범위(최근 MAX 개)가 차 있으면 그 경계를 넘나든 오래된 commit 은 가라앉거나 솟지 않음 (git 에는 그대로 있음):
+      // 밀려난 것(edge 보다 오래됨)은 kept, 다시 들어온 것(지난번 경계 was 보다 오래됨)은 back
+      const low = (m: Map<string, ICommit>) => (m.size >= MAX ? Math.min(...[...m.values()].map((c) => c.at)) : -Infinity);
+      const edge = low(commits), was = old ? low(old.commits) : -Infinity, back = (h: string) => !old?.commits.has(h) && commits.get(h)!.at <= was;
+      if (old) for (const [h, c] of old.commits) if (!commits.has(h) && c.at <= edge) kept.add(h);
       // 솟아오를 칸: 새 칸, 섬이 바뀐 칸 중 자리도 바뀐 것 (섬과 같이 옮겼거나 branch 이름만 바꾸면 그대로), 방금 push 된 칸 (점선 빈 칸이 채워지며)
       const shift = (h: string) => moved.get(where.get(h)![0]) ?? [0, 0];
       const still = (h: string) => {
@@ -771,10 +774,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         return !!o && !!n && !!s && Math.abs(o[0] - n[0] - s[0]) <= 0.5 && Math.abs(o[1] - n[1] - s[1]) <= 0.5;
       };
       const fresh = new Map<string, number>();
-      for (const h of born.keys()) if (!still(h)) fresh.set(h, fresh.size);
+      for (const h of born.keys()) if (!still(h) && !back(h)) fresh.set(h, fresh.size);
       for (const h of pushedNow(seenOut.current, out)) if (!fresh.has(h) && fresh.size < ANIM) fresh.set(h, fresh.size);
       seenOut.current = out;
-      const novel = new Set([...born.keys()].filter((h) => !from.has(h))); // 이번에 처음 생긴 commit (push, 이어받은 칸은 빼고)
+      const novel = new Set([...born.keys()].filter((h) => !from.has(h) && !back(h))); // 이번에 처음 생긴 commit (push, 이어받은 칸, 범위 안으로 다시 들어온 칸은 빼고)
       const came = new Map([...fresh.keys()].map((h) => [h, spots.get(h)!]));
       const fly = flights(came, from, shift, ANIM);
       seenSpot.current = spots;
