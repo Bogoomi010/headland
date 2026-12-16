@@ -487,10 +487,17 @@ function useZoom(box: Box | null) {
   };
   const halt = () => { cancelAnimationFrame(anim.current); trip.current = null; goal.current = now.current; };
 
-  // 휠 한 칸(100)에 약 1.2배, 터치패드처럼 잘게 오는 휠은 그만큼 잘게. 가리키는 점의 화면 위치는 goal 에서도 같게
+  // 휠 한 칸(100)에 약 1.2배, 터치패드처럼 잘게 오는 휠은 그만큼 잘게. 가리키는 점의 화면 위치는 goal 에서도 같게.
+  // 가로 휠(터치패드 두 손가락 가로 밀기, Shift + 휠)은 옆으로 옮김
   const onWheel = (e: WheelEvent<SVGSVGElement>) => {
     const m = e.currentTarget.getScreenCTM();
     if (!m) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      const g = goal.current ?? base, to = clamp([g[0] + e.deltaX * (e.deltaMode === 1 ? 33 : 1) * px, g[1], g[2], g[3]]);
+      focus.current = null;
+      if (to[0] !== g[0]) fly(to, 120);
+      return;
+    }
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
     const c = now.current ?? base, g = goal.current ?? base;
     const fx = (p.x - c[0]) / c[2], fy = (p.y - c[1]) / c[3];
@@ -786,6 +793,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     },
   };
   const toggle = (h: string) => { if (pick === h) setPick(null); else { setPick(h); show(h); } };
+  // 패널의 값을 누르면 그 칸으로 가는 글자 (위 줄의 현재 branch 와 같은 모양)
+  const go = (label: string, to: () => void) => (
+    <button type="button" onClick={to} className="max-w-full cursor-pointer truncate text-left hover:text-brand-dark">{label}</button>
+  );
   pickNow.current = toggle;
   const link = (title: string, list: string[]) => list.length > 0 && (
     <div className="px-3.5 py-2.5">
@@ -942,10 +953,11 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
           {island && (
             <>
               <Head kind="branch" title={island.name} onClose={() => setSel(null)} />
+              {/* 갈라진 곳, 마지막 commit 을 누르면 그 칸으로 (갈라진 섬의 그 칸, 이 섬의 바닷가 칸) */}
               <Stats items={[
                 ['commit', num(island.commits.length)],
-                [t('갈라진 곳'), islands[island.parent]?.name ?? '-'],
-                [t('마지막 commit'), fmtDate(commits.get(island.commits[island.commits.length - 1])!.at)],
+                [t('갈라진 곳'), islands[island.parent] ? go(islands[island.parent].name, () => jump(islands[island.parent].commits[Math.min(island.fork, islands[island.parent].commits.length - 1)])) : '-'],
+                [t('마지막 commit'), go(fmtDate(commits.get(island.commits[newest(selI)])!.at), () => jump(island.commits[newest(selI)]))],
               ]} />
               {/* key: 다른 섬을 고르면 맨 위(가장 새것)부터 */}
               <div key={island.name} ref={list} className="relative min-h-0 flex-1 overflow-y-auto py-1.5 pr-1">
