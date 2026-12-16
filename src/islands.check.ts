@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, into, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins, type Island } from './islands.ts';
+import { carry, flights, into, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -214,4 +214,9 @@ assert.deepEqual([seen[2] / 700, seen[0] + (500 - 300)], [1, 500]);
 assert.deepEqual(into([0, 0, 100, 50], [120, 10, 130, 20], [200, 100]), [30, 0, 100, 50]);
 assert.deepEqual(into([0, 0, 100, 50], [10, 10, 20, 20], [200, 100]), [0, 0, 100, 50]);
 assert.equal(into([0, 0, 100, 50], [0, 0, 300, 20], [200, 100]), null);
+// flights: 섬과 같이 옮긴 칸(a)은 빠지고, 다른 섬에서 온 칸(b)은 옛 자리 - 새 자리 - 섬이 옮긴 만큼, 새 칸(c)은 빠짐. limit 를 넘으면 없음
+const fromTo = (now: Record<string, number[]>, before: Record<string, number[]>, limit = 10) =>
+  flights(new Map(Object.entries(now)), new Map(Object.entries(before)), () => [5, 0], limit);
+assert.deepEqual([...fromTo({ a: [0, 0], b: [10, 0], c: [20, 0] }, { a: [5, 0], b: [0, 30] })], [['b', [-15, 30]]]);
+assert.equal(fromTo({ b: [10, 0] }, { b: [0, 30] }, 0).size, 0);
 console.log('islands ok');

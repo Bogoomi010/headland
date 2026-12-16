@@ -302,6 +302,22 @@ export function freshTiles(islands: Island[], prev: Map<string, string> | null, 
   return { names, fresh };
 }
 
+/**
+ * 자리가 바뀐 칸 (fast-forward, pull 로 다른 섬의 commit 이 들어옴): commit → 옛 자리 - 새 자리 - shift(그 섬이 통째로 옮긴 만큼).
+ * 섬과 같이 옮긴 칸은 빠짐 (섬이 미끄러지는 위에 칸이 따로 날아옴). 지난번에 없던 commit 은 빠지고, limit 를 넘으면 없음 (움직임 없이 그림)
+ */
+export function flights(now: Map<string, number[]>, before: Map<string, number[]>, shift: (h: string) => number[], limit: number) {
+  const out = new Map<string, [number, number]>();
+  for (const [h, b] of now) {
+    const a = before.get(h);
+    if (!a) continue;
+    const s = shift(h), dx = a[0] - b[0] - s[0], dy = a[1] - b[1] - s[1];
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) out.set(h, [dx, dy]);
+    if (out.size > limit) return new Map<string, [number, number]>();
+  }
+  return out;
+}
+
 /** 이번에 push 된 commit: 지난번(prev)엔 원격에 없고 지금(now)은 있는 것. 지난번을 모르거나 원격이 없었으면 없음 (처음 열 때, 원격을 처음 붙일 때 모든 칸이 움직이지 않게) */
 export function pushedNow(prev: Set<string> | null, now: Set<string> | null): string[] {
   return prev && now ? [...now].filter((h) => !prev.has(h)) : [];

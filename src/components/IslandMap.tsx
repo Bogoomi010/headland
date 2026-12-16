@@ -14,7 +14,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { flushSync } from 'react-dom';
 import { fmtDate, laneVar, lsGet, lsSet, type Git } from '../lib/git';
 import {
-  LOG_ARGS, REF_ARGS, claim, hashOf, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins,
+  LOG_ARGS, REF_ARGS, claim, flights, hashOf, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins,
   carry, into, seenOf, type Box, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
@@ -52,6 +52,7 @@ type Data = {
   fresh: Map<string, number>; // 방금 생겼거나 섬이 바뀐 commit → 움직임 순서
   intro: boolean; // 이 지도를 처음 그림 (섬들이 차례로 떠오름)
   moved: Map<number, [number, number]>; // 지난번과 자리가 바뀐 섬 → 옛 자리 - 새 자리 (지도 좌표)
+  fly: Map<string, [number, number]>; // 다른 섬에서 온 칸 → 옛 자리에서 오는 거리 (flights)
   gen: number; // 몇 번째로 읽은 자료인지 (자리가 바뀐 섬의 그림을 새로 만드는 key)
   gone: { key: string; isl: Island; cells: Cell[]; out: Set<string> | null }[]; // 지난번에 있다가 없어진 섬 (branch 를 지우거나 merge 로 본섬에 들어감): 옛 모습 그대로 옛 자리에서 가라앉음
 };
@@ -145,12 +146,14 @@ const Tiles = memo(function Tiles({ data, busy, dim, find }: { data: Data; busy:
     <g key={isl.name + isl.local + g.key} style={{ ['--c' as string]: colorOf(isl.name), animationDelay: data.intro ? `${Math.min(i * 60, 700)}ms` : undefined, ...g.vars }}
       opacity={off(isl, i) ? (isl.local ? 0.3 : 0.18) : isl.local ? 1 : 0.45}
       className={['fx-op', data.intro && 'fx-isle', !isl.local && (busy === 'fetch' || busy === 'pull') && 'fx-tide', g.cls].filter(Boolean).join(' ')}>
-      {land(isl, i, data.cells[i], data.out, data.fresh, busy)}
+      {land(isl, i, data.cells[i], data.out, { fresh: data.fresh, busy, fly: data.fly, gen: data.gen })}
     </g>
   ); });
 });
-// 섬 하나의 절벽, 바탕 땅, 칸 (Tiles, 가라앉는 섬). 절벽 = 바탕 땅을 조금 아래로 내린 어두운 그림자 (바다 위로 솟은 땅처럼). 칸의 진하기, 점선은 위의 설명대로
-function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, fresh?: Map<string, number>, busy?: Props['busy']) {
+// 섬 하나의 절벽, 바탕 땅, 칸 (Tiles, 가라앉는 섬). 절벽 = 바탕 땅을 조금 아래로 내린 어두운 그림자 (바다 위로 솟은 땅처럼). 칸의 진하기, 점선은 위의 설명대로.
+// fly 에 있는 칸은 옛 자리에서 날아오고(fx-fly, 그 칸이 새로 생긴 것이면 순서대로 조금씩 늦게), 솟아오르지 않음. hide 에 있는 칸은 그리지 않음 (가라앉는 섬에서 다른 섬으로 날아간 칸)
+type LandFx = { fresh?: Map<string, number>; busy?: Props['busy']; fly?: Map<string, [number, number]>; gen?: number; hide?: Map<string, unknown> };
+function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { fresh, busy, fly, gen, hide }: LandFx = {}) {
   const base = 'color-mix(in srgb, var(--c) 16%, var(--color-canvas))';
   const cliff = `color-mix(in srgb, ${base} 82%, #000)`;
   return (
@@ -163,16 +166,19 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, fr
         })}
       </g>
       {isl.commits.map((h, k) => {
-        const [x, y] = xy(cells[k]), n = fresh?.get(h), solid = !out || out.has(h);
+        if (hide?.has(h)) return null;
+        const [x, y] = xy(cells[k]), n = fresh?.get(h), f = fly?.get(h), solid = !out || out.has(h);
         const pct = tone(k, isl.commits.length);
         const col = `color-mix(in srgb, var(--c) ${pct}%, ${LAND})`;
         const edge = solid ? col : `color-mix(in srgb, var(--c) ${Math.max(pct, 85)}%, ${LAND})`;
-        const cls = ['fx-tile', n !== undefined && 'fx-land', !solid && busy === 'push' && 'fx-tide'].filter(Boolean).join(' ');
+        const cls = ['fx-tile', f ? 'fx-fly' : n !== undefined && 'fx-land', !solid && busy === 'push' && 'fx-tide'].filter(Boolean).join(' ');
+        const style = f ? { ['--tx' as string]: `${f[0]}px`, ['--ty' as string]: `${f[1]}px`, animationDelay: n !== undefined ? `${Math.min(n * 20, 300)}ms` : undefined }
+          : n !== undefined ? { animationDelay: `${Math.min(n * 40, 1200)}ms` } : undefined;
         return (
-          <polygon key={h} data-i={i} data-k={k} points={hexPoints(x, y, solid ? TILE : TILE + 0.06)} strokeLinejoin="round"
+          <polygon key={f ? `${h}:${gen}` : h} data-i={i} data-k={k} points={hexPoints(x, y, solid ? TILE : TILE + 0.06)} strokeLinejoin="round"
             fill={solid ? col : `color-mix(in srgb, ${col} 16%, transparent)`} stroke={edge}
             strokeWidth={solid ? ROUND : S * 0.16} strokeDasharray={solid ? undefined : `${S * 0.26} ${S * 0.2}`}
-            className={cls} style={n !== undefined ? { animationDelay: `${Math.min(n * 40, 1200)}ms` } : undefined} />
+            className={cls} style={style} />
         );
       })}
     </>
@@ -645,6 +651,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const seen = useRef<Map<string, string> | null>(null); // 지난번에 그린 commit → 섬
   const seenOut = useRef<Set<string> | null>(null); // 지난번의 push 된 commit
   const seenAt = useRef<Map<string, [number, number]>>(new Map()); // 지난번의 섬 자리 (첫 칸의 지도 좌표)
+  const seenSpot = useRef<Map<string, number[]>>(new Map()); // 지난번의 칸 자리 (commit → 지도 좌표)
   const gen = useRef(0);
   const last = useRef<Data | null>(null); // 지난번 자료 (없어진 섬의 칸)
   const clearT = useRef(0); // 바다 click 으로 선택을 지우는 타이머 (double click 이면 취소)
@@ -695,9 +702,16 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         if (o && (o[0] !== n[0] || o[1] !== n[1])) moved.set(i, [o[0] - n[0], o[1] - n[1]]);
       });
       seenAt.current = at;
+      // 다른 섬에서 온 칸(fresh 중 지난번에도 있던 것: fast-forward merge, pull)은 옛 섬의 자리에서 날아옴.
+      // ponytail: 섬 모양만 바뀐 칸은 날리지 않음 (바탕 땅은 새 모양으로 바로 바뀌어 칸이 바다 위를 떠다님). 바탕 땅도 칸마다 움직이게 되면 그때
+      const where = tileIndex(islands), spots = new Map<string, number[]>();
+      islands.forEach((x, i) => x.commits.forEach((h, k) => spots.set(h, xy(map.cells[i][k]))));
+      const came = new Map([...fresh.keys()].map((h) => [h, spots.get(h)!]));
+      const fly = flights(came, seenSpot.current, (h) => moved.get(where.get(h)![0]) ?? [0, 0], ANIM);
+      seenSpot.current = spots;
       const old = last.current;
       const gone = old ? old.islands.flatMap((x, i) => (at.has(x.name + x.local) ? [] : [{ key: x.name + x.local, isl: x, cells: old.cells[i], out: old.out }])) : [];
-      last.current = { commits, islands, flags, ...map, where: tileIndex(islands), out, same: twins(commits), fresh, intro, moved, gen: ++gen.current, gone };
+      last.current = { commits, islands, flags, ...map, where, out, same: twins(commits), fresh, intro, moved, fly, gen: ++gen.current, gone };
       setData(last.current);
     });
     return () => { off = true; };
@@ -997,7 +1011,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               </g>
               <Outline shape={shape} api={lit} px={px} />
               {data.gone.map((g) => (
-                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl.name) }} opacity={g.isl.local ? 1 : 0.45}>{land(g.isl, -1, g.cells, g.out)}</g>
+                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl.name) }} opacity={g.isl.local ? 1 : 0.45}>{land(g.isl, -1, g.cells, g.out, { hide: data.fly })}</g>
               ))}
               {/* 고른 섬(검정)과 끌어다 놓을 섬(보라)의 둘레 띠: 바탕 땅보다 조금 넓게 먼저 그림 */}
               {islands.map((_, i) => (i === aim || i === selI) && (
