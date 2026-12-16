@@ -752,6 +752,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   }, [repo, stamp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shape = useMemo(() => (data ? shapes(data) : null), [data]);
+  // 다시 읽으면 칸 카드와 이름표 띠를 지움 (섬 번호, 칸 순번으로 기억해 다른 commit, 섬을 가리킬 수 있음)
+  useEffect(() => { window.clearTimeout(cardT.current); cardOn.current = false; card.current?.(null); lit.current?.(-1); }, [data]);
   const zoom = useZoom(shape?.box ?? null);
   const authors = useMemo(() => [...new Set([...(data?.commits.values() ?? [])].map((c) => c.author))], [data]);
   const color = useCallback((c: ICommit) => laneVar(authors.indexOf(c.author)), [authors]); // 작성자 색
