@@ -276,13 +276,13 @@ export function shapeOf(name: string): (theta: number) => number {
  * 그리지 않은 commit 처럼 보임). 점수는 섬의 commit 수와 상관없어서 commit 이 늘어도 있던 칸은 그대로.
  * 새 섬의 씨앗은 부모 섬의 씨앗에서 갈라진 칸을 지나는 방향(이름으로 조금 흔듦)으로, 갈라진 칸 바로 바깥에서 출발해
  * 그 섬이 들어갈 만큼 둘레가 빈 자리까지 바다 쪽으로 옮김. 섬끼리는 늘 바다 한 칸을 띄움. 부모가 없는 섬은 첫 섬 둘레에.
- * 다 못 자라면 더 먼 바다에서 다시. kept = 섬마다 지난번 씨앗 칸 (있으면 그 자리 먼저). 반환 cells[i][k] = 섬 i 의 k 번째 commit 이 놓인 칸 (cells[i][0] = 씨앗)
+ * 제 모양(이웃이 없을 때 자라는 모양)이 다 들어가지 않으면 더 먼 바다에서 다시. kept = 섬마다 지난번 씨앗 칸 (있으면 그 자리 먼저). 반환 cells[i][k] = 섬 i 의 k 번째 commit 이 놓인 칸 (cells[i][0] = 씨앗)
  * ponytail: 칸마다 후보를 전부 훑음. commit 이 수만 개면 후보를 힙으로 관리
  */
 export function place(islands: Island[], kept?: (isl: Island) => Cell | undefined): { cells: Cell[][]; owner: Map<string, number> } {
   const owner = new Map<string, number>();
   const cells: Cell[][] = [];
-  const grow = (i: number, seed: Cell, n: number, shape: (th: number) => number, bay: (x: number, y: number) => number) => {
+  const grow = (i: number, seed: Cell, n: number, shape: (th: number) => number, bay: (x: number, y: number) => number, own = owner) => {
     const out: Cell[] = [];
     const front = new Map<string, { c: Cell; base: number; nb: number; shut: boolean }>();
     const [sx, sy] = xy(seed);
@@ -292,14 +292,14 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
       const r = d ? (1 + (shape(Math.atan2(y - sy, x - sx)) - 1) * ramp) * (1 + BAY * (bay((x - sx) / SQ, (y - sy) / SQ) - 0.5) * ramp) : 1;
       return d / r + jitter(c) * JAG;
     };
-    const ok = (c: Cell) => !owner.has(cellKey(c)) && NEIGHBORS.every((d) => { const o = owner.get(cellKey([c[0] + d[0], c[1] + d[1]])); return o === undefined || o === i; });
+    const ok = (c: Cell) => !own.has(cellKey(c)) && NEIGHBORS.every((d) => { const o = own.get(cellKey([c[0] + d[0], c[1] + d[1]])); return o === undefined || o === i; });
     // 둘레의 내 칸이 두 덩이 이상으로 끊겨 있는 칸: 차지하면 그 사이의 바다가 갇혀 호수가 됨
     const shut = (c: Cell) => {
-      const mine = NEIGHBORS.map((d) => owner.get(cellKey([c[0] + d[0], c[1] + d[1]])) === i);
+      const mine = NEIGHBORS.map((d) => own.get(cellKey([c[0] + d[0], c[1] + d[1]])) === i);
       return mine.filter((v, k) => v && !mine[(k + 5) % 6]).length > 1;
     };
     const add = (c: Cell) => {
-      owner.set(cellKey(c), i); out.push(c); front.delete(cellKey(c));
+      own.set(cellKey(c), i); out.push(c); front.delete(cellKey(c));
       for (const d of NEIGHBORS) {
         const m: Cell = [c[0] + d[0], c[1] + d[1]], f = front.get(cellKey(m));
         if (f) { f.nb++; f.shut = shut(m); }
@@ -321,7 +321,7 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
     for (let q = -rad; q <= rad; q++) for (let r = -rad; r <= rad; r++) if (Math.abs(q + r) <= rad && owner.has(cellKey([c[0] + q, c[1] + r]))) return false;
     return true;
   };
-  // 섬 i 의 모양과 부모 쪽 방향(ang0), 둘레가 비어야 할 반지름(need). 부모 섬이 아직 놓이지 않았으면 null
+  // 섬 i 의 모양과 부모 쪽 방향(ang0), 씨앗 칸 c 둘레가 비어야 할 반지름 need(c). 부모 섬이 아직 놓이지 않았으면 null
   const fit = (i: number) => {
     const isl = islands[i], n = isl.commits.length, nh = hashOf(seedOf(isl)), shape = shapeOf(seedOf(isl)), bay = noiseOf(nh);
     const p = cells[Math.max(isl.parent, 0)];
@@ -329,37 +329,44 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
     const pc = xy(p[0]), pf = xy(p[Math.min(isl.fork, p.length - 1)]);
     const len = isl.parent < 0 ? 0 : Math.hypot(pf[0] - pc[0], pf[1] - pc[1]);
     const ang0 = len < 2 ? i * 2.4 : Math.atan2(pf[1] - pc[1], pf[0] - pc[0]) + (jitter([nh & 255, nh >> 8 & 255]) - 0.5) * 0.5;
-    // 섬이 부모 쪽으로 뻗는 길이(칸): 넓이가 n 칸이 되는 크기 s 에 부모 쪽 방향의 반지름 배율을 곱함. 둘레가 이만큼 비어야 부모에 붙지 않음
+    // 섬이 부모 쪽으로 뻗는 길이(칸): 넓이가 n 칸이 되는 크기 s 에 부모 쪽 방향(부모 씨앗 → c)의 반지름 배율을 곱함. 둘레가 이만큼 비어야 부모에 붙지 않음.
+    // 방향을 갈라진 칸이 아니라 씨앗 칸으로 재서, 새로 찾을 때와 지난번 자리를 지킬 때 같은 값 (오래된 commit 이 3000개 밖으로 빠져 갈라진 칸의 순번이 밀려도 그대로)
     let area = 0;
     for (let k = 0; k < 64; k++) area += shape((k / 64) * 2 * Math.PI) ** 2;
-    const s = Math.sqrt((SQ * n) / (area * (Math.PI / 32))), back = 1 + (shape(ang0 + Math.PI) - 1) * Math.min(1, s / RAMP);
-    return { n, shape, bay, pc, len, ang0, need: Math.min(8, Math.max(2, Math.round(s * back * 0.7) + 2)) };
+    const s = Math.sqrt((SQ * n) / (area * (Math.PI / 32)));
+    const need = (c: Cell) => { const [x, y] = xy(c), back = 1 + (shape(Math.atan2(pc[1] - y, pc[0] - x)) - 1) * Math.min(1, s / RAMP); return Math.min(8, Math.max(2, Math.round(s * back * 0.7) + 2)); };
+    return { n, shape, bay, pc, len, ang0, need };
+  };
+  // 섬 i 를 씨앗 칸에서 이웃과 상관없는 제 모양 그대로 키워, 그 칸들이 다른 섬과 바다 한 칸 이상 떨어져 있을 때만 차지 (아니면 null).
+  // 섬 모양이 놓는 순서와 상관없어서, 아무것도 바뀌지 않았으면 다시 놓아도 모든 섬이 지난번 자리에 그대로
+  const fits = (i: number, seed: Cell, f: { n: number; shape: (th: number) => number; bay: (x: number, y: number) => number }) => {
+    const got = grow(i, seed, f.n, f.shape, f.bay, new Map());
+    if (!got.every((c) => !owner.has(cellKey(c)) && NEIGHBORS.every((d) => !owner.has(cellKey([c[0] + d[0], c[1] + d[1]]))))) return null;
+    for (const c of got) owner.set(cellKey(c), i);
+    return got;
   };
   if (islands.length) cells[0] = grow(0, [0, 0], islands[0].commits.length, shapeOf(seedOf(islands[0])), noiseOf(hashOf(seedOf(islands[0]))));
-  // 지난번 씨앗 칸(kept)이 아직 넉넉히 비어 있으면 거기서 먼저 자람: 다른 섬이 생기거나 없어지거나 커져도 섬들이 다시 놓이지 않게.
+  // 지난번 씨앗 칸(kept)에 섬이 제 모양 그대로 들어가면 거기서 먼저 자람: 다른 섬이 생기거나 없어지거나 커져도 섬들이 다시 놓이지 않게.
   // 부모 섬이 먼저 놓여 있어야 함 (부모가 자리를 옮기면 따라감). 나머지(새 섬, 자리를 잃은 섬)는 그 뒤에 순서대로 새로 찾음
   const later: number[] = [];
   for (let i = 1; i < islands.length; i++) {
-    const seed = kept?.(islands[i]), f = seed && fit(i);
-    if (seed && f && clear(seed, f.need)) {
-      const got = grow(i, seed, f.n, f.shape, f.bay);
-      if (got.length === f.n) { cells[i] = got; continue; }
-      for (const c of got) owner.delete(cellKey(c));
-    }
-    later.push(i);
+    const seed = kept?.(islands[i]), f = seed && fit(i), got = seed && f ? fits(i, seed, f) : null;
+    if (got) cells[i] = got;
+    else later.push(i);
   }
   for (const i of later) {
-    const { n, shape, bay, pc, len, ang0, need } = fit(i)!;
+    const f = fit(i)!, { n, shape, bay, pc, len, ang0, need } = f;
     // 갈라진 방향 둘레의 다섯 방향 중 빈 자리가 가장 가까운 쪽 (그 방향에 다른 땅이 있어 멀리 밀려나지 않게)
     const spot = (a: number, d: number) => toHex(pc[0] + Math.cos(a) * d, pc[1] + Math.sin(a) * d);
-    const reach = (a: number) => { let d = len + SQ; for (let k = 0; k < 200 && !clear(spot(a, d), need); k++) d += SQ; return d; };
+    const reach = (a: number) => { let d = len + SQ; for (let k = 0; k < 200 && !clear(spot(a, d), need(spot(a, d))); k++) d += SQ; return d; };
     const ang = [0, 0.45, -0.45, 0.9, -0.9].map((o) => ang0 + o).reduce((a, b) => (reach(b) < reach(a) ? b : a));
     for (let d = reach(ang) - SQ, steps = 0, tries = 0; ; d += SQ, steps++) {
       const seed = spot(ang, d);
-      if (!clear(seed, steps > 200 ? 2 : need) && steps < 400) continue;
-      const got = grow(i, seed, n, shape, bay);
-      if (got.length === n || ++tries > 60 || steps >= 400) { cells[i] = got; break; }
-      for (const c of got) owner.delete(cellKey(c));
+      if (!clear(seed, steps > 200 ? 2 : need(seed)) && steps < 400) continue;
+      const got = fits(i, seed, f);
+      if (got) { cells[i] = got; break; }
+      // ponytail: 끝내 제 모양이 들어갈 자리를 못 찾으면 이웃을 피해 일그러진 채로 (다음에 다시 놓을 때 자리가 바뀔 수 있음)
+      if (++tries > 60 || steps >= 400) { cells[i] = grow(i, seed, n, shape, bay); break; }
     }
   }
   return { cells, owner };

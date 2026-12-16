@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, claimHere, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, tileIndex, twins, type Island } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, claimHere, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, tileIndex, twins, type Cell, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -162,6 +162,18 @@ const removed = shift(base.filter((_, i) => i !== 2), 3, -1);
 place(removed, seedAt).cells.forEach((c, i) => assert.deepEqual(c, wasOf(removed[i]), `섬이 없어져 ${removed[i].name} 이 옮김`));
 const bigger = [{ ...base[0], commits: [...base[0].commits, 'x'] }, ...base.slice(1)];
 place(bigger, seedAt).cells.slice(1).forEach((c, i) => assert.deepEqual(c, was[i + 1], `본섬이 커져 ${base[i + 1].name} 이 옮김`));
+// 섬이 빽빽해도: 본섬의 가장 오래된 commit 이 3000개 밖으로 빠져 갈라진 칸 순번이 밀려도 제자리,
+// 본섬이 크게 자라 몇 섬이 자리를 새로 찾은 뒤 그대로 다시 놓으면 모든 섬이 그대로
+{
+  const crowd = [mk(300, -1, 0), ...Array.from({ length: 30 }, (_, j) => ({ ...mk(6 + ((j * 7) % 23), 0, 20 + ((j * 37) % 270)), name: 'f' + j }))];
+  const at = (l: Island[], c: Cell[][]) => { const m = new Map(l.map((x, i) => [x.name, c[i][0]])); return (x: Island) => m.get(x.name); };
+  const c1 = place(crowd).cells;
+  const slid = [{ ...crowd[0], commits: [...crowd[0].commits.slice(1), 'x'] }, ...crowd.slice(1).map((x) => ({ ...x, fork: x.fork - 1 }))];
+  place(slid, at(crowd, c1)).cells.forEach((c, i) => i && assert.deepEqual(c[0], c1[i][0], `오래된 commit 이 빠져 ${crowd[i].name} 이 옮김`));
+  const big = [{ ...crowd[0], commits: [...crowd[0].commits, ...Array.from({ length: 120 }, (_, k) => 'g' + k)] }, ...crowd.slice(1)];
+  const c2 = place(big, at(crowd, c1)).cells;
+  assert.deepEqual(place(big, at(big, c2)).cells, c2, '아무것도 바뀌지 않았는데 섬이 옮김');
+}
 // origin/x 를 따라가는 로컬 x 를 만들어도 섬의 자리, 모양이 그대로
 const as = (name: string, local: boolean) => place([many[0], { ...many[1], name, local }]).cells[1];
 assert.deepEqual(as('origin/feature/x', false), as('feature/x', true));
