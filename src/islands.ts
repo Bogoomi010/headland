@@ -303,6 +303,20 @@ export function freshTiles(islands: Island[], prev: Map<string, string> | null, 
 }
 
 /**
+ * 다시 쓴 commit (rebase, 메시지를 그대로 둔 amend): 새로 생긴 commit → 작성자, 작성 시각, 제목이 같고 이번에 빠진 옛 commit.
+ * 옛 commit 이 남아 있으면(cherry-pick) 짝이 아님. merge commit 은 빼고 (twins 와 같은 기준)
+ */
+export function heirs(fresh: Iterable<string>, now: Map<string, ICommit>, old: Map<string, ICommit>) {
+  const sig = (c: ICommit) => [c.author, c.at, c.subject].join('\x1f'), lost = new Map<string, string>(), out = new Map<string, string>();
+  for (const [h, c] of old) if (!now.has(h) && !c.merged.length) lost.set(sig(c), h);
+  for (const h of fresh) {
+    const c = old.has(h) ? undefined : now.get(h), o = c && lost.get(sig(c));
+    if (o) out.set(h, o);
+  }
+  return out;
+}
+
+/**
  * 자리가 바뀐 칸 (fast-forward, pull 로 다른 섬의 commit 이 들어옴): commit → 옛 자리 - 새 자리 - shift(그 섬이 통째로 옮긴 만큼).
  * 섬과 같이 옮긴 칸은 빠짐 (섬이 미끄러지는 위에 칸이 따로 날아옴). 지난번에 없던 commit 은 빠지고, limit 를 넘으면 없음 (움직임 없이 그림)
  */

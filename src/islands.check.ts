@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, into, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins, type Island } from './islands.ts';
+import { carry, flights, heirs, into, seenOf, cellKey, claim, defaultRef, mainOf, tone, freshTiles, labelCands, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, tileIndex, twins, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -219,4 +219,9 @@ const fromTo = (now: Record<string, number[]>, before: Record<string, number[]>,
   flights(new Map(Object.entries(now)), new Map(Object.entries(before)), () => [5, 0], limit);
 assert.deepEqual([...fromTo({ a: [0, 0], b: [10, 0], c: [20, 0] }, { a: [5, 0], b: [0, 30] })], [['b', [-15, 30]]]);
 assert.equal(fromTo({ b: [10, 0] }, { b: [0, 30] }, 0).size, 0);
+// heirs: rebase 로 다시 쓴 a2 는 빠진 a 를 이어받고, 새 c 와 merge commit m2 는 짝이 없음. a 가 남아 있으면(cherry-pick) 짝이 아님
+const cm = (hash: string, subject: string, merged: string[] = []) => ({ hash, parent: null, merged, at: 1, author: 'kim', subject });
+const before = new Map([['a', cm('a', 'A')], ['b', cm('b', 'B')], ['m', cm('m', 'M', ['b'])]]);
+assert.deepEqual([...heirs(['a2', 'c', 'm2'], new Map([['a2', cm('a2', 'A')], ['b', cm('b', 'B')], ['c', cm('c', 'C')], ['m2', cm('m2', 'M', ['b'])]]), before)], [['a2', 'a']]);
+assert.equal(heirs(['a2'], new Map([['a', cm('a', 'A')], ['a2', cm('a2', 'A')]]), before).size, 0);
 console.log('islands ok');
