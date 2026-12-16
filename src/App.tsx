@@ -23,6 +23,8 @@ import { useDragWidth } from './ui/useDragWidth';
 import { useMedia } from './ui/useMedia';
 import DetailPanel from './components/DetailPanel';
 import OpBanner, { type Op, type OpHow } from './components/OpBanner';
+import MapView from './components/MapView';
+import type { MapRef } from './components/IslandMap';
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
 import BranchDialog from './components/BranchDialog';
@@ -97,6 +99,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [scrollReq, setScrollReq] = useState<ScrollReq | null>(null);
   const [head, setHead] = useState<string | null>(null); // HEAD 의 commit (없으면 null: 갓 만든 저장소)
   const [sheet, setSheet] = useState<'changes' | 'stash' | null>(null);
+  const [mapView, setMapView] = useState(false); // 가운데를 히스토리 대신 폴더 지도로
   const [msg, setMsg] = useState('');
   const [status, setStatusText] = useState('');
 
@@ -446,6 +449,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
 
   // 불러온 commit 에 HEAD 표시가 있으면 그것(목록과 늘 맞음), 없으면 git 에 물은 값(HEAD 가 불러온 범위 밖)
   const headHash = useMemo(() => commits.find((c) => c.refs.includes('HEAD'))?.hash ?? head, [commits, head]);
+  // branch 섬 지도를 다시 읽을 때: 불러온 commit 에 붙은 ref 가 움직이면 바뀜
+  // ponytail: 히스토리 범위가 '현재 branch' 면 다른 branch 의 움직임은 못 봄. 필요해지면 for-each-ref 결과로 바꿈
+  const refStamp = useMemo(() => commits.filter((c) => c.refs.length).map((c) => c.hash + c.refs.join()).join(';'), [commits]);
   const changeN = useMemo(() => (changes ? new Set([...changes.staged, ...changes.unstaged].map((e) => e.file)).size : 0), [changes]);
   // 심플 화면: 커밋 안 한 변경을 HEAD 위의 가짜 커밋 한 줄로 그림 (레인 배치는 layout 이 그대로 처리)
   const viewCommits = useMemo<Commit[]>(() => (simple && changeN
@@ -459,6 +465,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     return m;
   }, [rows]);
   const colorOf = useCallback((n: string) => refColor.get(n) ?? 'var(--color-silver)', [refColor]);
+  // 지도 섬 색: 히스토리에 그려진 ref 는 그 레인 색, 없으면 이름에서 고른 레인 색 (다시 그려도 같은 색)
+  const mapColorOf = useCallback((n: string) => refColor.get(n) ?? laneVar(Math.abs([...n].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)) % 100), [refColor]);
   const focusHash = hoverHash ?? selectedHash;
   const focus = useMemo<FocusInfo | null>(() => {
     const c = focusHash ? commits.find((x) => x.hash === focusHash) : null;
@@ -807,7 +815,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const lost = (await git(['log', '-1', '--format=%h', 'HEAD', '--not', '--branches', '--tags', '--remotes', ...(to ? [to] : [])], true))?.trim();
     return !lost || confirm(t('지금 HEAD 는 어느 branch 에도 속하지 않은 commit({hash})에 있습니다. 다른 곳으로 전환하면 이 commit은 reflog 에서만 찾을 수 있습니다.\n남기려면 취소한 뒤 branch 창에서 이 자리에 새 branch를 만드세요.\n\n그래도 전환할까요?', { hash: lost }));
   };
-  const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string) => {
+  // lead: 메뉴 맨 위에 덧붙일 항목 (지도 우클릭의 cherry-pick, branch 전환 목록)
+  const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string, lead: MenuItem[] = []) => {
     const fetchItem = (remote: string): MenuItem => ({ label: `Fetch ${remote}`, onClick: () => netExec('fetch', ['fetch', remote, '--prune'], t('{remote} 에서 fetch 중…', { remote }), t('{remote} fetch 완료', { remote })) });
     let items: MenuItem[];
     if (kind === 'local') {
@@ -905,7 +914,20 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, onClick: () => { if (confirm(t("원격 서버에서 '{name}' branch를 삭제할까요?\n다른 사람에게도 바로 반영되며 되돌리기 어렵습니다.\n\ngit push {remote} --delete {branch}", { name, remote: rn, branch: `refs/heads/${rb}` }))) exec(['push', rn, '--delete', `refs/heads/${rb}`], t('{name} 삭제', { name })); } },
       ];
     }
-    setMenu({ x: e.clientX, y: e.clientY, items });
+    setMenu({ x: e.clientX, y: e.clientY, items: [...lead, ...items] });
+  };
+  // 섬 지도: 칸(commit)을 현재 branch 로 가져오는 항목
+  const pickItem = (hash: string): MenuItem => ({ label: t('이 commit을 cherry-pick'), disabled: hash === headHash || !branch, onClick: () => { const h = hash.slice(0, 10); if (confirm(`${t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h })}\n\ngit cherry-pick ${h}`)) runOrAbort('cherry-pick', [hash]); } });
+  // 다른 섬의 칸을 현재 branch 의 섬에 끌어다 놓음: 그 commit 만 가져올지, branch 를 통째로 합칠지 고름
+  const onMapDrop = (e: Pt, ref: MapRef) => setMenu({ x: e.clientX, y: e.clientY, items: [pickItem(ref.hash), { label: t('현재 branch로 {name} merge', { name: ref.name }), disabled: !branch, onClick: () => setDlg({ k: 'merge', src: ref.name }) }] });
+  const onMapMerge = (name: string) => { if (branch && name !== branch && !opBlocks()) setDlg({ k: 'merge', src: name }); };
+  // 지도 우클릭: 섬 위면 그 branch 의 메뉴. 그 밖에는 로컬 branch 로 전환하는 목록 + 현재 branch 의 메뉴 (HEAD 가 분리돼 있으면 전환 목록만)
+  const onMapMenu = (e: Pt, ref?: MapRef) => {
+    if (ref) return onBranchMenu(e, ref.local ? 'local' : 'remote', ref.name, [pickItem(ref.hash), { sep: true }]);
+    const sw: MenuItem = { label: 'checkout', sub: rail.local.map((l) => ({ label: l.name === branch ? `${l.name}  ✓` : l.name, disabled: l.name === branch || !!l.worktree, onClick: () => doSwitch(l.name) })) };
+    if (!rail.local.length) return;
+    if (branch) onBranchMenu(e, 'local', branch, [sw, { sep: true }]);
+    else setMenu({ x: e.clientX, y: e.clientY, items: [sw] });
   };
   const doPull = async () => {
     if (!curTrack?.upstream) return;
@@ -1117,12 +1139,15 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     { label: 'reflog', onClick: () => onAction('reflog') },
     { label: t('변경 폐기'), danger: true, disabled: !changeN, onClick: () => onAction('discard') },
     { sep: true },
+    { label: mapView ? t('히스토리') : t('폴더 지도'), onClick: () => setMapView((v) => !v) },
     { label: t('무시 목록'), onClick: () => onAction('ignore') },
     { label: t('저장소 설정'), onClick: () => onAction('settings') },
     { sep: true },
     { label: t('탐색기'), onClick: () => onAction('explorer') },
     { label: t('터미널'), onClick: () => onAction('terminal') },
   ] });
+  // 멈춘 작업의 띠: 히스토리 위, 지도 보기면 지도 위
+  const opBanner = op && <OpBanner op={op} conflicts={changes?.conflicts.length ?? 0} busy={opBusy} onChanges={() => openSheet('changes')} onRun={runOp} />;
   const branchRail = (
     <BranchRail
       rail={rail}
@@ -1246,6 +1271,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         onSheet={openSheet}
         onAction={onAction}
         net={net?.kind ?? null}
+        map={mapView}
+        onMap={() => setMapView((v) => !v)}
       />
       )}
       {!repo && (
@@ -1263,6 +1290,15 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         className={!repo ? 'hidden' : simple ? `mx-3 flex min-h-0 overflow-hidden rounded-chip border border-line bg-surface ${bar ? 'mb-3' : ''}` : 'flex min-h-0'}
       >
         {!simple && branchRail}
+        {/* 지도 보기: 히스토리와 상세 패널 자리를 지도가 씀. 멈춘 작업의 띠는 지도 위에 그대로 */}
+        {mapView ? (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {opBanner}
+          <div className="flex min-h-0 flex-1">
+            <MapView repo={repo} head={headHash} stamp={refStamp} git={git} branch={branch} colorOf={mapColorOf} onMenu={onMapMenu} onDrop={onMapDrop} onMerge={onMapMerge} busy={net?.kind ?? null} />
+          </div>
+        </div>
+        ) : (
         <div className="relative flex min-h-0 min-w-0 flex-1">
         <GraphView
           rows={rows}
@@ -1286,7 +1322,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           bar={simple ? barHost : undefined}
           marks={simple ? marks : undefined}
           onMenu={onCommitMenu}
-          banner={op && <OpBanner op={op} conflicts={changes?.conflicts.length ?? 0} busy={opBusy} onChanges={() => openSheet('changes')} onRun={runOp} />}
+          banner={opBanner}
         />
         {/* 상세 패널: 노멀 화면은 히스토리 옆에 나란히(기본 400px), 심플 화면은 히스토리 위를 덮음(기본 너비는 창 너비를 따라 200~420px). 왼쪽 가장자리를 끌어 너비 조절 */}
         {/* 좁은 창(under)은 옆에 둘 자리가 없어 히스토리 아래쪽을 덮음: 히스토리는 제 너비를 그대로 쓰고 상세도 창 너비를 다 씀 */}
@@ -1322,6 +1358,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         </aside>
         </div>
         </div>
+        )}
       </div>
       {bar ? null : simple && repo ? simpleBottom : status && (
         <footer className="truncate px-4 py-1.25 text-small text-gray">{status}</footer>
