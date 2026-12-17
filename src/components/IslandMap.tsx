@@ -16,7 +16,7 @@ import { flushSync } from 'react-dom';
 import { fmtDate, laneVar, lsGet, lsSet, type Git } from '../lib/git';
 import {
   LOG_ARGS, REF_ARGS, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, keptSeeds, ringsOf, seedOf, stickEnd, tileIndex, twins,
-  carry, into, lens, seenOf, type Box, type Cell, type Flag, type ICommit, type Island, type Rect,
+  carry, into, lens, pieces, seenOf, type Box, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
 import Badge from '../ui/Badge';
@@ -118,10 +118,12 @@ const RW = ROUND / 2, RIM = HEX.map((a) => [a - 30, a + 30].map((b) => [S * TILE
 const tilePath = (x: number, y: number) => RIM.map(([[ax, ay], [bx, by]], k) => `${k ? 'L' : 'M'}${(x + ax).toFixed(1)} ${(y + ay).toFixed(1)}A${RW} ${RW} 0 0 1 ${(x + bx).toFixed(1)} ${(y + by).toFixed(1)}`).join('') + 'Z';
 const line = (a: number[], b: number[]) => `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
 // 다리, merge 선: 늘 같은 쪽(시계 방향)으로 길이의 bend 만큼 휜 곡선. 곧은 선이 다른 섬을 가로지르는 것보다 덜 겹치고 지도 길처럼 보임
-const arc = (a: number[], b: number[], bend = 0.16) => {
-  const dx = b[0] - a[0], dy = b[1] - a[1], cx = (a[0] + b[0]) / 2 - dy * bend, cy = (a[1] + b[1]) / 2 + dx * bend;
-  return `M${a[0].toFixed(1)} ${a[1].toFixed(1)}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
-};
+const bend = (a: number[], b: number[]) => [(a[0] + b[0]) / 2 - (b[1] - a[1]) * 0.16, (a[1] + b[1]) / 2 + (b[0] - a[0]) * 0.16];
+const quad = (q: number[]) => `M${q[0].toFixed(1)} ${q[1].toFixed(1)}Q${q[2].toFixed(1)} ${q[3].toFixed(1)} ${q[4].toFixed(1)} ${q[5].toFixed(1)}`;
+const arc = (a: number[], b: number[]) => quad([...a, ...bend(a, b), ...b]);
+// 다리는 칸 12개 반지름 안팎의 조각으로 나눠 그림: 긴 점선 하나는 그 사각 범위에 걸친 화면 조각마다 처음부터 끝까지 다시 점을 찍어 그리므로 (확대, 옮긴 뒤 다시 그릴 때 가장 큰 비용)
+// ponytail: 조각 길이는 지도 좌표 고정. 아주 크게 확대하면 조각이 화면에서 길어지고, 아주 멀리서 보면 조각 수만큼 요소가 늚. 문제가 되면 확대 단계별 길이로
+const BRIDGE = S * 12;
 const short = (s: string) => (s.length > 24 ? s.slice(0, 23) + '…' : s);
 // 글자 폭(화면 px): 앱 글꼴로 실제로 잰 값 (canvas measureText, 한 번 잰 것은 기억). canvas 를 못 쓰면 어림값 (라틴 0.6em, 한중일 1em)
 const widths = new Map<string, number>();
@@ -161,7 +163,8 @@ function shapes({ islands, cells, commits, where }: Data) {
     }
     x0 = Math.min(x0, l); x1 = Math.max(x1, r); y0 = Math.min(y0, top); y1 = Math.max(y1, bot);
     const parent = cells[isl.parent];
-    const bridge = parent ? arc(xy(parent[Math.min(isl.fork, parent.length - 1)]), xy(cells[i][0])) : '';
+    const a = parent && xy(parent[Math.min(isl.fork, parent.length - 1)]), b = xy(cells[i][0]);
+    const bridge = a ? pieces(a, bend(a, b), b, BRIDGE) : [];
     return { cx: sx / cells[i].length, l, top, r, bot, own, bridge, hex: outline(cells[i]) };
   });
   const at = (h: string) => { const [i, k] = where.get(h)!; return { i, p: xy(cells[i][k]) }; };
@@ -1150,7 +1153,9 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               {wasI >= 0 && wasI !== curI && <g key={was!.n} className="fx-out" pointerEvents="none" fill="none" strokeLinejoin="round">{curLine(wasI)}</g>}
               <g fill="none" stroke="var(--color-silver)" strokeWidth={u(2.4)} strokeDasharray={dash(1.5, 4)} strokeLinecap="round" pointerEvents="none" className="fx-fade" style={data.intro ? LATE : undefined}>
                 {/* 고른 섬의 다리(갈라져 나온 곳, 거기서 갈라져 나간 섬)는 진하게. 새 섬의 다리는 스며듦 (fx-fade 는 처음 그릴 때만 돎) */}
-                {shape.land.map((l, i) => l.bridge && <path key={islands[i].name + islands[i].local} d={l.bridge} className="fx-path fx-fade" stroke={selI >= 0 && (i === selI || islands[i].parent === selI) ? 'var(--color-ink)' : undefined} />)}
+                {shape.land.map((l, i) => l.bridge.map((q, j) => (
+                  <path key={`${islands[i].name}${islands[i].local}:${j}`} d={quad(q)} strokeDashoffset={q[6]} className="fx-path fx-fade" stroke={selI >= 0 && (i === selI || islands[i].parent === selI) ? 'var(--color-ink)' : undefined} />
+                )))}
               </g>
               <Outline shape={shape} api={lit} px={px} />
               {data.gone.map((g) => (

@@ -601,6 +601,23 @@ export function lens(a: Box, b: Box, s: [number, number]): [number, number, numb
   const [ax, ay, aw] = seenOf(a, s), [bx, by, bw] = seenOf(b, s), k = s[0] / bw;
   return [(ax - bx) * k, (ay - by) * k, aw / bw];
 }
+/** 2차 곡선 p0-c-p1 을 길이 L 안팎의 조각으로 나눔: [x0, y0, cx, cy, x1, y1, 조각 시작까지의 길이]. 점선 위상을 stroke-dashoffset 으로 잇는 데 씀 */
+export function pieces(p0: number[], c: number[], p1: number[], L: number): number[][] {
+  // 꽃잎(blossom) f(a, b): f(t, t) 는 곡선 위 점, f(a, b) 는 [a, b] 조각의 조절점
+  const f = (a: number, b: number) => [0, 1].map((k) => (1 - a) * (1 - b) * p0[k] + ((1 - a) * b + a * (1 - b)) * c[k] + a * b * p1[k]);
+  const len = (a: number, b: number) => {
+    let s = 0;
+    for (let j = 0, q = f(a, a); j < 8; j++) { const t = a + ((b - a) * (j + 1)) / 8, r = f(t, t); s += Math.hypot(r[0] - q[0], r[1] - q[1]); q = r; }
+    return s;
+  };
+  const n = Math.max(1, Math.ceil(len(0, 1) / L)), out: number[][] = [];
+  for (let j = 0, s = 0; j < n; j++) {
+    const a = j / n, b = (j + 1) / n;
+    out.push([...f(a, a), ...f(a, b), ...f(b, b), s]);
+    s += len(a, b);
+  }
+  return out;
+}
 /** 사각형 q(x0, y0, x1, y1)가 보이게 v 를 가장 적게 옮긴 범위. 이 배율로 안 들어가면 null */
 export function into(v: Box, q: number[], s: [number, number] | null): Box | null {
   const [sx, sy, sw, sh] = seenOf(v, s);

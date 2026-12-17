@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, tileIndex, twins, ringsOf, NEIGHBORS, jitter, type Cell, type Island } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, tileIndex, twins, ringsOf, pieces, NEIGHBORS, jitter, type Cell, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -312,6 +312,21 @@ assert.equal(into([0, 0, 100, 50], [0, 0, 300, 20], [200, 100]), null);
   const s: [number, number] = [300, 100], scr = (v: number[], p: number[]) => { const [x, y, w] = seenOf(v as [number, number, number, number], s); return [(p[0] - x) * (s[0] / w), (p[1] - y) * (s[0] / w)]; };
   const a: [number, number, number, number] = [10, 20, 200, 100], b: [number, number, number, number] = [60, 35, 80, 40], [tx, ty, k] = lens(a, b, s);
   for (const p of [[60, 35], [140, 75], [0, 0]]) { const q = scr(a, p), r = scr(b, p); assert.ok(Math.abs(tx + k * q[0] - r[0]) < 1e-9 && Math.abs(ty + k * q[1] - r[1]) < 1e-9); }
+}
+// pieces: 조각이 끝과 끝으로 이어지고, 이어 붙인 곡선의 가운데가 원래 곡선의 가운데, 시작 길이가 늘고 마지막 조각 끝까지가 곡선 길이
+{
+  const p0 = [0, 0], c = [50, 40], p1 = [100, 0], ps = pieces(p0, c, p1, 12), B = (t: number) => [0, 1].map((k) => (1 - t) ** 2 * p0[k] + 2 * (1 - t) * t * c[k] + t * t * p1[k]);
+  assert.ok(ps.length > 1);
+  assert.deepEqual(ps[0].slice(0, 2), p0);
+  assert.deepEqual(ps.at(-1)!.slice(4, 6), p1);
+  ps.slice(1).forEach((q, j) => { assert.ok(Math.hypot(q[0] - ps[j][4], q[1] - ps[j][5]) < 1e-9); assert.ok(q[6] > ps[j][6]); });
+  const m = ps.length / 2, half = Number.isInteger(m) ? ps[m].slice(0, 2) : (() => { const q = ps[Math.floor(m)]; return [0, 1].map((k) => 0.25 * q[k] + 0.5 * q[2 + k] + 0.25 * q[4 + k]); })();
+  assert.ok(Math.hypot(half[0] - B(0.5)[0], half[1] - B(0.5)[1]) < 1e-9);
+  let full = 0;
+  for (let j = 0; j < 1000; j++) { const a = B(j / 1000), b = B((j + 1) / 1000); full += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+  const last = ps.at(-1)!, tail = Math.hypot(last[4] - last[0], last[5] - last[1]);
+  assert.ok(Math.abs(last[6] + tail - full) < 0.5 && last[6] < full);
+  assert.equal(pieces(p0, c, p1, 1000).length, 1);
 }
 // flights: 섬과 같이 옮긴 칸(a)은 빠지고, 다른 섬에서 온 칸(b)은 옛 자리 - 새 자리 - 섬이 옮긴 만큼, 새 칸(c)은 빠짐. limit 를 넘으면 없음
 const fromTo = (now: Record<string, number[]>, before: Record<string, number[]>, limit = 10) =>
