@@ -12,6 +12,8 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,4 +43,10 @@ jobs:
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
+      # 배포가 끝나면 개발 레포(이 레포)에도 같은 패치 노트로 릴리스 (설치 파일 없이 노트만)
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ steps.notes.outputs.body }}
+        run: gh release create "$GITHUB_REF_NAME" --title "Bonsai $GITHUB_REF_NAME" --notes "$NOTES"
 
