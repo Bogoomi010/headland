@@ -820,6 +820,13 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const tick = useRef(() => {});
   useEffect(() => () => cancelAnimationFrame(edge.current.raf), []);
   const [drop, setDrop] = useState<{ i: number; x: number; y: number; ox: number; oy: number; s: number; ok: boolean } | null>(null); // 놓은 섬 사본의 마지막 움직임
+  // 창이 가려지거나(최소화, 다른 화면) 포커스를 잃으면 현재 테두리가 깜빡이지 않고 멈춤 (쉬는 동안 화면을 계속 다시 칠하지 않게)
+  const [awake, setAwake] = useState(() => document.hasFocus() && !document.hidden);
+  useEffect(() => {
+    const f = () => setAwake(document.hasFocus() && !document.hidden);
+    window.addEventListener('focus', f); window.addEventListener('blur', f); document.addEventListener('visibilitychange', f);
+    return () => { window.removeEventListener('focus', f); window.removeEventListener('blur', f); document.removeEventListener('visibilitychange', f); };
+  }, []);
   const [look, setLook] = useState(lookOf); // 지도 설정 (Tune)
   const tune = useCallback((v: Partial<Look>) => setLook((o) => { const n = { ...o, ...v }; lsSet('ga.map.look', JSON.stringify(n)); return n; }), []);
 
@@ -977,10 +984,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   // here = HEAD 가 서 있는 칸 ("여기"). 현재 branch 나 HEAD commit 이 지도에 없으면 null (표시 없음)
   const curI = islands.findIndex((x) => x.local && x.name === branch);
   const wasI = was ? islands.findIndex((x) => x.local && x.name === was.name) : -1;
-  // 현재 branch 섬의 테두리: 진한 보라, 바탕 땅에서 canvas 틈만큼 떨어뜨림
-  const curLine = (i: number) => (
+  // 현재 branch 섬의 테두리: 진한 보라, 바탕 땅에서 canvas 틈만큼 떨어뜨림. blink 면 보라 선 하나만 깜빡임 (겹친 두 선을 묶어 깜빡이면 묶음을 따로 칠할 층이 생길 수 있음)
+  const curLine = (i: number, blink = false) => (
     <>
-      <path d={shape.land[i].hex} stroke="var(--color-brand-dark)" strokeWidth={S * 0.5 + u(15)} />
+      <path d={shape.land[i].hex} stroke="var(--color-brand-dark)" strokeWidth={S * 0.5 + u(15)} className={blink ? 'fx-blink' : undefined} />
       <path d={shape.land[i].hex} stroke="var(--color-canvas)" strokeWidth={S * 0.5 + u(5.5)} />
     </>
   );
@@ -1216,7 +1223,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               {curI >= 0 && (
                 <g key={islands[curI].name + glideOf(data, curI).key} data-current-outline={islands[curI].name} pointerEvents="none" fill="none" strokeLinejoin="round"
                   className={glideOf(data, curI).cls || 'fx-fade'} style={{ ...glideOf(data, curI).vars, ...(data.intro ? LATE : null) }}>
-                  <g className="fx-blink">{curLine(curI)}</g>
+                  {curLine(curI, awake)}
                 </g>
               )}
               {/* checkout 으로 떠난 섬의 테두리: 잠깐 남아 사라짐 */}
