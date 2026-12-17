@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, tileIndex, twins, ringsOf, pieces, NEIGHBORS, jitter, type Cell, type Island } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, type Cell, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -116,6 +116,21 @@ for (const [k, i] of owner) {
   for (const [a, b] of [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]) { const o = owner.get(cellKey([q + a, r + b])); assert.ok(o === undefined || o === i, `섬 ${i} 와 ${o} 가 맞닿음`); }
 }
 assert.deepEqual(place(many).cells, cells);
+// 섬 간격: 섬마다 모양 그대로 옮기고, 겹치거나 맞닿지 않고, 첫 섬은 제자리, 씨앗끼리 더 멀어짐. 1 배는 그대로.
+// odd: 그냥 k 배 칸으로 옮기면 씨앗에서 먼 두 칸(바다 한 칸 사이)이 맞닿는 배치 → 더 멀리 밀려야 함
+{
+  const check = (from: Cell[][], k: number) => {
+    const wide = apart(from, k), seen = new Map<string, number>();
+    assert.deepEqual(wide[0], from[0]);
+    wide.forEach((g, i) => g.forEach((c, j) => { assert.deepEqual([c[0] - from[i][j][0], c[1] - from[i][j][1]], [g[0][0] - from[i][0][0], g[0][1] - from[i][0][1]]); seen.set(cellKey(c), i); }));
+    assert.equal(seen.size, from.flat().length);
+    for (const [key, i] of seen) { const [q, r] = key.split(',').map(Number); for (const d of NEIGHBORS) { const o = seen.get(cellKey([q + d[0], r + d[1]])); assert.ok(o === undefined || o === i, `${k} 배에서 섬 ${i} 와 ${o} 가 맞닿음`); } }
+    for (let i = 1; i < from.length; i++) assert.ok(Math.hypot(wide[i][0][0], wide[i][0][1]) >= Math.hypot(from[i][0][0], from[i][0][1]));
+  };
+  assert.equal(apart(cells, 1), cells);
+  for (const k of [1.1, 1.5, 2.5]) check(cells, k);
+  check([[[0, 0]], [[-8, -8], [-5, -5]], [[-8, -3], [-7, -5]]], 1.05);
+}
 // 오래된 commit 이 가운데: 첫 칸(씨앗)에서 마지막 칸까지가 중간 칸까지보다 멀다
 const far = (c: number[]) => Math.hypot(c[0] - cells[0][0][0] + (c[1] - cells[0][0][1]) / 2, (c[1] - cells[0][0][1]) * 0.866);
 assert.ok(far(cells[0][299]) > far(cells[0][30]));

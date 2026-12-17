@@ -413,6 +413,27 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
   return { cells, owner };
 }
 
+/**
+ * 섬 사이를 k 배로 벌림 (지도 설정의 섬 간격): 섬마다 씨앗 칸을 첫 섬의 씨앗(원점)에서 k 배 먼 칸으로 옮기고 칸은 모양 그대로 따라감.
+ * 가까운 섬부터 놓고, 먼저 놓인 섬과 바다 한 칸 안으로 붙으면 조금씩 더 멀리. k = 1 이면 그대로 (배치 기억은 늘 벌리기 전 칸으로)
+ * ponytail: 밀려난 섬이 있으면 섬 하나가 생기거나 없어질 때 그 뒤 섬들의 밀림이 달라질 수 있음. 거슬리면 밀림 없이 놓이는 k 만 고르게
+ */
+export function apart(cells: Cell[][], k: number): Cell[][] {
+  if (k <= 1) return cells;
+  const taken = new Set<string>(), out: Cell[][] = [];
+  const free = (c: Cell) => !taken.has(cellKey(c)) && NEIGHBORS.every((d) => !taken.has(cellKey([c[0] + d[0], c[1] + d[1]])));
+  const far = (i: number) => Math.hypot(...(xy(cells[i][0]) as [number, number]));
+  for (const i of cells.map((_, i) => i).sort((a, b) => far(a) - far(b))) {
+    const [x, y] = xy(cells[i][0]);
+    for (let m = k; ; m += 0.05) {
+      const [q, r] = toHex(x * m, y * m), dq = q - cells[i][0][0], dr = r - cells[i][0][1];
+      const got = cells[i].map(([a, b]): Cell => [a + dq, b + dr]);
+      if (got.every(free) || m > k + 20) { for (const c of got) taken.add(cellKey(c)); out[i] = got; break; }
+    }
+  }
+  return out;
+}
+
 /** commit → [섬, 순번]: 지도에 칸이 있는 commit 의 자리 */
 export function tileIndex(islands: Island[]): Map<string, [number, number]> {
   const out = new Map<string, [number, number]>();
