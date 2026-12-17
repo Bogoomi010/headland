@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, tileIndex, twins, type Cell, type Island } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, tileIndex, twins, ringsOf, NEIGHBORS, jitter, type Cell, type Island } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -307,6 +307,12 @@ assert.deepEqual([seen[2] / 700, seen[0] + (500 - 300)], [1, 500]);
 assert.deepEqual(into([0, 0, 100, 50], [120, 10, 130, 20], [200, 100]), [30, 0, 100, 50]);
 assert.deepEqual(into([0, 0, 100, 50], [10, 10, 20, 20], [200, 100]), [0, 0, 100, 50]);
 assert.equal(into([0, 0, 100, 50], [0, 0, 300, 20], [200, 100]), null);
+// lens: 범위 a 로 그린 화면 점에 transform 을 걸면 범위 b 로 그린 화면 점과 같은 자리 (칸 비율이 지도와 달라 여백이 있어도)
+{
+  const s: [number, number] = [300, 100], scr = (v: number[], p: number[]) => { const [x, y, w] = seenOf(v as [number, number, number, number], s); return [(p[0] - x) * (s[0] / w), (p[1] - y) * (s[0] / w)]; };
+  const a: [number, number, number, number] = [10, 20, 200, 100], b: [number, number, number, number] = [60, 35, 80, 40], [tx, ty, k] = lens(a, b, s);
+  for (const p of [[60, 35], [140, 75], [0, 0]]) { const q = scr(a, p), r = scr(b, p); assert.ok(Math.abs(tx + k * q[0] - r[0]) < 1e-9 && Math.abs(ty + k * q[1] - r[1]) < 1e-9); }
+}
 // flights: 섬과 같이 옮긴 칸(a)은 빠지고, 다른 섬에서 온 칸(b)은 옛 자리 - 새 자리 - 섬이 옮긴 만큼, 새 칸(c)은 빠짐. limit 를 넘으면 없음
 const fromTo = (now: Record<string, number[]>, before: Record<string, number[]>, limit = 10) =>
   flights(new Map(Object.entries(now)), new Map(Object.entries(before)), () => [5, 0], limit);
@@ -329,5 +335,16 @@ assert.equal(heirs(['a2'], new Map([['a', cm('a', 'A')], ['a2', cm('a2', 'A')]])
   const st = (n: string[], o: string[]) => { const m = L(...n); stickEnd(m, L(...o)); return [...m.keys()]; };
   assert.deepEqual(st(['c5', 'c4', 'c3', 'x1', 'x2'], ['c4', 'c3', 's']), ['c5', 'c4', 'c3']);
   assert.deepEqual(st(['c5', 'c4', 'c3'], ['c4', 'c3', 'c2']), ['c5', 'c4', 'c3']);
+}
+// 섬 윤곽: 고리마다 꼭짓점 외적의 합 (정수 좌표에서 육각형 하나 = 12, 바깥은 +, 구멍은 -). 합 = 칸 수 x 12
+{
+  const cross = (cs: Cell[]) => ringsOf(cs).map((g) => g.reduce((s, [x0, y0], j) => { const [x1, y1] = g[(j + 1) % g.length]; return s + x0 * y1 - x1 * y0; }, 0));
+  assert.deepEqual(cross([[0, 0]]), [12]);
+  assert.deepEqual(ringsOf([[0, 0], [1, 0]]).map((g) => g.length), [10]);
+  assert.deepEqual(cross(NEIGHBORS).sort((a, b) => a - b), [-12, 84]); // 가운데가 빈 고리 섬: 바깥 고리와 구멍
+  assert.deepEqual(cross([[0, 0], [5, 5]]), [12, 12]); // 떨어진 두 덩어리
+  const blob: Cell[] = [];
+  for (let q = -6; q <= 6; q++) for (let r = -6; r <= 6; r++) if (Math.abs(q + r) <= 6 && jitter([q, r]) > 0.35) blob.push([q, r]);
+  assert.equal(cross(blob).reduce((a, b) => a + b, 0), blob.length * 12);
 }
 console.log('islands ok');

@@ -420,6 +420,32 @@ export function tileIndex(islands: Island[]): Map<string, [number, number]> {
   return out;
 }
 
+// 꼭짓점 정수 좌표: x = X * √3/2, y = Y / 2 (반지름 1, 뾰족한 쪽이 위). 칸 (q, r) 의 중심 = (2q + r, 3r)
+const CORNER = [[1, 1], [0, 2], [-1, 1], [-1, -1], [0, -2], [1, -1]]; // 30, 90, ..., 330 도 (y 아래로)
+const SIDE: Cell[] = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]; // 0, 60, ..., 300 도 쪽 이웃: 그 변은 꼭짓점 d-1 → d
+/**
+ * 칸들의 바깥 윤곽: 이웃이 비어 있는 변만 모아 이은 고리들 (바깥은 화면에서 시계 방향, 구멍은 반대라 nonzero 로 채우면 구멍이 빔).
+ * 육각 칸에서는 꼭짓점마다 나가는 둘레 변이 많아야 하나라 끝을 따라가기만 하면 고리가 닫힘
+ */
+export function ringsOf(cells: Cell[]): number[][][] {
+  const has = new Set(cells.map(cellKey)), next = new Map<string, number[]>();
+  for (const [q, r] of cells) {
+    const X = 2 * q + r, Y = 3 * r;
+    SIDE.forEach(([dq, dr], d) => {
+      if (has.has(cellKey([q + dq, r + dr]))) return;
+      const a = CORNER[(d + 5) % 6], b = CORNER[d];
+      next.set(`${X + a[0]},${Y + a[1]}`, [X + b[0], Y + b[1]]);
+    });
+  }
+  const rings: number[][][] = [];
+  for (const start of next.keys()) {
+    const ring: number[][] = [];
+    for (let at = start, p = next.get(at); p; p = next.get(at)) { next.delete(at); ring.push(p); at = p.join(','); }
+    rings.push(ring);
+  }
+  return rings;
+}
+
 /**
  * 솟아오르는 칸: 지난번 지도(prev: commit → 섬 이름)와 비교해 새로 생기거나 섬이 바뀐 commit → 움직임 순서.
  * 처음 그릴 때(prev 없음)는 없고, limit 개를 넘으면 움직임 없이 그리게 비움. names 는 다음 비교에 넘길 이번 지도
@@ -569,6 +595,11 @@ export function seenOf(v: Box, s: [number, number] | null): Box {
   if (!s || !s[0] || !s[1]) return v;
   const k = Math.max(v[2] / s[0], v[3] / s[1]);
   return [v[0] + (v[2] - s[0] * k) / 2, v[1] + (v[3] - s[1] * k) / 2, s[0] * k, s[1] * k];
+}
+/** 범위 a 로 그린 칸(크기 s)을 범위 b 로 보이게 하는 CSS transform [tx, ty, 배율] (원점은 칸 왼쪽 위). 다시 그리지 않고 합성만으로 옮기고 키울 때 */
+export function lens(a: Box, b: Box, s: [number, number]): [number, number, number] {
+  const [ax, ay, aw] = seenOf(a, s), [bx, by, bw] = seenOf(b, s), k = s[0] / bw;
+  return [(ax - bx) * k, (ay - by) * k, aw / bw];
 }
 /** 사각형 q(x0, y0, x1, y1)가 보이게 v 를 가장 적게 옮긴 범위. 이 배율로 안 들어가면 null */
 export function into(v: Box, q: number[], s: [number, number] | null): Box | null {
