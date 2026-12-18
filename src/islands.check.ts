@@ -436,4 +436,8 @@ assert.deepEqual(lookFrom('null'), LOOK);
 assert.deepEqual(lookFrom('{"gap":2,"names":false}'), { ...LOOK, gap: 2, names: false });
 assert.deepEqual(lookFrom('{"gap":99,"tile":0,"line":-1}'), { ...LOOK, gap: 3, tile: 0.5, line: 0.5 });
 assert.deepEqual(lookFrom('{"gap":"2","join":1,"merges":null,"tile":1e999}'), LOOK);
+assert.deepEqual(lookFrom('{"sea":true,"sky":"night"}'), { ...LOOK, sea: true, sky: 'night' });
+assert.deepEqual(lookFrom('{"sea":"yes","sky":"noon"}'), LOOK);
+assert.deepEqual(lookFrom('{"fps":30,"off":["foam","whale","clouds"]}'), { ...LOOK, fps: 30, off: ['foam', 'clouds'] });
+assert.deepEqual(lookFrom('{"fps":45,"off":"foam"}'), LOOK);
 console.log('islands ok');
