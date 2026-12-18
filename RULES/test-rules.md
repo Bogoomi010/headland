@@ -12,7 +12,9 @@
 - Windows 11 Enterprise 평가판(한국어), 화면 1920x1080, 계정 `tester`(자동 로그인). 파일은 `D:\VM\bonsai-test`, 계정 암호는 그 폴더의 `guest-password.txt` 에 있고 레포에 넣지 않는다.
 - 게스트의 `C:\ga` 가 시험 폴더다: `python\`(Python), `win.py`(창과 마우스 도우미). Git for Windows 가 깔려 있다.
 - 검사점 `clean` 이 깨끗한 상태다. 시험은 늘 여기로 되돌린 뒤 시작하므로 게스트에 남긴 것은 다음 시험에 없다. 게스트에 계속 둘 것이 생기면 넣은 뒤 `clean` 을 다시 찍는다.
-- `vm.ps1 up` 은 켠 뒤 게스트의 Windows Update 서비스를 멈추고 `C:\ga` 와 Git 폴더를 Defender 검사에서 뺀다. 켜고 10여 분 뒤 업데이트 설치가 시작되면 프로세스 하나 띄우는 데 몇 분씩 걸려 앱이 멈춘 것처럼 보이기 때문이다. 검사점에는 넣지 않았으므로 켤 때마다 다시 한다.
+- 검사점 `clean` 은 CPU 6개, 메모리 8GB 이고, 게스트의 Windows Update, Edge 업데이트, 색인(WSearch), SysMain, 예약 작업(Defender 예약 검사, 조각 모음, 디스크 정리, NGEN, 호환성 검사)과 자동 유지 관리를 꺼 둔 상태다. `C:\ga`, Git 폴더, `git.exe`, `bonsai.exe`, `msedgewebview2.exe`, `python.exe` 는 Defender 검사에서 뺐다. 켜 두면 디스크가 밀려 프로세스 하나 띄우는 데 몇 분씩 걸려 앱이 멈춘 것처럼 보이기 때문이다. `vm.ps1 up` 도 켠 뒤 업데이트 서비스를 한 번 더 멈춘다.
+- 이전 검사점은 `clean-old` 로 남아 있다 (CPU 4개, 메모리 6GB, 위 설정 없음). `clean` 이 잘못되면 `clean-old` 로 되돌려 다시 찍는다.
+- 파일이 HDD(`D:`)에 있어 `vm.ps1 up` 이 몇 분 걸린다.
 - 평가판은 설치 90일 뒤(2027-03-10 무렵) 만료된다. 만료되면 VM 을 지우고 `tools\vm\setup.ps1` 로 다시 만든다 (준비물은 그 파일 머리말).
 
 ## 시험 순서

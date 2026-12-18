@@ -20,8 +20,8 @@ python "$Here\mkiso.py" "$Here\autounattend.xml" "$Dir\guest-password.txt" "$Dir
 if ($LASTEXITCODE) { throw 'mkiso failed' }
 
 New-VHD -Path "$Dir\$Name.vhdx" -SizeBytes 64GB -Dynamic | Out-Null
-New-VM -Name $Name -Generation 2 -MemoryStartupBytes 6GB -VHDPath "$Dir\$Name.vhdx" -SwitchName 'Default Switch' -Path $Dir | Out-Null
-Set-VM -Name $Name -ProcessorCount 4 -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Standard -AutomaticStartAction Nothing -AutomaticStopAction ShutDown
+New-VM -Name $Name -Generation 2 -MemoryStartupBytes 8GB -VHDPath "$Dir\$Name.vhdx" -SwitchName 'Default Switch' -Path $Dir | Out-Null
+Set-VM -Name $Name -ProcessorCount 6 -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Standard -AutomaticStartAction Nothing -AutomaticStopAction ShutDown
 Set-VMVideo -VMName $Name -HorizontalResolution 1920 -VerticalResolution 1080 -ResolutionType Single
 Set-VMKeyProtector -VMName $Name -NewLocalKeyProtector
 Enable-VMTPM -VMName $Name
