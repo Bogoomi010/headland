@@ -180,7 +180,7 @@ function shapes({ islands, cells, commits, where }: Data) {
     const parent = cells[isl.parent];
     const a = parent && xy(parent[Math.min(isl.fork, parent.length - 1)]), b = xy(cells[i][0]);
     const bridge = a ? pieces(a, bend(a, b), b, BRIDGE) : [];
-    return { cx: sx / cells[i].length, l, top, r, bot, own, bridge, hex: outline(cells[i]) };
+    return { cx: sx / cells[i].length, l, top, r, bot, own, bridge, fork: a ?? null, hex: outline(cells[i]) };
   });
   const at = (h: string) => { const [i, k] = where.get(h)!; return { i, p: xy(cells[i][k]) }; };
   const merges = mergeLinks(commits, where).map(([from, to]) => {
@@ -1343,7 +1343,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const hint = !drag ? null : aim >= 0 ? t('{dst}로 {src} merge', { dst: islands[aim].name, src: dragName }) : t('다른 branch의 섬에 놓으면 merge');
   const dash = (a: number, b: number, f = 1) => `${u(a) * f} ${u(b) * f}`;
   // 다리와 merge 선 굵기: 화면 px 이되 칸에 맞춘 한도 (멀리서 굵은 선이 섬을 덮거나 점선이 뭉치지 않게). 다리 점선 간격도 같은 비율로
-  const bridgeW = Math.min(u(2.4 * look.line), S * 0.5), bridgeF = bridgeW / u(2.4 * look.line), mergeW = Math.min(u(1.5 * look.line), S * 0.3);
+  const bridgeW = Math.min(u(4 * look.line), S * 0.6), bridgeF = bridgeW / u(4 * look.line), mergeW = Math.min(u(1.5 * look.line), S * 0.3);
   // 끄는 글자가 오른쪽 끝을 넘으면 포인터 왼쪽에
   const flip = !!drag && !!hint && drag.x + u(14 + Math.max(textWidth(short(dragName)), textWidth(hint, LABEL - 1, 500))) > zoom.view[0] + zoom.view[2];
 
@@ -1461,11 +1461,15 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               {look.sea && <SeaDefs />}
               {!look.sea && under}
               {look.sea && mergeLines}
-              <g fill="none" stroke={look.sea ? 'var(--sea-foam)' : 'var(--color-silver)'} strokeWidth={bridgeW} strokeDasharray={dash(1.5 * look.line, 4 * look.line, bridgeF)} strokeLinecap="round" pointerEvents="none" className="fx-fade" style={data.intro ? LATE : undefined}>
+              <g fill="none" stroke={look.sea ? 'var(--sea-foam)' : 'var(--color-gray)'} strokeWidth={bridgeW} strokeDasharray={dash(2 * look.line, 8 * look.line, bridgeF)} strokeLinecap="round" pointerEvents="none" className="fx-fade" style={data.intro ? LATE : undefined}>
                 {/* 고른 섬의 다리(갈라져 나온 곳, 거기서 갈라져 나간 섬)는 진하게. 새 섬의 다리는 스며듦 (fx-fade 는 처음 그릴 때만 돎) */}
                 {shape.land.map((l, i) => l.bridge.map((q, j) => (
                   <path key={`${islands[i].name}${islands[i].local}:${j}`} d={quad(q)} strokeDashoffset={q[6]} className="fx-path fx-fade" stroke={selI >= 0 && (i === selI || islands[i].parent === selI) ? 'var(--color-ink)' : undefined} />
                 )))}
+              </g>
+              {/* 갈라진 commit 표시: 다리가 닿는 부모 섬의 칸에 고리 (어느 commit 에서 갈라져 나갔는지) */}
+              <g fill="none" stroke="var(--color-ink)" strokeWidth={hu(1.8)} pointerEvents="none" className="fx-fade" style={data.intro ? LATE : undefined}>
+                {shape.land.map((l, i) => l.fork && <circle key={`${islands[i].name}${islands[i].local}:fork`} cx={l.fork[0]} cy={l.fork[1]} r={hu(7)} className="fx-path" />)}
               </g>
               <Outline shape={shape} api={lit} width={rim + cu(3.4)} />
               {data.gone.map((g) => (
