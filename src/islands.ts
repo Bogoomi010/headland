@@ -22,6 +22,11 @@ export const tipOf = (x: Island) => x.commits[x.tip ?? x.commits.length - 1];
 export type Flag = { name: string; local: boolean; island: number; index: number };
 
 export const REF_ARGS = ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(symref:short)%09%(upstream:short)', 'refs/heads', 'refs/remotes'];
+/** tag: 이름, 가리키는 commit (주석 tag 는 벗겨 낸 commit) */
+export const TAG_ARGS = ['for-each-ref', '--format=%(refname:short)%09%(objectname)%09%(*objectname)', 'refs/tags'];
+export function parseTags(raw: string): { name: string; hash: string }[] {
+  return raw.split('\n').flatMap((l) => { const [name, obj, peeled] = l.replace(/\r$/, '').split('\t'); return name && obj ? [{ name, hash: peeled || obj }] : []; });
+}
 export const LOG_ARGS = ['--branches', '--remotes', '--format=%H%x1f%P%x1f%at%x1f%an%x1f%s'];
 
 export function parseRefs(raw: string): IRef[] {
@@ -687,7 +692,7 @@ export function carry(v: Box, o: Area, r: Area, a: number): Box {
 // sea = 카툰 바다 보기 (IslandSea), sky = 그 하늘 (낮, 노을, 밤), fps = 그 움직임의 FPS (0 = 화면 주사율), off = 끈 카툰 층 (SEA_LAYERS)
 export const SKIES = ['day', 'sunset', 'night'] as const;
 export const FPS = [15, 30, 60, 0] as const;
-export const SEA_LAYERS = ['waves', 'foam', 'clouds', 'decor', 'beam', 'boats', 'trips', 'splash'] as const;
+export const SEA_LAYERS = ['waves', 'foam', 'clouds', 'decor', 'tags', 'beam', 'boats', 'trips', 'splash'] as const;
 export type SeaLayer = (typeof SEA_LAYERS)[number];
 export type Look = { gap: number; join: boolean; names: boolean; merges: boolean; tile: number; full: boolean; line: number; sea: boolean; sky: (typeof SKIES)[number]; fps: (typeof FPS)[number]; off: SeaLayer[] };
 export const LOOK: Look = { gap: 1, join: false, names: true, merges: true, tile: 1, full: false, line: 1, sea: false, sky: 'day', fps: 60, off: [] };

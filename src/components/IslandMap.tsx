@@ -19,7 +19,7 @@ import DiffPanel, { diffData, type DiffData } from './DiffPanel';
 import Switch from '../ui/Switch';
 import { ChevronIcon, SettingsIcon } from '../ui/icons';
 import {
-  LOG_ARGS, REF_ARGS, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, keptSeeds, ringsOf, seedOf, stickEnd, tileIndex, twins,
+  LOG_ARGS, REF_ARGS, TAG_ARGS, parseTags, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, keptSeeds, ringsOf, seedOf, stickEnd, tileIndex, twins,
   apart, carry, cellRef, into, lens, lookFrom, LOOK_RANGE, tileRange, SKIES, FPS, SEA_LAYERS, pieces, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
@@ -75,7 +75,7 @@ const keepSeeds = (repo: string, islands: Island[], cells: Cell[][]) => {
 };
 export type MapRef = { name: string; local: boolean; hash: string }; // 섬(branch)과 그 위의 commit 칸
 type Data = {
-  commits: Map<string, ICommit>; islands: Island[]; flags: Flag[]; cells: Cell[][]; owner: Map<string, number>;
+  commits: Map<string, ICommit>; islands: Island[]; flags: Flag[]; tags: { name: string; island: number; index: number }[]; cells: Cell[][]; owner: Map<string, number>;
   limited: boolean; // 읽는 범위(최근 MAX 개)가 차서 더 오래된 commit 은 읽지 않음
   where: Map<string, [number, number]>; // commit → [섬, 순번]
   out: Set<string> | null; // push 된 commit (원격이 없으면 null)
@@ -202,7 +202,7 @@ function shapes({ islands, cells, commits, where }: Data) {
 // sea(카툰 바다)면 섬 땅은 외곽선과 모래 (IslandSea), 칸 위에 장식(deco 면)과 안개. head = HEAD commit (장식을 두지 않는 칸)
 const Tiles = memo(function Tiles({ data, busy, dim, find, tile, sea, head, late, deco }: { data: Data; busy: Props['busy']; dim: number | null; find: string; tile: number; sea: boolean; head: string | null; late?: Map<string, number>; deco?: boolean }) {
   const off = (isl: Island, i: number) => (dim !== null ? i === dim || !isl.local : !!find && !isl.name.toLowerCase().includes(find));
-  const skip = sea ? new Set([...data.flags.map((f) => data.islands[f.island].commits[f.index]), ...(head ? [head] : [])]) : undefined;
+  const skip = sea ? new Set([...data.flags.map((f) => data.islands[f.island].commits[f.index]), ...data.tags.map((x) => data.islands[x.island].commits[x.index]), ...(head ? [head] : [])]) : undefined;
   const under = sea ? 'var(--sea-shallow)' : 'var(--color-canvas)';
   return data.islands.map((isl, i) => {
     const g = glideOf(data, i), o = off(isl, i) ? (data.far[i] ? 0.18 : 0.3) : data.far[i] ? 0.45 : 1, d = o < 1 ? outline(data.cells[i]) : '';
@@ -406,6 +406,7 @@ function Card({ data, api }: { data: Data; api: Api<Hover> }) {
   const isl = h && data.islands[h.i], hash = isl?.commits[h!.k], c = hash ? data.commits.get(hash) : undefined;
   if (!h || !isl || !hash || !c) return null;
   const name = cellRef(data.islands, data.flags, data.near, h.i, h.k).name, marks = data.flags.filter((f) => f.island === h.i && f.index === h.k && f.name !== name).map((f) => f.name);
+  const tagged = data.tags.filter((x) => x.island === h.i && x.index === h.k).map((x) => x.name);
   const state = !data.near.has(hash) ? t('원격에만 있는 commit') : data.out && !data.out.has(hash) ? t('push 안 한 commit') : null;
   return (
     <div ref={el} data-card=""
@@ -415,6 +416,7 @@ function Card({ data, api }: { data: Data; api: Api<Hover> }) {
         <span className="truncate">{name}</span>
       </div>
       {marks.length > 0 && <div className="truncate font-mono text-micro text-tag">{marks.join(', ')}</div>}
+      {tagged.length > 0 && <div className="truncate font-mono text-micro text-tag">{tagged.map((n) => `tag ${n}`).join(', ')}</div>}
       <div className="mt-1 line-clamp-2 text-caption break-words text-ink">{c.subject}</div>
       <div className="mt-1 flex gap-2 font-mono text-micro text-silver">
         <span>{hash.slice(0, 8)}</span><span>{fmtDate(c.at)}</span><span className="truncate">{c.author}</span>
@@ -579,7 +581,7 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 // 카툰 바다의 층 이름 (지도 설정의 층별 스위치)
 const layerName: Record<SeaLayer, () => string> = {
   waves: () => t('잔물결'), foam: () => t('물거품'), clouds: () => t('구름'), decor: () => t('섬 장식'), beam: () => t('등대 불빛'),
-  boats: () => t('돛단배'), trips: () => t('비행기와 화물선'), splash: () => t('칸 움직임 효과'),
+  tags: () => t('tag 깃발'), boats: () => t('돛단배'), trips: () => t('비행기와 화물선'), splash: () => t('칸 움직임 효과'),
 };
 function Tune({ look, set }: { look: Look; set: (v: Partial<Look>) => void }) {
   const [open, setOpen] = useState(false);
@@ -921,7 +923,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const seenSpot = useRef<Map<string, number[]>>(new Map()); // 지난번의 칸 자리 (commit → 지도 좌표)
   const gen = useRef(0);
   const last = useRef<Data | null>(null); // 지난번 자료 (없어진 섬의 칸)
-  const raw = useRef<{ key: string; v: [string | null, string | null]; gap: number } | null>(null); // 지난번 읽은 git 출력 (refs, log)과 그때의 저장소, stamp, 섬 간격
+  const raw = useRef<{ key: string; v: [string | null, string | null, string | null]; gap: number } | null>(null); // 지난번 읽은 git 출력 (refs, log)과 그때의 저장소, stamp, 섬 간격
   const clearT = useRef(0); // 바다 click 으로 선택을 지우는 타이머 (double click 이면 취소)
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   const list = useRef<HTMLDivElement>(null); // 왼쪽 기록 줄의 스크롤 칸
@@ -971,10 +973,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     let off = false;
     // 지도 설정만 바뀜(같은 저장소, 같은 stamp): git 을 다시 읽지 않고 지난번 읽은 것으로 다시 셈. 섬 간격이 바뀐 것이면 섬은 미끄러지지 않고 바로 (슬라이더를 끄는 동안 따라옴)
     const key = `${repo}\n${stamp}`, again = raw.current?.key === key, jump = again && raw.current!.gap !== look.gap;
-    (again ? Promise.resolve(raw.current!.v) : Promise.all([git(REF_ARGS, true), git(['log', ...LOG_ARGS, '-n', String(MAX)], true)])).then(([refs, log]) => {
+    (again ? Promise.resolve(raw.current!.v) : Promise.all([git(REF_ARGS, true), git(['log', ...LOG_ARGS, '-n', String(MAX)], true), git(TAG_ARGS, true)])).then(([refs, log, tagRaw]) => {
       // 다시 읽다가 git 이 실패하면(빈 저장소는 빈 글자) 지난번 지도를 그대로: 모든 섬이 가라앉았다 다시 솟거나 섬 자리 기억이 지워지지 않게
       if (off || ((refs === null || log === null) && last.current)) return;
-      raw.current = { key, v: [refs, log], gap: look.gap };
+      raw.current = { key, v: [refs, log, tagRaw], gap: look.gap };
       const list = parseRefs(refs ?? ''), commits = parseCommits(log ?? ''), read = commits.size;
       // 지난번 목록의 끝이 잘려 있었으면(읽는 범위가 참) 이번 끝을 지난번 끝(그중 아직 남은 마지막 commit)에 묶음: branch 를 지워 commit 이 빠져도(squash merge 뒤 지우기,
       // fetch --prune) 더 오래된 commit 이 끝으로 들어와 본섬 뿌리가 자라고 이웃 섬들이 자리를 옮기지 않게. 새 commit 이 쌓이면 끝이 다시 밀려남. 앱을 다시 켜면 풀림
@@ -1039,8 +1041,9 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         const w = where.get(old.islands[f.island].commits[f.index]), [x, y] = xy(w ? map.cells[w[0]][w[1]] : old.cells[f.island][f.index]);
         return [{ key: f.name + f.local, x, y, i: w ? w[0] : -1 }];
       }) : [];
+      const tags = parseTags(tagRaw ?? '').flatMap((x) => { const w = where.get(x.hash); return w ? [{ name: x.name, island: w[0], index: w[1] }] : []; }); // 지도에 칸이 있는 tag 만
       const near = reached(list, commits, true) ?? new Set<string>(), far = islands.map((x) => !x.local && x.commits.some((h) => !near.has(h)));
-      last.current = { commits, limited, islands, flags, ...map, where, out, near, far, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
+      last.current = { commits, limited, islands, flags, tags, ...map, where, out, near, far, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
       for (const [x, o] of ren) setSel((s) => (s === o.name ? x.name : s)); // 고른 섬의 이름을 바꿔도 계속 고름
       setData(last.current);
     });
@@ -1521,6 +1524,17 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                   return <circle key={f.name + f.local} cx={x} cy={y} r={hu(3.5)} fill="var(--color-surface)" stroke="var(--color-ink)" strokeWidth={hu(1.3)} className="fx-move fx-pin"
                     style={data.intro ? { animationDelay: `${Math.min(f.island * 60, 700) + 400}ms` } : undefined} />;
                 })}
+                {/* tag 깃발: branch 깃발(노랑, 오른쪽으로 펄럭)과 달리 청록에 왼쪽으로 펄럭임. 켠 층(tags)만 */}
+                {has('tags') && data.tags.map((x) => {
+                  const [px0, py0] = xy(cells[x.island][x.index]);
+                  return (
+                    <g key={x.name} transform={`translate(${px0} ${py0})`}>
+                      <g className="fx-pin" style={data.intro ? { animationDelay: `${Math.min(x.island * 60, 700) + 400}ms` } : undefined}>
+                        <use href="#sea-tag" transform={`translate(${S * 0.3} ${-S * 0.1}) scale(${SEA_K * look.tile * 0.9})`} />
+                      </g>
+                    </g>
+                  );
+                })}
                 {/* HEAD 칸 ("여기"): 진한 보라로 채운 점과 고리 (깃발보다 크고 색이 다름). HEAD 가 옮기면 새 칸으로 미끄러지고 그 자리에서 물결이 세 번 퍼짐 */}
                 {hereXY && look.sea && <g className="fx-fade" style={data.intro ? LATE : undefined}><Lighthouse x={hereXY[0]} y={hereXY[1]} f={look.tile} name={curName} late={!awake || still() ? -1 : headLate === undefined ? 0 : headLate + 500} beam={has('beam')} spin={data.where.size <= ANIM} /></g>}
                 {hereXY && !look.sea && (
@@ -1580,6 +1594,12 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               ]} />
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <Files key={picked.hash} git={git} hash={picked.hash} />
+                {data.tags.some((x) => x.island === spot[0] && x.index === spot[1]) && (
+                  <div className="px-3.5 py-2.5">
+                    <div className="pb-1 text-small font-semibold text-gray">{t('이 commit의 tag')}</div>
+                    {data.tags.filter((x) => x.island === spot[0] && x.index === spot[1]).map((x) => <div key={x.name} className="truncate py-0.5 font-mono text-small text-tag">{x.name}</div>)}
+                  </div>
+                )}
                 {flagsAt(spot[0], spot[1]).length > 0 && (
                   <div className="px-3.5 py-2.5">
                     <div className="pb-1 text-small font-semibold text-gray">{t('이 commit을 가리키는 branch')}</div>
