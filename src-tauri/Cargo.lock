@@ -159,7 +159,7 @@ dependencies = [
 
 [[package]]
 name = "bonsai"
-version = "0.1.36"
+version = "0.1.37"
 dependencies = [
  "notify-debouncer-mini",
  "reqwest",
