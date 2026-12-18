@@ -20,7 +20,7 @@ import Switch from '../ui/Switch';
 import { ChevronIcon, SettingsIcon } from '../ui/icons';
 import {
   LOG_ARGS, REF_ARGS, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, keptSeeds, ringsOf, seedOf, stickEnd, tileIndex, twins,
-  apart, carry, cellRef, into, lens, lookFrom, LOOK_RANGE, SKIES, FPS, SEA_LAYERS, pieces, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
+  apart, carry, cellRef, into, lens, lookFrom, LOOK_RANGE, tileRange, SKIES, FPS, SEA_LAYERS, pieces, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
 import Badge from '../ui/Badge';
@@ -610,7 +610,8 @@ function Tune({ look, set }: { look: Look; set: (v: Partial<Look>) => void }) {
           <Section title={t('표시')}>
             {toggle(t('branch 이름'), 'names')}
             {toggle(t('merge 선'), 'merges')}
-            <Slider label={t('칸 크기')} value={look.tile} min={LOOK_RANGE.tile[0]} max={LOOK_RANGE.tile[1]} onChange={(tile) => set({ tile })} />
+            <Slider label={t('칸 크기')} value={look.tile} min={tileRange(look.full)[0]} max={tileRange(look.full)[1]} onChange={(tile) => set({ tile })} />
+            <div className="flex items-center justify-between gap-3 px-3 py-1.5"><span className="text-caption text-ink">{t('칸 크기를 1 아래로 줄이지 않기')}</span><Switch label={t('칸 크기를 1 아래로 줄이지 않기')} checked={look.full} onChange={(full) => set(full ? { full, tile: Math.max(1, look.tile) } : { full })} /></div>
             <Slider label={t('선 굵기')} value={look.line} min={LOOK_RANGE.line[0]} max={LOOK_RANGE.line[1]} onChange={(line) => set({ line })} />
             {toggle(t('카툰 바다'), 'sea')}
           </Section>
