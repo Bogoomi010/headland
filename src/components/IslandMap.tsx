@@ -11,9 +11,11 @@
 // 움직임: 카메라(useZoom)는 모두 짧게 미끄러지고, 지도 전체를 다시 그리지 않아도 되는 것(hover 카드, 고리, 띠)은 자기 상태만 바꿈 (useApi)
 // 그리는 비용: 확대, 옮기기 중에는 다시 그리지 않고 그린 svg 를 transform 으로 합성만 함 (useZoom). 다시 그릴 때도 섬 둘레의 굵은 선은 칸마다가 아니라 섬 윤곽 하나로 (outline)
 // 글자, 선 굵기, 표시 점은 지도 크기, 확대와 상관없이 화면 px 로 그림 (useZoom 의 px. 움직이는 동안은 함께 커졌다가 멈추면 돌아옴)
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { fmtDate, laneVar, lsGet, lsSet, type Git } from '../lib/git';
+import { fmtDate, laneVar, lines, lsGet, lsSet, type Git } from '../lib/git';
+import PathLabel from '../ui/PathLabel';
+import DiffPanel, { diffData, type DiffData } from './DiffPanel';
 import Switch from '../ui/Switch';
 import { ChevronIcon, SettingsIcon } from '../ui/icons';
 import {
@@ -340,7 +342,7 @@ function Labels({ data, shape, px, view, cur, sel, spot, onHover, find, was, sea
         const at = placed.get(i);
         if (!at) return null;
         const hover = { onPointerEnter: () => onHover(i), onPointerLeave: () => onHover(-1), opacity: find && !isl.name.toLowerCase().includes(find) ? 0.35 : undefined };
-        const g = glideOf(data, i), key = isl.name + isl.local + g.key, cls = `${g.cls ? 'fx-late' : 'fx-fade'} cursor-grab`, style = data.intro ? LATE : undefined;
+        const g = glideOf(data, i), key = isl.name + isl.local + g.key, cls = g.cls ? 'fx-late' : 'fx-fade', style = data.intro ? LATE : undefined;
         if (i === cur) return <g key={key} data-i={i} data-label="" data-current-label="" className={cls} style={style} {...hover}>{pillBg(at)}{current(at, isl.name)}</g>;
         return <g key={key} className={cls} style={style} {...hover}>{pillBg(at, { 'data-i': i, 'data-label': '' })}{name(at.x + at.w / 2, at.y, isl.name, 'middle', { 'data-i': i, 'data-label': '' })}</g>;
       })}
@@ -477,6 +479,64 @@ const Rows = memo(function Rows({ data, i, pick, onPick, onMenu, ring, color }: 
     );
   });
 });
+
+// commit 이 바꾼 파일 목록(노멀 화면의 상세와 같은 git 명령). 파일을 누르면 코드 변경 창이 뜸. 부모가 key={hash} 로 부르므로 commit 이 바뀌면 새로 시작
+// ponytail: 파일 우클릭 메뉴(blame 등)는 옮기지 않음, 필요하면 DetailPanel 의 onFileMenu 처럼 붙임
+function Files({ git, hash }: { git: Git; hash: string }) {
+  const [files, setFiles] = useState<{ file: string; a: string; d: string }[] | null>(null);
+  const [cur, setCur] = useState<string | null>(null);
+  const [diff, setDiff] = useState<DiffData | null>(null);
+  const [box, setBox] = useState<CSSProperties | null>(null); // 코드 변경 패널이 덮을 자리: 지도 영역 중 이 패널 왼쪽
+  const root = useRef<HTMLDivElement>(null);
+  const open = (file: string) => {
+    if (cur === file) return setCur(null);
+    const m = root.current?.closest('main')?.getBoundingClientRect(), a = root.current?.closest('aside')?.getBoundingClientRect();
+    if (m && a) setBox({ top: m.top, bottom: innerHeight - m.bottom, left: m.left, right: innerWidth - a.left, ['--sheet-w' as string]: `${innerWidth - a.left}px` });
+    setCur(file);
+  };
+  // Esc: 변경 내용 패널 먼저 닫음 (캡처 단계: 지도의 선택 해제보다 먼저)
+  useEffect(() => {
+    if (!cur) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-diff-modal]')) { e.stopPropagation(); setCur(null); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [cur]);
+  useEffect(() => {
+    let live = true;
+    git(['show', '--numstat', '--no-renames', '--format=', '--diff-merges=first-parent', hash]).then((out) => {
+      if (live && out !== null) setFiles(lines(out).map((l) => l.split('\t')).filter((p) => p.length >= 3).map(([a, d, ...rest]) => ({ file: rest.join('\t'), a, d })));
+    });
+    return () => { live = false; };
+  }, [git, hash]);
+  useEffect(() => {
+    if (!cur) return;
+    let live = true;
+    setDiff(null);
+    git(['show', '--format=', '--diff-merges=first-parent', hash, '--', cur]).then((out) => { if (live && out !== null) setDiff(diffData(`0:${cur}`, out)); });
+    return () => { live = false; };
+  }, [git, hash, cur]);
+  if (!files) return null;
+  return (
+    <div ref={root} className="px-2 py-2.5">
+      <div className="px-1.5 pb-1 text-small font-semibold text-gray">{t('변경 파일 {n}개', { n: files.length })}</div>
+      {files.map((f) => {
+        const add = Number(f.a) || 0, del = Number(f.d) || 0;
+        return (
+          <button key={f.file} type="button" onClick={() => open(f.file)} className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur === f.file ? 'bg-fill' : ''}`}>
+            <PathLabel path={f.file} />
+            <span className="flex-none font-mono text-micro text-gray">{f.a === '-' ? 'bin' : `+${add} −${del}`}</span>
+          </button>
+        );
+      })}
+      {cur && box && (
+        // data-diff-side: 떠 있는 동안 지도의 화살표 이동을 멈춤. 어두운 곳을 누르면 닫힘
+        <div data-diff-side style={box} className="fixed z-10 flex animate-fade justify-end bg-black/35" onClick={(e) => { if (e.target === e.currentTarget) setCur(null); }}>
+          <DiffPanel file={cur} staged={false} data={diff} tag={{ text: hash.slice(0, 7), variant: 'neutral' }} onClose={() => setCur(null)} />
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Drawer({ open, side, children }: { open: boolean; side: 'left' | 'right'; children: ReactNode }) {
   return (
@@ -726,10 +786,12 @@ function useZoom(box: Box | null) {
     const c = capture.current;
     capture.current = null;
     try { if (c?.el.hasPointerCapture(c.id)) c.el.releasePointerCapture(c.id); } catch { /* 이미 풀림 */ }
+    setPanning(false); // 끌기 아이콘은 지도를 미는 버튼(가운데, 바다의 왼쪽)을 누른 동안만
   };
   const panDown = (e: PointerEvent<SVGSVGElement>, sea: boolean) => {
     if (e.button !== 1 && !(e.button === 0 && sea)) return false;
     if (e.button === 1) e.preventDefault();
+    setPanning(true);
     halt();
     pan.current = { id: e.pointerId, cx: e.clientX, cy: e.clientY, from: now.current, moved: false, trail: [] };
     try { e.currentTarget.setPointerCapture(e.pointerId); capture.current = { el: e.currentTarget, id: e.pointerId }; } catch { /* 흉내 낸 포인터 */ }
@@ -741,7 +803,7 @@ function useZoom(box: Box | null) {
     if (!p || e.pointerId !== p.id) return false;
     const dx = e.clientX - p.cx, dy = e.clientY - p.cy, m = e.currentTarget.getScreenCTM();
     if (!m || (!p.moved && Math.hypot(dx, dy) < 4)) return true;
-    if (!p.moved) { p.moved = true; focus.current = null; setPanning(true); }
+    if (!p.moved) { p.moved = true; focus.current = null; }
     p.trail = [...p.trail.slice(-5), [e.timeStamp, e.clientX, e.clientY]];
     const [x, y, w, h] = p.from ?? base;
     const to = clamp([x - dx / m.a, y - dy / m.d, w, h]);
@@ -756,7 +818,6 @@ function useZoom(box: Box | null) {
     pan.current = null;
     release();
     if (!p.moved) return 'still';
-    setPanning(false);
     const recent = p.trail.filter(([t]) => e.timeStamp - t < 100), m = e.currentTarget.getScreenCTM();
     if (recent.length > 1 && m) {
       const [t0, x0, y0] = recent[0], [t1, x1, y1] = recent[recent.length - 1], dt = Math.max(t1 - t0, 1);
@@ -776,7 +837,7 @@ function useZoom(box: Box | null) {
     if (!p) return false;
     pan.current = null;
     release();
-    if (p.moved) { fly(p.from, 200); setPanning(false); }
+    if (p.moved) fly(p.from, 200);
     return true;
   };
   const noMiddle = {
@@ -819,7 +880,7 @@ function useZoom(box: Box | null) {
 
   const cur = view ?? base, seen = seenOf(cur, size);
   const px = size && size[0] > 0 && size[1] > 0 ? seen[2] / size[0] : cur[2] / bw;
-  const cursor = panning ? 'cursor-grabbing [&_*]:cursor-grabbing' : 'cursor-grab';
+  const cursor = panning ? 'cursor-grabbing [&_*]:cursor-grabbing' : '';
   return { view: seen, viewBox: cur.join(' '), px, ref, onWheel, panDown, panMove, panUp, panCancel, noMiddle, fitAll, reveal, frame, nudge, cursor };
 }
 
@@ -888,17 +949,17 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const tick = useRef(() => {});
   useEffect(() => () => cancelAnimationFrame(edge.current.raf), []);
   const [drop, setDrop] = useState<{ i: number; x: number; y: number; ox: number; oy: number; s: number; ok: boolean } | null>(null); // 놓은 섬 사본의 마지막 움직임
-  // 창이 가려지거나(최소화, 다른 화면) 포커스를 잃으면 현재 테두리가 깜빡이지 않고 멈춤 (쉬는 동안 화면을 계속 다시 칠하지 않게)
-  const [awake, setAwake] = useState(() => document.hasFocus() && !document.hidden);
+  // 창이 가려지면(최소화, 다른 화면) 현재 테두리와 바다 움직임이 멈춤 (보이지 않는 동안 화면을 계속 다시 칠하지 않게). 포커스를 잃어도 창이 보이면 계속 돎
+  const [awake, setAwake] = useState(() => !document.hidden);
   useEffect(() => {
-    const f = () => setAwake(document.hasFocus() && !document.hidden);
-    window.addEventListener('focus', f); window.addEventListener('blur', f); document.addEventListener('visibilitychange', f);
-    return () => { window.removeEventListener('focus', f); window.removeEventListener('blur', f); document.removeEventListener('visibilitychange', f); };
+    const f = () => setAwake(!document.hidden);
+    document.addEventListener('visibilitychange', f);
+    return () => document.removeEventListener('visibilitychange', f);
   }, []);
   const [look, setLook] = useState(lookOf); // 지도 설정 (Tune)
   const seaFx = useRef<{ gen: number; list: Splash[]; late: Map<string, number> }>({ gen: -1, list: [], late: new Map() }); // 카툰 바다의 한 번짜리 장면 (자료를 읽은 회차마다)
   const tune = useCallback((v: Partial<Look>) => setLook((o) => { const n = { ...o, ...v }; lsSet('ga.map.look', JSON.stringify(n)); return n; }), []);
-  // 카툰 바다의 움직임 시계: 창이 쉬는 동안, 움직임 줄이기면 멈춤
+  // 카툰 바다의 움직임 시계: 창이 가려진 동안, 움직임 줄이기면 멈춤
   useSeaClock(box, look.fps, look.sea && awake && !still());
   useSeaMirror(box, look.sea);
   const has = (l: SeaLayer) => look.sea && !look.off.includes(l); // 켜 둔 카툰 층
@@ -1517,6 +1578,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 ...(data.out ? [['push', !data.near.has(picked.hash) ? t('원격에만 있음') : data.out.has(picked.hash) ? t('됨') : t('안 됨')] as [string, ReactNode]] : []),
               ]} />
               <div className="min-h-0 flex-1 overflow-y-auto">
+                <Files key={picked.hash} git={git} hash={picked.hash} />
                 {flagsAt(spot[0], spot[1]).length > 0 && (
                   <div className="px-3.5 py-2.5">
                     <div className="pb-1 text-small font-semibold text-gray">{t('이 commit을 가리키는 branch')}</div>

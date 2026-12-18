@@ -77,12 +77,14 @@
 }
 
 :root { color-scheme: light; }
+/* 코드 변경 패널(.ga-code)은 앱 테마와 따로 라이트, 다크를 고름 (data-code, DiffPanel 의 해와 달 버튼) */
 /*
  * 배경 그림 위 글자색 자동 전환(lib/background.ts 의 data-bg-tone): 히스토리 영역(.ga-bg)만
  * 그림 밝기에 맞는 테마 색을 씀. 밝은 그림이면 아래 라이트 묶음, 어두운 그림이면 다크 묶음.
  * 라이트 묶음은 위 @theme 의 색과 같은 값이어야 함 (바꿀 때 같이 바꿀 것)
  */
-:root[data-bg-tone="light"] .ga-bg {
+:root[data-bg-tone="light"] .ga-bg,
+.ga-code[data-code="light"] {
   color-scheme: light;
   --color-brand: #7132f5;
   --color-brand-dark: #5741d8;
@@ -116,7 +118,8 @@
   --shadow-micro: 0 1px 4px rgba(16, 24, 40, 0.04);
 }
 :root[data-theme="dark"],
-:root[data-bg-tone="dark"] .ga-bg {
+:root[data-bg-tone="dark"] .ga-bg,
+.ga-code[data-code="dark"] {
   color-scheme: dark;
   --color-brand: #8b5cff;
   --color-brand-dark: #7b4dff;

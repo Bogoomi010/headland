@@ -7,6 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import Preview, { type PreviewKind, type Src } from './Preview';
 import { inlineMarks, parseDiff, toSplit, type DRow, type InlineMark } from '../lib/changes';
 import { lsGet, lsSet } from '../lib/git';
+import { getTheme, type Theme } from '../lib/theme';
 import Badge, { type BadgeVariant } from '../ui/Badge';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
@@ -158,6 +159,9 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
   const [tab, setTab] = useState<'preview' | 'code'>('preview');
   const showPreview = !!preview && (preview.kind !== 'html' || tab === 'preview');
   const [view, setView] = useState<View>(() => (lsGet('ga.diff.view') === 'split' ? 'split' : 'unified'));
+  // 코드 패널만의 라이트, 다크 (처음엔 앱 테마를 따르고, 한 번 누르면 그 값을 저장)
+  const [look, setLook] = useState<Theme>(() => { const v = lsGet('ga.diff.theme'); return v === 'light' || v === 'dark' ? v : getTheme(); });
+  const flipLook = () => { const n: Theme = look === 'dark' ? 'light' : 'dark'; setLook(n); lsSet('ga.diff.theme', n); };
   const pickView = (v: View) => { setView(v); lsSet('ga.diff.view', v); setPick(new Set()); };
   // 부분 stage: 고른 줄은 변경 내용이 새로 오면 풀림
   const rows = onPick && data?.kind === 'lines' ? data.rows : null;
@@ -204,8 +208,9 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
   return (
     <section
       ref={box}
+      data-code={look}
       style={modal ? undefined : { width: `min(${width}px, calc(100vw - var(--sheet-w, 560px) - 48px))` }}
-      className={modal ? 'relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface' : 'relative flex h-full min-w-70 flex-none animate-slide flex-col border-l border-line bg-surface mid:absolute mid:inset-0 mid:z-10 mid:w-auto! mid:min-w-0 mid:[&>[role=separator]]:hidden'}
+      className={`ga-code ${modal ? 'relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface' : 'relative flex h-full min-w-70 flex-none animate-slide flex-col border-l border-line bg-surface mid:absolute mid:inset-0 mid:z-10 mid:w-auto! mid:min-w-0 mid:[&>[role=separator]]:hidden'}`}
     >
       {!modal && handle}
       <div className={`flex items-center gap-2.5 border-b border-line px-4 ${modal ? 'py-2.5' : 'py-3.5'}`}>
@@ -236,6 +241,7 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
             {t('선택한 줄 폐기 ({n})', { n: pick.size })}
           </Button>
         )}
+        <Button size="xs" title={look === 'dark' ? t('코드 화면을 밝게') : t('코드 화면을 어둡게')} onClick={flipLook}>{look === 'dark' ? '☀' : '☾'}</Button>
         <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
       </div>
       {preview?.kind === 'html' && (
