@@ -272,6 +272,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
             color=""
             glyph={<TagIcon className="text-tag" />}
             onClick={() => onJump('tag: ' + n.full)}
+            onHover={(on) => onHover(on ? 'tag: ' + n.full : null)}
             onContextMenu={(e) => onMenu(e, 'tag', n.full)}
           />
         ));

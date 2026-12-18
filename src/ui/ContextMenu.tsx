@@ -68,14 +68,16 @@ export default function ContextMenu({ x, y, items, onClose }: { x: number; y: nu
     document.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('blur', onClose);
-    // 긴 하위 메뉴 안에서 굴리는 것은 닫지 않음
+    // 긴 하위 메뉴 안에서 굴리는 것은 닫지 않음. 휠은 스크롤이 없는 곳(섬 지도의 확대)에서도 닫음
     const onScroll = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
     document.addEventListener('scroll', onScroll, true);
+    document.addEventListener('wheel', onScroll, { capture: true, passive: true });
     return () => {
       document.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('blur', onClose);
       document.removeEventListener('scroll', onScroll, true);
+      document.removeEventListener('wheel', onScroll, true);
     };
   }, [onClose]);
   return (

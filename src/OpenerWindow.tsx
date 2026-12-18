@@ -7,6 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import StartScreen from './components/StartScreen';
 import AskpassDialog from './components/AskpassDialog';
 import { loadRecent, rootOrInit, saveRecent, samePath } from './lib/repos';
+import { askOk, asking } from './lib/git';
 import { inView, loadView, useRepoAuthors } from './lib/authors';
 import { t, tx } from './i18n';
 
@@ -20,7 +21,7 @@ export default function OpenerWindow() {
   const close = () => { getCurrentWindow().close().catch(() => {}); };
 
   useEffect(() => {
-    const un = listen('opener-close', () => { if (!hold.current) close(); });
+    const un = listen('opener-close', () => { if (!hold.current && !asking()) close(); }); // 이 창의 확인 창이 떠 있으면 닫지 않음
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !hold.current) close(); };
     window.addEventListener('keydown', onKey);
     return () => { un.then((f) => f()); window.removeEventListener('keydown', onKey); };
@@ -38,8 +39,8 @@ export default function OpenerWindow() {
       return false;
     }
   };
-  const onRemoveRecent = (path: string) => {
-    if (!confirm(t('최근 저장소 목록에서 제거할까요?\n\n{path}\n\n폴더, 파일은 지우지 않습니다.', { path }))) return;
+  const onRemoveRecent = async (path: string) => {
+    if (!(await askOk(t('최근 저장소 목록에서 제거할까요?\n\n{path}\n\n폴더, 파일은 지우지 않습니다.', { path })))) return;
     const left = loadRecent().filter((p) => !samePath(p, path));
     saveRecent(left);
     setRecent(left);

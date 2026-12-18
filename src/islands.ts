@@ -11,8 +11,13 @@ export const jitter = (c: Cell) => { const v = Math.sin(c[0] * 127.1 + c[1] * 31
 export type IRef = { name: string; local: boolean; tip: string; tracked?: boolean };
 /** parent: 첫 부모, merged: merge 로 들어온 나머지 부모 */
 export type ICommit = { hash: string; parent: string | null; merged: string[]; at: number; author: string; subject: string };
-/** parent: 갈라져 나온 섬 번호(-1 = 없음), fork: 그 섬에서 갈라진 commit 의 순번. commits 는 오래된 순. seed: 이름을 바꾼 섬의 옛 seedOf (renamed) */
-export type Island = { name: string; local: boolean; parent: number; fork: number; commits: string[]; seed?: string };
+/**
+ * parent: 갈라져 나온 섬 번호(-1 = 없음), fork: 그 섬에서 갈라진 commit 의 순번. commits 는 오래된 순. seed: 이름을 바꾼 섬의 옛 seedOf (renamed).
+ * tip: branch 끝의 순번이 마지막이 아닐 때만 (claim 의 join 으로 원격 commit 이 로컬 끝 뒤에 들어옴)
+ */
+export type Island = { name: string; local: boolean; parent: number; fork: number; commits: string[]; seed?: string; tip?: number };
+/** 섬 branch 의 끝 commit (HEAD 칸, 마지막 commit) */
+export const tipOf = (x: Island) => x.commits[x.tip ?? x.commits.length - 1];
 /** 자기 commit 없이 다른 섬의 칸을 가리키기만 하는 branch */
 export type Flag = { name: string; local: boolean; island: number; index: number };
 
@@ -68,8 +73,9 @@ export function parseCommits(raw: string): Map<string, ICommit> {
  * 로컬 짝이 있는 원격 branch, 끝이 다른 branch 의 줄기 위(그 끝보다 아래)에 있는 뒤처진 branch 는 기억을 쓰지 않음 (3)대로 깃발).
  * 그다음 위 순서대로, 뿌리까지 차지한 branch 는 그 아래 주인 없는 commit 을 이어 차지하고(그 아래 섬의 branch 가 지워짐) 나머지는 끝에서부터.
  * 섬 순서는 갈라져 나온 섬이 늘 먼저 (place 가 부모 섬부터 놓음)
+ * join = 원격 branch 가 앞선 commit 을 따로 섬으로 두지 않고 로컬 짝의 섬에 넣음 (지도 설정의 "로컬과 원격 branch를 한 섬으로")
  */
-export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string[] = [], kept?: (r: IRef) => string | undefined, top?: string): { islands: Island[]; flags: Flag[] } {
+export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string[] = [], kept?: (r: IRef) => string | undefined, top?: string, join = false): { islands: Island[]; flags: Flag[] } {
   const rank = (r: IRef) => { const i = first.indexOf(r.name); return i < 0 ? first.length : i; };
   const len = (h: string | null) => { let n = 0; for (; h && commits.has(h); h = commits.get(h)!.parent) n++; return n; };
   const mine = new Map(refs.filter((r) => r.local && commits.has(r.tip)).map((r) => [r.name, r]));
@@ -97,6 +103,17 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
     if (ext.has(j)) walk(j, commits.get(chain[j][chain[j].length - 1])!.parent);
     else if (!done.has(j)) walk(j, order[j].r.tip);
   }
+  // join: 원격 commit 은 갈라진 자리 바로 다음에 넣어 로컬에만 있는 commit 이 바깥(새것 쪽)에 옴. 원격 branch 는 제 끝 칸의 깃발
+  // 로컬 짝이 깃발(자기 commit 없음)이거나 갈라진 자리가 로컬 섬 밖(rebase 한 쪽)이면 넣지 않음: 섬의 다리가 로컬 branch 가 갈라진 자리에서 나오게
+  if (join) order.forEach(({ r, twin }, j) => {
+    const l = twin ? order.findIndex((o) => o.r.local && o.r.name === r.name.replace(/^[^/]+\//, '')) : -1;
+    if (l < 0 || !chain[j].length || !chain[l].length) return;
+    const L = [...chain[l]].reverse(), R = [...chain[j]].reverse(), f = L.indexOf(commits.get(R[0])!.parent ?? '');
+    if (f < 0) return;
+    chain[l] = [...L.slice(0, f + 1), ...R, ...L.slice(f + 1)].reverse();
+    for (const h of R) owner.set(h, l);
+    chain[j] = [];
+  });
   // 섬 만들기: 위 순서 그대로 (기억 유무로 섬 순서가 바뀌면 place 의 씨앗 자리 검사가 달라져 섬이 옮김), 갈라져 나온 섬(가장 오래된 commit 의 첫 부모의 주인)만 먼저
   const below = (j: number) => { const p = commits.get(chain[j][chain[j].length - 1])!.parent; return p === null ? undefined : owner.get(p); };
   const num = new Map<number, number>(), islands: Island[] = [];
@@ -105,7 +122,8 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
     const p = below(j);
     if (p !== undefined) emit(p);
     num.set(j, islands.length);
-    islands.push({ name: order[j].r.name, local: order[j].r.local, parent: -1, fork: 0, commits: [...chain[j]].reverse() });
+    const c = [...chain[j]].reverse(), tip = c.indexOf(order[j].r.tip);
+    islands.push({ name: order[j].r.name, local: order[j].r.local, parent: -1, fork: 0, commits: c, ...(tip < c.length - 1 ? { tip } : null) });
   };
   all.forEach(emit);
   const pos = new Map<string, [number, number]>();
@@ -119,12 +137,23 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
  * claim 하되 현재 branch 가 깃발(자기 commit 없음)이면, 그 깃발이 꽂힌 섬의 뿌리까지를 현재 branch 가 먼저 차지하게 다시 (현재 branch 는 늘 섬, 그 테두리로 보임.
  * 그 섬 아래의 다른 섬은 그대로). 자기 commit 이 있으면 그대로: checkout 할 때마다 함께 쓰는 기록이 현재 branch 의 섬으로 옮겨 가며 지도가 뒤섞이지 않게
  */
-export function claimHere(refs: IRef[], commits: Map<string, ICommit>, first: string[], branch: string, kept?: (r: IRef) => string | undefined) {
+export function claimHere(refs: IRef[], commits: Map<string, ICommit>, first: string[], branch: string, kept?: (r: IRef) => string | undefined, join = false) {
   // 현재 branch 는 뒤처져 있어도 처음부터 제 뿌리 기억을 씀: 넘겨받은 아래쪽 기록에 제 commit 이 섞여 깃발이 아니게 되어도, 다시 읽을 때 다른 섬이 그 기록을 가져가지 않게
-  const got = claim(refs, commits, first, kept, branch), f = branch ? got.flags.find((x) => x.local && x.name === branch) : undefined;
+  const got = claim(refs, commits, first, kept, branch, join), f = branch ? got.flags.find((x) => x.local && x.name === branch) : undefined;
   if (!f) return got;
   const root = got.islands[f.island].commits[0];
-  return claim(refs, commits, first, (r) => (r.local && r.name === branch ? root : kept?.(r)), branch);
+  return claim(refs, commits, first, (r) => (r.local && r.name === branch ? root : kept?.(r)), branch, join);
+}
+
+/**
+ * 섬 i 의 k 번째 칸의 branch: join 으로 로컬 섬에 들어온 원격에만 있는 commit(near = 로컬 branch 에서 닿는 commit 에 없음)이면
+ * 그 원격 구간 끝의 깃발(그 칸이거나 뒤로 가장 가까운 원격 깃발), 아니면 섬의 branch. 그 commit 의 메뉴, 끌기, 카드가 로컬 branch 이름을 말하지 않게
+ */
+export function cellRef(islands: Island[], flags: Flag[], near: Set<string>, i: number, k: number): { name: string; local: boolean } {
+  const x = islands[i];
+  if (!x.local || near.has(x.commits[k])) return x;
+  const f = flags.filter((g) => g.island === i && !g.local && g.index >= k).sort((a, b) => a.index - b.index)[0];
+  return f ?? x;
 }
 
 /**
@@ -212,7 +241,7 @@ export const seedOf = (isl: { name: string; local: boolean; seed?: string }) => 
  * checkout -b 로 만든 현재 branch 가 섬을 넘겨받음)
  */
 export function renamed(islands: Island[], old: Island[]) {
-  const key = (x: Island) => x.name + x.local, tip = (x: Island) => x.commits[x.commits.length - 1];
+  const key = (x: Island) => x.name + x.local, tip = tipOf;
   const now = new Set(islands.map(key)), was = new Set(old.map(key));
   const lost = new Map(old.filter((o) => !now.has(key(o))).map((o) => [tip(o), o]));
   return new Map(islands.flatMap((x) => { const o = was.has(key(x)) ? undefined : lost.get(tip(x)); return o ? [[x, o] as const] : []; }));
@@ -651,4 +680,18 @@ export function carry(v: Box, o: Area, r: Area, a: number): Box {
   const k = Math.max(v[2] / o.w, v[3] / o.h), vw = Math.min(r.w * k, r.h * k * a), vh = vw / a;
   const cx = v[0] + v[2] / 2 + (r.l + r.w / 2 - o.l - o.w / 2) * k, cy = v[1] + v[3] / 2 + (r.t + r.h / 2 - o.t - o.h / 2) * k;
   return [cx - vw / 2, cy - vh / 2, vw, vh];
+}
+
+// 지도 설정 (IslandMap 의 Tune): gap = 섬 간격 배율(apart), join = 원격 branch 가 앞선 commit 을 로컬 섬에(claim),
+// names = branch 이름표, merges = merge 선, tile = 칸 크기 배율, line = 다리와 merge 선 굵기 배율. 수는 슬라이더 범위(LOOK_RANGE) 안
+export type Look = { gap: number; join: boolean; names: boolean; merges: boolean; tile: number; line: number };
+export const LOOK: Look = { gap: 1, join: false, names: true, merges: true, tile: 1, line: 1 };
+export const LOOK_RANGE = { gap: [1, 3], tile: [0.5, 1.15], line: [0.5, 3] } as const;
+/** 기억해 둔 설정 글자(ga.map.look): 깨졌거나 옛 형식이면 없는 값만 기본값, 범위 밖 수는 범위 안으로, 형이 다른 값은 기본값 */
+export function lookFrom(raw: string | null): Look {
+  let v: Record<string, unknown> = {};
+  try { const o = JSON.parse(raw ?? '{}'); if (o && typeof o === 'object') v = o; } catch { /* 깨진 글자 */ }
+  const num = (k: keyof typeof LOOK_RANGE) => { const x = v[k], [lo, hi] = LOOK_RANGE[k]; return typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : LOOK[k]; };
+  const on = (k: 'join' | 'names' | 'merges') => { const x = v[k]; return typeof x === 'boolean' ? x : LOOK[k]; };
+  return { gap: num('gap'), join: on('join'), names: on('names'), merges: on('merges'), tile: num('tile'), line: num('line') };
 }

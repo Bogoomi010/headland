@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import Dialog from '../ui/Dialog';
 import Badge, { type BadgeVariant } from '../ui/Badge';
 import type { RailItem } from './BranchRail';
-import { lines, type Git } from '../lib/git';
+import { askOk, lines, type Git } from '../lib/git';
 import { branchRefs, whereIs, type BranchRef, type Hit, type Where } from '../spread';
 import { t, tx } from '../i18n';
 
@@ -70,7 +70,7 @@ export default function SpreadDialog({ repo, git, commit, branch, locals, remote
   const picked = clean.filter((n) => sel.has(n));
   const submit = async () => {
     const h = commit.hash.slice(0, 10);
-    if (!confirm(`${t('commit {hash} 의 변경을 branch {n}개에 새 commit으로 옮길까요?', { hash: h, n: picked.length })}\n\n${picked.join('\n')}\n\n${t('branch마다 commit이 하나씩 생깁니다. push 는 하지 않습니다.')}\n\ngit cherry-pick ${h}`)) return;
+    if (!(await askOk(`${t('commit {hash} 의 변경을 branch {n}개에 새 commit으로 옮길까요?', { hash: h, n: picked.length })}\n\n${picked.join('\n')}\n\n${t('branch마다 commit이 하나씩 생깁니다. push 는 하지 않습니다.')}\n\ngit cherry-pick ${h}`))) return;
     setBusy(true);
     let res: (Port & { err?: string | null })[];
     try { res = await invoke('port_commit', { repo, hash: commit.hash, branches: picked, apply: true }); }

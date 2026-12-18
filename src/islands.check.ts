@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, type Cell, type Island } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, lookFrom, LOOK, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -27,6 +27,57 @@ assert.deepEqual(flags, [
   { name: 'origin/feat', local: false, island: 2, index: 1 },
   { name: 'idle', local: true, island: 0, index: 2 },
 ]);
+// join: 갈라진 main(l1)과 origin/main(c6). 원격 commit 은 갈라진 자리 다음에, 로컬에만 있는 l1 이 바깥. origin/main 은 c6 칸의 깃발. 끄면 지금처럼 두 섬
+{
+  const div = parseCommits(log + '\n' + ['l1', 'c5', 50, 'kim', 'subject l1'].join('\x1f')), rs = parseRefs('refs/heads/main\tl1\nrefs/remotes/origin/main\tc6');
+  const j = claim(rs, div, [], undefined, undefined, true);
+  assert.deepEqual(j.islands.map((x) => [x.name, x.commits]), [['main', ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'l1']]]);
+  assert.deepEqual(j.flags.map((f) => [f.name, f.island, f.index]), [['origin/main', 0, 5]]);
+  assert.deepEqual(claim(rs, div).islands.map((x) => x.name), ['main', 'origin/main']);
+}
+// join 의 경우들 (main m1-m2-m3). ^n = 로컬 branch 끝의 순번이 섬의 마지막이 아닐 때 (HEAD, 마지막 commit 은 그 칸)
+{
+  const G = (...more: string[][]) => parseCommits([['m1', ''], ['m2', 'm1'], ['m3', 'm2'], ...more].map(([h, p], i) => [h, p, i, 'kim', h].join('\x1f')).join('\n'));
+  const R = (...l: string[]) => parseRefs(['refs/heads/main\tm3', 'refs/remotes/origin/main\tm3', ...l].join('\n'));
+  const see = (got: ReturnType<typeof claim>) => [...got.islands.map((x) => `${x.name}:${x.commits.join('')}<${x.parent}.${x.fork}${x.tip === undefined ? '' : '^' + x.tip}`), ...got.flags.map((f) => `${f.name}@${f.island}.${f.index}`)];
+  const run = (h: Map<string, ICommit>, join: boolean, ...l: string[]) => see(claim(R(...l), h, ['main', 'origin/main'], undefined, undefined, join));
+  // J1 원격만 앞섬: 원격 commit 이 로컬 끝 다음(바깥), origin/x 는 그 끝 칸의 깃발, 로컬 끝은 a2(^1). 끄면 따로 섬
+  const j1 = G(['a1', 'm2'], ['a2', 'a1'], ['b1', 'a2'], ['b2', 'b1']), j1r = ['refs/heads/x\ta2', 'refs/remotes/origin/x\tb2'];
+  assert.deepEqual(run(j1, true, ...j1r), ['main:m1m2m3<-1.0', 'x:a1a2b1b2<0.1^1', 'origin/main@0.2', 'origin/x@1.3']);
+  assert.deepEqual(run(j1, false, ...j1r), ['main:m1m2m3<-1.0', 'x:a1a2<0.1', 'origin/x:b1b2<1.1', 'origin/main@0.2']);
+  // J2 로컬만 앞섬: 켜도 같음
+  const j2 = G(['a1', 'm2'], ['a2', 'a1'], ['a3', 'a2']), j2r = ['refs/heads/x\ta3', 'refs/remotes/origin/x\ta2'];
+  assert.deepEqual(run(j2, true, ...j2r), run(j2, false, ...j2r));
+  // J3 갈라짐: 원격 commit 이 갈라진 a1 다음, 로컬에만 있는 l1 이 가장 바깥 (로컬 끝 = 마지막이라 ^ 없음)
+  const j3 = G(['a1', 'm2'], ['l1', 'a1'], ['b1', 'a1']);
+  assert.deepEqual(run(j3, true, 'refs/heads/x\tl1', 'refs/remotes/origin/x\tb1'), ['main:m1m2m3<-1.0', 'x:a1b1l1<0.1', 'origin/main@0.2', 'origin/x@1.1']);
+  // J4 로컬 짝이 없는 원격 branch: 그대로 섬
+  assert.deepEqual(run(j1, true, 'refs/remotes/origin/y\tb2'), run(j1, false, 'refs/remotes/origin/y\tb2'));
+  // J5 로컬 x 가 본섬 위의 깃발(자기 commit 없음)이고 원격이 앞섬: 넣을 섬이 없어 원격 섬 그대로
+  const j5 = G(['b1', 'm2'], ['b2', 'b1']), j5r = ['refs/heads/x\tm2', 'refs/remotes/origin/x\tb2'];
+  assert.deepEqual(run(j5, true, ...j5r), ['main:m1m2m3<-1.0', 'origin/x:b1b2<0.1', 'origin/main@0.2', 'x@0.1']);
+  assert.deepEqual(run(j5, true, ...j5r), run(j5, false, ...j5r));
+  // J7 원격 둘이 서로 다른 commit 으로 앞섬: 둘 다 a1 다음에 구간째 (나중 것이 안쪽), 깃발은 각자 끝 칸. upstream 이 origin 위에 이어지면 그 뒤에
+  const j7 = G(['a1', 'm2'], ['o1', 'a1'], ['o2', 'o1'], ['u1', 'a1']);
+  assert.deepEqual(run(j7, true, 'refs/heads/x\ta1', 'refs/remotes/origin/x\to2', 'refs/remotes/upstream/x\tu1'), ['main:m1m2m3<-1.0', 'x:a1u1o1o2<0.1^0', 'origin/main@0.2', 'origin/x@1.3', 'upstream/x@1.1']);
+  const j7b = G(['a1', 'm2'], ['o1', 'a1'], ['o2', 'o1'], ['u1', 'o2']);
+  assert.deepEqual(run(j7b, true, 'refs/heads/x\ta1', 'refs/remotes/origin/x\to2', 'refs/remotes/upstream/x\tu1'), ['main:m1m2m3<-1.0', 'x:a1o1o2u1<0.1^0', 'origin/main@0.2', 'origin/x@1.2', 'upstream/x@1.3']);
+  // J8 원격이 갈라진 자리가 로컬 섬 밖 (로컬 x 를 m3 위로 rebase, origin/x 는 옛 m2 위): 넣으면 섬의 다리가 원격 쪽 m2 에서 나와
+  // 로컬 x 가 m2 에서 갈라진 것처럼 보이므로 넣지 않음 (끈 것과 같음)
+  const j8 = G(['a1', 'm2'], ['a2', 'a1'], ['r1', 'm3'], ['r2', 'r1']), j8r = ['refs/heads/x\tr2', 'refs/remotes/origin/x\ta2'];
+  assert.deepEqual(run(j8, true, ...j8r), ['main:m1m2m3<-1.0', 'x:r1r2<0.2', 'origin/x:a1a2<0.1', 'origin/main@0.2']);
+  assert.deepEqual(run(j8, true, ...j8r), run(j8, false, ...j8r));
+  // J9 본섬(main)이 대상: main 의 섬에 원격 commit 이 붙고(^2), 거기서 갈라진 섬의 자리(fork)는 그대로
+  const j9 = G(['n1', 'm3'], ['n2', 'n1'], ['f1', 'm2']), j9r = parseRefs('refs/heads/main\tm3\nrefs/remotes/origin/main\tn2\nrefs/heads/f\tf1');
+  assert.deepEqual(see(claim(j9r, j9, ['main', 'origin/main'], undefined, undefined, true)), ['main:m1m2m3n1n2<-1.0^2', 'f:f1<0.1', 'origin/main@0.4']);
+  // 칸의 branch: 로컬 섬에 들어온 원격에만 있는 commit 은 그 구간 끝의 원격 깃발, 나머지는 섬. 로컬 끝은 tipOf
+  const got = claim(R('refs/heads/x\ta1', 'refs/remotes/origin/x\to2', 'refs/remotes/upstream/x\tu1'), j7, ['main', 'origin/main'], undefined, undefined, true);
+  const near = reached(R('refs/heads/x\ta1'), j7, true)!, x = got.islands[1];
+  assert.deepEqual(x.commits.map((_, k) => cellRef(got.islands, got.flags, near, 1, k).name), ['x', 'upstream/x', 'origin/x', 'origin/x']);
+  assert.equal(cellRef(got.islands, got.flags, near, 0, 2).name, 'main');
+  assert.equal(tipOf(x), 'a1');
+  assert.equal(tipOf(got.islands[0]), 'm3');
+}
 // 로컬 짝이 없는 원격 branch 는 줄기 길이대로 차지
 assert.equal(claim(parseRefs('refs/heads/idle\tc3\nrefs/remotes/origin/main\tc6'), commits).islands[0].name, 'origin/main');
 // 길이가 같으면 로컬 branch 가 섬을 가짐
@@ -377,4 +428,12 @@ assert.equal(heirs(['a2'], new Map([['a', cm('a', 'A')], ['a2', cm('a2', 'A')]])
   for (let q = -6; q <= 6; q++) for (let r = -6; r <= 6; r++) if (Math.abs(q + r) <= 6 && jitter([q, r]) > 0.35) blob.push([q, r]);
   assert.equal(cross(blob).reduce((a, b) => a + b, 0), blob.length * 12);
 }
+// 지도 설정 읽기: 깨진 글자, 옛 형식(join 없음), 범위 밖 수, 다른 형은 기본값이나 범위 안으로
+assert.deepEqual(lookFrom(null), LOOK);
+assert.deepEqual(lookFrom('{gap'), LOOK);
+assert.deepEqual(lookFrom('"x"'), LOOK);
+assert.deepEqual(lookFrom('null'), LOOK);
+assert.deepEqual(lookFrom('{"gap":2,"names":false}'), { ...LOOK, gap: 2, names: false });
+assert.deepEqual(lookFrom('{"gap":99,"tile":0,"line":-1}'), { ...LOOK, gap: 3, tile: 0.5, line: 0.5 });
+assert.deepEqual(lookFrom('{"gap":"2","join":1,"merges":null,"tile":1e999}'), LOOK);
 console.log('islands ok');

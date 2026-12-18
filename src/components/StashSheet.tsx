@@ -1,6 +1,6 @@
 // 스태시 시트: 새 스태시 저장, 목록, 선택한 스태시의 파일/변경 내용, 적용, 꺼내기, 삭제
 import { useEffect, useRef, useState } from 'react';
-import { lines, relTime, type Git, type Report } from '../lib/git';
+import { askOk, lines, relTime, type Git, type Report } from '../lib/git';
 import { parseNumstat, type Stat } from '../lib/changes';
 import { parseStashSubject, type Stash } from '../lib/stash';
 import Badge from '../ui/Badge';
@@ -92,7 +92,7 @@ export default function StashSheet({ stashes, changeN, blocked, git, report, onR
   }, [file, onClose]);
 
   const run = async (args: string[], ask: string, clearSel = false): Promise<boolean> => {
-    if (busy || !confirm(ask)) return false;
+    if (busy || !(await askOk(ask))) return false;
     setBusy(true);
     // stash 는 번호(stash@{n})로 가리키는데, 목록을 그린 뒤 번호가 밀렸을 수 있음 (터미널이나 다른 worktree 에서 넣고 뺌): 같은 stash 인지 먼저 확인
     const target = args[1] === 'apply' || args[1] === 'drop' ? stashes.find((s) => s.ref === args[2]) : undefined;

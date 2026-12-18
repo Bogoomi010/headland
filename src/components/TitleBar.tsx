@@ -11,7 +11,7 @@ import { applyTheme, getTheme, type Theme } from '../lib/theme';
 import { centerView, isSimple, setCenterView, setSimple, subscribeUi } from '../lib/uiMode';
 import { getDim, hasBackground, setBackground, setDim } from '../lib/background';
 import { diffMaxOn, setDiffMax } from './DiffPanel';
-import { open as pickFile } from '@tauri-apps/plugin-dialog';
+import { message, open as pickFile } from '@tauri-apps/plugin-dialog';
 import { LANGS, getLang, setLang, t, tx } from '../i18n';
 
 const svg = { width: 10, height: 10, viewBox: '0 0 10 10', fill: 'none', stroke: 'currentColor', strokeWidth: 1 } as const;
@@ -85,7 +85,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
   const installUpdate = async () => {
     if (!ready || installing) return;
     setInstalling(true);
-    try { await ready.install(); await relaunch(); } catch (e) { setInstalling(false); alert(t('업데이트 실패: {e}', { e: String(e) })); }
+    try { await ready.install(); await relaunch(); } catch (e) { setInstalling(false); message(t('업데이트 실패: {e}', { e: String(e) }), { kind: 'error', okLabel: t('확인') }).catch(() => {}); }
   };
 
   const call = (f: (w: Win) => Promise<unknown>) => () => { try { const w = win(); if (w) f(w).catch(() => {}); } catch { /* 무시 */ } };

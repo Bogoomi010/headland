@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Exec, Done } from './BranchDialog';
 import type { Entry } from '../lib/changes';
 import { open } from '@tauri-apps/plugin-dialog';
-import { lines, lsGet, lsSet, tryGit } from '../lib/git';
+import { askOk, lines, lsGet, lsSet, tryGit } from '../lib/git';
 import { parentDir, repoName } from '../lib/repos';
 import { branchNameError } from '../push';
 import Dialog, { Choice, fieldCls } from '../ui/Dialog';
@@ -186,7 +186,7 @@ export function DiscardDialog({ entries, onDiscard, onClose }: { entries: Entry[
     const pick = entries.filter((e) => sel.has(e.file));
     if (!pick.length) return;
     const gone = pick.filter(isNew).length;
-    if (!confirm(`${t('변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.', { n: pick.length })}\n\n${gone ? `${t('새 파일 {n}개는 삭제됩니다.', { n: gone })}\n` : ''}${pick.slice(0, 12).map((e) => e.file).join('\n')}${pick.length > 12 ? '\n…' : ''}`)) return;
+    if (!(await askOk(`${t('변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.', { n: pick.length })}\n\n${gone ? `${t('새 파일 {n}개는 삭제됩니다.', { n: gone })}\n` : ''}${pick.slice(0, 12).map((e) => e.file).join('\n')}${pick.length > 12 ? '\n…' : ''}`))) return;
     setBusy(true);
     const ok = await onDiscard(pick);
     setBusy(false);
@@ -255,7 +255,7 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
                 {e === undefined ? (
                   <>
                     <Button size="xs" onClick={() => setEdit({ ...edit, [r.name]: r.url })}>{t('주소 변경')}</Button>
-                    <Button size="xs" className="!text-danger" onClick={() => { if (confirm(`${t("원격 '{name}' 을(를) 목록에서 제거할까요?", { name: r.name })}\n\n${r.url}\n\n${t('서버의 저장소는 지워지지 않습니다. 이 원격의 원격 추적 branch는 로컬에서 사라집니다.')}`)) run(['remote', 'remove', r.name], t('원격 {name} 제거', { name: r.name })); }}>{t('제거')}</Button>
+                    <Button size="xs" className="!text-danger" onClick={async () => { if (await askOk(`${t("원격 '{name}' 을(를) 목록에서 제거할까요?", { name: r.name })}\n\n${r.url}\n\n${t('서버의 저장소는 지워지지 않습니다. 이 원격의 원격 추적 branch는 로컬에서 사라집니다.')}`)) run(['remote', 'remove', r.name], t('원격 {name} 제거', { name: r.name })); }}>{t('제거')}</Button>
                   </>
                 ) : (
                   <>

@@ -6,6 +6,8 @@
 #   top x y                      그 점에서 맨 앞에 있는 창
 #   drag x1 y1 x2 y2 [머무는 초] 왼쪽 버튼으로 끌어서, 놓기 전(held)과 놓은 뒤(dropped)의 상태를 돌려줌
 #   sys <hwnd> min|restore|close 최소화, 되돌리기, 닫기
+#   dlg                          떠 있는 확인 창(OS 대화 상자, 클래스 #32770): 자리, 제목, 주인 창과 그 창이 막혔는지(enabled), 맨 앞 창
+#   click x y                    왼쪽 버튼으로 한 번 누름 (확인 창의 단추나 ✕ 를 실제 마우스로)
 import ctypes, json, subprocess, sys, time
 from ctypes import wintypes as W
 
@@ -90,6 +92,16 @@ elif cmd == 'drag':
     out = {'held': state()}
     u.mouse_event(0x0004, 0, 0, 0, 0); time.sleep(0.9)
     out['dropped'] = state()
+elif cmd == 'dlg':
+    u.GetWindow.argtypes = [W.HWND, W.UINT]; u.GetWindow.restype = W.HWND; u.IsWindowEnabled.argtypes = [W.HWND]
+    def info(h): return {'hwnd': h, 'class': cls(h), 'title': title(h), 'enabled': bool(u.IsWindowEnabled(h))} if h else None
+    ds = [h for h in tops() if cls(h) == '#32770' and u.IsWindowVisible(h)]
+    out = {'dialogs': [{**info(h), 'rect': rect(h), 'owner': info(u.GetWindow(h, 4))} for h in ds], 'foreground': info(u.GetForegroundWindow()),
+           'bonsai': [info(h) for h in tops() if cls(h) == 'Tauri Window' and u.IsWindowVisible(h)]}
+elif cmd == 'click':
+    u.SetCursorPos(int(a[0]), int(a[1])); time.sleep(0.15)
+    u.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.08); u.mouse_event(0x0004, 0, 0, 0, 0); time.sleep(0.5)
+    out = {'ok': True}
 elif cmd == 'sys':
     h = int(a[0])
     if a[1] == 'close': u.PostMessageW(h, 0x0010, 0, 0)

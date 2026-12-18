@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { Exec, Done } from './BranchDialog';
 import { extName, ignoreEsc } from '../lib/changes';
-import { lines, tryGit } from '../lib/git';
+import { askOk, lines, tryGit } from '../lib/git';
 import Dialog, { fieldCls } from '../ui/Dialog';
 import Button from '../ui/Button';
 import Segmented from '../ui/Segmented';
@@ -83,8 +83,8 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
   useEffect(() => { load(ROOT); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 열 때 한 번
 
   const dirty = base !== null && text !== base;
-  const keep = () => !dirty || confirm(t('저장하지 않은 변경을 버릴까요?'));
-  const close = () => { if (keep()) onClose(); };
+  const keep = async () => !dirty || await askOk(t('저장하지 않은 변경을 버릴까요?'));
+  const close = async () => { if (await keep()) onClose(); };
   const save = async () => {
     try {
       await invoke('write_gitignore', { repo, rel, base, text });
@@ -150,7 +150,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
 
   const untrack = async (fs: string[]) => {
     const list = fs.slice(0, 12).join('\n') + (fs.length > 12 ? '\n' + t('… 외 {n}개', { n: fs.length - 12 }) : '');
-    if (!confirm(t('파일 {n}개의 추적을 중지할까요?\n파일은 그대로 남고 저장소에서만 빠집니다. commit하면 다른 사람에게는 삭제로 보입니다.\n\n{list}', { n: fs.length, list }))) return;
+    if (!(await askOk(t('파일 {n}개의 추적을 중지할까요?\n파일은 그대로 남고 저장소에서만 빠집니다. commit하면 다른 사람에게는 삭제로 보입니다.\n\n{list}', { n: fs.length, list })))) return;
     // 한 번에 200개씩: 경로가 많으면 명령줄 길이를 넘음
     for (let i = 0; i < fs.length; i += 200) if (!(await exec(['rm', '--cached', '--', ...fs.slice(i, i + 200)], t('{n}개 추적 중지', { n: Math.min(200, fs.length - i) })))) break;
     await loadReport();
@@ -180,7 +180,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
     <Dialog title={t('무시 목록')} width={680} onClose={close} onSubmit={off ? undefined : save} submitLabel={t('저장')}
       extra={<span className={`text-small ${dirty ? 'text-warn' : 'text-gray'}`}>{dirty ? t('저장 안 한 변경 있음') : saved ? t('저장됨') : ''}</span>}>
       <div className="flex items-center gap-2">
-        <select aria-label={t('무시 파일')} value={rel} onChange={(e) => { if (keep()) { setSaved(false); load(e.target.value); } }} className={`${fieldCls} min-w-0 flex-1 font-mono`}>
+        <select aria-label={t('무시 파일')} value={rel} onChange={async (e) => { const v = e.target.value; if (await keep()) { setSaved(false); load(v); } }} className={`${fieldCls} min-w-0 flex-1 font-mono`}>
           {files.map((f) => <option key={f} value={f}>{f === ROOT ? t('.gitignore (저장소 맨 위)') : f}</option>)}
           <option value={MINE}>{t('나만 무시 (.git/info/exclude)')}</option>
         </select>

@@ -7,6 +7,7 @@ import Avatar from '../ui/Avatar';
 import { fieldCls } from '../ui/Dialog';
 import { FolderIcon } from '../ui/icons';
 import { loadAuthors, sameAuthor as same, saveAuthors, uniqAuthors as uniq, type Author, type RepoAuthors } from '../lib/authors';
+import { askOk } from '../lib/git';
 import { t, tx } from '../i18n';
 
 type Props = {
@@ -80,7 +81,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
   // 삭제: 이 작성자를 쓰는 저장소가 있으면 물어본 뒤, 그 저장소들의 저장소 값을 지워 전역 설정을 따르게 함
   const remove = async (a: Author) => {
     const n = known.filter((k) => same(k, a)).length;
-    if (n > 0 && !confirm(t("'{name}' 작성자를 삭제할까요?\n\n이 작성자를 쓰는 저장소 {n}개는 전역 설정의 작성자를 따르게 됩니다.", { name: a.name, n }))) return;
+    if (n > 0 && !(await askOk(t("'{name}' 작성자를 삭제할까요?\n\n이 작성자를 쓰는 저장소 {n}개는 전역 설정의 작성자를 따르게 됩니다.", { name: a.name, n })))) return;
     try {
       if (n > 0) await invoke('edit_author', { repos, oldName: a.name, oldEmail: a.email, name: '', email: '' });
       save(list.filter((x) => !same(x, a)));

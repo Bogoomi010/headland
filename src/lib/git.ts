@@ -1,5 +1,6 @@
 // git 호출 래퍼와 작은 유틸 (React 의존 없음)
 import { invoke } from '@tauri-apps/api/core';
+import { confirm as confirmDialog } from '@tauri-apps/plugin-dialog';
 import { t } from '../i18n';
 
 export type Report = (msg: string, err?: boolean) => void;
@@ -21,6 +22,24 @@ export async function tryGit(repo: string, args: string[]): Promise<{ ok: true; 
     return { ok: true, out: await invoke<string>('git', { repo, args }) };
   } catch (e) {
     return { ok: false, err: String(e).trim() };
+  }
+}
+
+// 확인 창: 확인을 눌렀을 때만 true (취소, ✕, Esc, 창을 띄우지 못함은 false). window.confirm 을 직접 부르지 않음:
+// Tauri 에서는 dialog 플러그인이 그것을 Promise 를 돌려주는 함수로 바꿔 끼워 늘 참으로 읽힘 (브라우저 미리보기에서만 원래 것)
+// 한 번에 하나만 띄우고, 떠 있는 동안 부른 것은 묻지 않고 false. 떠 있는 동안 asking() 이 참: 저장소를 바꾸는 입구들이 보고 받지 않음
+let askingNow = false;
+export const asking = () => askingNow;
+export async function askOk(message: string): Promise<boolean> {
+  if (askingNow) return false;
+  askingNow = true;
+  try {
+    if (!('__TAURI_INTERNALS__' in window)) return window.confirm(message);
+    return await confirmDialog(message, { okLabel: t('확인'), cancelLabel: t('취소') });
+  } catch {
+    return false;
+  } finally {
+    askingNow = false;
   }
 }
 
