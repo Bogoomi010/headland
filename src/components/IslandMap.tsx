@@ -11,7 +11,7 @@
 // 움직임: 카메라(useZoom)는 모두 짧게 미끄러지고, 지도 전체를 다시 그리지 않아도 되는 것(hover 카드, 고리, 띠)은 자기 상태만 바꿈 (useApi)
 // 그리는 비용: 확대, 옮기기 중에는 다시 그리지 않고 그린 svg 를 transform 으로 합성만 함 (useZoom). 다시 그릴 때도 섬 둘레의 굵은 선은 칸마다가 아니라 섬 윤곽 하나로 (outline)
 // 글자, 선 굵기, 표시 점은 지도 크기, 확대와 상관없이 화면 px 로 그림 (useZoom 의 px. 움직이는 동안은 함께 커졌다가 멈추면 돌아옴)
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { fmtDate, laneVar, lines, lsGet, lsSet, type Git } from '../lib/git';
 import PathLabel from '../ui/PathLabel';
@@ -24,6 +24,7 @@ import {
   apart, carry, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, tileRange, SKIES, FPS, SEA_LAYERS, cellKey, pieces, qAt, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
+import { awake as awakeNow, subscribeUi } from '../lib/uiMode';
 import Badge from '../ui/Badge';
 import { Boats, Lighthouse, SEA_K, SEA_LOOP, SeaBack, SeaClouds, SeaDefs, Splashes, Trips, decor, fog, gloss, sand, shore, useSeaClock, useSeaMirror, type Splash } from './IslandSea';
 
@@ -1031,13 +1032,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const tick = useRef(() => {});
   useEffect(() => () => cancelAnimationFrame(edge.current.raf), []);
   const [drop, setDrop] = useState<{ i: number; x: number; y: number; ox: number; oy: number; s: number; ok: boolean } | null>(null); // 놓은 섬 사본의 마지막 움직임
-  // 창이 가려지면(최소화, 다른 화면) 현재 테두리와 바다 움직임이 멈춤 (보이지 않는 동안 화면을 계속 다시 칠하지 않게). 포커스를 잃어도 창이 보이면 계속 돎
-  const [awake, setAwake] = useState(() => !document.hidden);
-  useEffect(() => {
-    const f = () => setAwake(!document.hidden);
-    document.addEventListener('visibilitychange', f);
-    return () => document.removeEventListener('visibilitychange', f);
-  }, []);
+  // 창이 숨으면(최소화) 현재 테두리와 바다 움직임이 멈춤 (보이지 않는 동안 화면을 계속 다시 칠하지 않게). 포커스를 잃어도 창이 보이면 계속 돎 (설정 "포커스가 없으면 움직임 멈춤" 을 켜면 멈춤)
+  const awake = useSyncExternalStore(subscribeUi, awakeNow);
   const [look, setLook] = useState(lookOf); // 지도 설정 (Tune)
   const seaFx = useRef<{ gen: number; list: Splash[]; late: Map<string, number> }>({ gen: -1, list: [], late: new Map() }); // 카툰 바다의 한 번짜리 장면 (자료를 읽은 회차마다)
   const tune = useCallback((v: Partial<Look>) => setLook((o) => { const n = { ...o, ...v }; lsSet('ga.map.look', lookText(n)); return n; }), []);

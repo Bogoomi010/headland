@@ -47,6 +47,8 @@
   50% { transform: scale(1.35); box-shadow: 0 0 6px 2px color-mix(in srgb, var(--c) 45%, transparent); }
 }
 .fx-dot-breathe { animation: fx-breathe 2.4s ease-in-out infinite; }
+/* 창이 숨거나 설정 "포커스가 없으면 움직임 멈춤" 으로 쉬는 동안 (uiMode 의 still-motion) */
+.still-motion :is(.fx-head-ring, .fx-dot-breathe) { animation-play-state: paused; }
 
 /* 브랜치 전환 순간 1: 상단 알약의 이름이 위로 밀려 올라오고(새), 위로 빠져나감(옛) */
 @keyframes fx-slide-in {

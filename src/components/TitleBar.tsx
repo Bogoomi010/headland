@@ -8,7 +8,7 @@ import { ChevronIcon, DownloadIcon, ImageIcon, PinIcon, ResetIcon } from '../ui/
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
-import { centerView, isSimple, setCenterView, setSimple, subscribeUi } from '../lib/uiMode';
+import { centerView, isSimple, restOn, setCenterView, setRest, setSimple, subscribeUi } from '../lib/uiMode';
 import { getDim, hasBackground, setBackground, setDim } from '../lib/background';
 import { diffMaxOn, setDiffMax } from './DiffPanel';
 import { message, open as pickFile } from '@tauri-apps/plugin-dialog';
@@ -99,6 +99,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
   const [langOpen, setLangOpen] = useState(false);
   const simple = useSyncExternalStore(subscribeUi, isSimple);
   const center = useSyncExternalStore(subscribeUi, centerView);
+  const rest = useSyncExternalStore(subscribeUi, restOn);
   const [diffMax, setDiffMaxV] = useState(diffMaxOn);
   // 배경: 이미지 파일(PNG, JPEG, GIF, WebP)을 골라 저장하거나('' 이면 없앰), 실패하면 메뉴 안에 이유를 보여 줌
   const [bg, setBg] = useState(hasBackground);
@@ -190,6 +191,13 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
                 <div className="text-small text-gray">{t('코드 보기를 열면 창을 최대화하고, 닫으면 원래 크기로')}</div>
               </div>
               <Switch label={t('코드 보기 전체 창')} checked={diffMax} onChange={(v) => { setDiffMax(v); setDiffMaxV(v); }} />
+            </div>
+            <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
+              <div>
+                <div className="text-body font-medium">{t('포커스가 없으면 움직임 멈춤')}</div>
+                <div className="text-small text-gray">{t('다른 창을 쓰는 동안 움직이는 표시를 세워 CPU 를 덜 씀')}</div>
+              </div>
+              <Switch label={t('포커스가 없으면 움직임 멈춤')} checked={rest} onChange={setRest} />
             </div>
             <div className="mt-3.5 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-3">

@@ -1379,6 +1379,26 @@ pub fn run() {
             }
             Ok(())
         })
+        // 최소화하면 webview 에 숨었다고 알림 (document.hidden 이 되어 그리기, 애니메이션, rAF 가 쉼). wry 는 최소화의 WM_SIZE 를 건너뛰어 스스로 알리지 않음.
+        // 최소화한 동안은 메모리 목표도 낮춤 (MemoryUsageTargetLevel Low: 캐시를 비우고 일부를 디스크로). 숨은 창(미리 보기)은 건드리지 않음
+        .on_window_event(|w, e| {
+            #[cfg(windows)]
+            if let tauri::WindowEvent::Resized(_) = e {
+                use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL};
+                use windows::core::Interface;
+                if !w.is_visible().unwrap_or(false) { return; }
+                let shown = !w.is_minimized().unwrap_or(false);
+                if let Some(v) = w.app_handle().get_webview_window(w.label()) {
+                    let _ = v.with_webview(move |p| unsafe {
+                        let c = p.controller();
+                        let _ = c.SetIsVisible(shown);
+                        if let Ok(wv) = c.CoreWebView2().and_then(|wv| wv.cast::<ICoreWebView2_19>()) {
+                            let _ = wv.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL(if shown { 0 } else { 1 }));
+                        }
+                    });
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, net_cancel, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll, spread::same_change, spread::branch_gap, spread::port_commit])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
