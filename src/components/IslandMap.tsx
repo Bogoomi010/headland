@@ -1375,7 +1375,13 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     if (skip.current) { skip.current = false; return; }
     const p = at(e), l = labelAt(e);
     window.clearTimeout(clearT.current);
-    if (p) { setSel(islands[p[0]].name); setPick(islands[p[0]].commits[p[1]]); show(islands[p[0]].commits[p[1]], false); }
+    // 칸: 고르지 않은 섬이면 섬만 고르고, 고른 섬이면 그 commit. double click 의 둘째 click(detail 2)은 commit 을 고르지 않음
+    if (p) {
+      const h = islands[p[0]].commits[p[1]];
+      if (sel === islands[p[0]].name && e.detail === 1) setPick(h);
+      else if (sel !== islands[p[0]].name) { setSel(islands[p[0]].name); setPick(null); }
+      show(h, false);
+    }
     else if (l >= 0) { const b = shape.land[l]; setSel(islands[l].name); setPick(null); zoom.reveal(b.l, b.top, b.r, b.bot, S * 2, false); }
     else if (e.detail === 1) clearT.current = window.setTimeout(() => { setSel(null); setPick(null); }, 250);
   };
