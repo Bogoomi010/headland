@@ -21,7 +21,7 @@ import { useDragWidth } from '../ui/useDragWidth';
 import { ChevronIcon, SettingsIcon } from '../ui/icons';
 import {
   LOG_ARGS, REF_ARGS, TAG_ARGS, parseTags, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, keptSeeds, ringsOf, seedOf, seasOf, stickEnd, tileIndex, twins,
-  apart, carry, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, tileRange, SKIES, FPS, SEA_LAYERS, cellKey, pieces, portAt, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
+  apart, carry, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, tileRange, SKIES, FPS, SEA_LAYERS, cellKey, hullSpans, laySeaNames, pieces, portAt, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
 import { awake as awakeNow, subscribeUi } from '../lib/uiMode';
@@ -143,9 +143,8 @@ const line = (a: number[], b: number[]) => `M${a[0].toFixed(1)} ${a[1].toFixed(1
 const bend = (a: number[], b: number[]) => [(a[0] + b[0]) / 2 - (b[1] - a[1]) * 0.16, (a[1] + b[1]) / 2 + (b[0] - a[0]) * 0.16];
 const quad = (q: number[]) => `M${q[0].toFixed(1)} ${q[1].toFixed(1)}Q${q[2].toFixed(1)} ${q[3].toFixed(1)} ${q[4].toFixed(1)} ${q[5].toFixed(1)}`;
 const arc = (a: number[], b: number[]) => quad([...a, ...bend(a, b), ...b]);
-// 배의 data-sea: 바다 구간(seaSpans)의 길이 비율을 바닷가에서 r(배 길이의 반, 돛단배 SAIL, 화물선 SHIP)씩 안으로 줄인 것 (배 그림이 섬 칸에 걸치지 않게). 움직임 시계가 이 구간 밖에서는 배를 감춤
+// 배 몸통 반지름: 돛단배 SAIL, 화물선 SHIP (hullSpans 의 r)
 const SAIL = S, SHIP = S * 2.6;
-const boatSea = (sea: number[][], L: number, r: number) => sea.map((s) => [s[2] + r / L, s[3] - r / L]).filter(([a, b]) => b > a).flat().map((k) => k.toFixed(4)).join(' ');
 // 다리는 칸 12개 반지름 안팎의 조각으로 나눠 그림: 긴 점선 하나는 그 사각 범위에 걸친 화면 조각마다 처음부터 끝까지 다시 점을 찍어 그리므로 (확대, 옮긴 뒤 다시 그릴 때 가장 큰 비용)
 // ponytail: 조각 길이는 지도 좌표 고정. 아주 크게 확대하면 조각이 화면에서 길어지고, 아주 멀리서 보면 조각 수만큼 요소가 늚. 문제가 되면 확대 단계별 길이로
 const BRIDGE = S * 12;
@@ -204,11 +203,16 @@ function shapes({ islands, cells, commits, where }: Data) {
     r.of.push(i);
     by.set(key, r);
   }));
-  const seas = [...by.values()].map((r) => {
-    const top = Math.min(...r.of.map((i) => land[i].top)), cx = (Math.min(...r.of.map((i) => land[i].l)) + Math.max(...r.of.map((i) => land[i].r))) / 2;
-    const fs = S * (r.big ? SEA_NAME[0] : SEA_NAME[1]), ls = fs * (r.big ? 0.33 : 0.2), y = top - S * (r.big ? 5.2 : 1.7);
-    return { ...r, cx, y, fs, ls, w: r.name.length * (fs * 0.62 + ls) };
+  // 해역 이름 자리 (laySeaNames): 해역 섬들 위 가운데, 아래 가운데, 위 왼쪽, 위 오른쪽, 아래 왼쪽, 아래 오른쪽 중 섬 칸과 다른 해역 이름에 안 겹치는 첫 자리. 큰 해역부터
+  const all = [...by.values()].map((r) => {
+    const top = Math.min(...r.of.map((i) => land[i].top)), bot = Math.max(...r.of.map((i) => land[i].bot)), cx = (Math.min(...r.of.map((i) => land[i].l)) + Math.max(...r.of.map((i) => land[i].r))) / 2;
+    const fs = S * (r.big ? SEA_NAME[0] : SEA_NAME[1]), ls = fs * (r.big ? 0.33 : 0.2), w = r.name.length * (fs * 0.62 + ls), gap = S * (r.big ? 5.2 : 1.7);
+    const at = [[cx, top - gap], [cx, bot + gap + fs * 0.75], [cx - w * 0.6, top - gap], [cx + w * 0.6, top - gap], [cx - w * 0.6, bot + gap + fs * 0.75], [cx + w * 0.6, bot + gap + fs * 0.75]];
+    return { ...r, fs, ls, w, at, cands: at.map(([x, y]) => ({ x: x - w / 2, y: y - fs * 0.8, w, h: fs })) };
   });
+  const order = all.map((_, j) => j).sort((a, b) => +all[b].big - +all[a].big);
+  const pick = laySeaNames(order.map((j) => all[j].cands), pts, S), chosen = new Map(order.map((j, n) => [j, pick[n]]));
+  const seas = all.map(({ at, cands, ...r }, j) => { const [cx, y] = at[chosen.get(j)!]; return { ...r, cx, y }; });
   const names = seas.flatMap((r) => Array.from({ length: Math.ceil(r.w / S) + 1 }, (_, k) => ({ x: r.cx - r.w / 2 + k * S, y: r.y - r.fs * 0.35, i: -1 })));
   const at = (h: string) => { const [i, k] = where.get(h)!; return { i, p: xy(cells[i][k]) }; };
   // merge 선: 굽은 선 q 와 그중 어느 섬의 칸에도 놓이지 않는 바다 구간(sea: [t0, t1, k0, k1][]).
@@ -218,14 +222,22 @@ function shapes({ islands, cells, commits, where }: Data) {
     const a = at(from), b = at(to), q = [...a.p, ...bend(a.p, b.p), ...b.p], sea = seaSpans(q, owner, S);
     return { from, to, fi: a.i, ti: b.i, a: a.p, b: b.p, q, sea, wet: sea.map(([t0, t1]) => quad(qPart(q, t0, t1))).join('') };
   });
-  const seaOf = (q: number[]) => boatSea(seaSpans(q, owner, S), qLen(q), SHIP);
-  // merge 화물선이 바다에 나오는 자리(출항 물결)와 닿아 머무는 자리(하역): [x, y, 뱃길 길이 비율]
-  const portOf = (m: { q: number[]; sea: number[][] }, last: boolean) => portAt(m.q, m.sea, SHIP, last, owner, S)!;
+  // 배의 data-sea: 몸통(반지름 r)이 섬 칸에 걸치지 않는 구간(hullSpans)의 길이 비율 "k0 k1 ...". 움직임 시계가 이 구간 밖에서는 배를 감춤. 그런 구간이 없으면 '' (배를 띄우지 않음)
+  const hulls = new Map<string, string>();
+  const hullOf = (q: number[], r: number) => {
+    const key = r + ':' + q.join();
+    let h = hulls.get(key);
+    if (h === undefined) hulls.set(key, (h = hullSpans(q, r, owner, S).map((w) => `${w[2].toFixed(4)} ${w[3].toFixed(4)}`).join(' ')));
+    return h;
+  };
+  const seaOf = (q: number[]) => hullOf(q, SHIP);
+  // merge 화물선이 바다에 나오는 자리(출항 물결)와 닿아 머무는 자리(하역): [x, y, 뱃길 길이 비율]. hullOf(q, SHIP) 이 빈 선에는 부르지 않음
+  const portOf = (m: { q: number[] }, last: boolean) => portAt(m.q, SHIP, last, owner, S)!;
   // 전체 범위: 섬들 둘레에 pad. 작은 저장소도 칸이 화면 가득 커지지 않게 가로 MIN_W, 세로 MIN_H 보다 작으면 섬들을 가운데 두고 넓힘
   // 큰 해역이 있으면 그 띠와 이름까지 들어가게 pad 를 넓힘
   const pad = S * (seas.some((r) => r.big) ? 8 : 4), w = Math.max(x1 - x0 + pad * 2, MIN_W), h = Math.max(y1 - y0 + pad * 2, MIN_H);
   const box = (islands.length ? [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h] : [0, 0, 1, 1]) as Box;
-  return { land, merges, pts, box, seas, names, seaOf, portOf };
+  return { land, merges, pts, box, seas, names, hullOf, seaOf, portOf };
 }
 
 // 섬마다 바탕 땅과 칸. 자료, 색, 원격 작업이 바뀔 때만 다시 그림 (휠 확대 때마다 수천 칸을 다시 그리지 않게).
@@ -1438,14 +1450,13 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   // 카툰 바다의 배: 최근 merge 의 돛단배, 방금 생긴 merge 의 화물선 (지도를 처음 그릴 때 이미 있던 merge 는 빼고). merge 선을 끄거나 움직임 줄이기면 없음
   // ponytail: 돛단배는 merge commit 날짜로 최근 4개, 화물선은 한 번에 2척까지
   const sail = look.sea && look.merges && !still();
-  // 배는 바다 구간에서만 보임 (boatSea). 배 길이의 두 배(양쪽 바닷가 여유 포함)보다 긴 바다 구간이 없는 선에는 띄우지 않음
-  const boatOf = (m: Shape['merges'][number], key: string, r: number) => ({ key, d: arc(m.a, m.b), sea: boatSea(m.sea, qLen(m.q), r), color: colorOf(islands[m.fi]), back: m.b[0] < m.a[0], len: Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]) });
-  const afloat = (m: Shape['merges'][number], r: number) => { const L = qLen(m.q); return m.sea.some((s) => (s[3] - s[2]) * L > r * 4); };
+  // 배는 몸통이 섬 칸에 걸치지 않는 구간(shape.hullOf)에서만 보임. 그런 구간이 없는 선(바다 구간이 몸통보다 짧은 선)에는 띄우지 않음
+  const boatOf = (m: Shape['merges'][number], key: string, r: number) => ({ key, d: arc(m.a, m.b), sea: shape.hullOf(m.q, r), color: colorOf(islands[m.fi]), back: m.b[0] < m.a[0], len: Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]) });
+  const afloat = (m: Shape['merges'][number], r: number) => { const L = qLen(m.q); return m.sea.some((s) => (s[3] - s[2]) * L > r * 2) && !!shape.hullOf(m.q, r); };
   const recent: Shape['merges'] = [];
-  if (sail) for (const m of shape.merges.filter((m) => afloat(m, SAIL))) {
-    recent.push(m);
-    recent.sort((a, b) => commits.get(b.to)!.at - commits.get(a.to)!.at);
-    if (recent.length > 4) recent.pop();
+  if (sail) for (const m of [...shape.merges].sort((a, b) => commits.get(b.to)!.at - commits.get(a.to)!.at)) {
+    if (afloat(m, SAIL)) recent.push(m);
+    if (recent.length >= 4) break;
   }
   const boats = recent.map((m) => boatOf(m, m.from + m.to, SAIL));
   const ships = sail && !data.intro ? shape.merges.filter((m) => data.novel.has(m.to) && afloat(m, SHIP)).slice(0, 2).map((m) => ({ ...boatOf(m, `${data.gen}:${m.to}`, SHIP), ports: [shape.portOf(m, false)[2], shape.portOf(m, true)[2]] })) : [];

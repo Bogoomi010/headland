@@ -690,6 +690,22 @@ export function layLabels(
   }
   return out;
 }
+/**
+ * 해역 이름 자리: 해역마다 후보 상자(cands, 앞이 먼저) 중 섬 칸(중심에서 r 안쪽)과 이미 놓인 해역 이름에 겹치지 않는 첫 자리. 놓는 순서 = 주어진 순서 (큰 해역을 먼저 줌).
+ * 그런 자리가 없으면 해역 이름끼리만 안 겹치는 첫 자리, 그것도 없으면 첫 후보 (겹친 채로). 반환: 해역마다 고른 후보 번호
+ * ponytail: 후보마다 모든 칸을 훑음 (해역 수 x 후보 수 x 칸 수). 칸이 수만 개면 칸을 격자에 나눠 담음
+ */
+export function laySeaNames(cands: Rect[][], tiles: { x: number; y: number }[], r: number): number[] {
+  const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const put: Rect[] = [];
+  return cands.map((cs) => {
+    const apart = (c: Rect) => !put.some((p) => hit(p, c));
+    const dry = (c: Rect) => !tiles.some((p) => p.x > c.x - r && p.x < c.x + c.w + r && p.y > c.y - r && p.y < c.y + c.h + r);
+    const j = [cs.findIndex((c) => apart(c) && dry(c)), cs.findIndex(apart), 0].find((k) => k >= 0)!;
+    put.push(cs[j]);
+    return j;
+  });
+}
 
 // 섬 지도 카메라 (IslandMap 의 useZoom). Box = viewBox [x, y, 너비, 높이], 화면에는 가운데 맞춤(meet)으로 그림. 지도 밖으로 나가지 않게 당기는 것은 부르는 쪽
 export type Box = [number, number, number, number];
@@ -749,19 +765,30 @@ export function seaSpans(q: number[], owner: Map<string, number>, s = 1): number
 }
 const SEA_STEP = 8;
 /**
- * 배(길이의 반 r)가 바다에 나오는 자리(last false)와 닿아 머무는 자리(last true): 배보다 긴 바다 구간(seaSpans) 중 첫 구간의 시작, 끝 구간의 끝에서 r 만큼 바다 안쪽.
- * 배는 뱃길 쪽으로 돌지 않으므로, 그 자리에서 반지름 r 안에 칸이 있으면(비스듬한 바닷가) 구간 안쪽으로 더 물러남. [x, y, 길이 비율 k], 그런 구간이 없으면 null.
- * ponytail: 둘레 8 점과 가운데만 봄 (칸보다 좁은 틈은 못 봄)
+ * 배(몸통 반지름 r) 몸통이 어느 섬의 칸에도 걸치지 않는 뱃길 구간들: [t0, t1, k0, k1][] (t = 곡선의 매개변수, k = 길이 비율). 배는 이 구간에서만 보임.
+ * 배 그림은 뱃길 쪽으로 돌지 않으므로 뱃길 위 점이 아니라 그 둘레(반지름 r)를 봄. 몸통 길이(2r)보다 짧은 구간은 뺌.
+ * ponytail: 칸 반지름 1/8 간격으로 둘레 16 점과 가운데만 봄 (점 사이로 아주 조금 스치는 칸 모서리는 못 봄)
  */
-export function portAt(q: number[], sea: number[][], r: number, last: boolean, owner: Map<string, number>, s = 1): number[] | null {
-  const L = qLen(q), wide = sea.filter((w) => (w[3] - w[2]) * L > r * 2);
-  if (!wide.length) return null;
-  const span = last ? wide[wide.length - 1] : wide[0], dir = last ? -1 : 1;
-  const at = (k: number) => { let a = 0, b = 1; for (let j = 0; j < 12; j++) { const t = (a + b) / 2; if (qLen(qPart(q, 0, t)) / L < k) a = t; else b = t; } return qAt(q, a); };
-  const clear = ([x, y]: number[]) => [[0, 0], ...Array.from({ length: 8 }, (_, j) => [Math.cos(j * Math.PI / 4), Math.sin(j * Math.PI / 4)])].every(([u, v]) => !owner.has(cellKey(toHex((x + u * r) / s, (y + v * r) / s))));
-  const k0 = last ? span[3] - r / L : span[2] + r / L;
-  for (let k = k0; k >= span[2] + r / L - 1e-9 && k <= span[3] - r / L + 1e-9; k += (dir * s * 0.25) / L) { const p = at(k); if (clear(p)) return [...p, k]; }
-  return [...at(k0), k0];
+export function hullSpans(q: number[], r: number, owner: Map<string, number>, s = 1): number[][] {
+  const clear = ([x, y]: number[]) => [[0, 0], ...Array.from({ length: 16 }, (_, j) => [Math.cos(j * Math.PI / 8), Math.sin(j * Math.PI / 8)])].every(([u, v]) => !owner.has(cellKey(toHex((x + u * r) / s, (y + v * r) / s))));
+  const n = Math.max(2, Math.ceil(qLen(q) / (s * 0.125))), out: number[][] = [];
+  let len = 0, p = qAt(q, 0), run: number[] | null = null;
+  for (let j = 0; j <= n; j++) {
+    const t = j / n, c = qAt(q, t);
+    len += Math.hypot(c[0] - p[0], c[1] - p[1]);
+    p = c;
+    if (clear(c)) { if (run) { run[1] = t; run[3] = len; } else run = [t, t, len, len]; }
+    else if (run) { out.push(run); run = null; }
+  }
+  if (run) out.push(run);
+  return out.filter((w) => w[3] - w[2] > r * 2).map(([a, b, ka, kb]) => [a, b, len ? ka / len : 0, len ? kb / len : 0]);
+}
+/** 배가 바다에 나오는 자리(last false)와 닿아 머무는 자리(last true): 몸통이 걸치지 않는 구간(hullSpans) 중 첫 구간의 시작, 끝 구간의 끝. [x, y, 길이 비율 k], 그런 구간이 없으면 null */
+export function portAt(q: number[], r: number, last: boolean, owner: Map<string, number>, s = 1): number[] | null {
+  const h = hullSpans(q, r, owner, s);
+  if (!h.length) return null;
+  const w = last ? h[h.length - 1] : h[0];
+  return [...qAt(q, last ? w[1] : w[0]), last ? w[3] : w[2]];
 }
 /** 사각형 q(x0, y0, x1, y1)가 보이게 v 를 가장 적게 옮긴 범위. 이 배율로 안 들어가면 null */
 export function into(v: Box, q: number[], s: [number, number] | null): Box | null {

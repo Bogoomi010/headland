@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qLen, seaSpans, portAt, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qLen, seaSpans, hullSpans, laySeaNames, portAt, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -326,7 +326,7 @@ assert.deepEqual(place(renames, (x) => seedAt(ren.get(x) ?? x)).cells[2], was[2]
   assert.ok(gap0(keep(2), 1) > 4);
 }
 // merge 선의 바다 구간(seaSpans): 섬마다 끝 칸에서 다른 섬들의 첫 칸으로 가는 굽은 선(제 섬, 받는 섬, 사이의 다른 섬을 지남) 모두에서
-// (1) 그리는 구간 위의 점, (2) 배가 보이는 자리(길이 비율이 구간 안)가 어느 섬의 칸에도 놓이지 않음. 그리고 지나는 다른 섬이 있으면 구간이 둘 이상으로 끊김
+// (1) 그리는 구간 위의 점, (2) 배가 보이는 자리(길이 비율이 몸통 구간 안)의 몸통이 어느 섬의 칸에도 놓이지 않음. 그리고 지나는 다른 섬이 있으면 구간이 둘 이상으로 끊김
 {
   const own = new Map(cells.flatMap((cs, i) => cs.map((c) => [cellKey(c), i] as const)));
   const xy = (c: Cell) => [Math.sqrt(3) * (c[0] + c[1] / 2), 1.5 * c[1]];
@@ -339,16 +339,24 @@ assert.deepEqual(place(renames, (x) => seedAt(ren.get(x) ?? x)).cells[2], was[2]
     lines++;
     if (sea.length > 1) cut++;
     for (const [t0, t1] of sea) for (let u = 0; u <= 64; u++) assert.ok(!onLand(qAt(q, t0 + ((t1 - t0) * u) / 64)), `섬 ${i} → ${j} 의 바다 구간이 칸 위`);
+    // 배(몸통 반지름 0.9)가 보이는 구간(hullSpans)에서는 몸통 둘레 16 점도 칸 위가 아님
+    const hull = hullSpans(q, 0.9, own), body = ([x, y]: number[]) => Array.from({ length: 17 }, (_, d) => d ? [x + 0.9 * Math.cos(d * Math.PI / 8), y + 0.9 * Math.sin(d * Math.PI / 8)] : [x, y]);
     for (let u = 0, len = 0, p = qAt(q, 0); u <= 400; u++) {
       const r = qAt(q, u / 400); len += Math.hypot(r[0] - p[0], r[1] - p[1]); p = r;
-      if (sea.some((s) => len / L > s[2] + 0.002 && len / L < s[3] - 0.002)) assert.ok(!onLand(r), `섬 ${i} → ${j} 의 배가 칸 위에서 보임 ${(len / L).toFixed(4)} ${JSON.stringify(sea.map((s) => s.slice(2).map((v) => +v.toFixed(4))))} L=${L.toFixed(2)}`);
+      if (hull.some((s) => len / L > s[2] + 0.002 && len / L < s[3] - 0.002)) assert.ok(!body(r).some(onLand), `섬 ${i} → ${j} 의 배 몸통이 칸 위에서 보임 ${(len / L).toFixed(4)} ${JSON.stringify(hull.map((s) => s.slice(2).map((v) => +v.toFixed(4))))} L=${L.toFixed(2)}`);
     }
     // 화물선이 나오는 자리와 머무는 자리(portAt)도 바다 위이고, 배가 보이는 구간 안 (정박이 출항보다 뒤)
-    const ports = [false, true].map((last) => portAt(q, sea, 0.9, last, own));
+    const ports = [false, true].map((last) => portAt(q, 0.9, last, own));
     for (const p of ports) if (p) assert.ok(!onLand(p) && sea.some((s) => p[2] >= s[2] && p[2] <= s[3]), `섬 ${i} → ${j} 의 배 자리가 칸 위 ${JSON.stringify(p)}`);
     if (ports[0] && ports[1]) assert.ok(ports[0][2] < ports[1][2], `섬 ${i} → ${j} 의 정박 자리가 출항보다 앞`);
   }));
   assert.ok(cut > 0 && lines > 20, `다른 섬을 지나는 선이 없음 (${cut}/${lines})`);
+}
+// 해역 이름 자리(laySeaNames): 앞 해역이 첫 후보를 가지면 같은 자리를 바란 다음 해역은 비켜 감, 칸을 덮는 후보는 건너뜀, 자리가 없으면 첫 후보
+{
+  const box = (x: number) => ({ x, y: 0, w: 10, h: 2 });
+  assert.deepEqual(laySeaNames([[box(0)], [box(5), box(20)], [box(40), box(60)]], [{ x: 45, y: 1 }], 1), [0, 1, 1]);
+  assert.deepEqual(laySeaNames([[box(0)], [box(0)]], [], 1), [0, 0]);
 }
 // 새 섬은 부모 섬과 바다 한 칸 이상, 너무 멀지 않게 (갈라진 방향에 땅이 있으면 옆 방향으로)
 many.forEach((x, i) => {

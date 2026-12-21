@@ -378,8 +378,8 @@ export function Trips({ busy, ships, view, home, sea, f }: { busy: 'fetch' | 'pu
     if (!busy || busy === prev) return;
     const [vx, vy, vw, vh] = at.current.view, h = at.current.home, o = [vx + vw + vw * 0.08, vy - vh * 0.08];
     const q = (a: number[], b: number[]) => `M${a[0].toFixed(1)} ${a[1].toFixed(1)}Q${((a[0] + b[0]) / 2).toFixed(1)} ${(Math.min(a[1], b[1]) - vh * 0.08).toFixed(1)} ${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
-    // push 화물선은 HEAD 섬의 바닷가에서 나타나 화면 밖으로, 섬 칸 위에서는 보이지 않음 (sea: 같은 곡선의 바다 구간)
-    if (busy === 'push') { if (h) add({ kind: 'ship', d: q(h, o), ms: 4200, sea: sea?.([...h, (h[0] + o[0]) / 2, Math.min(h[1], o[1]) - vh * 0.08, ...o]) }); return; }
+    // push 화물선은 HEAD 섬의 바닷가에서 나타나 화면 밖으로, 몸통이 섬 칸에 걸치는 곳에서는 보이지 않음 (sea: 같은 곡선의 몸통 구간, 비면 띄우지 않음)
+    if (busy === 'push') { const s = h ? sea?.([...h, (h[0] + o[0]) / 2, Math.min(h[1], o[1]) - vh * 0.08, ...o]) : ''; if (h && s !== '') add({ kind: 'ship', d: q(h, o), ms: 4200, sea: s }); return; }
     const end = busy === 'pull' && h ? [h[0], h[1] - S * 2] : [vx - vw * 0.08, vy + vh * 0.62];
     add({ kind: 'plane', d: q(o, end), ms: busy === 'pull' ? 3200 : 4200 });
   }, [busy]);
