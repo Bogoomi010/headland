@@ -195,11 +195,14 @@
 .fx-out { animation: fx-out 360ms ease-out forwards; }
 
 /* 섬 지도의 카툰 바다 (IslandSea): 지도 칸(data-sea = 하늘) 안에서만 쓰는 색. 앱 테마와 상관없이 낮, 노을, 밤 세 벌.
-   움직임은 IslandSea 의 시계(useSeaClock)가 돌림 */
+   움직임은 IslandSea 의 시계(useSeaClock)가 돌림. 해역(IslandMap 의 Seas): --sea-deep = 큰 해역(바탕보다 짙게 겹침), --sea-cove = 작은 해역(밝게 겹침), --sea-name = 해역 이름 */
 [data-sea] { --sea1: #86dcec; --sea2: #4bb9df; --sea-shallow: #b9f0f3; --sea-foam: #f1feff; --sea-sand: #ffe7ab; --sea-ink: #27456b; --sea-shade: #1f6a94; --sea-beam: 0.4;
+  --sea-deep: #1f6a94; --sea-cove: #e9f8ff; --sea-name: #2c6f95;
   background: linear-gradient(160deg, var(--sea1), var(--sea2)); }
-[data-sea="sunset"] { --sea1: #ffb89c; --sea2: #7d79c4; --sea-shallow: #ffd6bd; --sea-foam: #fff3ea; --sea-sand: #ffdca0; --sea-ink: #3a2c58; --sea-shade: #4a3f86; --sea-beam: 0.3; }
-[data-sea="night"] { --sea1: #25508a; --sea2: #0f2347; --sea-shallow: #3d78ab; --sea-foam: #a6d5ee; --sea-sand: #d9c897; --sea-ink: #0b1730; --sea-shade: #050c1c; --sea-beam: 0.5; }
+[data-sea="sunset"] { --sea1: #ffb89c; --sea2: #7d79c4; --sea-shallow: #ffd6bd; --sea-foam: #fff3ea; --sea-sand: #ffdca0; --sea-ink: #3a2c58; --sea-shade: #4a3f86; --sea-beam: 0.3;
+  --sea-deep: #4a3f86; --sea-cove: #fff0e6; --sea-name: #4a3a72; }
+[data-sea="night"] { --sea1: #25508a; --sea2: #0f2347; --sea-shallow: #3d78ab; --sea-foam: #a6d5ee; --sea-sand: #d9c897; --sea-ink: #0b1730; --sea-shade: #050c1c; --sea-beam: 0.5;
+  --sea-deep: #050c1c; --sea-cove: #6fa5cf; --sea-name: #a6d5ee; }
 
 /* 숫자 넘김(ui/Roll.tsx): 옛 숫자는 위로 빠지고 새 숫자는 아래에서 올라옴 */
 @keyframes fx-roll-out { to { transform: translateY(-100%); opacity: 0; } }

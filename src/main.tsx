@@ -63,12 +63,15 @@ function Ghost() {
   );
 }
 
+// 문서 제목은 창마다 다르게: 작업 관리자의 WebView2 렌더러 프로세스 이름이 이 제목을 따름 (네이티브 창 제목은 창을 만들 때 정한 그대로)
 const win = new URLSearchParams(location.search).get('win');
 if (win === 'ghost') {
+  document.title = `Bonsai: ${t('붙을 자리 미리 보기')}`;
   document.documentElement.classList.add('ghost-win');
   createRoot(document.getElementById('root')!).render(<Ghost />);
 } else if (win === 'opener') {
   // 따로 뜨는 저장소 열기 창 (메인 창이 ?win=opener 로 엶): 화면 종류, 배경 그림, 설치 뒤 되돌리기는 메인 창의 일이라 하지 않음
+  document.title = `Bonsai: ${t('저장소 열기')}`;
   createRoot(document.getElementById('root')!).render(<OpenerWindow />);
 } else {
   // 설치 직후의 설정 되돌리기는 화면이 값을 읽기 전에 끝내야 해서 함께 기다림

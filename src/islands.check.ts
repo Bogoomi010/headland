@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, stickEnd, parseTags, lookFrom, LOOK, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qLen, seaSpans, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -260,9 +260,12 @@ place(bigger, seedAt).cells.slice(1).forEach((c, i) => assert.deepEqual(c, was[i
   const k = keptSeeds([['xtrue', 5, -3, null, 's1', 'u1'], ['x~', 5, -3, null, 's1']], [many[0], w, x], new Map());
   assert.deepEqual([k(w), k(x)], [[5, -3], undefined]);
 }
-// origin/x 를 따라가는 로컬 x 를 만들어도 섬의 자리, 모양이 그대로
-const as = (name: string, local: boolean) => place([many[0], { ...many[1], name, local }]).cells[1];
-assert.deepEqual(as('origin/feature/x', false), as('feature/x', true));
+// origin/x 를 따라가는 로컬 x 를 만들어도 기억된 자리(seedOf + '~')가 있으면 섬의 자리, 모양이 그대로.
+// 기억이 없으면 원격 섬은 origin 해역(로컬 범위 밖)이라 자리가 다름
+const as = (name: string, local: boolean, kept?: Cell) => place([many[0], { ...many[1], name, local }], kept && ((x) => (x.name === name ? kept : undefined))).cells[1];
+const remote = as('origin/feature/x', false);
+assert.notDeepEqual(remote[0], as('feature/x', true)[0]);
+assert.deepEqual(as('feature/x', true, remote[0]), remote);
 // 이름을 바꾼 섬은 옛 섬의 seed 를 이어받아 자리, 모양이 그대로. 이름이 남아 있거나 끝 commit 이 다르면 짝이 아님
 const renames = base.map((x, i) => (i === 2 ? { ...x, name: 'b12-new' } : i === 5 ? { ...x, name: 'b20-new', commits: x.commits.slice(0, -1) } : x));
 const ren = renamed(renames, base);
@@ -276,6 +279,73 @@ const seeds = (list: Island[]) => (seedAll(list, new Map(), (x) => ({ exp2: 'exp
 assert.deepEqual(seeds(split('exp', 'exp2')), ['exp', 'exp2', 'a', 'a']);
 assert.deepEqual(seeds(split('exp2', 'exp')), ['exp', "exp'", 'a', 'a']);
 assert.deepEqual(place(renames, (x) => seedAt(ren.get(x) ?? x)).cells[2], was[2]);
+// 해역 길: 원격은 [remote, 다음 마디], 로컬은 ['', 첫 마디], 마지막 마디(섬 이름)는 빼고 두 단계까지. 작은 해역은 그 마디의 섬이 둘 이상일 때만 (대소문자 구분 없이)
+{
+  const P = (name: string, local = false) => pathOf({ name, local });
+  assert.deepEqual([P('origin/Debug/branch01'), P('origin/featrue/branch02'), P('origin/dev'), P('upstream/feature/sync'), P('feature/login', true), P('main', true), P('feature/ui/button', true), P('origin/a/b/c')],
+    [['origin', 'Debug'], ['origin', 'featrue'], ['origin'], ['upstream', 'feature'], ['', 'feature'], [''], ['', 'feature'], ['origin', 'a']]);
+  const L = (name: string) => ({ name, local: true }), R = (name: string) => ({ name, local: false });
+  assert.deepEqual(seasOf([L('feature/a'), L('Feature/b'), L('release/1.0'), R('origin/hotfix/urgent'), R('origin/Debug/x'), R('origin/debug/y'), R('origin/featrue/z')]),
+    [['', 'feature'], ['', 'Feature'], [''], ['origin'], ['origin', 'Debug'], ['origin', 'debug'], ['origin']]);
+}
+// 해역 배치: 큰 본섬의 서로 다른 곳에서 갈라져도 로컬 feature 섬(Feature 포함)은 한데 모이고 (씨앗 사이 가장 먼 거리가 해역 없는 이름일 때보다 뚜렷이 작음),
+// 원격 섬은 모두 로컬 섬들이 차지한 범위 밖, 원격 안의 작은 해역(origin/debug)끼리 가까이. 로컬 부모가 원격 섬이어도 놓임 (부모 먼저)
+{
+  const g = (name: string, n: number, fork: number, local = true, parent = 0): Island => ({ ...mk(n, parent, fork), name, local });
+  const team = [mk(200, -1, 0), g('feature/a', 8, 20), g('fix', 5, 40), g('feature/b', 12, 60), g('feature/c', 4, 90), g('spike', 9, 110), g('feature/d', 15, 130), g('feature/e', 6, 160), g('Feature/f', 10, 190),
+    g('origin/feature/g', 5, 100, false), g('origin/debug/h', 7, 30, false), g('origin/debug/i', 6, 170, false), g('origin/dev', 12, 150, false), g('upstream/next', 9, 80, false), g('topic', 3, 4, true, 12)];
+  const spread = (list: Island[]) => { const c = place(list).cells, s = list.flatMap((x, i) => (x.local && /^feature[/-]/i.test(x.name) ? [c[i][0]] : [])); return Math.max(...s.flatMap((a) => s.map((b) => hd(a, b)))); };
+  const together = spread(team), apartNames = spread(team.map((x) => ({ ...x, name: x.local ? x.name.replace(/\//g, '-') : x.name })));
+  assert.ok(together < apartNames * 0.7, `로컬 feature 해역이 모이지 않음 (${together}, 해역 없으면 ${apartNames})`);
+  const c = place(team).cells, r = (cs: Cell[]) => cs.map((k) => Math.hypot(k[0] + k[1] / 2, k[1] * 0.866));
+  const reach = Math.max(...team.flatMap((x, i) => (x.local && x.name !== 'topic' ? r(c[i]) : [])));
+  team.forEach((x, i) => !x.local && assert.ok(Math.min(...r(c[i])) > reach, `${x.name} 가 로컬 섬 범위 안`));
+  const debug = hd(c[10][0], c[11][0]), others = Math.min(hd(c[10][0], c[12][0]), hd(c[10][0], c[13][0]));
+  assert.ok(debug <= others, `origin/debug 섬끼리 떨어짐 (${debug}, 다른 origin 섬까지 ${others})`);
+  assert.equal(c[14].length, 3); // topic: 부모가 원격 섬 origin/dev
+  team.forEach((_, i) => i && assert.ok(Math.min(...c[i].flatMap((a) => c[0].map((b) => hd(a, b)))) > 4, `${team[i].name} 가 본섬 여백 안`)); // 해역 배치도 본섬 여백을 지킴
+  assert.deepEqual(place(team, (x) => c[team.indexOf(x)][0]).cells, c, '아무것도 바뀌지 않았는데 섬이 옮김');
+}
+// 원격 해역이 놓인 뒤 로컬 섬이 한쪽으로 늘어 로컬 범위가 해역보다 넓어져도, 그 해역의 새 원격 섬은 제 해역 옆 (가장 가까운 해역 섬과 해역 안 가장 가까운 두 섬 거리의 두 배 안)
+{
+  const g = (name: string, n: number, fork: number, local = true): Island => ({ name, local, parent: 0, fork, commits: Array.from({ length: n }, (_, k) => `${name}-${k}`) });
+  const old = new Map<string, Cell>([['origin/a', [-11, -6]], ['origin/b', [-16, -1]], ['origin/c', [-16, -6]]]);
+  const list = [{ ...g('main', 200, 0), parent: -1 }, ...Array.from({ length: 12 }, (_, j) => g('l' + j, 25, 140 + j * 3)), g('origin/a', 6, 50, false), g('origin/b', 8, 120, false), g('origin/c', 5, 180, false), g('origin/d', 6, 100, false)];
+  const c = place(list, (x) => old.get(x.name)).cells, mates = [13, 14, 15];
+  const pair = Math.min(...mates.flatMap((a) => mates.map((b) => (a === b ? Infinity : hd(c[a][0], c[b][0]))))), near = Math.min(...mates.map((m) => hd(c[16][0], c[m][0])));
+  assert.ok(near <= pair * 2, `새 원격 섬이 제 해역에서 떨어짐 (${near}, 해역 안 ${pair})`);
+}
+// 본섬 여백: 새로 놓으면 본섬이 아닌 모든 섬의 칸이 본섬 칸에서 4 칸 넘게 (바다 4 칸). 기억된 자리는 본섬과 바다 2 칸이면 제자리, 1 칸이면 새 자리로
+{
+  const gap0 = (c: Cell[][], i: number) => Math.min(...c[i].flatMap((a) => c[0].map((b) => hd(a, b))));
+  cells.forEach((_, i) => i && assert.ok(gap0(cells, i) > 4, `섬 ${i} 가 본섬과 ${gap0(cells, i) - 1} 칸`));
+  const at = (d: number): Cell => { let q = 0; while (Math.min(...cells[0].map((b) => hd([q, 0], b))) !== d) q++; return [q, 0]; };
+  const near = [many[0], { ...mk(1, 0, 100), name: 'near' }], keep = (d: number) => place(near, (x) => (x.name === 'near' ? at(d) : undefined)).cells;
+  assert.deepEqual(keep(3)[1][0], at(3), '본섬과 바다 2 칸인 섬이 옮김');
+  assert.notDeepEqual(keep(2)[1][0], at(2), '본섬과 바다 1 칸인 섬이 그대로');
+  assert.ok(gap0(keep(2), 1) > 4);
+}
+// merge 선의 바다 구간(seaSpans): 섬마다 끝 칸에서 다른 섬들의 첫 칸으로 가는 굽은 선(제 섬, 받는 섬, 사이의 다른 섬을 지남) 모두에서
+// (1) 그리는 구간 위의 점, (2) 배가 보이는 자리(길이 비율이 구간 안)가 어느 섬의 칸에도 놓이지 않음. 그리고 지나는 다른 섬이 있으면 구간이 둘 이상으로 끊김
+{
+  const own = new Map(cells.flatMap((cs, i) => cs.map((c) => [cellKey(c), i] as const)));
+  const xy = (c: Cell) => [Math.sqrt(3) * (c[0] + c[1] / 2), 1.5 * c[1]];
+  const onLand = ([x, y]: number[]) => { const r = (2 / 3) * y, k = (x * Math.sqrt(3)) / 3 - y / 3, s = -k - r; let a = Math.round(k), b = Math.round(r); const c = Math.round(s); if (Math.abs(a - k) > Math.abs(b - r) && Math.abs(a - k) > Math.abs(c - s)) a = -b - c; else if (Math.abs(b - r) > Math.abs(c - s)) b = -a - c; return own.has(cellKey([a, b])); };
+  let lines = 0, cut = 0;
+  cells.forEach((from, i) => cells.forEach((to, j) => {
+    if (i === j) return;
+    const a = xy(from[from.length - 1]), b = xy(to[0]), q = [...a, (a[0] + b[0]) / 2 - (b[1] - a[1]) * 0.16, (a[1] + b[1]) / 2 + (b[0] - a[0]) * 0.16, ...b];
+    const sea = seaSpans(q, own), L = qLen(q);
+    lines++;
+    if (sea.length > 1) cut++;
+    for (const [t0, t1] of sea) for (let u = 0; u <= 64; u++) assert.ok(!onLand(qAt(q, t0 + ((t1 - t0) * u) / 64)), `섬 ${i} → ${j} 의 바다 구간이 칸 위`);
+    for (let u = 0, len = 0, p = qAt(q, 0); u <= 400; u++) {
+      const r = qAt(q, u / 400); len += Math.hypot(r[0] - p[0], r[1] - p[1]); p = r;
+      if (sea.some((s) => len / L > s[2] + 0.002 && len / L < s[3] - 0.002)) assert.ok(!onLand(r), `섬 ${i} → ${j} 의 배가 칸 위에서 보임 ${(len / L).toFixed(4)} ${JSON.stringify(sea.map((s) => s.slice(2).map((v) => +v.toFixed(4))))} L=${L.toFixed(2)}`);
+    }
+  }));
+  assert.ok(cut > 0 && lines > 20, `다른 섬을 지나는 선이 없음 (${cut}/${lines})`);
+}
 // 새 섬은 부모 섬과 바다 한 칸 이상, 너무 멀지 않게 (갈라진 방향에 땅이 있으면 옆 방향으로)
 many.forEach((x, i) => {
   if (x.parent < 0) return;
@@ -440,8 +510,12 @@ assert.deepEqual(lookFrom('{"gap":"2","join":1,"merges":null,"tile":1e999}'), LO
 assert.deepEqual(lookFrom('{"full":true,"tile":0.7}'), { ...LOOK, full: true, tile: 1 });
 assert.deepEqual(lookFrom('{"full":true,"tile":1.1}'), { ...LOOK, full: true, tile: 1.1 });
 assert.deepEqual(lookFrom('{"full":1,"tile":0.7}'), { ...LOOK, tile: 0.7 });
-assert.deepEqual(lookFrom('{"sea":true,"sky":"night"}'), { ...LOOK, sea: true, sky: 'night' });
-assert.deepEqual(lookFrom('{"sea":"yes","sky":"noon"}'), LOOK);
+// 카툰 바다가 기본: 저장값 없음, v0.1.38 까지의 sea: false 와 sea: true 모두 카툰 (다른 값은 그대로). 단순한 지도를 고른 값(plain)만 단순, 적고 다시 읽으면 그대로
+assert.equal(LOOK.sea, true);
+assert.deepEqual(lookFrom('{"sea":false,"gap":2,"sky":"night","fps":30,"off":["clouds","tags"],"full":true,"tile":0.7}'), { ...LOOK, gap: 2, sky: 'night', fps: 30, off: ['clouds', 'tags'], full: true, tile: 1 });
+assert.deepEqual(lookFrom('{"sea":true,"sky":"night"}'), { ...LOOK, sky: 'night' });
+assert.deepEqual(lookFrom('{"plain":"yes","sky":"noon"}'), LOOK);
+for (const look of [{ ...LOOK, sea: false, tile: 0.7 }, { ...LOOK, line: 2, full: true, off: ['tags' as const] }]) assert.deepEqual(lookFrom(lookText(look)), look);
 assert.deepEqual(lookFrom('{"fps":30,"off":["foam","whale","clouds"]}'), { ...LOOK, fps: 30, off: ['foam', 'clouds'] });
 assert.deepEqual(lookFrom('{"fps":45,"off":"foam"}'), LOOK);
 console.log('islands ok');

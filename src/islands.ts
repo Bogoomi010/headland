@@ -242,6 +242,17 @@ export const hashOf = (s: string) => [...s].reduce((a, ch) => (a * 31 + ch.charC
 /** 섬의 모양, 자리, 색을 정하는 이름: 원격 branch 는 remote 이름을 뺀 것 (origin/x 를 따라가는 로컬 x 를 만들거나 x 를 지워도 섬이 그대로) */
 export const seedOf = (isl: { name: string; local: boolean; seed?: string }) => isl.seed ?? (isl.local ? isl.name : isl.name.replace(/^[^/]+\//, ''));
 /**
+ * 섬의 해역 길 (지금 이름, 원래 글자대로): 원격 branch 는 [remote 이름, 그다음 마디], 로컬은 ['', 첫 마디]. 마지막 마디는 섬 이름이라 넣지 않고 두 단계까지
+ * (origin/Debug/branch01 → origin > Debug, origin/dev → origin, feature/ui/button → 로컬 > feature, main → 로컬)
+ */
+export const pathOf = (isl: { name: string; local: boolean }) => { const p = isl.name.split('/'); return isl.local ? ['', ...p.slice(0, Math.min(1, p.length - 1))] : [p[0], ...p.slice(1, Math.min(2, p.length - 1))]; };
+/** 섬마다 그려지는 해역 길: 작은 해역(두 번째 마디)은 같은 큰 해역(또는 로컬) 안에 그 마디의 섬이 둘 이상일 때만 (대소문자 구분 없이). 원격은 늘 큰 해역 */
+export function seasOf(islands: { name: string; local: boolean }[]) {
+  const raw = islands.map(pathOf), key = (p: string[]) => p.join('/').toLowerCase(), n = new Map<string, number>();
+  for (const p of raw) if (p.length > 1) n.set(key(p), (n.get(key(p)) ?? 0) + 1);
+  return raw.map((p) => (p.length > 1 && n.get(key(p))! < 2 ? p.slice(0, 1) : p));
+}
+/**
  * 이름을 바꾼 섬: 지난번에 없던 섬 → 끝 commit 이 같고 이번에 없어진 옛 섬 (branch -m, 섬을 차지하던 branch 를 지워 같은 칸의 다른 branch 가 차지,
  * checkout -b 로 만든 현재 branch 가 섬을 넘겨받음)
  */
@@ -296,6 +307,8 @@ const RAMP = 3; // 씨앗에서 이만큼(칸)까지는 둥글게, 그 바깥부
 const JAG = 0.8; // 바닷가를 들쭉날쭉하게 하는 칸마다의 흔들림
 const FILL = 0.7; // 이미 차지한 이웃이 셋 이상인 칸의 덤 (오목한 곳부터 메움). 다섯 이상이면 바로 차지
 const BAY = 0.8; // 자리마다의 굴곡(값 잡음)이 반지름을 바꾸는 정도: 만과 곶을 만듦
+const MOAT = 4; // 새로 놓는 섬이 본섬(번호 0)과 띄우는 바다 칸 수 (다른 섬끼리는 한 칸)
+const MOAT_KEEP = 2; // 지난번 자리를 지킬 때 본섬과 이만큼만 떨어져 있어도 제자리 (본섬이 한 칸 자랄 때마다 둘레 섬이 옮겨 다니지 않게)
 
 // 이름마다 다른 부드러운 값 잡음 (0..1): 정수 격자의 값을 이어 붙이고, 크기가 다른 두 겹을 더함
 const noiseOf = (h: number) => {
@@ -330,13 +343,17 @@ export function shapeOf(name: string): (theta: number) => number {
  * 그리지 않은 commit 처럼 보임). 점수는 섬의 commit 수와 상관없어서 commit 이 늘어도 있던 칸은 그대로.
  * 새 섬의 씨앗은 부모 섬의 씨앗에서 갈라진 칸을 지나는 방향(이름으로 조금 흔듦)으로, 갈라진 칸 바로 바깥에서 출발해
  * 그 섬이 들어갈 만큼 둘레가 빈 자리까지 바다 쪽으로 옮김. 섬끼리는 늘 바다 한 칸을 띄움. 부모가 없는 섬은 첫 섬 둘레에.
+ * 본섬(첫 섬) 둘레만 여백을 넓게: 새로 놓을 때는 바다 MOAT 칸, 지난번 자리는 바다 MOAT_KEEP 칸만 띄워도 제자리 (본섬이 자라 틈이 그보다 좁아진 섬만 새 자리로).
+ * 해역(seasOf): 같은 해역 길의 섬이 이미 놓여 있으면 갈라진 방향 대신 그 섬들 씨앗의 가운데에서 가장 가까운 빈 자리로 (깊은 길부터, 위 해역에서 찾으면 둘레를 더 비움).
+ * 원격 해역의 첫 섬은 갈라진 방향으로 로컬 섬들이 차지한 범위 밖에서. 로컬의 작은 해역 첫 섬과 해역 없는 로컬 섬은 갈라진 방향.
  * 제 모양(이웃이 없을 때 자라는 모양)이 다 들어가지 않으면 더 먼 바다에서 다시. kept = 섬마다 지난번 씨앗 칸 (있으면 그 자리 먼저). 반환 cells[i][k] = 섬 i 의 k 번째 commit 이 놓인 칸 (cells[i][0] = 씨앗)
  * ponytail: 칸마다 후보를 전부 훑음. commit 이 수만 개면 후보를 힙으로 관리
  */
 export function place(islands: Island[], kept?: (isl: Island) => Cell | undefined): { cells: Cell[][]; owner: Map<string, number> } {
   const owner = new Map<string, number>();
   const cells: Cell[][] = [];
-  const grow = (i: number, seed: Cell, n: number, shape: (th: number) => number, bay: (x: number, y: number) => number, own = owner) => {
+  const moat = new Map<string, number>(), far = (lim: number) => (c: Cell) => (moat.get(cellKey(c)) ?? Infinity) > lim;
+  const grow = (i: number, seed: Cell, n: number, shape: (th: number) => number, bay: (x: number, y: number) => number, own = owner, far = (_c: Cell) => true) => {
     const out: Cell[] = [];
     const front = new Map<string, { c: Cell; base: number; nb: number; shut: boolean }>();
     const [sx, sy] = xy(seed);
@@ -346,7 +363,7 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
       const r = d ? (1 + (shape(Math.atan2(y - sy, x - sx)) - 1) * ramp) * (1 + BAY * (bay((x - sx) / SQ, (y - sy) / SQ) - 0.5) * ramp) : 1;
       return d / r + jitter(c) * JAG;
     };
-    const ok = (c: Cell) => !own.has(cellKey(c)) && NEIGHBORS.every((d) => { const o = own.get(cellKey([c[0] + d[0], c[1] + d[1]])); return o === undefined || o === i; });
+    const ok = (c: Cell) => !own.has(cellKey(c)) && far(c) && NEIGHBORS.every((d) => { const o = own.get(cellKey([c[0] + d[0], c[1] + d[1]])); return o === undefined || o === i; });
     // 둘레의 내 칸이 두 덩이 이상으로 끊겨 있는 칸: 차지하면 그 사이의 바다가 갇혀 호수가 됨
     const shut = (c: Cell) => {
       const mine = NEIGHBORS.map((d) => own.get(cellKey([c[0] + d[0], c[1] + d[1]])) === i);
@@ -372,6 +389,7 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
     return out;
   };
   const clear = (c: Cell, rad: number) => {
+    if (!far(MOAT)(c)) return false;
     for (let q = -rad; q <= rad; q++) for (let r = -rad; r <= rad; r++) if (Math.abs(q + r) <= rad && owner.has(cellKey([c[0] + q, c[1] + r]))) return false;
     return true;
   };
@@ -398,19 +416,27 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
   type Fit = { n: number; shape: (th: number) => number; bay: (x: number, y: number) => number };
   const solo = (i: number, seed: Cell, f: Fit) => grow(i, seed, f.n, f.shape, f.bay, new Map());
   const room = (c: Cell) => !owner.has(cellKey(c)) && NEIGHBORS.every((d) => !owner.has(cellKey([c[0] + d[0], c[1] + d[1]])));
-  const fits = (i: number, seed: Cell, f: Fit) => {
+  const fits = (i: number, seed: Cell, f: Fit, ok = far(MOAT)) => {
     const got = solo(i, seed, f);
-    if (!got.every(room)) return null;
+    if (!got.every((c) => room(c) && ok(c))) return null;
     for (const c of got) owner.set(cellKey(c), i);
     return got;
   };
   if (islands.length) cells[0] = grow(0, [0, 0], islands[0].commits.length, shapeOf(seedOf(islands[0])), noiseOf(hashOf(seedOf(islands[0]))));
+  // 본섬 둘레 여백: 본섬 칸에서 MOAT 겹까지 칸마다 본섬과의 거리. far(lim)(c) = c 가 본섬 칸에서 lim 칸 넘게 떨어짐 (바다 lim 칸)
+  let ring = cells[0] ?? [];
+  for (const c of ring) moat.set(cellKey(c), 0);
+  for (let d = 1; d <= MOAT; d++) {
+    const next: Cell[] = [];
+    for (const c of ring) for (const [dq, dr] of NEIGHBORS) { const m: Cell = [c[0] + dq, c[1] + dr]; if (!moat.has(cellKey(m))) { moat.set(cellKey(m), d); next.push(m); } }
+    ring = next;
+  }
   // 지난번 씨앗 칸(kept)에 섬이 제 모양 그대로 들어가면 거기서 먼저 자람: 다른 섬이 생기거나 없어지거나 커져도 섬들이 다시 놓이지 않게.
   // 부모 섬이 자리를 옮기거나 새로 생겨도(뒤처진 branch 를 checkout 해 그 섬의 아래쪽 기록을 넘겨받음) 제자리 (다리만 늘어남).
   // 나머지(새 섬, 자리를 잃은 섬)는 그 뒤에 순서대로 새로 찾음
   const later: number[] = [], bent: [number, Cell][] = [];
   for (let i = 1; i < islands.length; i++) {
-    const seed = kept?.(islands[i]), got = seed ? fits(i, seed, look(i)) : null;
+    const seed = kept?.(islands[i]), got = seed ? fits(i, seed, look(i), far(MOAT_KEEP)) : null;
     if (got) cells[i] = got;
     else if (seed) bent.push([i, seed]);
     else later.push(i);
@@ -419,29 +445,52 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
   // 제 모양에서 벗어난 칸이 절반을 넘으면(이웃이 자라 섬 자리를 덮음) 새 자리로.
   // ponytail: 먼저 있던 섬을 모름: 제 모양인 이웃이 자라 일그러진 섬의 씨앗 칸에 닿으면 일그러진 쪽이 새 자리로. 막으려면 지난번 칸을 place 에 넘겨 먼저 있던 땅을 비켜 자라게
   for (const [i, seed] of bent) {
-    const f = look(i), own = new Map(owner), free = new Set(solo(i, seed, f).map(cellKey)), got = room(seed) ? grow(i, seed, f.n, f.shape, f.bay, own) : [];
+    const f = look(i), own = new Map(owner), free = new Set(solo(i, seed, f).map(cellKey)), got = room(seed) && far(MOAT_KEEP)(seed) ? grow(i, seed, f.n, f.shape, f.bay, own, far(MOAT_KEEP)) : [];
     if (got.length === f.n && got.filter((c) => !free.has(cellKey(c))).length <= Math.max(3, f.n / 2)) { cells[i] = got; for (const c of got) owner.set(cellKey(c), i); }
     else later.push(i);
   }
-  later.sort((a, b) => a - b); // 부모 섬이 먼저 (fit 은 부모 섬의 칸을 봄)
-  for (const i of later) {
-    const f = fit(i)!, { n, shape, bay, pc, len, ang0, need } = f;
-    // 갈라진 방향 둘레의 다섯 방향 중 빈 자리가 가장 가까운 쪽 (그 방향에 다른 땅이 있어 멀리 밀려나지 않게)
+  // 로컬 섬 먼저(원격 해역은 로컬 섬들이 차지한 범위 밖에서 시작), 그 안에서 번호 순. 부모 섬이 아직 없으면 뒤로 미룸 (fit 은 부모 섬의 칸을 봄)
+  const sea = seasOf(islands).map((p) => p.join('/').toLowerCase().split('/'));
+  const under = (j: number, i: number, d: number) => sea[j].length >= d && sea[j].slice(0, d).join('/') === sea[i].slice(0, d).join('/');
+  later.sort((a, b) => Number(!islands[a].local) - Number(!islands[b].local) || a - b);
+  for (let q = 0; q < later.length; q++) {
+    const i = later[q], f = fit(i), P = sea[i];
+    if (!f) { later.push(i); continue; }
+    const { n, shape, bay, ang0 } = f;
+    // 갈라진 방향 둘레의 다섯 방향 중 빈 자리가 가장 가까운 쪽 (그 방향에 다른 땅이 있어 멀리 밀려나지 않게).
+    // 같은 해역의 섬이 놓여 있으면 그 씨앗들의 가운데에서 열두 방향 중 빈 자리가 가장 가까운 쪽 (깊은 길부터. 위 해역에서 찾으면 둘레를 2칸 더 비워 작은 해역끼리 붙지 않게).
+    // 원격 해역의 첫 섬은 로컬 칸의 가장 먼 거리 + 3칸 밖에서 시작하고 둘레를 5칸 더 비움
+    // ponytail: 해역 쪽으로 가면 갈라진 칸과 멀어져 다리가 본섬을 가로질러 길어짐 (원격 해역의 다리는 흐리게 그림).
+    // 해역 가운데에서 바깥으로 훑어, 섬이 백 개쯤인 해역은 처음 놓을 때 느려짐 (작은 branch 400개 자료에서 place 107ms → 256ms). 거슬리면 해역마다 마지막 빈 거리를 기억
+    let mates: number[][] = [], extra = 0, edge = 0;
+    for (let d = P.length; d >= (P[0] ? 1 : 2) && !mates.length; d--) {
+      mates = cells.flatMap((c, j) => (c && under(j, i, d) ? [xy(c[0])] : []));
+      if (mates.length && d < P.length) extra = 2;
+    }
+    // 원격 섬은 로컬 쪽으로 파고들지 않게: 해역의 첫 섬은 로컬 칸의 가장 먼 거리(rim) 밖, 둘째 섬부터는 제 해역 씨앗 중 원점에 가장 가까운 거리 밖
+    // (rim 을 쓰면 로컬 섬이 나중에 자라 rim 이 커질 때 새 섬이 제 해역 옆이 아니라 먼 곳으로 감)
+    const rim = P[0] ? cells.reduce((m, c, j) => (c && islands[j].local ? Math.max(m, ...c.map((x) => Math.hypot(...(xy(x) as [number, number])))) : m), 0) : -Infinity;
+    const lim = P[0] && mates.length ? Math.min(...mates.map((p) => Math.hypot(p[0], p[1]))) : rim;
+    const outside = (c: Cell) => Math.hypot(...(xy(c) as [number, number])) > lim;
+    if (!mates.length && P[0]) { edge = rim + 3 * SQ; extra = 5; }
+    const need = (c: Cell) => f.need(c) + extra;
+    const pc = mates.length ? [0, 1].map((k) => mates.reduce((s, p) => s + p[k], 0) / mates.length) : f.pc, len = mates.length ? 0 : Math.max(f.len, edge);
     const spot = (a: number, d: number) => toHex(pc[0] + Math.cos(a) * d, pc[1] + Math.sin(a) * d);
-    const reach = (a: number) => { let d = len + SQ; for (let k = 0; k < 200 && !clear(spot(a, d), need(spot(a, d))); k++) d += SQ; return d; };
-    const ang = [0, 0.45, -0.45, 0.9, -0.9].map((o) => ang0 + o).reduce((a, b) => (reach(b) < reach(a) ? b : a));
+    const reach = (a: number) => { let d = len + SQ; for (let k = 0; k < 200 && !(clear(spot(a, d), need(spot(a, d))) && outside(spot(a, d))); k++) d += SQ; return d; };
+    const dirs = mates.length ? Array.from({ length: 12 }, (_, k) => (k * Math.PI) / 6) : [0, 0.45, -0.45, 0.9, -0.9].map((o) => ang0 + o);
+    const rs = dirs.map(reach), ang = dirs[rs.indexOf(Math.min(...rs))];
     // 처음 키워 본 제 모양(free)을 다음 씨앗들에 먼저 옮겨 대 봄: 큰 섬도 씨앗마다 다시 키우지 않게.
     // 칸마다 흔들림이 달라 모양이 바닷가에서 조금 다를 수 있어, 다른 섬과 겹치는 칸이 없을 때만 그 자리에서 다시 키워 확인 (fits.
     // 바다 한 칸 띄움까지 보면 실제로는 들어가는 자리를 건너뛰어 섬이 멀어짐)
     let free: Cell[] | undefined;
     for (let d = reach(ang) - SQ, steps = 0; ; d += SQ, steps++) {
       const seed = spot(ang, d);
-      if (!clear(seed, steps > 200 ? 2 : need(seed)) && steps < 400) continue;
+      if (!(clear(seed, steps > 200 ? 2 : need(seed)) && outside(seed)) && steps < 400) continue;
       free ??= solo(i, seed, f);
-      const [q0, r0] = free[0], got = free.every(([q, r]) => !owner.has(cellKey([q - q0 + seed[0], r - r0 + seed[1]]))) ? fits(i, seed, f) : null;
+      const [q0, r0] = free[0], got = free.every(([q, r]) => !owner.has(cellKey([q - q0 + seed[0], r - r0 + seed[1]]))) ? fits(i, seed, f, (c) => far(MOAT)(c) && outside(c)) : null;
       if (got) { cells[i] = got; break; }
       // ponytail: 400 칸을 가도 제 모양이 들어갈 자리가 없으면(사실상 없는 일) 이웃을 피해 일그러진 채로
-      if (steps >= 400) { cells[i] = grow(i, seed, n, shape, bay); break; }
+      if (steps >= 400) { cells[i] = grow(i, seed, n, shape, bay, owner, far(MOAT)); break; }
     }
   }
   return { cells, owner };
@@ -673,6 +722,32 @@ export function pieces(p0: number[], c: number[], p1: number[], L: number): numb
   }
   return out;
 }
+// 2차 곡선 q = [x0, y0, cx, cy, x1, y1] 의 t 자리, [a, b] 조각, 길이
+export const qAt = (q: number[], t: number) => [0, 1].map((k) => (1 - t) ** 2 * q[k] + 2 * (1 - t) * t * q[2 + k] + t * t * q[4 + k]);
+export const qPart = (q: number[], a: number, b: number) => { const f = (u: number, v: number) => [0, 1].map((k) => (1 - u) * (1 - v) * q[k] + ((1 - u) * v + u * (1 - v)) * q[2 + k] + u * v * q[4 + k]); return [...f(a, a), ...f(a, b), ...f(b, b)]; };
+export const qLen = (q: number[]) => { let s = 0; for (let j = 0, p = qAt(q, 0); j < 16; j++) { const r = qAt(q, (j + 1) / 16); s += Math.hypot(r[0] - p[0], r[1] - p[1]); p = r; } return s; };
+/**
+ * 2차 곡선 q 중 어느 섬의 칸에도 놓이지 않는 바다 구간들 (merge 점선과 배는 이 구간에만): [t0, t1, k0, k1][] (t = 곡선의 매개변수, k = 길이 비율 0~1).
+ * s = q 좌표에서 칸 반지름의 크기 (지도 좌표면 S). 칸 반지름 1/SEA_STEP 간격으로 찍고, 바다와 땅이 바뀌는 곳은 반씩 나눠 칸 경계에 맞춤 (바다 쪽 끝)
+ * ponytail: 찍는 간격보다 좁게 스치는 칸 모서리는 못 봄 (선이 칸 귀퉁이를 아주 조금 지날 수 있음)
+ */
+export function seaSpans(q: number[], owner: Map<string, number>, s = 1): number[][] {
+  const land = (t: number) => { const [x, y] = qAt(q, t); return owner.has(cellKey(toHex(x / s, y / s))); };
+  const edge = (a: number, b: number) => { const la = land(a); for (let j = 0; j < 10; j++) { const m = (a + b) / 2; if (land(m) === la) a = m; else b = m; } return la ? b : a; };
+  const L = qLen(q), n = Math.max(2, Math.ceil((L / s) * SEA_STEP)), out: number[][] = [];
+  let t0 = land(0) ? -1 : 0, was = land(0);
+  for (let j = 1; j <= n; j++) {
+    const b = j / n, lb = land(b);
+    if (lb === was) continue;
+    const e = edge((j - 1) / n, b);
+    if (was) t0 = e; else { out.push([t0, e]); t0 = -1; }
+    was = lb;
+  }
+  if (t0 >= 0) out.push([t0, 1]);
+  const k = (t: number) => (t > 0 && L ? qLen(qPart(q, 0, t)) / L : 0);
+  return out.filter(([a, b]) => b > a).map(([a, b]) => [a, b, k(a), k(b)]);
+}
+const SEA_STEP = 8;
 /** 사각형 q(x0, y0, x1, y1)가 보이게 v 를 가장 적게 옮긴 범위. 이 배율로 안 들어가면 null */
 export function into(v: Box, q: number[], s: [number, number] | null): Box | null {
   const [sx, sy, sw, sh] = seenOf(v, s);
@@ -689,23 +764,27 @@ export function carry(v: Box, o: Area, r: Area, a: number): Box {
 
 // 지도 설정 (IslandMap 의 Tune): gap = 섬 간격 배율(apart), join = 원격 branch 가 앞선 commit 을 로컬 섬에(claim),
 // names = branch 이름표, merges = merge 선, tile = 칸 크기 배율 (full = 1 아래로 줄이지 않기: 켜면 범위가 1~, 저장된 값도 1 로), line = 다리와 merge 선 굵기 배율. 수는 슬라이더 범위(LOOK_RANGE) 안
-// sea = 카툰 바다 보기 (IslandSea), sky = 그 하늘 (낮, 노을, 밤), fps = 그 움직임의 FPS (0 = 화면 주사율), off = 끈 카툰 층 (SEA_LAYERS)
+// sea = 카툰 바다 보기 (IslandSea, 기본. 설정 판의 스위치는 반대인 "단순한 지도"), sky = 그 하늘 (낮, 노을, 밤), fps = 그 움직임의 FPS (0 = 화면 주사율), off = 끈 카툰 층 (SEA_LAYERS)
 export const SKIES = ['day', 'sunset', 'night'] as const;
 export const FPS = [15, 30, 60, 0] as const;
 export const SEA_LAYERS = ['waves', 'foam', 'clouds', 'decor', 'tags', 'beam', 'boats', 'trips', 'splash'] as const;
 export type SeaLayer = (typeof SEA_LAYERS)[number];
 export type Look = { gap: number; join: boolean; names: boolean; merges: boolean; tile: number; full: boolean; line: number; sea: boolean; sky: (typeof SKIES)[number]; fps: (typeof FPS)[number]; off: SeaLayer[] };
-export const LOOK: Look = { gap: 1, join: false, names: true, merges: true, tile: 1, full: false, line: 1, sea: false, sky: 'day', fps: 60, off: [] };
+export const LOOK: Look = { gap: 1, join: false, names: true, merges: true, tile: 1, full: false, line: 1, sea: true, sky: 'day', fps: 60, off: [] };
 export const LOOK_RANGE = { gap: [1, 3], tile: [0.5, 1.15], line: [0.5, 3] } as const;
 export const tileRange = (full: boolean) => [full ? 1 : LOOK_RANGE.tile[0], LOOK_RANGE.tile[1]] as const;
-/** 기억해 둔 설정 글자(ga.map.look): 깨졌거나 옛 형식이면 없는 값만 기본값, 범위 밖 수는 범위 안으로, 형이 다른 값은 기본값 */
+/**
+ * 기억해 둔 설정 글자(ga.map.look): 깨졌거나 옛 형식이면 없는 값만 기본값, 범위 밖 수는 범위 안으로, 형이 다른 값은 기본값.
+ * 카툰 바다는 plain(단순한 지도를 고름)으로만 읽음: v0.1.38 까지 적어 둔 sea 는 읽지 않아 모두 카툰으로 시작
+ */
+export const lookText = ({ sea, ...rest }: Look) => JSON.stringify({ ...rest, plain: !sea });
 export function lookFrom(raw: string | null): Look {
   let v: Record<string, unknown> = {};
   try { const o = JSON.parse(raw ?? '{}'); if (o && typeof o === 'object') v = o; } catch { /* 깨진 글자 */ }
   const full = typeof v.full === 'boolean' ? v.full : LOOK.full;
   const num = (k: keyof typeof LOOK_RANGE) => { const x = v[k], [lo, hi] = k === 'tile' ? tileRange(full) : LOOK_RANGE[k]; return typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : LOOK[k]; };
-  const on = (k: 'join' | 'names' | 'merges' | 'sea') => { const x = v[k]; return typeof x === 'boolean' ? x : LOOK[k]; };
+  const on = (k: 'join' | 'names' | 'merges') => { const x = v[k]; return typeof x === 'boolean' ? x : LOOK[k]; };
   const sky = SKIES.find((s) => s === v.sky) ?? LOOK.sky, fps = FPS.find((s) => s === v.fps) ?? LOOK.fps;
   const off = Array.isArray(v.off) ? SEA_LAYERS.filter((s) => (v.off as unknown[]).includes(s)) : LOOK.off;
-  return { gap: num('gap'), join: on('join'), names: on('names'), merges: on('merges'), tile: num('tile'), full, line: num('line'), sea: on('sea'), sky, fps, off };
+  return { gap: num('gap'), join: on('join'), names: on('names'), merges: on('merges'), tile: num('tile'), full, line: num('line'), sea: v.plain !== true, sky, fps, off };
 }
