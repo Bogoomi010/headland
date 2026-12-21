@@ -553,7 +553,8 @@ function Files({ git, hash }: { git: Git; hash: string }) {
   const root = useRef<HTMLDivElement>(null);
   const fit = () => {
     const m = root.current?.closest('main')?.getBoundingClientRect(), a = root.current?.closest('aside')?.getBoundingClientRect();
-    if (m && a) setBox({ top: m.top, bottom: innerHeight - m.bottom, left: m.left, right: innerWidth - a.left, ['--sheet-w' as string]: `${innerWidth - a.left}px` });
+    // --sheet-w: 코드 변경 패널이 쓸 수 없는 폭 (이 패널과 지도 왼쪽의 노멀 화면 목록). 패널 너비가 지도 영역을 넘어 목록을 덮지 않게
+    if (m && a) setBox({ top: m.top, bottom: innerHeight - m.bottom, left: m.left, right: innerWidth - a.left, ['--sheet-w' as string]: `${innerWidth - a.left + m.left}px` });
   };
   const open = (file: string) => {
     if (cur === file) return setCur(null);
