@@ -748,6 +748,21 @@ export function seaSpans(q: number[], owner: Map<string, number>, s = 1): number
   return out.filter(([a, b]) => b > a).map(([a, b]) => [a, b, k(a), k(b)]);
 }
 const SEA_STEP = 8;
+/**
+ * 배(길이의 반 r)가 바다에 나오는 자리(last false)와 닿아 머무는 자리(last true): 배보다 긴 바다 구간(seaSpans) 중 첫 구간의 시작, 끝 구간의 끝에서 r 만큼 바다 안쪽.
+ * 배는 뱃길 쪽으로 돌지 않으므로, 그 자리에서 반지름 r 안에 칸이 있으면(비스듬한 바닷가) 구간 안쪽으로 더 물러남. [x, y, 길이 비율 k], 그런 구간이 없으면 null.
+ * ponytail: 둘레 8 점과 가운데만 봄 (칸보다 좁은 틈은 못 봄)
+ */
+export function portAt(q: number[], sea: number[][], r: number, last: boolean, owner: Map<string, number>, s = 1): number[] | null {
+  const L = qLen(q), wide = sea.filter((w) => (w[3] - w[2]) * L > r * 2);
+  if (!wide.length) return null;
+  const span = last ? wide[wide.length - 1] : wide[0], dir = last ? -1 : 1;
+  const at = (k: number) => { let a = 0, b = 1; for (let j = 0; j < 12; j++) { const t = (a + b) / 2; if (qLen(qPart(q, 0, t)) / L < k) a = t; else b = t; } return qAt(q, a); };
+  const clear = ([x, y]: number[]) => [[0, 0], ...Array.from({ length: 8 }, (_, j) => [Math.cos(j * Math.PI / 4), Math.sin(j * Math.PI / 4)])].every(([u, v]) => !owner.has(cellKey(toHex((x + u * r) / s, (y + v * r) / s))));
+  const k0 = last ? span[3] - r / L : span[2] + r / L;
+  for (let k = k0; k >= span[2] + r / L - 1e-9 && k <= span[3] - r / L + 1e-9; k += (dir * s * 0.25) / L) { const p = at(k); if (clear(p)) return [...p, k]; }
+  return [...at(k0), k0];
+}
 /** 사각형 q(x0, y0, x1, y1)가 보이게 v 를 가장 적게 옮긴 범위. 이 배율로 안 들어가면 null */
 export function into(v: Box, q: number[], s: [number, number] | null): Box | null {
   const [sx, sy, sw, sh] = seenOf(v, s);

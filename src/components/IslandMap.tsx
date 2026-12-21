@@ -21,12 +21,12 @@ import { useDragWidth } from '../ui/useDragWidth';
 import { ChevronIcon, SettingsIcon } from '../ui/icons';
 import {
   LOG_ARGS, REF_ARGS, TAG_ARGS, parseTags, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, keptSeeds, ringsOf, seedOf, seasOf, stickEnd, tileIndex, twins,
-  apart, carry, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, tileRange, SKIES, FPS, SEA_LAYERS, cellKey, pieces, qAt, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
+  apart, carry, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, tileRange, SKIES, FPS, SEA_LAYERS, cellKey, pieces, portAt, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
 import { awake as awakeNow, subscribeUi } from '../lib/uiMode';
 import Badge from '../ui/Badge';
-import { Boats, Lighthouse, SEA_K, SEA_LOOP, SeaBack, SeaClouds, SeaDefs, Splashes, Trips, decor, fog, gloss, sand, shore, useSeaClock, useSeaMirror, type Splash } from './IslandSea';
+import { Boats, Lighthouse, MOOR, SEA_K, SEA_LOOP, SeaBack, SeaClouds, SeaDefs, Splashes, Trips, decor, fog, gloss, sand, shore, useSeaClock, useSeaMirror, type Splash } from './IslandSea';
 
 const S = 11; // 육각 칸 반지름
 const DRAWER = 300;
@@ -219,11 +219,13 @@ function shapes({ islands, cells, commits, where }: Data) {
     return { from, to, fi: a.i, ti: b.i, a: a.p, b: b.p, q, sea, wet: sea.map(([t0, t1]) => quad(qPart(q, t0, t1))).join('') };
   });
   const seaOf = (q: number[]) => boatSea(seaSpans(q, owner, S), qLen(q), SHIP);
+  // merge 화물선이 바다에 나오는 자리(출항 물결)와 닿아 머무는 자리(하역): [x, y, 뱃길 길이 비율]
+  const portOf = (m: { q: number[]; sea: number[][] }, last: boolean) => portAt(m.q, m.sea, SHIP, last, owner, S)!;
   // 전체 범위: 섬들 둘레에 pad. 작은 저장소도 칸이 화면 가득 커지지 않게 가로 MIN_W, 세로 MIN_H 보다 작으면 섬들을 가운데 두고 넓힘
   // 큰 해역이 있으면 그 띠와 이름까지 들어가게 pad 를 넓힘
   const pad = S * (seas.some((r) => r.big) ? 8 : 4), w = Math.max(x1 - x0 + pad * 2, MIN_W), h = Math.max(y1 - y0 + pad * 2, MIN_H);
   const box = (islands.length ? [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h] : [0, 0, 1, 1]) as Box;
-  return { land, merges, pts, box, seas, names, seaOf };
+  return { land, merges, pts, box, seas, names, seaOf, portOf };
 }
 
 // 섬마다 바탕 땅과 칸. 자료, 색, 원격 작업이 바뀔 때만 다시 그림 (휠 확대 때마다 수천 칸을 다시 그리지 않게).
@@ -1439,13 +1441,6 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   // 배는 바다 구간에서만 보임 (boatSea). 배 길이의 두 배(양쪽 바닷가 여유 포함)보다 긴 바다 구간이 없는 선에는 띄우지 않음
   const boatOf = (m: Shape['merges'][number], key: string, r: number) => ({ key, d: arc(m.a, m.b), sea: boatSea(m.sea, qLen(m.q), r), color: colorOf(islands[m.fi]), back: m.b[0] < m.a[0], len: Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]) });
   const afloat = (m: Shape['merges'][number], r: number) => { const L = qLen(m.q); return m.sea.some((s) => (s[3] - s[2]) * L > r * 4); };
-  // 화물선이 사라지는 자리 (배가 보이는 마지막 바다 구간의 끝에서 배 길이의 반 앞, 배보다 좁은 물은 건너뜀): merge 장면의 컨테이너가 여기서 날아감
-  const dockOf = (m: Shape['merges'][number]) => {
-    const L = qLen(m.q), wide = m.sea.filter((s) => (s[3] - s[2]) * L > SHIP * 2), k = wide[wide.length - 1][3] - SHIP / L;
-    let a = 0, b = 1;
-    for (let j = 0; j < 12; j++) { const t = (a + b) / 2; if (qLen(qPart(m.q, 0, t)) / L < k) a = t; else b = t; }
-    return qAt(m.q, a);
-  };
   const recent: Shape['merges'] = [];
   if (sail) for (const m of shape.merges.filter((m) => afloat(m, SAIL))) {
     recent.push(m);
@@ -1453,7 +1448,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     if (recent.length > 4) recent.pop();
   }
   const boats = recent.map((m) => boatOf(m, m.from + m.to, SAIL));
-  const ships = sail && !data.intro ? shape.merges.filter((m) => data.novel.has(m.to) && afloat(m, SHIP)).slice(0, 2).map((m) => boatOf(m, `${data.gen}:${m.to}`, SHIP)) : [];
+  const ships = sail && !data.intro ? shape.merges.filter((m) => data.novel.has(m.to) && afloat(m, SHIP)).slice(0, 2).map((m) => ({ ...boatOf(m, `${data.gen}:${m.to}`, SHIP), ports: [shape.portOf(m, false)[2], shape.portOf(m, true)[2]] })) : [];
   // 한 번짜리 장면 (움직임 시안): 자료를 새로 읽은 회차에 처음 생긴 칸마다. 원격 섬이면 낙하산 상자, merge commit 이면 컨테이너와 색종이(화물선이 건너면 닿은 뒤에),
   // 그 밖은 물결과 물방울. 그 칸은 장면에 맞춰 늦게 솟고 등대는 그 뒤에 건너뜀. 날아오는 칸, 처음 그림, 움직임 줄이기는 빼고
   // ponytail: 한 번에 장면 3개까지 (낙하산 상자도). 나머지 새 칸은 지금의 솟아오름
@@ -1465,7 +1460,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       if (!w || data.fly.has(h)) continue;
       const [x, y] = xy(cells[w[0]][w[1]]), key = `${data.gen}:${h}`, m = shape.merges.find((q) => q.to === h);
       const s: Splash = !islands[w[0]].local ? { key, kind: 'fetch', x, y, at: 1300 + list.length * 250 }
-        : m ? { key, kind: 'merge', x, y, color: colorOf(islands[m.fi]), ...(has('trips') && ships.some((q) => q.key === key) ? { at: 4400, from: dockOf(m) } : { at: 700, from: [x - S * 2, y - S * 4] }) }
+        : m ? { key, kind: 'merge', x, y, color: colorOf(islands[m.fi]), ...(has('trips') && ships.some((q) => q.key === key) ? { at: MOOR.rise, from: shape.portOf(m, true), sail: shape.portOf(m, false), back: m.b[0] < m.a[0] } : { at: 700, from: [x - S * 2, y - S * 4] }) }
         : { key, kind: 'commit', x, y, at: 300 };
       list.push(s);
       late.set(h, s.at);

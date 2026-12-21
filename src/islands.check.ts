@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qLen, seaSpans, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
+import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qLen, seaSpans, portAt, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -343,6 +343,10 @@ assert.deepEqual(place(renames, (x) => seedAt(ren.get(x) ?? x)).cells[2], was[2]
       const r = qAt(q, u / 400); len += Math.hypot(r[0] - p[0], r[1] - p[1]); p = r;
       if (sea.some((s) => len / L > s[2] + 0.002 && len / L < s[3] - 0.002)) assert.ok(!onLand(r), `섬 ${i} → ${j} 의 배가 칸 위에서 보임 ${(len / L).toFixed(4)} ${JSON.stringify(sea.map((s) => s.slice(2).map((v) => +v.toFixed(4))))} L=${L.toFixed(2)}`);
     }
+    // 화물선이 나오는 자리와 머무는 자리(portAt)도 바다 위이고, 배가 보이는 구간 안 (정박이 출항보다 뒤)
+    const ports = [false, true].map((last) => portAt(q, sea, 0.9, last, own));
+    for (const p of ports) if (p) assert.ok(!onLand(p) && sea.some((s) => p[2] >= s[2] && p[2] <= s[3]), `섬 ${i} → ${j} 의 배 자리가 칸 위 ${JSON.stringify(p)}`);
+    if (ports[0] && ports[1]) assert.ok(ports[0][2] < ports[1][2], `섬 ${i} → ${j} 의 정박 자리가 출항보다 앞`);
   }));
   assert.ok(cut > 0 && lines > 20, `다른 섬을 지나는 선이 없음 (${cut}/${lines})`);
 }
