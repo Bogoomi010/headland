@@ -13,7 +13,7 @@ export type IRef = { name: string; local: boolean; tip: string; tracked?: boolea
 export type ICommit = { hash: string; parent: string | null; merged: string[]; at: number; author: string; subject: string };
 /**
  * parent: 갈라져 나온 섬 번호(-1 = 없음), fork: 그 섬에서 갈라진 commit 의 순번. commits 는 오래된 순. seed: 이름을 바꾼 섬의 옛 seedOf (renamed).
- * tip: branch 끝의 순번이 마지막이 아닐 때만 (claim 의 join 으로 원격 commit 이 로컬 끝 뒤에 들어옴)
+ * tip: branch 끝의 순번이 마지막이 아닐 때만 (claim 의 join 으로 원격 commit 이 로컬 끝 뒤에 들어옴, merge commit 하나뿐인 섬에 지워진 branch 의 commit 이 들어옴)
  */
 export type Island = { name: string; local: boolean; parent: number; fork: number; commits: string[]; seed?: string; tip?: number };
 /** 섬 branch 의 끝 commit (HEAD 칸, 마지막 commit) */
@@ -77,8 +77,10 @@ export function parseCommits(raw: string): Map<string, ICommit> {
  * 뿌리까지만 먼저 차지: 줄기 길이가 바뀌거나 checkout 해도 함께 쓰는 기록이 이 섬 저 섬으로 옮겨 다니지 않게.
  * 로컬 짝이 있는 원격 branch, 끝이 다른 branch 의 줄기 위(그 끝보다 아래)에 있는 뒤처진 branch 는 기억을 쓰지 않음 (3)대로 깃발).
  * 그다음 위 순서대로, 뿌리까지 차지한 branch 는 그 아래 주인 없는 commit 을 이어 차지하고(그 아래 섬의 branch 가 지워짐) 나머지는 끝에서부터.
+ * 그래도 주인이 없는 commit(지워진 branch 에서 merge 로 들어옴)은 먼저 들여온 merge commit 의 섬이 가짐: 읽은 commit 은 모두 어느 섬의 칸이 됨.
  * 섬 순서는 갈라져 나온 섬이 늘 먼저 (place 가 부모 섬부터 놓음)
  * join = 원격 branch 가 앞선 commit 을 따로 섬으로 두지 않고 로컬 짝의 섬에 넣음 (지도 설정의 "로컬과 원격 branch를 한 섬으로")
+ * ponytail: merge 한 branch 를 지우면 그 commit 들이 받은 섬의 merge commit 앞에 끼어, 그 뒤 칸들의 순번(칸 자리, 마을 그림)이 한 번 밀림
  */
 export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string[] = [], kept?: (r: IRef) => string | undefined, top?: string, join = false): { islands: Island[]; flags: Flag[] } {
   const rank = (r: IRef) => { const i = first.indexOf(r.name); return i < 0 ? first.length : i; };
@@ -119,6 +121,25 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
     for (const h of R) owner.set(h, l);
     chain[j] = [];
   });
+  // 지워진 branch 에서 merge 로 들어온 commit (어느 branch 의 첫 부모 줄기에도 없음): 먼저 들여온 merge commit 의 섬에, 그 merge commit 바로 앞에 (부모가 늘 앞).
+  // 섬의 뿌리가 merge commit 이면 그 뒤에: 뿌리(섬 자리와 주인 기억의 열쇠, 갈라진 자리)가 바뀌지 않게.
+  // merge 의 순서 = 작성 시각, hash 순이되 부모가 늘 먼저 (git 상태만으로 정해짐)
+  const older = (h: string, had: (h: string) => boolean, add: (h: string) => void) => {
+    const c = commits.get(h);
+    if (!c || had(h)) return;
+    if (c.parent) older(c.parent, had, add);
+    for (const p of c.merged) older(p, had, add);
+    add(h);
+  };
+  const seq = new Set<string>(), brought = new Map<string, string[]>();
+  for (const c of [...commits.values()].sort((a, b) => a.at - b.at || (a.hash < b.hash ? -1 : 1))) older(c.hash, (h) => seq.has(h), (h) => seq.add(h));
+  for (const h of seq) {
+    const j = owner.get(h), got: string[] = [];
+    if (j === undefined) continue;
+    for (const p of commits.get(h)!.merged) older(p, (x) => owner.has(x), (x) => { owner.set(x, j); got.push(x); });
+    if (got.length) brought.set(h, got);
+  }
+  if (brought.size) chain.forEach((c, j) => { chain[j] = c.reverse().flatMap((h, k) => { const got = brought.get(h) ?? []; return k ? [...got, h] : [h, ...got]; }).reverse(); });
   // 섬 만들기: 위 순서 그대로 (기억 유무로 섬 순서가 바뀌면 place 의 씨앗 자리 검사가 달라져 섬이 옮김), 갈라져 나온 섬(가장 오래된 commit 의 첫 부모의 주인)만 먼저
   const below = (j: number) => { const p = commits.get(chain[j][chain[j].length - 1])!.parent; return p === null ? undefined : owner.get(p); };
   const num = new Map<number, number>(), islands: Island[] = [];
@@ -626,8 +647,7 @@ export function pushedNow(prev: Set<string> | null, now: Set<string> | null): st
 }
 
 /**
- * merge 선: [들어온 commit, merge commit]. 두 commit 이 지도에 있고 다른 섬일 때만
- * ponytail: 들어온 쪽 branch 가 지워져 어느 섬에도 없는 commit 은 그리지 않음
+ * merge 선: [들어온 commit, merge commit]. 두 commit 이 지도에 있고 다른 섬일 때만 (지워진 branch 의 commit 은 받은 섬의 칸이라 선이 없음)
  */
 export function mergeLinks(commits: Map<string, ICommit>, where: Map<string, [number, number]>): [string, string][] {
   const out: [string, string][] = [];

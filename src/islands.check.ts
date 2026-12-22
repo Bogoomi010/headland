@@ -31,8 +31,8 @@ assert.deepEqual(flags, [
 {
   const div = parseCommits(log + '\n' + ['l1', 'c5', 50, 'kim', 'subject l1'].join('\x1f')), rs = parseRefs('refs/heads/main\tl1\nrefs/remotes/origin/main\tc6');
   const j = claim(rs, div, [], undefined, undefined, true);
-  assert.deepEqual(j.islands.map((x) => [x.name, x.commits]), [['main', ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'l1']]]);
-  assert.deepEqual(j.flags.map((f) => [f.name, f.island, f.index]), [['origin/main', 0, 5]]);
+  assert.deepEqual(j.islands.map((x) => [x.name, x.commits]), [['main', ['c1', 'c2', 'c3', 'c4', 'f1', 'c5', 'c6', 'l1']]]); // f1 = feat 이 없어 c5 를 받은 main 의 땅
+  assert.deepEqual(j.flags.map((f) => [f.name, f.island, f.index]), [['origin/main', 0, 6]]);
   assert.deepEqual(claim(rs, div).islands.map((x) => x.name), ['main', 'origin/main']);
 }
 // join 의 경우들 (main m1-m2-m3). ^n = 로컬 branch 끝의 순번이 섬의 마지막이 아닐 때 (HEAD, 마지막 commit 은 그 칸)
@@ -77,6 +77,30 @@ assert.deepEqual(flags, [
   assert.equal(cellRef(got.islands, got.flags, near, 0, 2).name, 'main');
   assert.equal(tipOf(x), 'a1');
   assert.equal(tipOf(got.islands[0]), 'm3');
+}
+// 지워진 branch 에서 merge 로 들어온 commit 은 받은 섬의 땅, 들여온 merge commit 바로 앞. rows = [commit, 부모들] (오래된 순)
+{
+  const G = (...rows: [string, string][]) => rows.map(([h, p], i) => [h, p, i, 'kim', h].join('\x1f'));
+  const see = (raw: string[], refs: string, first = ['main'], join = false) => {
+    const h = parseCommits(raw.join('\n')), got = claim(parseRefs(refs), h, first, undefined, undefined, join);
+    assert.equal(tileIndex(got.islands).size, h.size, '주인 없는 commit');
+    assert.equal(got.islands.reduce((n, x) => n + x.commits.length, 0), h.size, '두 섬에 든 commit');
+    return got.islands.map((x) => `${x.name}:${x.commits.join(' ')}<${x.parent}.${x.fork}${x.tip === undefined ? '' : '^' + x.tip}`);
+  };
+  // x(x1 x2)는 y(y1)를 merge(x3)한 뒤 main 에 merge(m3). x, y 를 지우면 모두 main 의 m3 앞에, x 가 남아 있으면 x 의 섬에 (y1 은 x 가 받은 것)
+  const a = G(['m1', ''], ['x1', 'm1'], ['y1', 'x1'], ['x2', 'x1'], ['x3', 'x2 y1'], ['m2', 'm1'], ['m3', 'm2 x3'], ['m4', 'm3']);
+  assert.deepEqual(see(a, 'refs/heads/main\tm4'), ['main:m1 m2 x1 x2 y1 x3 m3 m4<-1.0']);
+  assert.deepEqual(see(a, 'refs/heads/main\tm4\nrefs/heads/x\tx3'), ['main:m1 m2 m3 m4<-1.0', 'x:x1 x2 y1 x3<0.0']);
+  // x 가 dev 에 먼저(d1), main 에 나중에(m3) merge: 먼저 들여온 dev 의 섬에. 읽은 순서를 뒤집어도 같음
+  const b = G(['m1', ''], ['x1', 'm1'], ['d0', 'm1'], ['d1', 'd0 x1'], ['m2', 'm1'], ['m3', 'm2 x1']), br = 'refs/heads/main\tm3\nrefs/heads/dev\td1';
+  assert.deepEqual(see(b, br), ['main:m1 m2 m3<-1.0', 'dev:d0 x1 d1<0.0']);
+  assert.deepEqual(see([...b].reverse(), br), see(b, br));
+  // 시각이 거꾸로여도(dev 의 merge 를 이어받은 main 의 merge 가 더 옛 시각) 부모인 merge 가 먼저 들여온 것. dev 의 뿌리가 그 merge 라 x1 은 뿌리 뒤에 (끝은 ^0)
+  const c = ['m1\x1f\x1f9', 'x1\x1fm1\x1f8', 'd1\x1fm1 x1\x1f7', 'm2\x1fm1\x1f2', 'm3\x1fm2 d1\x1f1', 'm4\x1fm3 x1\x1f0'].map((l) => l + '\x1fkim\x1fs');
+  assert.deepEqual(see(c, 'refs/heads/main\tm4\nrefs/heads/dev\td1'), ['main:m1 m2 m3 m4<-1.0', 'dev:d1 x1<0.0^0']);
+  // join 으로 로컬 섬에 들어온 원격 merge 의 것도 그 섬에
+  const j = G(['m1', ''], ['x1', 'm1'], ['m2', 'm1 x1']);
+  assert.deepEqual(see(j, 'refs/heads/main\tm1\nrefs/remotes/origin/main\tm2', ['main', 'origin/main'], true), ['main:m1 x1 m2<-1.0^0']);
 }
 // 로컬 짝이 없는 원격 branch 는 줄기 길이대로 차지
 assert.equal(claim(parseRefs('refs/heads/idle\tc3\nrefs/remotes/origin/main\tc6'), commits).islands[0].name, 'origin/main');
