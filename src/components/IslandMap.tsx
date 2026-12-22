@@ -308,7 +308,7 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { 
         );
       })}
       {sea && pts && sea.shine && <g>{isl.commits.map((h, k) => (!out || out.has(h) ? <g key={h}>{gloss(pts[k][0], pts[k][1], tile, TY)}</g> : null))}</g>}
-      {sea && pts && sea.deco && town(isl.commits, isl.commits.map((h) => (sea.deco as Map<string, ICommit>).get(h)?.author ?? ''), cells, pts, sea.skip, tile)}
+      {sea && pts && sea.deco && town(isl.commits, isl.commits.map((h) => (sea.deco as Map<string, ICommit>).get(h)?.author ?? ''), cells, pts, sea.skip, tile, !sea.deco.has(sea.deco.get(isl.commits[0])?.parent ?? isl.commits[0]), out)}
       {sea && pts && fog(isl.commits.flatMap((h, k) => (sea.far || (isl.local && near && !near.has(h)) ? [{ h, at: pts[k] }] : [])), sea.loop, sea.late)}
     </>
   );

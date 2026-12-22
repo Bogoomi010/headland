@@ -33,10 +33,11 @@ export function art(k: string) {
   );
 }
 
-// 섬 하나의 마을: commits, authors = 섬의 commit 과 그 작성자 (오래된 순), cells, pts = 그 칸과 지도 좌표, skip = 비워 둘 칸, f = 칸 크기 배율.
+// 섬 하나의 마을: commits, authors = 섬의 commit 과 그 작성자 (오래된 순), cells, pts = 그 칸과 지도 좌표, skip = 비워 둘 칸, f = 칸 크기 배율, cut = 더 오래된 commit 을 읽지 않은 섬,
+// out = push 된 commit (원격이 없으면 null): 밭은 칸을 다 덮으므로 push 안 한 칸에는 두지 않음 (점선 칸이 보이게, push 하면 생김).
 // 화면 y 순(뒤에서 앞으로)으로 찍어 앞 칸의 그림이 뒤 칸의 그림을 가림
-export function town(commits: string[], authors: string[], cells: Cell[], pts: number[][], skip: Set<string>, f: number) {
-  const list = village(commits, authors, cells, skip).sort((a, b) => pts[a.k][1] - pts[b.k][1] || pts[a.k][0] - pts[b.k][0]);
+export function town(commits: string[], authors: string[], cells: Cell[], pts: number[][], skip: Set<string>, f: number, cut: boolean, out: Set<string> | null) {
+  const list = village(commits, authors, cells, skip, cut).filter((t) => !out || out.has(commits[t.k]) || (t.art !== 'grain' && t.art !== 'dirt')).sort((a, b) => pts[a.k][1] - pts[b.k][1] || pts[a.k][0] - pts[b.k][0]);
   if (!list.length) return null;
   const k = PX * f;
   return (

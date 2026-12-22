@@ -1,7 +1,7 @@
 # git planet 의 섬 위 그림(src/assets/planet/*.png, art.json)을 KayKit Medieval Hexagon Pack 의 3D 모델에서 굽는다.
 # 모델: https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0 (Kay Lousberg, CC0). 모델은 레포에 넣지 않고 구운 그림만 넣는다.
 # 팩에 없는 바다 물건(등대, 배, 비행기, 깃발, 상자)은 이 파일에서 직접 만든 모형(MESH)을 같은 방법으로 굽는다.
-# 준비: Python 에 Pillow, numpy. 사용: python -I tools/planet/bake.py <팩의 Assets/gltf 폴더>
+# 준비: Python 에 Pillow, numpy. 사용: python -I tools/planet/bake.py <팩의 Assets/gltf 폴더> [그림 이름...] (이름을 주면 그것만 굽고 art.json 에 더함)
 # 그림은 지도와 같은 각도(PITCH, src/planet.ts 의 TILT = sin PITCH)로 내려다본 모습이고, 바닥에 떨어지는 그림자가 같이 들어 있다.
 # art.json: { ppu: 모델 1 단위(칸 너비의 반)당 픽셀, art: { 이름: [너비, 높이, 원점 x, 원점 y] }, tint: [이름] }. 원점 = 칸 가운데 바닥이 놓이는 그림 안 자리
 # tint 의 이름은 <이름>_tint.png 가 같이 있음: branch 색을 입힐 면의 밝기만 담은 그림 (본 그림에서 그 면은 어둡게 비워 둠. 밝기를 mask 로 삼아 색을 덮으면 색에 음영이 생김)
@@ -22,7 +22,8 @@ B, N, P = 'buildings/', 'decoration/nature/', 'decoration/props/'
 # 그림 이름(src/planet.ts 가 쓰는 이름) → 모델
 ART = {
     'tent': P + 'tent', 'well': B + 'blue/building_well_blue', 'lumbermill': B + 'blue/building_lumbermill_blue', 'windmill': B + 'blue/building_windmill_blue',
-    'market': B + 'blue/building_market_blue', 'church': B + 'blue/building_church_blue', 'grain': B + 'neutral/building_grain', 'dirt': B + 'neutral/building_dirt',
+    'market': B + 'blue/building_market_blue', 'church': B + 'blue/building_church_blue',
+    'blacksmith': B + 'blue/building_blacksmith_blue', 'tavern': B + 'blue/building_tavern_blue', 'tower': B + 'blue/building_tower_A_blue', 'castle': B + 'blue/building_castle_blue', 'grain': B + 'neutral/building_grain', 'dirt': B + 'neutral/building_dirt',
     'tree_a': N + 'tree_single_A', 'tree_b': N + 'tree_single_B', 'trees': N + 'trees_A_small', 'stump': N + 'tree_single_A_cut', 'hill': N + 'hill_single_A', 'mountain': N + 'mountain_A_grass',
     'rock_a': N + 'rock_single_A', 'rock_b': N + 'rock_single_B', 'rock_c': N + 'rock_single_C', 'wheelbarrow': P + 'wheelbarrow', 'lumber': P + 'resource_lumber',
     **{f'home_{s}_{c}': f'{B}{c}/building_home_{s.upper()}_{c}' for s in 'ab' for c in ('blue', 'red', 'yellow', 'green')},
@@ -229,9 +230,9 @@ def bake(name, src):
 
 if __name__ == '__main__':
     src = sys.argv[1]; dst = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'assets', 'planet')
-    os.makedirs(dst, exist_ok=True); art = {}
-    tints = []
-    for name in [*ART, *MESH]:
+    os.makedirs(dst, exist_ok=True); only = sys.argv[2:]
+    old = json.load(open(os.path.join(dst, 'art.json'))) if only else {'art': {}, 'tint': []}; art, tints = old['art'], [t for t in old['tint'] if t not in only]
+    for name in only or [*ART, *MESH]:
         im, (ax, ay), tl = bake(name, src)
         im.save(os.path.join(dst, name + '.png'), optimize=True); art[name] = [im.width, im.height, round(float(ax), 1), round(float(ay), 1)]
         if tl: tl.save(os.path.join(dst, name + '_tint.png'), optimize=True); tints.append(name)
