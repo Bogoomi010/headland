@@ -1,14 +1,17 @@
 // node src/planet.check.ts
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { village } from './planet.ts';
+import { smoky, village } from './planet.ts';
 
 // 가운데에서 바깥으로 도는 육각 칸 (시험용 섬 모양)
 const D = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]], spiral: [number, number][] = [[0, 0]];
 for (let k = 1; k <= 27; k++) { let q = -k, r = k; for (let i = 0; i < 6; i++) for (let j = 0; j < k; j++) { spiral.push([q, r]); q += D[i][0]; r += D[i][1]; } }
 const who = (k: number) => (k % 7 === 3 ? 'Sam Lee' : k % 11 === 5 ? 'Jo Park' : 'Alex Kim');
 const isle = (n: number, skip: string[] = []) => village(Array.from({ length: n }, (_, k) => 'c' + k), Array.from({ length: n }, (_, k) => who(k)), spiral.slice(0, n), new Set(skip));
-const art = JSON.parse(readFileSync(new URL('./assets/planet/art.json', import.meta.url), 'utf8')).art;
+const { art, mill } = JSON.parse(readFileSync(new URL('./assets/planet/art.json', import.meta.url), 'utf8'));
+// 풍차 날개: 이어 붙인 그림의 크기가 장 크기 x 장 수 (PNG 머리의 너비, 높이). 연기는 집과 대장간에서만, 첫 집은 늘
+for (const n of [6, 12, 24]) { const b = readFileSync(new URL(`./assets/life/mill${n}.png`, import.meta.url)); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [mill[0] * n, mill[1]]); }
+assert.ok(smoky(0, 'home_a_blue') && smoky(9, 'blacksmith') && !smoky(0, 'tent') && !smoky(0, 'well'));
 
 for (let n = 1; n <= 700; n++) {
   const now = isle(n), ks = now.map((t) => t.k);

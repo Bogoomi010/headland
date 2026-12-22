@@ -32,6 +32,8 @@ const FILL = 90;
 const homeOf = (count: number, team: string) => (count < 3 ? 'tent' : count < 10 ? `home_a_${team}` : `home_b_${team}`);
 
 const mix = (k: number) => Math.imul(k + 1, 0x9e3779b1) >>> 7;
+/** 굴뚝에서 연기가 나는 집: 대장간, 섬의 첫 집, 나머지 집은 약 다섯 채 중 하나 */
+export const smoky = (k: number, art: string) => art === 'blacksmith' || (/^home_/.test(art) && (k === 0 || mix(k) % 5 === 0));
 const apart = (a: Cell, b: Cell) => { const q = a[0] - b[0], r = a[1] - b[1]; return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)); };
 /**
  * 농지: 밭은 한 덩어리씩 모여 있음. 칸 순번 → 그 덩어리의 가운데 칸 순번. 첫 농지는 마을 옆(처음 칸에서 3칸), 다음부터는 마을에서 6칸, 서로 FARM 칸 넘게 떨어진 첫 칸마다.

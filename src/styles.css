@@ -204,7 +204,7 @@
 [data-sea="sunset"] { --sea1: #ffb89c; --sea2: #7d79c4; --sea-shallow: #ffd6bd; --sea-foam: #fff3ea; --sea-sand: #ffdca0; --sea-ink: #3a2c58; --sea-shade: #4a3f86; --sea-beam: 0.3;
   --sea-deep: #4a3f86; --sea-cove: #fff0e6; --sea-name: #4a3a72; }
 [data-sea="night"] { --sea1: #25508a; --sea2: #0f2347; --sea-shallow: #3d78ab; --sea-foam: #a6d5ee; --sea-sand: #d9c897; --sea-ink: #0b1730; --sea-shade: #050c1c; --sea-beam: 0.5;
-  --sea-deep: #050c1c; --sea-cove: #6fa5cf; --sea-name: #a6d5ee; }
+  --sea-deep: #050c1c; --sea-cove: #6fa5cf; --sea-name: #a6d5ee; --sea-glow: #5ff5e0; }
 
 /* 숫자 넘김(ui/Roll.tsx): 옛 숫자는 위로 빠지고 새 숫자는 아래에서 올라옴 */
 @keyframes fx-roll-out { to { transform: translateY(-100%); opacity: 0; } }

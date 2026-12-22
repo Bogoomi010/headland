@@ -662,14 +662,19 @@ export type Rect = { x: number; y: number; w: number; h: number };
 const AROUND = [-90, 90, 0, 180, -60, -120, 60, 120, -30, -150, 30, 150]; // 이름표 방향(도, y 아래로): 위, 아래, 오른쪽, 왼쪽, 그다음 비스듬히
 /**
  * 섬 하나의 이름표 후보 자리 (w x h 상자). pts = 그 섬의 칸 중심.
- * 1) 섬 가운데에서 12 방향(AROUND 순)으로, 그 방향 바닷가(가장 멀리 나간 칸)에서 gap 만큼 떨어진 바다 위.
+ * 1) 섬 가운데에서 12 방향(AROUND 순)으로, 상자가 지나갈 폭 안의 바닷가에서 gap 만큼 떨어진 바다 위 (섬이 들쭉날쭉해도 바로 옆 바닷가에 붙음).
  * 2) 마지막 수단: 섬 땅 위, 칸이 많은 가로줄 셋의 가운데 (이름표의 canvas 색 테두리로 읽힘. 자기 칸만 덮음)
  */
 export function labelCands(pts: { x: number; y: number }[], w: number, h: number, gap: number): Rect[] {
   const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
   const out = AROUND.map((deg) => {
     const ux = Math.cos((deg * Math.PI) / 180), uy = Math.sin((deg * Math.PI) / 180);
-    const reach = Math.max(...pts.map((p) => (p.x - cx) * ux + (p.y - cy) * uy)) + gap + Math.abs(ux) * w / 2 + Math.abs(uy) * h / 2;
+    // 가운데에서 그 방향으로 상자를 밀 때 자기 칸(gap 까지)에 마지막으로 닿는 거리
+    const reach = Math.max(0, ...pts.map((p) => {
+      const until = (d: number, u: number, half: number) => (Math.abs(u) > 1e-9 ? [(d * Math.sign(u) - half) / Math.abs(u), (d * Math.sign(u) + half) / Math.abs(u)] : Math.abs(d) < half ? [-Infinity, Infinity] : [1, 0]);
+      const [a0, a1] = until(p.x - cx, ux, w / 2 + gap), [b0, b1] = until(p.y - cy, uy, h / 2 + gap);
+      return Math.max(a0, b0) < Math.min(a1, b1) ? Math.min(a1, b1) : 0;
+    }));
     return { x: cx + ux * reach - w / 2, y: cy + uy * reach - h / 2, w, h };
   });
   const rows = new Map<number, number[]>();
@@ -832,21 +837,22 @@ export const FPS = [15, 30, 60, 0] as const;
 export const SEA_LAYERS = ['waves', 'foam', 'clouds', 'decor', 'tags', 'beam', 'boats', 'trips', 'splash'] as const;
 export type SeaLayer = (typeof SEA_LAYERS)[number];
 export type Look = { gap: number; join: boolean; names: boolean; forks: boolean; merges: boolean; tile: number; full: boolean; line: number; sea: boolean; sky: (typeof SKIES)[number]; fps: (typeof FPS)[number]; off: SeaLayer[] };
-export const LOOK: Look = { gap: 1, join: false, names: true, forks: true, merges: true, tile: 1, full: false, line: 1, sea: true, sky: 'day', fps: 60, off: [] };
+export const LOOK: Look = { gap: 1, join: false, names: true, forks: true, merges: true, tile: 1, full: false, line: 1, sea: true, sky: 'day', fps: 30, off: [] };
 export const LOOK_RANGE = { gap: [1, 3], tile: [0.5, 1.15], line: [0.5, 3] } as const;
 export const tileRange = (full: boolean) => [full ? 1 : LOOK_RANGE.tile[0], LOOK_RANGE.tile[1]] as const;
 /**
  * 기억해 둔 설정 글자(ga.map.look): 깨졌거나 옛 형식이면 없는 값만 기본값, 범위 밖 수는 범위 안으로, 형이 다른 값은 기본값.
+ * FPS 는 rate 로 적음: v0.1.46 까지의 fps 60 은 기본값이 그대로 적힌 것일 수 있어 지금 기본값(30)으로, 다른 수는 고른 것이므로 그대로.
  * 카툰 바다는 plain(단순한 지도를 고름)으로만 읽음: v0.1.38 까지 적어 둔 sea 는 읽지 않아 모두 카툰으로 시작
  */
-export const lookText = ({ sea, ...rest }: Look) => JSON.stringify({ ...rest, plain: !sea });
+export const lookText = ({ sea, fps, ...rest }: Look) => JSON.stringify({ ...rest, plain: !sea, rate: fps });
 export function lookFrom(raw: string | null): Look {
   let v: Record<string, unknown> = {};
   try { const o = JSON.parse(raw ?? '{}'); if (o && typeof o === 'object') v = o; } catch { /* 깨진 글자 */ }
   const full = typeof v.full === 'boolean' ? v.full : LOOK.full;
   const num = (k: keyof typeof LOOK_RANGE) => { const x = v[k], [lo, hi] = k === 'tile' ? tileRange(full) : LOOK_RANGE[k]; return typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : LOOK[k]; };
   const on = (k: 'join' | 'names' | 'forks' | 'merges') => { const x = v[k]; return typeof x === 'boolean' ? x : LOOK[k]; };
-  const sky = SKIES.find((s) => s === v.sky) ?? LOOK.sky, fps = FPS.find((s) => s === v.fps) ?? LOOK.fps;
+  const sky = SKIES.find((s) => s === v.sky) ?? LOOK.sky, fps = FPS.find((s) => s === v.rate) ?? FPS.find((s) => s === v.fps && s !== 60) ?? LOOK.fps;
   const off = Array.isArray(v.off) ? SEA_LAYERS.filter((s) => (v.off as unknown[]).includes(s)) : LOOK.off;
   return { gap: num('gap'), join: on('join'), names: on('names'), forks: on('forks'), merges: on('merges'), tile: num('tile'), full, line: num('line'), sea: v.plain !== true, sky, fps, off };
 }

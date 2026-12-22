@@ -443,6 +443,13 @@ const cs = labelCands(land, 30, 10, 5);
 assert.equal(cs.length, 14); // 줄이 둘뿐이라 땅 위 후보는 둘
 assert.deepEqual([cs[0].y + cs[0].h, cs[1].y, cs[2].x, cs[3].x + cs[3].w].map((v) => Math.round(v)), [-5, 21, 45, -5]);
 assert.deepEqual([cs[12].x + 15, cs[12].y + 5], [20, 0]); // 가장 넓은 줄(y=0) 가운데
+// 들쭉날쭉한 섬: 멀리 뻗은 곶이 있어도 위 이름표는 가운데 바로 위 바닷가에 붙고(곶 끝 높이가 아니라), 어느 바다 자리도 자기 칸과 gap 안으로 겹치지 않음
+{
+  const cape = [...Array.from({ length: 45 }, (_, j) => ({ x: (j % 9) * 20, y: Math.floor(j / 9) * 16 })), ...Array.from({ length: 10 }, (_, j) => ({ x: 160, y: -16 * (j + 1) }))];
+  const c = labelCands(cape, 30, 10, 5);
+  assert.equal(Math.round(c[0].y + c[0].h), -5);
+  for (const r of c.slice(0, 12)) for (const p of cape) assert.ok(p.x <= r.x - 5 + 1e-6 || p.x >= r.x + r.w + 5 - 1e-6 || p.y <= r.y - 5 + 1e-6 || p.y >= r.y + r.h + 5 - 1e-6);
+}
 // 붐비는 지도 (VM 시험 저장소의 섬 크기): 960x515 창의 맞춘 화면(지도 칸 930x370 px), 이름표 12px 에서 모든 섬에 이름이 붙음
 {
   const spec: [string, number, number, number][] = [['main', 151, -1, 0], ['release/2.0', 70, 0, 120], ['feature/login', 45, 0, 90], ['feature/report', 22, 0, 60], ['experiment', 14, 0, 30], ['hotfix/crash', 6, 1, 50], ['feature/small', 3, 0, 140]];
@@ -555,4 +562,8 @@ assert.deepEqual(lookFrom('{"plain":"yes","sky":"noon"}'), LOOK);
 for (const look of [{ ...LOOK, sea: false, tile: 0.7 }, { ...LOOK, line: 2, full: true, off: ['tags' as const] }]) assert.deepEqual(lookFrom(lookText(look)), look);
 assert.deepEqual(lookFrom('{"fps":30,"off":["foam","whale","clouds"]}'), { ...LOOK, fps: 30, off: ['foam', 'clouds'] });
 assert.deepEqual(lookFrom('{"fps":45,"off":"foam"}'), LOOK);
+// 기본 FPS 30: 예전에 적힌 60 은 기본값이었을 수 있어 30 으로, 이제 고른 60 은 그대로
+assert.equal(LOOK.fps, 30);
+assert.deepEqual(['{"fps":60}', '{"fps":15}', '{"fps":0}', '{"fps":60,"rate":60}', '{"rate":60}'].map((s) => lookFrom(s).fps), [30, 15, 0, 60, 60]);
+for (const fps of [15, 30, 60, 0] as const) assert.equal(lookFrom(lookText({ ...LOOK, fps })).fps, fps);
 console.log('islands ok');

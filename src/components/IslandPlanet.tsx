@@ -1,7 +1,6 @@
 // git planet 마을 그림 (카툰 바다의 "섬 장식" 층): 무엇을 어느 칸에 둘지는 planet.ts 의 village, 그림은 미리 구운 PNG (tools/planet/bake.py). 바다 물건(등대, 배, 깃발 등)의 그림도 여기서 (art).
 // 그림은 지도와 같은 각도(TILT)로 내려다본 모양이라, 지도 세로를 TILT 로 누른 카툰 바다에서 칸에 맞게 앉음
-import { village } from '../planet';
-import type { Cell } from '../islands';
+import type { Thing } from '../planet';
 import meta from '../assets/planet/art.json';
 
 const S = 11; // IslandMap 의 칸 반지름과 같게
@@ -33,16 +32,13 @@ export function art(k: string) {
   );
 }
 
-// 섬 하나의 마을: commits, authors = 섬의 commit 과 그 작성자 (오래된 순), cells, pts = 그 칸과 지도 좌표, skip = 비워 둘 칸, f = 칸 크기 배율, cut = 더 오래된 commit 을 읽지 않은 섬,
-// out = push 된 commit (원격이 없으면 null): 밭은 칸을 다 덮으므로 push 안 한 칸에는 두지 않음 (점선 칸이 보이게, push 하면 생김).
-// 화면 y 순(뒤에서 앞으로)으로 찍어 앞 칸의 그림이 뒤 칸의 그림을 가림
-export function town(commits: string[], authors: string[], cells: Cell[], pts: number[][], skip: Set<string>, f: number, cut: boolean, out: Set<string> | null) {
-  const list = village(commits, authors, cells, skip, cut).filter((t) => !out || out.has(commits[t.k]) || (t.art !== 'grain' && t.art !== 'dirt')).sort((a, b) => pts[a.k][1] - pts[b.k][1] || pts[a.k][0] - pts[b.k][0]);
+// 섬 하나의 마을 list(village): pts = 칸의 지도 좌표, f = 칸 크기 배율. 화면 y 순(뒤에서 앞으로)으로 찍어 앞 칸의 그림이 뒤 칸의 그림을 가림. 풍차 날개와 굴뚝 연기는 TownLife
+export function town(list: Thing[], pts: number[][], f: number) {
   if (!list.length) return null;
   const k = PX * f;
   return (
     <g pointerEvents="none">
-      {list.map(({ k: j, art }) => {
+      {[...list].sort((a, b) => pts[a.k][1] - pts[b.k][1] || pts[a.k][0] - pts[b.k][0]).map(({ k: j, art }) => {
         const [, , ox, oy] = ART[art], [x, y] = pts[j];
         return <use key={j} href={`#pl-${art}`} transform={`translate(${(x - ox * k).toFixed(1)} ${(y - oy * k).toFixed(1)}) scale(${k.toFixed(4)})`} />;
       })}

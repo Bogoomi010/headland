@@ -84,6 +84,8 @@ function step(e: SVGElement, now: number) {
     case 'bob': { const s = wave(t, 4.5); return put(e, `translate(${(S * 0.55 * s).toFixed(2)} 0)`, 0.25 + 0.55 * s); }
     case 'foam': { const s = wave(t, 4), [x, y, a] = v; return put(e, `translate(${x} ${y}) scale(${(1 + a * s).toFixed(4)}) translate(${-x} ${-y})`, 0.7 - 0.3 * s); }
     case 'fog': return put(e, `translate(${(-3 + 7 * wave(t, 7)).toFixed(2)} 0)`);
+    case 'mill': { const x = String(-(Math.floor((t / 2.4) * v[0]) % v[0]) * v[1]); if (e.getAttribute('x') !== x) e.setAttribute('x', x); return; } // 90도를 2.4초에, 장이 바뀔 때만 다시 칠함
+    case 'smoke': { const k = (t / 3.6) % 1, [x, y, s] = v; return put(e, `translate(${(x + 14 * k * s).toFixed(2)} ${(y - 46 * k * s).toFixed(2)}) scale(${(0.5 + 1.2 * k).toFixed(3)})`, 0.75 * Math.min(k / 0.15, (1 - k) / 0.85)); }
     case 'life': return movers.get(e)?.(now);
     case 'glow': return put(e, null, 1 - 0.45 * wave(t, 2.4));
     case 'spin': return put(e, `rotate(${((t % 9) * 40).toFixed(2)})`);
@@ -269,6 +271,7 @@ export function Splashes({ list, f }: { list: Splash[]; f: number }) {
 
 // 바다의 잔물결: 지도 좌표의 격자마다 hash 로 둘지와 자리를 정함 (섬이 늘어 지도가 넓어져도 옛 물결은 그 자리). 섬(pts) 둘레에는 두지 않음.
 // 격자 크기는 지도 범위(box)로 정하고, 두는 범위는 가장 축소했을 때 보이는 범위 (box 가운데에서 창 비율 ar 로 넓힌 크기의 out 배): 축소해도 화면 끝까지 같은 밀도.
+// 일부는 밤에 야광 (--sea-glow 는 밤 하늘에만 있음).
 // ar 은 반올림한 값이라 확대, 옮기기로는 다시 만들지 않고 창 비율이 바뀔 때만
 // ponytail: 지도 범위 안에서 많아야 WAVES 개 정도 (넓은 지도는 격자를 키움). 둘 범위 전체는 그 몇 배지만 범위 밖은 멈춘 그림
 const WAVES = 70;
@@ -292,7 +295,7 @@ export const SeaBack = memo(function SeaBack({ box, pts, ar, out: zoomOut, still
     const q = S * 0.36, d = `M${x.toFixed(0)} ${y.toFixed(0)}q${q} ${-q * 1.1} ${q * 2} 0t${q * 2} 0t${q * 2} 0`;
     // ponytail: 지도 범위(box)에서 격자 한 칸 넘게 먼 물결은 움직이지 않는 path 하나 (전부 움직이면 webview CPU 가 카툰 전체의 약 1.6배). 축소했을 때 바깥 물결만 멈춰 있음
     if (x < bx - g || x > bx + bw + g || y < by - g || y > by + bh + g) still += d;
-    else out.push(<path key={`${gx},${gy}`} d={d} data-m="bob" data-p={(v % 6) * 0.75} opacity={0.5} />);
+    else out.push(<path key={`${gx},${gy}`} d={d} data-m="bob" data-p={(v % 6) * 0.75} opacity={0.5} stroke={(v >> 4) % 3 ? undefined : 'var(--sea-glow, var(--sea-foam))'} />);
   }
   return <g fill="none" stroke="var(--sea-foam)" strokeWidth={S * 0.2} strokeLinecap="round" pointerEvents="none" opacity={0.9}>{only ? still && <path d={still} opacity={0.5} /> : out}</g>;
 });

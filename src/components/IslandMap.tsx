@@ -28,8 +28,9 @@ import { awake as awakeNow, subscribeUi } from '../lib/uiMode';
 import Badge from '../ui/Badge';
 import { Boats, Lighthouse, MOOR, SEA_LOOP, SeaBack, SeaClouds, SeaDefs, Splashes, Trips, fog, gloss, sand, shore, useSeaClock, useSeaMirror, type Splash } from './IslandSea';
 import { PX, PlanetDefs, town } from './IslandPlanet';
+import { TownLife } from './TownLife';
 import { SeaLife } from './SeaLife';
-import { TILT } from '../planet';
+import { TILT, village, type Thing } from '../planet';
 
 const S = 11; // 육각 칸 반지름
 const DRAWER = 300;
@@ -246,19 +247,31 @@ function shapes({ islands, cells, commits, where }: Data) {
   return { land, merges, pts, box, seas, names, hullOf, seaOf, portOf };
 }
 
+/** 섬 i 의 진하기: 끄는 중(dim)에 놓을 수 없는 섬과 찾는 글자(find)가 없는 섬은 흐리게, 원격 섬은 조금 흐리게 */
+const fadeOf = (data: Data, i: number, dim: number | null, find: string) => {
+  const isl = data.islands[i], off = dim !== null ? i === dim || !isl.local : !!find && !isl.name.toLowerCase().includes(find);
+  return off ? (data.far[i] ? 0.18 : 0.3) : data.far[i] ? 0.45 : 1;
+};
+/** 섬마다의 마을. HEAD(head), 깃발, tag 의 칸은 비우고, 밭은 칸을 다 덮으므로 push 안 한 칸에는 두지 않음 (점선 칸이 보이게, push 하면 생김) */
+const townsOf = ({ islands, commits, cells, flags, tags, out }: Data, head: string | null): Thing[][] => {
+  const skip = new Set([...flags, ...tags].map((f) => islands[f.island].commits[f.index]));
+  if (head) skip.add(head);
+  return islands.map((isl, i) => village(isl.commits, isl.commits.map((h) => commits.get(h)?.author ?? ''), cells[i], skip, !commits.has(commits.get(isl.commits[0])?.parent ?? isl.commits[0]))
+    .filter((t) => !out || out.has(isl.commits[t.k]) || (t.art !== 'grain' && t.art !== 'dirt')));
+};
+const NO_TOWNS: Thing[][] = [];
+
 // 섬마다 바탕 땅과 칸. 자료, 색, 원격 작업이 바뀔 때만 다시 그림 (휠 확대 때마다 수천 칸을 다시 그리지 않게).
 // 바탕 땅은 칸보다 넓게 깔아 섬 윤곽을 둥글게 하고, data-i 를 달아 칸 사이 틈을 누르면 가장 가까운 칸으로 침 (at).
 // 섬마다 바닷가(그 branch 의 최근 commit)일수록 branch 색이 진함 (tone: 날짜가 아니라 섬 안 순서). push 안 한 commit 은 테두리만 (나이와 상관없이 잘 보이는 진하기)
 // 끄는 중(dim = 끄는 섬)에는 놓을 수 없는 섬(끄는 섬 자신, 원격에만 있는 섬)이 흐려져 받을 수 있는 섬이 드러남.
 // 끄지 않을 때 find(브랜치 지도에서 찾는 글자)가 있으면 이름에 그 글자가 없는 섬이 흐려짐
 // 흐린 섬 아래에는 canvas 색 땅을 깔아 그 아래의 고른 섬 띠, 이름표 띠가 비쳐 섬이 칙칙해지지 않게
-// sea(카툰 바다)면 섬 땅은 외곽선과 모래 (IslandSea), 칸 위에 장식(deco 면)과 안개. head = HEAD commit (장식을 두지 않는 칸)
-const Tiles = memo(function Tiles({ data, busy, dim, find, tile, sea, head, late, deco }: { data: Data; busy: Props['busy']; dim: number | null; find: string; tile: number; sea: boolean; head: string | null; late?: Map<string, number>; deco?: boolean }) {
-  const off = (isl: Island, i: number) => (dim !== null ? i === dim || !isl.local : !!find && !isl.name.toLowerCase().includes(find));
-  const skip = sea ? new Set([...data.flags.map((f) => data.islands[f.island].commits[f.index]), ...data.tags.map((x) => data.islands[x.island].commits[x.index]), ...(head ? [head] : [])]) : undefined;
+// sea(카툰 바다)면 섬 땅은 외곽선과 모래 (IslandSea), 칸 위에 장식(towns = 섬마다의 마을)과 안개
+const Tiles = memo(function Tiles({ data, busy, dim, find, tile, sea, late, towns }: { data: Data; busy: Props['busy']; dim: number | null; find: string; tile: number; sea: boolean; late?: Map<string, number>; towns: Thing[][] }) {
   const under = sea ? 'var(--sea-shallow)' : 'var(--color-canvas)';
   return data.islands.map((isl, i) => {
-    const g = glideOf(data, i), o = off(isl, i) ? (data.far[i] ? 0.18 : 0.3) : data.far[i] ? 0.45 : 1, d = o < 1 ? outline(data.cells[i]) : '';
+    const g = glideOf(data, i), o = fadeOf(data, i, dim, find), d = o < 1 ? outline(data.cells[i]) : '';
     return (
       <g key={isl.name + isl.local + g.key} style={{ ['--c' as string]: colorOf(isl), animationDelay: data.intro ? `${Math.min(i * 60, 700)}ms` : undefined, ...g.vars }}
         className={[data.intro && 'fx-isle', g.cls].filter(Boolean).join(' ')}>
@@ -268,7 +281,7 @@ const Tiles = memo(function Tiles({ data, busy, dim, find, tile, sea, head, late
           </g>
         )}
         <g opacity={o} className={['fx-op', !isl.local && (busy === 'fetch' || busy === 'pull') && 'fx-tide'].filter(Boolean).join(' ')}>
-          {land(isl, i, data.cells[i], data.out, { fresh: data.fresh, busy, fly: data.fly, gen: data.gen, tile, near: data.near, sea: skip && { skip, far: data.far[i], shine: data.where.size <= ANIM, loop: data.islands.length <= SEA_LOOP && data.where.size <= ANIM, late, deco: deco && data.commits } })}
+          {land(isl, i, data.cells[i], data.out, { fresh: data.fresh, busy, fly: data.fly, gen: data.gen, tile, near: data.near, sea: sea && { far: data.far[i], shine: data.where.size <= ANIM, loop: data.islands.length <= SEA_LOOP && data.where.size <= ANIM, late, town: towns[i] } })}
         </g>
       </g>
     );
@@ -278,9 +291,9 @@ const Tiles = memo(function Tiles({ data, busy, dim, find, tile, sea, head, late
 // fly 에 있는 칸은 옛 자리에서 날아오고(fx-fly, 그 칸이 새로 생긴 것이면 순서대로 조금씩 늦게), 솟아오르지 않음.
 // 가라앉는 섬에서는 hide(Data.kept: 다른 섬으로 갔거나 남은 칸, 새 칸이 이어받은 칸)를 그리지 않고, bare 면 절벽과 바탕 땅도 그리지 않음.
 // 로컬 섬에 들어온 원격에만 있는 commit(지도 설정 join)은 그 칸만 원격 섬처럼 흐리게 (near 에 없음)
-// sea(카툰 바다): 외곽선과 모래 띠 위에 칸, push 안 한 칸은 모래 빛, 그 위에 장식(skip 칸 빼고), 원격에만 있는 칸(far 면 섬 전체)에 안개.
+// sea(카툰 바다): 외곽선과 모래 띠 위에 칸, push 안 한 칸은 모래 빛, 그 위에 마을(town), 원격에만 있는 칸(far 면 섬 전체)에 안개.
 // shine = 칸마다 빛 반사 (지도의 칸이 ANIM 을 넘으면 뺌), loop = 안개가 흔들림. 가라앉는 섬(hide)에는 장식, 안개 없음. late = 한 번짜리 장면에 맞춰 늦게 솟는 칸 (ms)
-type SeaFx = { skip: Set<string>; far: boolean; shine: boolean; loop: boolean; late?: Map<string, number>; deco?: Map<string, ICommit> | false }; // deco = 마을을 그림 (작성자를 찾을 commit)
+type SeaFx = { far: boolean; shine: boolean; loop: boolean; late?: Map<string, number>; town?: Thing[] };
 type LandFx = { fresh?: Map<string, number>; busy?: Props['busy']; fly?: Map<string, [number, number]>; gen?: number; hide?: Set<string>; bare?: boolean; tile?: number; near?: Set<string>; sea?: SeaFx | false };
 function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { fresh, busy, fly, gen, hide, bare, tile = 1, near, sea }: LandFx = {}) {
   const base = 'color-mix(in srgb, var(--c) 16%, var(--color-canvas))';
@@ -308,7 +321,7 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { 
         );
       })}
       {sea && pts && sea.shine && <g>{isl.commits.map((h, k) => (!out || out.has(h) ? <g key={h}>{gloss(pts[k][0], pts[k][1], tile, TY)}</g> : null))}</g>}
-      {sea && pts && sea.deco && town(isl.commits, isl.commits.map((h) => (sea.deco as Map<string, ICommit>).get(h)?.author ?? ''), cells, pts, sea.skip, tile, !sea.deco.has(sea.deco.get(isl.commits[0])?.parent ?? isl.commits[0]), out)}
+      {sea && pts && sea.town && town(sea.town, pts, tile)}
       {sea && pts && fog(isl.commits.flatMap((h, k) => (sea.far || (isl.local && near && !near.has(h)) ? [{ h, at: pts[k] }] : [])), sea.loop, sea.late)}
     </>
   );
@@ -1197,6 +1210,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
   }, [pick, sel]);
 
+  const townWas = useRef<{ data: Data; head: string | null; list: Thing[][] } | null>(null); // 마지막으로 센 마을 (자료나 HEAD 가 바뀔 때만 다시)
   const bar = (body: ReactNode) => <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-small text-gray select-none">{body}</div>;
   if (!data || !shape) {
     return (
@@ -1275,6 +1289,9 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   })();
   const curName = branch || 'detached HEAD';
   const hereXY = here && xy(cells[here[0]][here[1]]);
+  const headHash = here && islands[here[0]].commits[here[1]];
+  if (has('decor') && (townWas.current?.data !== data || townWas.current.head !== headHash)) townWas.current = { data, head: headHash, list: townsOf(data, headHash) };
+  const towns = has('decor') ? townWas.current!.list : NO_TOWNS;
   const spotTag = curI < 0 && hereXY ? { x: hereXY[0], y: hereXY[1], name: curName, detached: !branch, on: here[0] } : null;
   const mates = (picked ? data.same.get(picked.hash) ?? [] : []).filter((h) => where.has(h));
   const joined = (picked?.merged ?? []).filter((h) => where.has(h));
@@ -1611,7 +1628,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               <Outline shape={shape} api={lit} width={rim + cu(3.4)} />
               {data.gone.map((g) => (
                 <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl) }} opacity={g.far ? 0.45 : 1}>
-                  {land(g.isl, -1, g.cells, g.out, { hide: data.kept, bare: g.bare, tile: look.tile, sea: look.sea && { skip: new Set(), far: false, shine: false, loop: false } })}
+                  {land(g.isl, -1, g.cells, g.out, { hide: data.kept, bare: g.bare, tile: look.tile, sea: look.sea && { far: false, shine: false, loop: false } })}
                 </g>
               ))}
               {/* 고른 섬(검정)과 끌어다 놓을 섬(보라)의 둘레 띠: 바탕 땅보다 조금 넓게 먼저 그림 */}
@@ -1622,7 +1639,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 </g>
               ))}
               <g className="cursor-pointer" onPointerMove={onHover} onPointerLeave={() => showCard(null)}>
-                <Tiles data={data} busy={busy} dim={drag ? drag.i : null} find={find} tile={look.tile} sea={look.sea} head={look.sea && here ? islands[here[0]].commits[here[1]] : null} late={look.sea ? seaFx.current.late : undefined} deco={has('decor')} />
+                <Tiles data={data} busy={busy} dim={drag ? drag.i : null} find={find} tile={look.tile} sea={look.sea} late={look.sea ? seaFx.current.late : undefined} towns={towns} />
               </g>
               <Ring data={data} api={ring} f={ringF(1.02)} width={hu(2.2)} />
               <g fill="none" strokeLinecap="round" pointerEvents="none">
@@ -1711,6 +1728,12 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
             <div className="pointer-events-none absolute inset-3">
               {over(<>
                 {hereXY && has('beam') && <g className="fx-fade" style={data.intro ? LATE : undefined}><Lighthouse beam x={hereXY[0]} y={hereXY[1]} f={look.tile} {...hop} /></g>}
+                {has('decor') && <TownLife towns={towns} at={(i, k) => xy(cells[i][k])} f={look.tile} fps={look.fps} view={zoom.view} px={px} smoke={!still()} wrap={(i, kids) => {
+                  // 처음 열 때는 그 섬과 같은 시각에, 섬의 가운데를 기준으로 떠오름 (날개 없는 풍차가 보이지 않게)
+                  const g = glideOf(data, i), ps = data.intro ? cells[i].map(xy) : [], mid = (j: number) => (Math.min(...ps.map((p) => p[j])) + Math.max(...ps.map((p) => p[j]))) / 2;
+                  const up = data.intro ? { animationDelay: `${Math.min(i * 60, 700)}ms`, transformBox: 'view-box' as const, transformOrigin: `${mid(0)}px ${mid(1)}px` } : null;
+                  return <g key={islands[i].name + islands[i].local + g.key} ref={sync} className={g.cls || (data.intro ? 'fx-isle' : undefined)} style={{ ...g.vars, ...up }}><g className="fx-op" opacity={fadeOf(data, i, drag ? drag.i : null, find)}>{kids}</g></g>;
+                }} />}
                 <SeaLife on={has('decor') && awake && !still()} busy={!!busy} view={zoom.view} px={zoom.px} cells={shape.pts} lanes={lifeKeep} />
                 {sail && has('boats') && <Boats list={boats} f={1} />}
                 {has('trips') && !still() && <Trips busy={busy} ships={ships} view={zoom.view} home={hereXY} sea={shape.seaOf} f={1} />}
