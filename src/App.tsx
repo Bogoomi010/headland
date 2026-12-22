@@ -1096,14 +1096,22 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // 원격 branch 를 따라가는 같은 이름의 로컬 branch 만들기 창 (branch 지도와 섬 지도의 double click)
   const onTrackRemote = (r: string) => setDlg({ k: 'branch', tab: 'new', from: r, name: r.slice(r.indexOf('/') + 1) });
+  // branch 전환이 도는 동안의 알림 (큰 전환은 몇 초 걸리는데 그동안 화면이 그대로라 멈춘 것처럼 보임)
+  const [doing, setDoing] = useState<string | null>(null);
   // branch 전환. 전환했으면 true (묻는 창에서 그만두거나 실패하면 false)
   const doSwitch = async (name: string) => {
     if (!(await askOk(t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name }))) || !(await orphanOk())) return false;
+    setDoing(`git switch ${name}`);
+    try { return await switchTo(name); } finally { setDoing(null); }
+  };
+  const switchTo = async (name: string) => {
     const r = await tryGit(repo, ['switch', name]);
     if (r.ok) { await refresh(); return true; }
     const fail = (cmd: string, err: string) => { setStatus(t('{cmd} 실패: {err}', { cmd, err }), true); return false; };
     // 작업 중인 변경이 겹쳐서 거부되면: 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음. 꺼내다 충돌하면 stash 는 목록에 그대로 남음 (git stash pop 의 동작)
+    setDoing(null); // 물어보는 동안은 돌지 않음
     if (!/would be overwritten by checkout/i.test(r.err) || !(await askOk(t("작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\ngit switch {name}\ngit stash pop", { name })))) return fail('git switch', r.err);
+    setDoing(`git switch ${name}`);
     const st = await tryGit(repo, ['stash', 'push', '-u']);
     if (!st.ok) return fail('git stash', st.err);
     if (/No local changes to save/i.test(st.out)) return fail('git switch', r.err); // 넣은 것이 없으면 여기서 멈춤 (아래의 pop 이 전에 넣어 둔 다른 stash 를 꺼내지 않게)
@@ -1336,6 +1344,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           {opBanner}
           <div className="flex min-h-0 flex-1">
             {/* 저장소가 열리고 첫 읽기(branch, HEAD, ref)가 끝난 뒤에만: 시작 화면이나 실행 직후의 빈 저장소로 git 을 부르지 않게 */}
+            {repo && !loaded && <main className="flex min-w-0 flex-1 items-center justify-center gap-2 bg-canvas text-caption text-gray"><span className="fx-spin text-brand" />{t('불러오는 중…')}</main>}
             {repo && loaded && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} />}
           </div>
         </div>
@@ -1404,7 +1413,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       {bar ? null : simple && repo ? simpleBottom : status && (
         <footer className="truncate px-4 py-1.25 text-small text-gray">{status}</footer>
       )}
-      {(net || toast) && (
+      {doing && !net && (
+        <div role="status" className="fx-toast fixed right-4 bottom-9 z-20 flex max-w-96 items-center gap-2 rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">
+          <span className="fx-spin text-brand" /><span className="truncate">{doing}</span>
+        </div>
+      )}
+      {(net || (toast && !doing)) && (
         <div key={net ? 'net' : toast!.n} role="status" className="fx-toast fixed right-4 bottom-9 z-20 flex max-w-96 items-center gap-2 rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">
           {net ? <span className="fx-spin text-brand" /> : <span className="font-bold text-success">✓</span>}
           <span className="truncate">{(net ?? toast!).text}</span>

@@ -36,13 +36,13 @@ export function useSeaClock(box: RefObject<HTMLElement | null>, fps: number, on:
 }
 
 // 카툰 바다의 아래층, 위층 (data-sea-over: 물결과 물거품과 금테, 구름): 지도 svg 와 따로 합성되는 svg 에 두어, 움직일 때 다시 칠하는 곳이 그 층의 그림뿐이게
-// (지도 svg 하나에 두면 프레임마다 섬과 칸까지 다시 칠함). 카메라는 지도 svg 의 transform 을 그대로 따라 함 (바뀐 그 자리에서, 그리기 전에)
+// (지도 svg 하나에 두면 프레임마다 섬과 칸까지 다시 칠함). 카메라는 지도 svg 의 transform 과 will-change 를 그대로 따라 함 (바뀐 그 자리에서, 그리기 전에)
 export function useSeaMirror(box: RefObject<HTMLElement | null>, on: boolean) {
   useEffect(() => {
     const root = box.current;
     if (!on || !root) return;
     let main: SVGSVGElement | null = null;
-    const copy = () => { for (const o of root.querySelectorAll<SVGSVGElement>('svg[data-sea-over]')) o.style.transform = main?.style.transform ?? ''; };
+    const copy = () => { for (const o of root.querySelectorAll<SVGSVGElement>('svg[data-sea-over]')) { o.style.transform = main?.style.transform ?? ''; o.style.willChange = main?.style.willChange ?? ''; } };
     const watch = new MutationObserver(copy);
     const hook = () => { const m = root.querySelector<SVGSVGElement>(':scope > svg'); if (m !== main) { main = m; watch.disconnect(); if (m) watch.observe(m, { attributes: true, attributeFilter: ['style'] }); } copy(); };
     const kids = new MutationObserver(hook);
@@ -155,9 +155,9 @@ export const sand = (d: string, i: number) => (
     <path d={d} data-i={i} fill="var(--sea-sand)" stroke="var(--sea-sand)" strokeWidth={S * 0.45} strokeLinejoin="round" />
   </>
 );
-// 칸의 빛 반사
-export const gloss = (x: number, y: number, f: number) => (
-  <path d={`M${(x - S * 0.42 * f).toFixed(1)} ${(y - S * 0.3 * f).toFixed(1)}q${(S * 0.25 * f).toFixed(1)} ${(-S * 0.32 * f).toFixed(1)} ${(S * 0.58 * f).toFixed(1)} ${(-S * 0.32 * f).toFixed(1)}`}
+// 칸의 빛 반사 (ty = 지도 세로 배율: 누운 칸에서는 반사도 같이 눌림)
+export const gloss = (x: number, y: number, f: number, ty: number) => (
+  <path d={`M${(x - S * 0.42 * f).toFixed(1)} ${(y - S * 0.3 * f * ty).toFixed(1)}q${(S * 0.25 * f).toFixed(1)} ${(-S * 0.32 * f * ty).toFixed(1)} ${(S * 0.58 * f).toFixed(1)} ${(-S * 0.32 * f * ty).toFixed(1)}`}
     fill="none" stroke="#fff" strokeWidth={S * 0.14 * f} strokeLinecap="round" opacity={0.5} pointerEvents="none" />
 );
 

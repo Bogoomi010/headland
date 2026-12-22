@@ -306,7 +306,7 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { 
             strokeWidth={S * 0.16} strokeDasharray={`${S * 0.26} ${S * 0.2}`} className={cls} style={style} />
         );
       })}
-      {sea && pts && sea.shine && <g>{isl.commits.map((h, k) => (!out || out.has(h) ? <g key={h}>{gloss(pts[k][0], pts[k][1], tile)}</g> : null))}</g>}
+      {sea && pts && sea.shine && <g>{isl.commits.map((h, k) => (!out || out.has(h) ? <g key={h}>{gloss(pts[k][0], pts[k][1], tile, TY)}</g> : null))}</g>}
       {sea && pts && sea.deco && town(isl.commits, isl.commits.map((h) => (sea.deco as Map<string, ICommit>).get(h)?.author ?? ''), cells, pts, sea.skip, tile)}
       {sea && pts && fog(isl.commits.flatMap((h, k) => (sea.far || (isl.local && near && !near.has(h)) ? [{ h, at: pts[k] }] : [])), sea.loop, sea.late)}
     </>
@@ -776,12 +776,20 @@ function useZoom(box: Box | null) {
   const drawn = useRef<Box | null>(null);
   const dims = useRef<[number, number] | null>(null);
   const home = useRef<Box>([0, 0, 1, 1]);
+  // 배율이 바뀐 움직임이 다 멈추면 한 프레임 동안 will-change 를 뗌: will-change 층(과 그 안의 층)은 처음 래스터한 배율을 계속 써서
+  // 다시 그려도 흐린 채 남을 수 있음 (확대한 섬이 계단지게 흐림). 떼면 지금 배율로 다시 래스터되고, 다음 프레임에 다시 붙여 움직일 때는 합성만
+  const scaled = useRef(false);
   const aim = () => {
     const s = el.current, sz = dims.current, a = drawn.current ?? home.current, b = now.current ?? home.current;
     if (!s) return 1;
-    if (!sz || a.every((n, j) => n === b[j])) { s.style.transform = ''; return 1; }
+    if (!sz || a.every((n, j) => n === b[j])) {
+      if (scaled.current && !trip.current && !pan.current) { scaled.current = false; s.style.willChange = 'auto'; requestAnimationFrame(() => { s.style.willChange = ''; }); }
+      s.style.transform = '';
+      return 1;
+    }
     const [tx, ty, k] = lens(a, b, sz);
     s.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    if (Math.abs(k - 1) > 1e-3) scaled.current = true;
     return k;
   };
   const put = (v: Box | null) => { now.current = v; setView(v); aim(); }; // aim: 이미 그 범위로 그려 있으면(미리 그림) 다시 그리지 않으므로 여기서 맞춤
@@ -1192,7 +1200,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     return (
       <main className="flex min-w-0 flex-1 flex-col bg-canvas">
         {bar(null)}
-        <div className="flex flex-1 items-center justify-center text-caption text-gray">{t('불러오는 중…')}</div>
+        <div className="flex flex-1 items-center justify-center gap-2 text-caption text-gray"><span className="fx-spin text-brand" />{t('불러오는 중…')}</div>
       </main>
     );
   }
