@@ -744,11 +744,11 @@ export const qPart = (q: number[], a: number, b: number) => { const f = (u: numb
 export const qLen = (q: number[]) => { let s = 0; for (let j = 0, p = qAt(q, 0); j < 16; j++) { const r = qAt(q, (j + 1) / 16); s += Math.hypot(r[0] - p[0], r[1] - p[1]); p = r; } return s; };
 /**
  * 2차 곡선 q 중 어느 섬의 칸에도 놓이지 않는 바다 구간들 (merge 점선과 배는 이 구간에만): [t0, t1, k0, k1][] (t = 곡선의 매개변수, k = 길이 비율 0~1).
- * s = q 좌표에서 칸 반지름의 크기 (지도 좌표면 S). 칸 반지름 1/SEA_STEP 간격으로 찍고, 바다와 땅이 바뀌는 곳은 반씩 나눠 칸 경계에 맞춤 (바다 쪽 끝)
+ * s = q 좌표에서 칸 반지름의 크기 (지도 좌표면 S), sy = 세로의 크기 (지도 세로를 누른 카툰 바다면 S * TILT). 칸 반지름 1/SEA_STEP 간격으로 찍고, 바다와 땅이 바뀌는 곳은 반씩 나눠 칸 경계에 맞춤 (바다 쪽 끝)
  * ponytail: 찍는 간격보다 좁게 스치는 칸 모서리는 못 봄 (선이 칸 귀퉁이를 아주 조금 지날 수 있음)
  */
-export function seaSpans(q: number[], owner: Map<string, number>, s = 1): number[][] {
-  const land = (t: number) => { const [x, y] = qAt(q, t); return owner.has(cellKey(toHex(x / s, y / s))); };
+export function seaSpans(q: number[], owner: Map<string, number>, s = 1, sy = s): number[][] {
+  const land = (t: number) => { const [x, y] = qAt(q, t); return owner.has(cellKey(toHex(x / s, y / sy))); };
   const edge = (a: number, b: number) => { const la = land(a); for (let j = 0; j < 10; j++) { const m = (a + b) / 2; if (land(m) === la) a = m; else b = m; } return la ? b : a; };
   const L = qLen(q), n = Math.max(2, Math.ceil((L / s) * SEA_STEP)), out: number[][] = [];
   let t0 = land(0) ? -1 : 0, was = land(0);
@@ -766,11 +766,11 @@ export function seaSpans(q: number[], owner: Map<string, number>, s = 1): number
 const SEA_STEP = 8;
 /**
  * 배(몸통 반지름 r) 몸통이 어느 섬의 칸에도 걸치지 않는 뱃길 구간들: [t0, t1, k0, k1][] (t = 곡선의 매개변수, k = 길이 비율). 배는 이 구간에서만 보임.
- * 배 그림은 뱃길 쪽으로 돌지 않으므로 뱃길 위 점이 아니라 그 둘레(반지름 r)를 봄. 몸통 길이(2r)보다 짧은 구간은 뺌.
+ * 배 그림은 뱃길 쪽으로 돌지 않으므로 뱃길 위 점이 아니라 그 둘레(반지름 r)를 봄. 몸통 길이(2r)보다 짧은 구간은 뺌. s, sy 는 seaSpans 와 같음.
  * ponytail: 칸 반지름 1/8 간격으로 둘레 16 점과 가운데만 봄 (점 사이로 아주 조금 스치는 칸 모서리는 못 봄)
  */
-export function hullSpans(q: number[], r: number, owner: Map<string, number>, s = 1): number[][] {
-  const clear = ([x, y]: number[]) => [[0, 0], ...Array.from({ length: 16 }, (_, j) => [Math.cos(j * Math.PI / 8), Math.sin(j * Math.PI / 8)])].every(([u, v]) => !owner.has(cellKey(toHex((x + u * r) / s, (y + v * r) / s))));
+export function hullSpans(q: number[], r: number, owner: Map<string, number>, s = 1, sy = s): number[][] {
+  const clear = ([x, y]: number[]) => [[0, 0], ...Array.from({ length: 16 }, (_, j) => [Math.cos(j * Math.PI / 8), Math.sin(j * Math.PI / 8)])].every(([u, v]) => !owner.has(cellKey(toHex((x + u * r) / s, (y + v * r) / sy))));
   const n = Math.max(2, Math.ceil(qLen(q) / (s * 0.125))), out: number[][] = [];
   let len = 0, p = qAt(q, 0), run: number[] | null = null;
   for (let j = 0; j <= n; j++) {
@@ -784,8 +784,8 @@ export function hullSpans(q: number[], r: number, owner: Map<string, number>, s 
   return out.filter((w) => w[3] - w[2] > r * 2).map(([a, b, ka, kb]) => [a, b, len ? ka / len : 0, len ? kb / len : 0]);
 }
 /** 배가 바다에 나오는 자리(last false)와 닿아 머무는 자리(last true): 몸통이 걸치지 않는 구간(hullSpans) 중 첫 구간의 시작, 끝 구간의 끝. [x, y, 길이 비율 k], 그런 구간이 없으면 null */
-export function portAt(q: number[], r: number, last: boolean, owner: Map<string, number>, s = 1): number[] | null {
-  const h = hullSpans(q, r, owner, s);
+export function portAt(q: number[], r: number, last: boolean, owner: Map<string, number>, s = 1, sy = s): number[] | null {
+  const h = hullSpans(q, r, owner, s, sy);
   if (!h.length) return null;
   const w = last ? h[h.length - 1] : h[0];
   return [...qAt(q, last ? w[1] : w[0]), last ? w[3] : w[2]];

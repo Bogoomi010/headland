@@ -26,13 +26,18 @@ import {
 import { t } from '../i18n';
 import { awake as awakeNow, subscribeUi } from '../lib/uiMode';
 import Badge from '../ui/Badge';
-import { Boats, Lighthouse, MOOR, SEA_K, SEA_LOOP, SeaBack, SeaClouds, SeaDefs, Splashes, Trips, decor, fog, gloss, sand, shore, useSeaClock, useSeaMirror, type Splash } from './IslandSea';
+import { Boats, Lighthouse, MOOR, SEA_LOOP, SeaBack, SeaClouds, SeaDefs, Splashes, Trips, fog, gloss, sand, shore, useSeaClock, useSeaMirror, type Splash } from './IslandSea';
+import { PX, PlanetDefs, town } from './IslandPlanet';
+import { TILT } from '../planet';
 
 const S = 11; // 육각 칸 반지름
 const DRAWER = 300;
 const LAND = 'color-mix(in srgb, var(--color-silver) 30%, var(--color-surface))';
-const xy = (c: Cell) => [S * Math.sqrt(3) * (c[0] + c[1] / 2), S * 1.5 * c[1]];
-const corner = (x: number, y: number, deg: number) => [x + S * Math.cos((deg * Math.PI) / 180), y + S * Math.sin((deg * Math.PI) / 180)];
+// 지도 좌표의 세로 배율: 카툰 바다면 TILT (마을 그림과 같은 각도로 누운 지도), 단순한 지도면 1. 지도가 그릴 때마다 look.sea 로 정함 (IslandMap).
+// 칸 → 지도 좌표(xy, corner, rimOf, outline)만 누르고 나머지(섬 모양, 선, 이름표, 칸 찾기, 카메라)는 그 결과를 씀. 깃발, 등대, 글자 같은 그림은 누르지 않음
+let TY = 1;
+const xy = (c: Cell) => [S * Math.sqrt(3) * (c[0] + c[1] / 2), S * 1.5 * c[1] * TY];
+const corner = (x: number, y: number, deg: number) => [x + S * Math.cos((deg * Math.PI) / 180), y + S * Math.sin((deg * Math.PI) / 180) * TY];
 const num = (n: number) => n.toLocaleString();
 const ZOOM_MAX = 8; // 가장 크게: 지도 전체의 8배
 const ZOOM_OUT = 3; // 가장 작게: 지도 전체의 3분의 1
@@ -127,13 +132,13 @@ const hexPoints = (x: number, y: number, f = 1) => HEX.map((a) => {
 }).join(' ');
 // 굴린 칸: 둥근 테두리를 선으로 긋지 않고, 꼭짓점마다 반지름 ROUND/2 의 호를 넣은 모양을 채우기만 (같은 모양, 수천 칸의 선 그리기가 빠져 확대 때 덜 끊김)
 // f = 지도 설정의 칸 크기 배율 (배율마다 꼭짓점 호를 한 번만 계산)
-const RW = ROUND / 2, rims = new Map<number, number[][][]>();
+const RW = ROUND / 2, rims = new Map<string, number[][][]>();
 const rimOf = (f: number) => {
-  let rim = rims.get(f);
+  let rim = rims.get(f + ':' + TY);
   if (!rim) {
     const t = S * TILE * f;
-    rim = HEX.map((a) => [a - 30, a + 30].map((b) => [t * Math.cos((a * Math.PI) / 180) + RW * Math.cos((b * Math.PI) / 180), t * Math.sin((a * Math.PI) / 180) + RW * Math.sin((b * Math.PI) / 180)]));
-    rims.set(f, rim);
+    rim = HEX.map((a) => [a - 30, a + 30].map((b) => [t * Math.cos((a * Math.PI) / 180) + RW * Math.cos((b * Math.PI) / 180), (t * Math.sin((a * Math.PI) / 180) + RW * Math.sin((b * Math.PI) / 180)) * TY]));
+    rims.set(f + ':' + TY, rim);
   }
   return rim;
 };
@@ -143,8 +148,8 @@ const line = (a: number[], b: number[]) => `M${a[0].toFixed(1)} ${a[1].toFixed(1
 const bend = (a: number[], b: number[]) => [(a[0] + b[0]) / 2 - (b[1] - a[1]) * 0.16, (a[1] + b[1]) / 2 + (b[0] - a[0]) * 0.16];
 const quad = (q: number[]) => `M${q[0].toFixed(1)} ${q[1].toFixed(1)}Q${q[2].toFixed(1)} ${q[3].toFixed(1)} ${q[4].toFixed(1)} ${q[5].toFixed(1)}`;
 const arc = (a: number[], b: number[]) => quad([...a, ...bend(a, b), ...b]);
-// 배 몸통 반지름: 돛단배 SAIL, 화물선 SHIP (hullSpans 의 r)
-const SAIL = S, SHIP = S * 2.6;
+// 배 몸통 반지름: 돛단배 SAIL, 화물선 SHIP (hullSpans 의 r, 구운 그림의 원점에서 뱃머리, 고물까지)
+const SAIL = S, SHIP = S * 2;
 // 다리는 칸 12개 반지름 안팎의 조각으로 나눠 그림: 긴 점선 하나는 그 사각 범위에 걸친 화면 조각마다 처음부터 끝까지 다시 점을 찍어 그리므로 (확대, 옮긴 뒤 다시 그릴 때 가장 큰 비용)
 // ponytail: 조각 길이는 지도 좌표 고정. 아주 크게 확대하면 조각이 화면에서 길어지고, 아주 멀리서 보면 조각 수만큼 요소가 늚. 문제가 되면 확대 단계별 길이로
 const BRIDGE = S * 12;
@@ -169,7 +174,7 @@ const ROW = { contentVisibility: 'auto', containIntrinsicSize: 'auto 44px' } as 
 const hexPath = (cells: Cell[], f: number) => cells.map((c) => { const [x, y] = xy(c); return `M${hexPoints(x, y, f).replace(/ /g, 'L')}Z`; }).join('');
 // 칸들의 바깥 윤곽(구멍 포함) path: 둘레 띠, 절벽, 바탕 땅, 테두리를 굵은 선으로 그릴 때 칸마다의 육각형 대신 씀 (둥근 이음의 굵은 선은 모양이 같고,
 // 선이 칸 수가 아니라 둘레 길이만큼이라 확대, 옮기기 때 지도를 다시 칠하는 시간이 크게 줆). 칠하지 않는 선만 그리면 안쪽이 비므로 위에 땅이 덮일 때만
-const outline = (cells: Cell[]) => ringsOf(cells).map((g) => 'M' + g.map(([X, Y]) => `${((X * S * Math.sqrt(3)) / 2).toFixed(1)} ${((Y * S) / 2).toFixed(1)}`).join('L') + 'Z').join('');
+const outline = (cells: Cell[]) => ringsOf(cells).map((g) => 'M' + g.map(([X, Y]) => `${((X * S * Math.sqrt(3)) / 2).toFixed(1)} ${((Y * S * TY) / 2).toFixed(1)}`).join('L') + 'Z').join('');
 const LEGEND_HEX = '8,2.5 12.8,5.2 12.8,10.8 8,13.5 3.2,10.8 3.2,5.2';
 
 // 섬 모양은 배치가 바뀔 때만 계산 (섬마다 칸 중심의 범위와 가운데, 둘레 띠용 육각 path, 다리, merge 선, 이름표가 피할 칸, 전체 범위)
@@ -219,7 +224,7 @@ function shapes({ islands, cells, commits, where }: Data) {
   // 카툰 바다는 바다 구간만 그리고(wet) 배도 바다 구간에서만 보임. 단순한 지도는 선 전체(arc)를 칸 위에 그림 (어느 commit 에서 들어왔는지)
   // ponytail: 선마다 seaSpans (칸 반지름 67개 길이의 선 하나에 약 0.07ms), merge 선 수천 개면 카툰 바다일 때만 따로 계산
   const merges = mergeLinks(commits, where).map(([from, to]) => {
-    const a = at(from), b = at(to), q = [...a.p, ...bend(a.p, b.p), ...b.p], sea = seaSpans(q, owner, S);
+    const a = at(from), b = at(to), q = [...a.p, ...bend(a.p, b.p), ...b.p], sea = seaSpans(q, owner, S, S * TY);
     return { from, to, fi: a.i, ti: b.i, a: a.p, b: b.p, q, sea, wet: sea.map(([t0, t1]) => quad(qPart(q, t0, t1))).join('') };
   });
   // 배의 data-sea: 몸통(반지름 r)이 섬 칸에 걸치지 않는 구간(hullSpans)의 길이 비율 "k0 k1 ...". 움직임 시계가 이 구간 밖에서는 배를 감춤. 그런 구간이 없으면 '' (배를 띄우지 않음)
@@ -227,12 +232,12 @@ function shapes({ islands, cells, commits, where }: Data) {
   const hullOf = (q: number[], r: number) => {
     const key = r + ':' + q.join();
     let h = hulls.get(key);
-    if (h === undefined) hulls.set(key, (h = hullSpans(q, r, owner, S).map((w) => `${w[2].toFixed(4)} ${w[3].toFixed(4)}`).join(' ')));
+    if (h === undefined) hulls.set(key, (h = hullSpans(q, r, owner, S, S * TY).map((w) => `${w[2].toFixed(4)} ${w[3].toFixed(4)}`).join(' ')));
     return h;
   };
   const seaOf = (q: number[]) => hullOf(q, SHIP);
   // merge 화물선이 바다에 나오는 자리(출항 물결)와 닿아 머무는 자리(하역): [x, y, 뱃길 길이 비율]. hullOf(q, SHIP) 이 빈 선에는 부르지 않음
-  const portOf = (m: { q: number[] }, last: boolean) => portAt(m.q, SHIP, last, owner, S)!;
+  const portOf = (m: { q: number[] }, last: boolean) => portAt(m.q, SHIP, last, owner, S, S * TY)!;
   // 전체 범위: 섬들 둘레에 pad. 작은 저장소도 칸이 화면 가득 커지지 않게 가로 MIN_W, 세로 MIN_H 보다 작으면 섬들을 가운데 두고 넓힘
   // 큰 해역이 있으면 그 띠와 이름까지 들어가게 pad 를 넓힘
   const pad = S * (seas.some((r) => r.big) ? 8 : 4), w = Math.max(x1 - x0 + pad * 2, MIN_W), h = Math.max(y1 - y0 + pad * 2, MIN_H);
@@ -262,7 +267,7 @@ const Tiles = memo(function Tiles({ data, busy, dim, find, tile, sea, head, late
           </g>
         )}
         <g opacity={o} className={['fx-op', !isl.local && (busy === 'fetch' || busy === 'pull') && 'fx-tide'].filter(Boolean).join(' ')}>
-          {land(isl, i, data.cells[i], data.out, { fresh: data.fresh, busy, fly: data.fly, gen: data.gen, tile, near: data.near, sea: skip && { skip, far: data.far[i], shine: data.where.size <= ANIM, loop: data.islands.length <= SEA_LOOP && data.where.size <= ANIM, late, deco } })}
+          {land(isl, i, data.cells[i], data.out, { fresh: data.fresh, busy, fly: data.fly, gen: data.gen, tile, near: data.near, sea: skip && { skip, far: data.far[i], shine: data.where.size <= ANIM, loop: data.islands.length <= SEA_LOOP && data.where.size <= ANIM, late, deco: deco && data.commits } })}
         </g>
       </g>
     );
@@ -274,7 +279,7 @@ const Tiles = memo(function Tiles({ data, busy, dim, find, tile, sea, head, late
 // 로컬 섬에 들어온 원격에만 있는 commit(지도 설정 join)은 그 칸만 원격 섬처럼 흐리게 (near 에 없음)
 // sea(카툰 바다): 외곽선과 모래 띠 위에 칸, push 안 한 칸은 모래 빛, 그 위에 장식(skip 칸 빼고), 원격에만 있는 칸(far 면 섬 전체)에 안개.
 // shine = 칸마다 빛 반사 (지도의 칸이 ANIM 을 넘으면 뺌), loop = 안개가 흔들림. 가라앉는 섬(hide)에는 장식, 안개 없음. late = 한 번짜리 장면에 맞춰 늦게 솟는 칸 (ms)
-type SeaFx = { skip: Set<string>; far: boolean; shine: boolean; loop: boolean; late?: Map<string, number>; deco?: boolean };
+type SeaFx = { skip: Set<string>; far: boolean; shine: boolean; loop: boolean; late?: Map<string, number>; deco?: Map<string, ICommit> | false }; // deco = 마을을 그림 (작성자를 찾을 commit)
 type LandFx = { fresh?: Map<string, number>; busy?: Props['busy']; fly?: Map<string, [number, number]>; gen?: number; hide?: Set<string>; bare?: boolean; tile?: number; near?: Set<string>; sea?: SeaFx | false };
 function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { fresh, busy, fly, gen, hide, bare, tile = 1, near, sea }: LandFx = {}) {
   const base = 'color-mix(in srgb, var(--c) 16%, var(--color-canvas))';
@@ -302,7 +307,7 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { 
         );
       })}
       {sea && pts && sea.shine && <g>{isl.commits.map((h, k) => (!out || out.has(h) ? <g key={h}>{gloss(pts[k][0], pts[k][1], tile)}</g> : null))}</g>}
-      {sea && pts && sea.deco && decor(isl.commits, pts, sea.skip, tile)}
+      {sea && pts && sea.deco && town(isl.commits, isl.commits.map((h) => (sea.deco as Map<string, ICommit>).get(h)?.author ?? ''), cells, pts, sea.skip, tile)}
       {sea && pts && fog(isl.commits.flatMap((h, k) => (sea.far || (isl.local && near && !near.has(h)) ? [{ h, at: pts[k] }] : [])), sea.loop, sea.late)}
     </>
   );
@@ -416,7 +421,7 @@ function Legend({ data, shape, merges, sea }: { data: Data; shape: Shape; merges
     {sea && <g fill="#fff" stroke="var(--color-gray)" strokeWidth="0.6"><circle cx="6" cy="8.5" r="3" /><circle cx="10" cy="7.5" r="3.4" /></g>}
   </>, t('원격에만 있는 commit')]);
   if (data.islands.length > 1) items.push([<path d="M1 8H15" stroke={sea ? '#4bb9df' : 'var(--color-silver)'} strokeWidth="2.2" strokeDasharray="1 3.4" strokeLinecap="round" />, t('갈라진 곳')]);
-  if (merges && shape.merges.length) items.push([sea ? <use href="#sea-boat" transform="translate(8 10) scale(0.5)" style={{ color: 'var(--color-brand)' }} /> : <path d="M1 8H15" stroke="var(--color-ink)" strokeWidth="1.6" strokeLinecap="round" />, 'merge']);
+  if (merges && shape.merges.length) items.push([sea ? <use href="#sea-boat" transform="translate(8.7 12.5) scale(0.085)" style={{ color: 'var(--color-brand)' }} /> : <path d="M1 8H15" stroke="var(--color-ink)" strokeWidth="1.6" strokeLinecap="round" />, 'merge']);
   if (data.same.size) items.push([<path d="M1 8H15" stroke="var(--color-warn)" strokeWidth="1.6" strokeDasharray="3 2.4" />, t('같은 변경')]);
   if (!items.length) return null;
   return (
@@ -1015,6 +1020,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const seenOut = useRef<Set<string> | null>(null); // 지난번의 push 된 commit
   const seenAt = useRef<Map<string, [number, number]>>(new Map()); // 지난번의 섬 자리 (첫 칸의 지도 좌표)
   const seenSpot = useRef<Map<string, number[]>>(new Map()); // 지난번의 칸 자리 (commit → 지도 좌표)
+  const seenTY = useRef(1); // 지난번 자리를 잴 때의 지도 세로 배율
   const gen = useRef(0);
   const last = useRef<Data | null>(null); // 지난번 자료 (없어진 섬의 칸)
   const raw = useRef<{ key: string; v: [string | null, string | null, string | null]; gap: number } | null>(null); // 지난번 읽은 git 출력 (refs, log)과 그때의 저장소, stamp, 섬 간격
@@ -1049,6 +1055,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   // 창이 숨으면(최소화) 현재 테두리와 바다 움직임이 멈춤 (보이지 않는 동안 화면을 계속 다시 칠하지 않게). 포커스를 잃어도 창이 보이면 계속 돎 (설정 "포커스가 없으면 움직임 멈춤" 을 켜면 멈춤)
   const awake = useSyncExternalStore(subscribeUi, awakeNow);
   const [look, setLook] = useState(lookOf); // 지도 설정 (Tune)
+  TY = look.sea ? TILT : 1;
   const seaFx = useRef<{ gen: number; list: Splash[]; late: Map<string, number> }>({ gen: -1, list: [], late: new Map() }); // 카툰 바다의 한 번짜리 장면 (자료를 읽은 회차마다)
   const tune = useCallback((v: Partial<Look>) => setLook((o) => { const n = { ...o, ...v }; lsSet('ga.map.look', lookText(n)); return n; }), []);
   // 카툰 바다의 움직임 시계: 창이 가려진 동안, 움직임 줄이기면 멈춤
@@ -1090,10 +1097,12 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       const map = place(islands, (x) => (loose.has(x) ? undefined : spotOf(x))), at = new Map<string, [number, number]>(), moved = new Map<number, [number, number]>();
       if (islands.length) keepSeeds(repo, islands, map.cells);
       map.cells = apart(map.cells, look.gap); // 섬 간격: 기억은 벌리기 전 자리로, 그 뒤의 계산(옮긴 섬, 날아오는 칸, 가라앉는 섬)은 벌린 자리로
+      // 지난번 뒤에 카툰 바다를 켜고 껐으면 지난번 자리를 지금 세로 배율로 (그것만으로 섬이 옮기거나 칸이 날아오지 않게)
+      if (seenTY.current !== TY) { for (const p of [...seenAt.current.values(), ...seenSpot.current.values()]) p[1] *= TY / seenTY.current; seenTY.current = TY; }
       islands.forEach((x, i) => {
         const n = xy(map.cells[i][0]) as [number, number], o = seenAt.current.get(x.name + x.local);
         at.set(x.name + x.local, n);
-        if (o && !jump && (o[0] !== n[0] || o[1] !== n[1])) moved.set(i, [o[0] - n[0], o[1] - n[1]]);
+        if (o && !jump && Math.hypot(o[0] - n[0], o[1] - n[1]) > 1e-6) moved.set(i, [o[0] - n[0], o[1] - n[1]]);
       });
       seenAt.current = at;
       // 다른 섬에서 온 칸(fresh 중 지난번에도 있던 것: fast-forward merge, pull)은 옛 섬의 자리에서 날아옴.
@@ -1141,7 +1150,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     return () => { off = true; };
   }, [repo, stamp, look.gap, look.join]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shape = useMemo(() => (data ? shapes(data) : null), [data]);
+  const shape = useMemo(() => (data ? shapes(data) : null), [data, look.sea]); // look.sea: 지도 세로 배율(TY)이 바뀜
   const hideCard = () => { window.clearTimeout(cardT.current); cardOn.current = false; card.current?.(null); };
   // 다시 읽으면(자동 fetch 등) 칸 카드, 이름표 띠, 끌던 섬을 지움: 섬 번호, 칸 순번으로 기억해 다른 commit, 섬을 가리킬 수 있음 (끌던 섬이면 다른 branch 를 merge).
   // 없어진 섬, commit 의 선택도 지움 (남겨 두면 같은 이름이 다시 생길 때 패널이 저절로 열림)
@@ -1562,6 +1571,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onLostPointerCapture={zoom.panUp} onPointerLeave={onLeave}
               onClick={onClick} onDoubleClick={onDouble} {...zoom.noMiddle}>
               {look.sea && <SeaDefs />}
+              {has('decor') && <PlanetDefs />}
               {!look.sea && under}
               {look.names && <Seas shape={shape} data={data} sea={look.sea} names />}
               {look.sea && mergeLines}
@@ -1626,20 +1636,20 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                   if (look.sea) return (
                     <g key={f.name + f.local} transform={`translate(${x} ${y})`}>
                       <g className="fx-pin" style={data.intro ? { animationDelay: `${Math.min(f.island * 60, 700) + 400}ms` } : undefined}>
-                        <use href="#sea-flag" transform={`translate(${-S * 0.15} ${-S * 0.1}) scale(${SEA_K * look.tile * 0.9})`} />
+                        <use href="#sea-flag" transform={`translate(${-S * 0.15} 0) scale(${PX * look.tile})`} />
                       </g>
                     </g>
                   );
                   return <circle key={f.name + f.local} cx={x} cy={y} r={hu(3.5)} fill="var(--color-surface)" stroke="var(--color-ink)" strokeWidth={hu(1.3)} className="fx-move fx-pin"
                     style={data.intro ? { animationDelay: `${Math.min(f.island * 60, 700) + 400}ms` } : undefined} />;
                 })}
-                {/* tag 깃발: branch 깃발(노랑, 오른쪽으로 펄럭)과 달리 청록에 왼쪽으로 펄럭임. 켠 층(tags)만 */}
+                {/* tag 깃발: branch 깃발(노랑)과 달리 하늘색, 같은 칸이면 조금 오른쪽. 켠 층(tags)만 */}
                 {has('tags') && data.tags.map((x) => {
                   const [px0, py0] = xy(cells[x.island][x.index]);
                   return (
                     <g key={x.name} transform={`translate(${px0} ${py0})`}>
                       <g className="fx-pin" style={data.intro ? { animationDelay: `${Math.min(x.island * 60, 700) + 400}ms` } : undefined}>
-                        <use href="#sea-tag" transform={`translate(${S * 0.3} ${-S * 0.1}) scale(${SEA_K * look.tile * 0.9})`} />
+                        <use href="#sea-tag" transform={`translate(${S * 0.3} 0) scale(${PX * look.tile})`} />
                       </g>
                     </g>
                   );
