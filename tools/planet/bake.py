@@ -150,7 +150,7 @@ MESH = {'light': lighthouse, 'boat': sailboat, 'cargo': cargo, 'plane': plane, '
 
 def raster(v, lo, hi, k):
     """삼각형(Nx3x3, 보는 좌표)을 깊이 버퍼로. (깊이, 삼각형 번호)"""
-    W, H = int((hi[0] - lo[0]) * k) + 2, int((hi[1] - lo[1]) * k) + 2
+    W, H = round((hi[0] - lo[0]) * k) + SS, round((hi[1] - lo[1]) * k) + SS
     zb = np.full((H, W), -1e9); ib = np.full((H, W), -1)
     sx = (v[:, :, 0] - lo[0]) * k; sy = (hi[1] - v[:, :, 1]) * k
     for i in range(len(v)):
@@ -171,6 +171,11 @@ def blur(a, r):
     return np.asarray(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), float)
 
 
+def snap(v):
+    """그림 범위를 픽셀 격자에 맞춤: 자세만 다른 그림들(돌고래, 갈매기)이 1px 미만으로 밀려 떨리지 않게"""
+    p = v.reshape(-1, 3); return np.floor((p.min(0) - .05) * PPU) / PPU, np.ceil((p.max(0) + .05) * PPU) / PPU
+
+
 def bake(name, src):
     """그림 하나를 (그림 RGBA, 원점의 픽셀 자리, 색 입힐 면의 밝기 그림 또는 None) 으로: 면마다 텍스처 색 하나, 빛과 그림자(shadow map), 구석의 어두움, 깊이가 끊기는 곳의 선, 가는 외곽선."""
     tri, uv, tex = MESH[name]().done() if name in MESH else load(os.path.join(src, ART[name] + '.gltf')); nm = os.path.basename(ART.get(name, name)); tri = tri.copy()
@@ -185,9 +190,9 @@ def bake(name, src):
     hh = tri[:, :, 1].max(); a, b = tri.reshape(-1, 3).min(0) - [.3, 0, .3 + hh * .62], tri.reshape(-1, 3).max(0) + [.3 + hh * .8, 0, .3]      # 그림자를 받는 바닥 (키만큼 넓게)
     q = np.array([[a[0], 0, a[2]], [b[0], 0, a[2]], [b[0], 0, b[2]], [a[0], 0, b[2]]])
     tri = np.concatenate([tri, np.zeros((2, 3, 3)) + tri[0, 0] if name in SKY else [q[[0, 1, 2]], q[[0, 2, 3]]]])
-    k = PPU * SS; v = tri @ R.T; lo, hi = v.reshape(-1, 3).min(0) - .05, v.reshape(-1, 3).max(0) + .05
+    k = PPU * SS; v = tri @ R.T; lo, hi = snap(v)
     zb, ib = raster(v, lo, hi, k); H, W = zb.shape; hit = ib >= 0; model = hit & (ib < nmodel)
-    lv = tri @ RL.T; llo, lhi = lv.reshape(-1, 3).min(0) - .05, lv.reshape(-1, 3).max(0) + .05
+    lv = tri @ RL.T; llo, lhi = snap(lv)
     zl, _ = raster(lv[:nmodel], llo, lhi, k)
     gx, gy = np.meshgrid(np.arange(W) + .5, np.arange(H) + .5)        # 화면의 각 점이 빛에서 보이는지
     lp = (np.stack([gx / k + lo[0], hi[1] - gy / k, zb], -1) @ R) @ RL.T

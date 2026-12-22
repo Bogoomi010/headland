@@ -30,7 +30,7 @@ export function setCenterView(v: CenterView) {
 }
 
 /**
- * 설정 "포커스가 없으면 움직임 멈춤" (ga.motion.rest, 기본 꺼짐). awake(): 계속 도는 움직임(섬 지도의 시계와 현재 테두리, 장식 애니메이션)을 돌려도 되는지.
+ * 설정 "절전 모드" (ga.motion.rest, 기본 꺼짐). awake(): 계속 도는 움직임(섬 지도의 시계와 현재 테두리, 장식 애니메이션)을 돌려도 되는지.
  * 창이 숨으면(최소화) 늘 멈추고, 켜 두면 포커스를 잃은 동안도 멈춤. 멈춘 동안은 <html> 의 still-motion 클래스로 장식 CSS 애니메이션도 세움 (styles.css)
  */
 let rest = lsGet('ga.motion.rest') === '1';

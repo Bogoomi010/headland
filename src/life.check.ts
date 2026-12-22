@@ -1,0 +1,48 @@
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { gapMs, MIN, nextKind, place, WIDE, type Kind } from './life.ts';
+
+const S = 11, PX = (S * Math.sqrt(3)) / 2 / 64, KINDS: Kind[] = ['kraken', 'whale', 'dolphin', 'gull', 'fish', 'turtle', 'bottle'];
+let seed = 7;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+// 몸 둘레 (life.ts 의 원들을 믿지 않고 시안에서 잰 그림 크기로): 왼쪽, 오른쪽, 위, 아래 (그림 px)
+const SIZE: Partial<Record<Kind, number[]>> = { kraken: [-190, 190, -110, 110], turtle: [-190, 190, -90, 90], bottle: [-130, 130, -45, 45] };
+const cells = Array.from({ length: 60 }, (_, i) => ({ x: (i % 10) * 19 - 90, y: Math.floor(i / 10) * 11 - 30 }));
+const view = [-400, -250, 800, 500], lanes = Array.from({ length: 30 }, (_, i) => [100 + i * 10, 40 + i * 6]);
+const found: Partial<Record<Kind, number>> = {};
+for (const k of KINDS) for (let n = 0; n < 200; n++) {
+  const p = place(k, view, cells, lanes, PX, S, 0.1, rand);
+  if (!p) continue;
+  found[k] = (found[k] ?? 0) + 1;
+  if (k === 'gull') { assert(p.far * PX > view[2] / 2, '갈매기는 화면 밖에서 들어와 밖으로'); continue; }
+  const z = SIZE[k];
+  if (z) {
+    const [a, b] = p.flip ? [-z[1], -z[0]] : z, box = [p.x + a * PX, p.x + b * PX, p.y + z[2] * PX, p.y + z[3] * PX];
+    for (const c of cells) assert(!(c.x + S > box[0] && c.x - S < box[1] && c.y + S > box[2] && c.y - S < box[3]), `${k}: 섬 칸에 걸침`);
+    for (const l of lanes) if (k !== 'kraken') assert(Math.hypot(l[0] - p.x, l[1] - p.y) > S, `${k}: 뱃길 위`);
+  }
+  if (k === 'kraken') assert(Math.min(...cells.map((c) => Math.hypot(c.x - p.x, c.y - p.y))) > S * 6, '크라켄은 섬에서 멀리');
+}
+for (const k of KINDS) assert((found[k] ?? 0) > 100, `${k}: 넓은 바다에서는 자리를 찾음 (${found[k] ?? 0}/200)`);
+// 바다가 없으면(섬만 보이게 확대) 갈매기만
+for (const k of KINDS) assert.equal(!!place(k, [-60, -20, 100, 40], cells, [], PX, S, 0.1, rand), k === 'gull');
+// 멀리서 보면 크라켄과 고래만 화면 MIN px 로 커지고, 커진 몸으로도 섬을 피함. 가까이서는 그대로
+const far = new Set<Kind>();
+for (const k of KINDS) for (let n = 0; n < 400; n++) {
+  const px = 3, p = place(k, [-300, -190, 600, 380], cells, [], PX, S, px, rand), w = WIDE[k];
+  if (!p) continue;
+  far.add(k);
+  if (!w) { assert.equal(p.k, 1); continue; }
+  assert(p.k > 1 && Math.abs((w * PX * p.k) / px - MIN) < 0.01, `${k}: 화면에서 ${MIN}px`);
+  for (const c of cells) assert(Math.hypot(c.x - p.x, c.y - p.y) > (w / 2) * PX * p.k * 0.6 + S, `${k}: 커진 몸이 섬에 걸침`);
+  assert.equal(place(k, view, cells, [], PX, S, 0.1, rand)?.k ?? 1, 1);
+}
+assert.equal(far.size, KINDS.length, '멀리서도 자리를 찾음');
+// 순서: 같은 것이 이어지지 않고, 모두 나오고, 간격은 1분 반에서 3분 반
+let last: Kind | null = null;
+const seen = new Set<Kind>();
+for (let n = 0; n < 500; n++) { const k = nextKind(last, rand); assert.notEqual(k, last); seen.add((last = k)); const g = gapMs(rand); assert(g >= 90_000 && g <= 210_000); }
+assert.equal(seen.size, KINDS.length);
+const art = JSON.parse(readFileSync(new URL('./assets/life/art.json', import.meta.url), 'utf8'));
+for (const k of Object.keys(art)) assert(readFileSync(new URL(`./assets/life/${k}.png`, import.meta.url)).length > 0);
+console.log('life ok');

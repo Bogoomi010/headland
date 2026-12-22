@@ -77,12 +77,14 @@ const put = (e: SVGElement, tf: string | null, op?: number) => {
 };
 // 움직임 한 걸음. 반복: data-p = 위상(초). 한 번짜리: data-t0 = 시작 시각(ms, performance.now), data-at = 늦춤(ms), data-dur = 길이(ms), 앞뒤로는 보이지 않음.
 // data-v = 종류마다의 수 (쉼표)
+export const movers = new WeakMap<Element, (now: number) => void>(); // data-m="life" 인 요소를 움직이는 함수 (SeaLife)
 function step(e: SVGElement, now: number) {
   const d = e.dataset, t = now / 1000 + Number(d.p ?? 0), v = (d.v ?? '').split(',').map(Number);
   switch (d.m) {
     case 'bob': { const s = wave(t, 4.5); return put(e, `translate(${(S * 0.55 * s).toFixed(2)} 0)`, 0.25 + 0.55 * s); }
     case 'foam': { const s = wave(t, 4), [x, y, a] = v; return put(e, `translate(${x} ${y}) scale(${(1 + a * s).toFixed(4)}) translate(${-x} ${-y})`, 0.7 - 0.3 * s); }
     case 'fog': return put(e, `translate(${(-3 + 7 * wave(t, 7)).toFixed(2)} 0)`);
+    case 'life': return movers.get(e)?.(now);
     case 'glow': return put(e, null, 1 - 0.45 * wave(t, 2.4));
     case 'spin': return put(e, `rotate(${((t % 9) * 40).toFixed(2)})`);
     case 'drift': { const [x0, x1, sec] = v, k = (((t / sec) % 1) + 1) % 1; return put(e, `translate(${(x0 + (x1 - x0) * k).toFixed(1)} 0)`); }
@@ -183,22 +185,23 @@ export function fog(tiles: { h: string; at: number[] }[], loop: boolean, late?: 
   );
 }
 
-// 등대 (HEAD 칸): beam = 불빛(등불 높이 LAMP 에서), spin = 불빛이 돎.
-// ponytail: 칸이 ANIM 을 넘는 지도에서는 불빛이 멈춤 (등대는 지도 svg 안에 있어, 돌 때마다 칸 수천 개가 든 svg 를 다시 칠함)
-// HEAD 가 옮기면 옛 칸에서 새 칸으로 포물선을 그리며 폴짝 건너감 (late = 건너기 시작까지 ms, 새 칸이 솟은 뒤에. 음수면 바로 그 칸에). f = 칸 크기 배율
+// 등대 (HEAD 칸). beam = 등대 대신 그 불빛만 (등불 높이 LAMP 에서 돎): 불빛은 배와 같은 위층 svg 에 둠
+// (등대와 같이 지도 svg 에 두면 돌 때마다 칸 수천 개를 다시 칠함). 둘 다 같은 자리, 같은 건너기
+// HEAD 가 옮기면 옛 칸에서 새 칸으로 포물선을 그리며 폴짝 건너감 (t0 = 그린 시각, late = 그때부터 건너기 시작까지 ms, 새 칸이 솟은 뒤에. 음수면 바로 그 칸에). f = 칸 크기 배율
 const LAMP = 88 * PX; // 등불 가운데: 구운 등대 그림(light.png)에서 보이는 등불 앞면이 원점보다 88px 위 (모형의 등불 중심은 지붕 앞 끝에 가려 그보다 높음)
-export function Lighthouse({ x, y, f, name, late, beam, spin }: { x: number; y: number; f: number; name: string; late: number; beam: boolean; spin: boolean }) {
+export function Lighthouse({ x, y, f, name, t0: now, late, beam }: { x: number; y: number; f: number; name?: string; t0: number; late: number; beam?: boolean }) {
   const pos = `${x},${y}`, hop = useRef<{ pos: string; v?: number[]; t0: number; late: number }>({ pos, t0: 0, late: 0 });
   if (hop.current.pos !== pos) {
     const [a, b] = hop.current.pos.split(',').map(Number);
-    hop.current = late < 0 ? { pos, t0: 0, late: 0 } : { pos, v: [a - x, b - y, Math.min(S * 5, S * 1.5 + Math.hypot(x - a, y - b) * 0.25)], t0: performance.now(), late };
+    hop.current = late < 0 ? { pos, t0: 0, late: 0 } : { pos, v: [a - x, b - y, Math.min(S * 5, S * 1.5 + Math.hypot(x - a, y - b) * 0.25)], t0: now, late };
   }
   const { v, t0 } = hop.current;
   return (
     <g data-head={name} pointerEvents="none" transform={`translate(${x} ${y})`}>
       <g key={pos} {...(v ? { 'data-m': 'hop', 'data-t0': t0, 'data-at': hop.current.late, 'data-dur': 600, 'data-v': v.join(','), transform: `translate(${v[0]} ${v[1]})` } : {})}>
-        {beam && <g transform={`translate(0 ${(-LAMP * f).toFixed(2)}) scale(${(SEA_K * f).toFixed(3)})`}><path d="M0 0L70 -22A73 73 0 0 1 70 22Z" fill="#fff2a8" style={{ opacity: 'var(--sea-beam)' }} data-m={spin ? 'spin' : undefined} /></g>}
-        <use href="#sea-light" transform={`scale(${(PX * f).toFixed(4)})`} />
+        {beam
+          ? <g transform={`translate(0 ${(-LAMP * f).toFixed(2)}) scale(${(SEA_K * f).toFixed(3)})`}><path d="M0 0L70 -22A73 73 0 0 1 70 22Z" fill="#fff2a8" style={{ opacity: 'var(--sea-beam)' }} data-m="spin" /></g>
+          : <use href="#sea-light" transform={`scale(${(PX * f).toFixed(4)})`} />}
       </g>
     </g>
   );

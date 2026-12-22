@@ -541,6 +541,7 @@ assert.deepEqual(lookFrom('{gap'), LOOK);
 assert.deepEqual(lookFrom('"x"'), LOOK);
 assert.deepEqual(lookFrom('null'), LOOK);
 assert.deepEqual(lookFrom('{"gap":2,"names":false}'), { ...LOOK, gap: 2, names: false });
+assert.deepEqual(lookFrom('{"forks":false}'), { ...LOOK, forks: false });
 assert.deepEqual(lookFrom('{"gap":99,"tile":0,"line":-1}'), { ...LOOK, gap: 3, tile: 0.5, line: 0.5 });
 assert.deepEqual(lookFrom('{"gap":"2","join":1,"merges":null,"tile":1e999}'), LOOK);
 assert.deepEqual(lookFrom('{"full":true,"tile":0.7}'), { ...LOOK, full: true, tile: 1 });
