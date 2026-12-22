@@ -18,7 +18,7 @@
   /* 덮는 색은 :root 에서 계산: .ga-bg 는 글자색 자동 전환으로 반대 테마 색을 쓸 수 있어, 거기서 계산하면 덮는 색까지 뒤집힘 */
   :root[data-bg] { --ga-veil: color-mix(in srgb, var(--color-surface) var(--ga-bg-dim, 20%), transparent); }
   /* 글자색 자동 전환: color 는 계산된 값으로 상속되므로, 영역의 색 토큰이 바뀌면 여기서 글자색도 다시 잡아야 함 */
-  :root[data-bg-tone] .ga-bg { color: var(--color-ink); }
+  :root[data-bg-tone] .ga-bg, .ga-code { color: var(--color-ink); }
   :root[data-bg] .ga-bg {
     background-image: linear-gradient(var(--ga-veil), var(--ga-veil)), var(--ga-bg);
     background-size: cover;
