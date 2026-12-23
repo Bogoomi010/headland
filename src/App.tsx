@@ -25,7 +25,7 @@ import { useDragWidth } from './ui/useDragWidth';
 import { useMedia } from './ui/useMedia';
 import DetailPanel from './components/DetailPanel';
 import OpBanner, { type Op, type OpHow } from './components/OpBanner';
-import IslandMap, { type BranchDrop, type MapCtl, type MapRef } from './components/IslandMap';
+import IslandMap, { colorOf as isleColor, type BranchDrop, type MapCtl, type MapRef } from './components/IslandMap';
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
 import BranchDialog from './components/BranchDialog';
@@ -506,7 +506,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     for (const r of rows) for (const n of r.commit.refs) if (n !== 'HEAD' && !m.has(n)) m.set(n, laneVar(r.color));
     return m;
   }, [rows]);
-  const colorOf = useCallback((n: string) => refColor.get(n) ?? 'var(--color-silver)', [refColor]);
+  // 지도가 떠 있으면 섬 색 (목록의 점과 그 branch 의 섬이 같은 색으로 보임)
+  const [tints, setTints] = useState('[]');
+  const isle = useMemo(() => new Map<string, string>(JSON.parse(tints)), [tints]);
+  const colorOf = useCallback((n: string) => (center === 'island' ? isle.get(n) ?? isleColor({ name: n, local: !remotes.has(n) }) : refColor.get(n) ?? 'var(--color-silver)'), [center, isle, remotes, refColor]);
   const focusHash = hoverHash ?? selectedHash;
   const focus = useMemo<FocusInfo | null>(() => {
     const c = focusHash ? commits.find((x) => x.hash === focusHash) : null;
@@ -945,8 +948,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         // 폴더를 다 못 지우고 실패해도(그 폴더를 쓰는 프로그램이 있을 때) git 은 worktree 기록을 먼저 지움: 목록에서 빠졌는지 다시 봄
         const left = await tryGit(repo, ['worktree', 'list', '--porcelain']);
         const gone = left.ok && !parseWorktrees(left.out).some((x) => samePath(x.path, name));
-        // 지워진 폴더가 열린 저장소 목록에 있으면 거기서도 뺌 (지금 연 폴더는 제거 대상이 될 수 없음)
-        if (gone) setTabs(live.current.tabs.filter((x) => !samePath(x.path, name)));
+        // 지워진 폴더가 열린 저장소나 최근 저장소에 있으면 거기서도 뺌 (지금 연 폴더는 제거 대상이 될 수 없음)
+        if (gone) { setTabs(live.current.tabs.filter((x) => !samePath(x.path, name))); setRecent(live.current.recent.filter((p) => !samePath(p, name))); }
         if (r.ok) setStatus(t('worktree 제거함'));
         else setStatus(t('{cmd} 실패: {err}', { cmd: 'git worktree remove', err: gone ? `${r.err}\n\n${t('worktree 기록은 지워졌지만 폴더가 다 지워지지 않았습니다. 남은 폴더는 탐색기에서 직접 지우세요.')}` : r.err }), true);
         await refresh({ auto: true });
@@ -969,7 +972,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       const dropTag = async (remote: string) => { if (await askOk(`${t("원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.", { name, remote })}\n\ngit push ${remote} --delete ${ref}`)) netExec('push', ['push', remote, '--delete', ref], t('{target}(으)로 push 중…', { target: `${remote}/${name}` }), t('{name} 삭제', { name })); };
       items = [
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
-        { label: t('{name} checkout (HEAD 분리)', { name }), onClick: async () => { if (!opBlocks() && await askOk(`${t('branch 가 아니라 tag {name} 을(를) checkout할까요? HEAD 가 분리됩니다.', { name })}\n\ngit switch --detach ${ref}`) && await orphanOk() && await exec(['switch', '--detach', ref], t('{name} checkout', { name }))) jumpTo('tag: ' + name); } },
+        { label: t('{name} checkout (HEAD 분리)', { name }), onClick: async () => { if (!opBlocks() && await askOk(`${t('branch 가 아니라 tag {name} 을(를) checkout할까요? HEAD 가 분리됩니다.', { name })}\n\ngit switch --detach ${ref}`) && await orphanOk() && await switchTo(name, ['--detach', ref])) jumpTo('tag: ' + name); } },
         { sep: true },
         // 원격이 하나면 바로, 여럿이면 하위 메뉴에서 고름
         rs.length === 1 ? { label: t('{remote} 에 push', { remote: rs[0] }), onClick: () => pushTag(rs[0]) } : { label: t('push'), sub: rs.map((r): MenuItem => ({ label: r, onClick: () => pushTag(r) })) },
@@ -982,7 +985,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       const { remote: rn, branch: rb } = splitRemote(name);
       const mine = localOf(name);
       items = [
-        mine ? { label: t('checkout {name}', { name: mine.name }), disabled: mine.name === branch || !!mine.worktree, onClick: () => doSwitch(mine.name) } : { label: t('{name} checkout (로컬 branch 만들기)', { name }), onClick: async () => { if (!opBlocks() && await askOk(t("'{name}' 을(를) 추적하는 로컬 branch '{local}' 를 만들고 전환할까요?\n\ngit switch --track {name}", { name, local: rb })) && await orphanOk()) exec(['switch', '--track', name], t('{name} checkout', { name: rb })); } },
+        mine ? { label: t('checkout {name}', { name: mine.name }), disabled: mine.name === branch || !!mine.worktree, onClick: () => doSwitch(mine.name) } : { label: t('{name} checkout (로컬 branch 만들기)', { name }), onClick: async () => { if (!opBlocks() && await askOk(t("'{name}' 을(를) 추적하는 로컬 branch '{local}' 를 만들고 전환할까요?\n\ngit switch --track {name}", { name, local: rb })) && await orphanOk()) switchTo(name, ['--track', name]); } },
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: name }); } },
         { label: t('현재 branch를 {name} 위로 rebase…', { name }), disabled: !branch, onClick: () => doRebase(name) },
@@ -1133,7 +1136,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ...(heads.length > 5
         ? [{ label: t('branch checkout'), sub: heads.map((n): MenuItem => ({ label: n, disabled: busy(n), onClick: () => doSwitch(n) })) } as MenuItem]
         : heads.map((n): MenuItem => ({ label: t('checkout {name}', { name: n }), disabled: busy(n), onClick: () => doSwitch(n) }))),
-      { label: t('이 commit을 checkout (HEAD 분리)'), disabled: here && !branch, onClick: async () => { if (!opBlocks() && await ask(t('branch 가 아니라 commit {hash} 을(를) checkout할까요? HEAD 가 분리됩니다.', { hash: h }), `git switch --detach ${h}`) && await orphanOk(hash)) exec(['switch', '--detach', hash], t('{name} checkout', { name: h })); } },
+      { label: t('이 commit을 checkout (HEAD 분리)'), disabled: here && !branch, onClick: async () => { if (!opBlocks() && await ask(t('branch 가 아니라 commit {hash} 을(를) checkout할까요? HEAD 가 분리됩니다.', { hash: h }), `git switch --detach ${h}`) && await orphanOk(hash)) switchTo(h, ['--detach', hash]); } },
       { label: t('현재 branch로 이 commit을 merge…'), disabled: here || !branch, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 을(를) 현재 branch({branch})로 merge할까요?', { hash: h, branch }), `git merge ${h}`)) runOrStop('merge', [hash]); } },
       { label: t('현재 branch를 이 commit 위로 rebase…'), disabled: here || !branch, onClick: () => doRebase(h) },
       { sep: true },
@@ -1160,36 +1163,44 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const onTrackRemote = (r: string) => {
     const mine = localOf(r);
     if (!mine) setDlg({ k: 'branch', tab: 'new', from: r, name: splitRemote(r).branch });
-    else if (mine.name === branch) setStatus(t("'{name}' 은(는) 이미 현재 branch입니다", { name: mine.name }));
     else doSwitch(mine.name);
   };
   // branch 전환이 도는 동안의 알림 (큰 전환은 몇 초 걸리는데 그동안 화면이 그대로라 멈춘 것처럼 보임)
   const [doing, setDoing] = useState<string | null>(null);
   // branch 전환. 전환했으면 true (묻는 창에서 그만두거나 실패하면 false)
   const doSwitch = async (name: string) => {
+    if (name === branch) { setStatus(t("'{name}' 은(는) 이미 현재 branch입니다", { name })); return true; }
+    // 다른 worktree 에서 쓰는 branch 는 git 이 전환을 거부함: 그 worktree 를 열지 물음
+    const away = rail.local.find((l) => l.name === name)?.worktree;
+    if (away) { if (await askOk(t("'{name}' branch는 다른 worktree에서 checkout 중입니다. 그 worktree를 열까요?\n\n{path}", { name, path: away }))) openRepo(away); return false; }
     if (opBlocks() || !(await askOk(t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name }))) || !(await orphanOk())) return false;
-    setDoing(`git switch ${name}`);
-    try { return await switchTo(name); } finally { setDoing(null); }
+    return switchTo(name);
   };
-  const switchTo = async (name: string) => {
-    const r = await tryGit(repo, ['switch', name]);
-    if (r.ok) { await refresh(); return true; }
-    const fail = (cmd: string, err: string) => { setStatus(t('{cmd} 실패: {err}', { cmd, err }), true); return false; };
-    // 작업 중인 변경이 겹쳐서 거부되면: 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음. 꺼내다 충돌하면 stash 는 목록에 그대로 남음 (git stash pop 의 동작)
-    setDoing(null); // 물어보는 동안은 돌지 않음
-    if (!/would be overwritten by checkout/i.test(r.err) || !(await askOk(t("작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\ngit switch {name}\ngit stash pop", { name })))) return fail('git switch', r.err);
-    setDoing(`git switch ${name}`);
-    const st = await tryGit(repo, ['stash', 'push', '-u']);
-    if (!st.ok) return fail('git stash', st.err);
-    if (/No local changes to save/i.test(st.out)) return fail('git switch', r.err); // 넣은 것이 없으면 여기서 멈춤 (아래의 pop 이 전에 넣어 둔 다른 stash 를 꺼내지 않게)
-    const sw = await tryGit(repo, ['switch', name]);
-    // 전환이 또 실패하면 넣어 둔 변경을 바로 되돌려 놓음
-    const pop = await tryGit(repo, ['stash', 'pop']);
-    if (!sw.ok) fail('git switch', sw.err);
-    else if (!pop.ok) fail('git stash pop', `${pop.err}\n\n${t('넣어 둔 변경은 stash 목록에 그대로 있습니다.')}`);
-    else setStatus(t('{name} checkout', { name }));
-    await refresh({ auto: true });
-    return sw.ok;
+  // git switch 하나로 모음: branch 는 이름 그대로, tag 와 commit 은 ['--detach', …], 원격 branch 는 ['--track', …]. 전환했으면 true
+  const switchTo = async (name: string, args = [name]) => {
+    const cmd = `git switch ${[...args.slice(0, -1), name].join(' ')}`;
+    const fail = (what: string, err: string) => { setStatus(t('{cmd} 실패: {err}', { cmd: what, err }), true); return false; };
+    try {
+      setDoing(cmd);
+      const r = await tryGit(repo, ['switch', ...args]);
+      if (r.ok) { if (args.length > 1) setStatus(t('{name} checkout', { name })); await refresh(); return true; }
+      setDoing(null); // 물어보는 동안은 돌지 않음
+      // 작업 중인 변경이 겹쳐서 거부되면: 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음. 꺼내다 충돌하면 stash 는 목록에 그대로 남음 (git stash pop 의 동작)
+      if (!/would be overwritten by checkout/i.test(r.err)) return fail('git switch', r.err);
+      if (!(await askOk(t("작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\n{cmd}\ngit stash pop", { name, cmd })))) return false;
+      setDoing(cmd);
+      const st = await tryGit(repo, ['stash', 'push', '-u']);
+      if (!st.ok) return fail('git stash', st.err);
+      if (/No local changes to save/i.test(st.out)) return fail('git switch', r.err); // 넣은 것이 없으면 여기서 멈춤 (아래의 pop 이 전에 넣어 둔 다른 stash 를 꺼내지 않게)
+      const sw = await tryGit(repo, ['switch', ...args]);
+      // 전환이 또 실패하면 넣어 둔 변경을 바로 되돌려 놓음
+      const pop = await tryGit(repo, ['stash', 'pop']);
+      if (!sw.ok) fail('git switch', sw.err);
+      else if (!pop.ok) fail('git stash pop', `${pop.err}\n\n${t('넣어 둔 변경은 stash 목록에 그대로 있습니다.')}`);
+      else setStatus(t('{name} checkout', { name }));
+      await refresh({ auto: true });
+      return sw.ok;
+    } finally { setDoing(null); }
   };
   // 마지막 commit 수정(amend): 켜면 빈 메시지 칸에 마지막 commit 메시지를 채움 (끄면 손대지 않은 경우만 비움)
   // HEAD 가 바뀌면(commit, branch 전환, 저장소 전환) 꺼짐. 멈춘 작업 중에는 git 이 amend 를 거부하므로 잠금
@@ -1430,7 +1441,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           <div className="flex min-h-0 flex-1">
             {/* 저장소가 열리고 첫 읽기(branch, HEAD, ref)가 끝난 뒤에만: 시작 화면이나 실행 직후의 빈 저장소로 git 을 부르지 않게 */}
             {repo && !loaded && <main className="flex min-w-0 flex-1 items-center justify-center text-caption text-gray"><span className="ga-pill flex items-center gap-2 isle:px-3.5 isle:py-1.5"><span className="fx-spin text-brand" />{t('불러오는 중…')}</span></main>}
-            {repo && loaded && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onFileMenu={commitFileMenu} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} answer={answers} />}
+            {repo && loaded && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onFileMenu={commitFileMenu} onTints={setTints} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} answer={answers} />}
           </div>
         </div>
         ) : (
@@ -1480,7 +1491,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         )}
       </div>
       {bar ? null : simple && repo ? simpleBottom : line && (
-        <footer className="ga-pill truncate px-4 py-1.25 text-small text-gray isle:fixed isle:right-3.5 isle:bottom-4.5 isle:z-5 isle:max-w-[60vw] isle:px-3">{line}</footer>
+        <footer className={`ga-pill truncate px-4 py-1.25 text-small text-gray isle:fixed isle:max-w-[60vw] isle:px-3 ${sheet ? 'isle:bottom-4.5 isle:left-3.5 isle:z-20' : `isle:right-3.5 isle:z-5 ${center === 'island' ? 'isle:bottom-14' : 'isle:bottom-4.5'}`}`}>{line}</footer>
       )}
       {doing && !net && (
         <div role="status" className="fx-toast fixed right-4 bottom-9 z-20 flex max-w-96 items-center gap-2 isle:right-auto isle:bottom-[calc(var(--ga-bottom)+60px)] isle:left-1/2 isle:-translate-x-1/2 isle:font-semibold rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">

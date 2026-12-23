@@ -108,9 +108,10 @@ export default function StartScreen({ recent, report, onOpen, onRemoveRecent, cl
           <ul className="m-0 list-none p-0">
             {recent.map((p) => (
               <li key={p} className="group flex items-center rounded-chip hover:bg-fill">
-                <button type="button" title={p} onClick={() => onOpen(p)} disabled={busy} className="min-w-0 flex-1 truncate px-2 py-1.5 text-left">
-                  <b className="text-body">{repoName(p)}</b>
-                  <span className="ml-2 font-mono text-small text-gray">{p}</span>
+                <button type="button" title={p} onClick={() => onOpen(p)} disabled={busy} className="flex min-w-0 flex-1 items-baseline px-2 py-1.5 text-left">
+                  <b className="max-w-1/2 flex-none truncate text-body">{repoName(p)}</b>
+                  {/* 넘치면 앞을 줄임(dir=rtl): 이름이 같은 저장소는 경로의 끝쪽에서 갈림 */}
+                  <span dir="rtl" className="ml-2 min-w-0 truncate font-mono text-small text-gray"><bdi dir="ltr">{p}</bdi></span>
                 </button>
                 <button
                   type="button"

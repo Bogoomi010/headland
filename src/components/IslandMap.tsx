@@ -46,8 +46,8 @@ const num = (n: number) => n.toLocaleString();
 const ZOOM_MAX = 8; // 가장 크게: 지도 전체의 8배
 const ZOOM_OUT = 3; // 가장 작게: 지도 전체의 3분의 1
 const MIN_W = S * 50, MIN_H = S * 40; // 지도 전체 범위의 가장 작은 크기 (칸 반지름의 50배, 40배)
-// 섬 색: branch 이름에서만 고른 레인 색. 히스토리의 레인과 상관없어 checkout 해도 바뀌지 않음 (이웃 섬이 같은 색일 수 있음)
-const colorOf = (isl: { name: string; local: boolean }) => laneVar(Math.abs(hashOf(seedOf(isl))) % 100);
+// 섬 색: branch 이름에서만 고른 레인 색. 히스토리의 레인과 상관없어 checkout 해도 바뀌지 않음 (이웃 섬이 같은 색일 수 있음). 지도가 떠 있는 동안 branch 목록의 점도 이 색 (onTints)
+export const colorOf = (isl: { name: string; local: boolean; seed?: string }) => laneVar(Math.abs(hashOf(seedOf(isl))) % 100);
 const MAX = 3000; // ponytail: 모든 branch 를 합쳐 최근 3000 commit 만 읽음. 더 오래된 commit 은 섬에서 빠짐
 const ANIM = 400; // ponytail: 한 번에 움직이는 칸 수의 한도. 넘으면 움직임 없이 그림
 // 본섬 기억 (원격 기본 branch 가 없는 저장소): ga.map.main 에 [저장소 경로(소문자), branch] 목록, 최근에 쓴 MAINS 개만.
@@ -1094,13 +1094,14 @@ type Props = {
   onFileMenu: (hash: string) => (e: MouseEvent, file: string) => void; // commit 패널의 파일 우클릭
   onSwitch: (name: string, local: boolean) => void; // 섬 double click: 로컬이면 checkout, 원격이면 그 branch 를 따라가는 로컬 branch 만들기
   ctl: { current: MapCtl | null }; // 앱이 지도를 움직이는 손잡이 (지도가 채움)
+  onTints: (json: string) => void; // 섬 이름 → 섬 색 (branch 목록이 같은 색을 씀. 글자로 주어 그대로면 앱이 다시 그리지 않음)
   find: string; // 브랜치 지도에서 찾는 글자 (소문자): 이름에 이 글자가 없는 섬은 흐리게
   busy: 'fetch' | 'pull' | 'push' | null; // 진행 중인 원격 작업
   answer: number; // 성공한 fetch, pull 의 수 (origin 의 답)
 };
 
 // 지도 화면: 자료 읽기, 고르기와 끌어 놓기 상태, 왼쪽 기록 줄, 가운데 지도, 오른쪽 commit 세부
-export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBranchDrop, onFileMenu, onSwitch, ctl, find, busy, answer }: Props) {
+export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBranchDrop, onFileMenu, onSwitch, onTints, ctl, find, busy, answer }: Props) {
   // 지도와 양쪽 패널이 나눠 쓰는 너비 (drawerMax)
   const [room, setRoom] = useState(9999), roomRef = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
@@ -1269,6 +1270,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     tapped.current = null;
     setDrag(null);
     if (!data) return;
+    onTints(JSON.stringify(data.islands.map((x) => [x.name, colorOf(x)])));
     // 고른 commit 이 남았으면 고른 섬은 그 commit 의 섬 (지도 설정 join 을 바꾸거나 pull 하면 commit 이 원격 섬과 로컬 섬을 오감)
     const at = pick ? data.where.get(pick) : undefined;
     setSel((s) => (!s ? s : at ? data.islands[at[0]].name : data.islands.some((x) => x.name === s) ? s : null));

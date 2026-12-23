@@ -102,7 +102,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
       {/* 방향을 눈으로 보이게: 왼쪽(가져올 브랜치) → 오른쪽(받는 브랜치 = 현재 브랜치, 바꿀 수 없음) */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
         <label className="text-small text-gray">{t('가져올 branch')}
-          <select autoFocus value={src} onChange={(e) => { setSrc(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`}>
+          <select autoFocus={!initial} value={src} onChange={(e) => { setSrc(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`}>
             <option value="">{t('branch 선택…')}</option>
             <optgroup label={t('로컬')}>{locals.filter((l) => l !== branch).map((l) => <option key={l} value={l}>{l}</option>)}</optgroup>
             <optgroup label={t('원격')}>{remotes.map((r) => <option key={r} value={r}>{r}</option>)}</optgroup>
@@ -255,7 +255,7 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
               <div key={r.name} className="flex items-center gap-2 border-b border-line px-2.5 py-2 last:border-b-0">
                 <span className="w-24 flex-none truncate text-caption font-semibold text-ink" title={r.name}>{r.name}</span>
                 {e === undefined
-                  ? <span className="min-w-0 flex-1 truncate font-mono text-small text-gray" title={r.url}>{r.url}</span>
+                  ? <span className="min-w-0 flex-1 font-mono text-small break-all text-gray">{r.url}</span>
                   : <input autoFocus value={e} spellCheck={false} onChange={(ev) => setEdit({ ...edit, [r.name]: ev.target.value })} onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveUrl(r.name, e); } }} className={`${fieldCls} flex-1 font-mono`} />}
                 {e === undefined ? (
                   <>

@@ -136,7 +136,7 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
       <div className="flex-1 overflow-y-auto px-5 pt-3.5 pb-6">
         <div className="rounded-card border border-line bg-surface p-4 shadow-subtle">
           <h3 className="m-0 font-display text-body font-bold tracking-[-0.5px]">{t('새 stash')}</h3>
-          <div className="mt-0.5 text-small text-gray">{t('현재 변경 {n}개 파일을 잠시 치워 둠', { n: saveN })}</div>
+          <div className="mt-0.5 text-small text-gray">{changeN ? t('현재 변경 {n}개 파일을 잠시 치워 둠', { n: saveN }) : t('변경된 파일이 없습니다.')}</div>
           <input
             value={msg}
             placeholder={t('메시지 (선택)')}
