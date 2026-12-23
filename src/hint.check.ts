@@ -33,6 +33,8 @@ const cases: [string, string][] = [
   ['no such ref was fetched: origin/x', '추적하던 원격 branch가 없습니다'],
   ["error: cannot delete branch 'a' used by worktree at 'C:/r/w'", '지울 수 없습니다'],
   ["fatal: 'a' is already used by worktree at 'C:/r/w'", '다른 worktree 에서 checkout 중입니다'],
+  ['fatal: Cannot do a soft reset in the middle of a merge.', '충돌을 아직 해결하지 않은'],
+  ['fatal: not a git repository: C:/old/r/.git/worktrees/w', '연결이 끊긴 worktree'],
   ["fatal: cannot remove a locked working tree, lock reason: USB\nuse 'remove -f -f' to override or unlock first", '잠겨 있는 worktree'],
   ['something else', ''],
 ];

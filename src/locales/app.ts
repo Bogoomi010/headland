@@ -63,7 +63,7 @@ export default {
     '아직 commit이 없습니다. 변경에서 파일을 stage하고 첫 commit을 만드세요.': 'No commits yet. Stage files in Changes and make the first commit.',
     'rebase 중...': 'Rebasing...',
     '{onto} 위로 rebase 완료': 'Rebased onto {onto}',
-    'rebase 실패: {err}': 'Rebase failed: {err}',
+    'rebase 실패: {err}': 'rebase failed: {err}',
     "로컬 branch '{name}' 을(를) 삭제할까요?\n\ngit branch -d {name}": "Delete the local branch '{name}'?\n\ngit branch -d {name}",
     'branch {name} 삭제': 'Deleted branch {name}',
     'branch 삭제 실패: {err}': 'Branch delete failed: {err}',

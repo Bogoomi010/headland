@@ -7,6 +7,7 @@ import { arrowRows } from '../ui/arrowRows';
 import LongList from '../ui/LongList';
 import DiffPanel, { diffData, keepDiff, newFileData, type DiffData } from './DiffPanel';
 import { tryGit } from '../lib/git';
+import { gitErrorHint } from '../lib/gitHint';
 import { treeName } from '../lib/changes';
 import { treeState, type Tree } from '../lib/trees';
 import { t } from '../i18n';
@@ -48,7 +49,7 @@ export default function TreeSheet({ path, tree, onOpen, onClose }: { path: strin
         <div className="px-3 pt-2 text-small text-gray">
           {tree?.branch && <div className="truncate">{tree.branch}</div>}
           <div>{!tree || tree.wait ? t('불러오는 중...') : treeState(tree) || t('변경이 없습니다')}</div>
-          {tree?.err && <div className="mt-1 break-words text-danger">{tree.err}</div>}
+          {tree?.err && <div className="mt-1 break-words"><div className="text-ink">{gitErrorHint(tree.err, t)}</div><div className="mt-1 text-danger">{tree.err}</div></div>}
         </div>
         <div onKeyDown={arrowRows} className="min-h-0 flex-1 overflow-y-auto px-1.5 py-2">
           <LongList items={files} row={(f, i) => (
