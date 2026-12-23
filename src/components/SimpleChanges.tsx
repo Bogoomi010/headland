@@ -11,11 +11,13 @@ import Button from '../ui/Button';
 import Pic from '../ui/Pic';
 import ContextMenu, { type MenuItem } from '../ui/ContextMenu';
 import PathLabel from '../ui/PathLabel';
+import LongList from '../ui/LongList';
 import StatusIcon from '../ui/StatusIcon';
 import { SwapIcon } from '../ui/icons';
 import { useDragWidth } from '../ui/useDragWidth';
 import AmendCheck from '../ui/AmendCheck';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
+import { useSlow } from '../ui/useSlow';
 import { t } from '../i18n';
 import { calm } from '../lib/uiMode';
 import { statusLabel } from './ChangesSheet';
@@ -57,9 +59,11 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
   // commit 메시지 칸 높이: 메시지 줄의 위 경계를 끌어 조절 (기본 두 줄)
   const { width: msgH, handle: msgHandle } = useDragWidth('ga.msg.simple.height', 54, 54, () => window.innerHeight - 230, 'top');
   const fileN = useMemo(() => new Set(rows.map((r) => r.e.file)).size, [rows]);
-  const canCommit = !committing && !!msg.trim() && (stagedN > 0 || amend); // amend 는 메시지만 고칠 수도 있음
+  const [slow, watch] = useSlow(); // stage, unstage: 파일이 많으면 수 초가 걸려 그동안 commit 단추에 실행 중이라고 보이고 다시 누르지 못하게 함
+  const running = committing || slow;
+  const canCommit = !running && !!msg.trim() && (stagedN > 0 || amend); // amend 는 메시지만 고칠 수도 있음
 
-  const run = async (args: string[]) => { if ((await git(args)) !== null) await onReload(); };
+  const run = (args: string[]) => watch((async () => { if ((await git(args)) !== null) await onReload(); })());
   // 옮긴 파일이 반대쪽 카드로 날아가는 연출(FLIP): 카드가 overflow-hidden 이라 줄 자체를 움직이면 잘리므로,
   // 옮기기 직전 줄을 복제해 두었다가 목록이 바뀐 뒤 화면 위(fixed)에서 옛 자리에서 새 자리로 날림. 새 줄은 그동안 숨김
   const boxRef = useRef<HTMLElement>(null);
@@ -161,7 +165,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           <span className="ml-0.5 font-display text-body font-bold tracking-[-0.5px]">{zone}</span>
           <Badge variant={staged ? 'success' : 'warn'} className="min-w-5 text-center font-bold">{list.length}</Badge>
           {/* stage(unstage)는 제목 옆 왼쪽(보라), 폐기와 삭제는 오른쪽 끝(빨강): 붙어 있으면 잘못 누르기 쉬움 */}
-          <Button size="xs" variant="subtle" className="ml-1" disabled={!n} onClick={() => move(staged, es.map((e) => e.file))}>{staged ? t('unstage') : t('stage')}</Button>
+          <Button size="xs" variant="subtle" className="ml-1" disabled={!n || slow} onClick={() => move(staged, es.map((e) => e.file))}>{staged ? t('unstage') : t('stage')}</Button>
           {!staged && (
             <span className="ml-auto flex gap-1.5">
               <Button size="xs" variant="danger" disabled={!n} title={t('선택한 변경 폐기')} onClick={() => onDiscard(es)}>{t('폐기')}</Button>
@@ -171,7 +175,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-1.5">
           {!list.length && <div className="px-1.5 pt-0.5 pb-1.5 text-small text-gray">{staged ? t('아직 commit에 넣은 파일이 없습니다. 파일을 stage하세요.') : t('변경된 파일이 없습니다.')}</div>}
-          {list.map((r) => (
+          <LongList items={list} row={(r) => (
             <div
               key={r.key}
               data-file={r.e.file}
@@ -187,7 +191,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
               {/* 키보드: Tab 으로 와서 Enter 로 코드 뷰 (체크는 체크박스에서 Space) */}
               <button type="button" onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); setOpen(r.key); } }} className="flex min-w-0 flex-1 cursor-default text-caption"><PathLabel path={r.e.file} from={r.e.from} /></button>
             </div>
-          ))}
+          )} />
         </div>
       </div>
     );
@@ -234,7 +238,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           />
           <div className="flex flex-none flex-col gap-1.5">
             <AmendCheck on={amend} can={canAmend} onChange={onAmend} />
-            <Button variant="primary" className="flex-1" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>{committing ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedN })}</Button>
+            <Button variant="primary" className="flex-1" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>{running ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedN })}</Button>
           </div>
         </div>
       </section>

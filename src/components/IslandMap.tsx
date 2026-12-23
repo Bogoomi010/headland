@@ -15,6 +15,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal, flushSync } from 'react-dom';
 import { fmtDate, laneVar, lines, lsGet, lsSet, type Git } from '../lib/git';
 import PathLabel from '../ui/PathLabel';
+import LongList from '../ui/LongList';
 import DiffPanel, { diffData, type DiffData } from './DiffPanel';
 import Switch from '../ui/Switch';
 import { useDragWidth } from '../ui/useDragWidth';
@@ -663,7 +664,7 @@ function Files({ git, hash, onMenu }: { git: Git; hash: string; onMenu: (e: Mous
   return (
     <div ref={root} className="px-2 py-2.5">
       <div className="px-1.5 pb-1 text-small font-semibold text-gray">{t('변경 파일 {n}개', { n: files.length })}</div>
-      {files.map((f) => {
+      <LongList items={files} row={(f) => {
         const add = Number(f.a) || 0, del = Number(f.d) || 0;
         return (
           <button key={f.file} type="button" onClick={() => open(f.file)} onContextMenu={(e) => { e.preventDefault(); onMenu(e, f.file); }} className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur === f.file ? 'bg-fill' : ''}`}>
@@ -671,7 +672,7 @@ function Files({ git, hash, onMenu }: { git: Git; hash: string; onMenu: (e: Mous
             <span className="flex-none font-mono text-micro text-gray">{f.a === '-' ? 'bin' : `+${add} −${del}`}</span>
           </button>
         );
-      })}
+      }} />
       {cur && box && (
         // data-diff-side: 떠 있는 동안 지도의 화살표 이동을 멈춤. 패널 밖의 지도 자리를 누르면 닫힘
         <div data-diff-side style={box} className="fixed z-20 flex justify-end" onClick={(e) => { if (e.target === e.currentTarget) setCur(null); }}>

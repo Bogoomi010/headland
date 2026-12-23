@@ -12,9 +12,11 @@ import PathLabel from '../ui/PathLabel';
 import Segmented from '../ui/Segmented';
 import Sheet from '../ui/Sheet';
 import StatusIcon from '../ui/StatusIcon';
+import LongList from '../ui/LongList';
 import { SwapIcon } from '../ui/icons';
 import { useDragWidth } from '../ui/useDragWidth';
 import AmendCheck from '../ui/AmendCheck';
+import { useSlow } from '../ui/useSlow';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
 import { t, tc, tx } from '../i18n';
 import DiffPanel, { diffData, keepDiff, textData, type DiffData } from './DiffPanel';
@@ -158,9 +160,12 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
 
+  // stage, unstage: 파일이 많으면 수 초가 걸려 그동안 commit 단추에 실행 중이라고 보이고 다시 누르지 못하게 함
+  const [slow, watch] = useSlow();
+  const run = (args: string[]) => watch((async () => { if ((await git(args)) !== null) await onReload(); })());
   // 옮기기: commit에 포함 쪽 파일은 unstage, 작업 중 쪽 파일은 stage
   const move = async (fromStaged: boolean, files: string[]) => {
-    if (files.length && (await git(fromStaged ? unstageArgs(files, changes?.staged ?? []) : ['add', '--', ...files])) !== null) await onReload();
+    if (files.length) await run(fromStaged ? unstageArgs(files, changes?.staged ?? []) : ['add', '--', ...files]);
   };
   // 체크 선택과 끌기 (심플 화면과 같은 훅)
   const { sel: checks, setSel: setChecks, checkedIn, onRowDown, dragged, dragging, checkCell, zoneCheck, zoneCls, dragLabel } = useFileChecks(rows, move);
@@ -243,14 +248,15 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
   }, [rows, sel, checks, onClose]);
 
   const stagedCount = changes?.staged.length ?? 0;
-  const canCommit = !committing && !!msg.trim() && (stagedCount > 0 || amend); // amend 는 메시지만 고칠 수도 있음
+  const running = committing || slow;
+  const canCommit = !running && !!msg.trim() && (stagedCount > 0 || amend); // amend 는 메시지만 고칠 수도 있음
 
   // 우클릭: 체크한 줄이면 그 카드에서 체크한 것 전부, 아니면 그 줄 하나 (체크는 건드리지 않음)
   const onRowMenu = (ev: MouseEvent, r: Row) => onFileMenu(ev, checks.has(r.key) ? checkedIn(r.staged).map((x) => x.e) : [r.e], r.staged);
   const all = async (staged: boolean) => {
     // 모두 unstage: stage 된 파일만 넘김. 경로 없는 reset 은 멈춘 merge 를 취소해 버리고(MERGE_HEAD 를 지움) 충돌 기록도 지움
     const st = changes?.staged ?? [];
-    if ((await git(staged ? unstageArgs(st.map((e) => e.file), st) : ['add', '-A'])) !== null) await onReload();
+    await run(staged ? unstageArgs(st.map((e) => e.file), st) : ['add', '-A']);
   };
 
   // 그림, HTML, PDF 미리보기: 무엇과 무엇을 나란히 볼지
@@ -320,8 +326,8 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
                     <Badge variant={z.staged ? 'success' : 'warn'} className="min-w-5 text-center font-bold">{z.entries.length}</Badge>
                     <Delta add={add} del={del} />
                     {/* stage(unstage)는 제목 옆 왼쪽(보라), 폐기와 삭제는 오른쪽 끝(빨강): 붙어 있으면 잘못 누르기 쉬움 */}
-                    <Button size="xs" variant="subtle" disabled={!es.length} onClick={() => move(z.staged, es.map((e) => e.file))}>{z.staged ? t('unstage') : t('stage')}</Button>
-                    {z.entries.length > 0 && <Button size="xs" onClick={() => all(z.staged)}>{z.staged ? t('모두 unstage') : t('모두 stage')}</Button>}
+                    <Button size="xs" variant="subtle" disabled={!es.length || slow} onClick={() => move(z.staged, es.map((e) => e.file))}>{z.staged ? t('unstage') : t('stage')}</Button>
+                    {z.entries.length > 0 && <Button size="xs" disabled={slow} onClick={() => all(z.staged)}>{z.staged ? t('모두 unstage') : t('모두 stage')}</Button>}
                     {!z.staged && (
                       <span className="ml-auto flex gap-1.5">
                         <Button size="xs" variant="danger" disabled={!es.length} title={t('선택한 변경 폐기')} onClick={() => onDiscard(es)}>{t('폐기')}</Button>
@@ -337,7 +343,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
                       {z.groups.map((g, gi) => (
                         <div key={gi}>
                           {g.title && <div className="px-3 pt-1.5 pb-0.5 text-micro font-semibold text-silver">{`${g.title} ${g.items.filter((it) => it.kind === 'row').length}`}</div>}
-                          {g.items.map((it) => it.kind === 'ext'
+                          <LongList items={g.items} need={sel?.staged === z.staged ? g.items.findIndex((it) => it.kind === 'row' && it.e.file === sel.file) + 1 : 0} row={(it) => it.kind === 'ext'
                             ? <div key={'x' + it.text} className="px-3 pt-1.5 pb-0.5 font-mono text-micro text-silver">{it.text}</div>
                             : ((r: Row) => (
                               <FileRow
@@ -354,7 +360,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
                                 onToggle={() => move(r.staged, [r.file])}
                                 onMenu={(ev) => onRowMenu(ev, r)}
                               />
-                            ))(byKey.get(rowKey(z.staged, it.e.file))!))}
+                            ))(byKey.get(rowKey(z.staged, it.e.file))!)} />
                         </div>
                       ))}
                     </div>
@@ -377,7 +383,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
           />
           <div className="mt-2"><AmendCheck on={amend} can={canAmend} onChange={onAmend} /></div>
           <Button variant="primary" size="md" className="mt-2 w-full" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>
-            {committing ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedCount })}
+            {running ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedCount })}
           </Button>
         </div>
       </div>

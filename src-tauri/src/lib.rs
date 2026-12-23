@@ -733,6 +733,20 @@ fn feed(cmd: &mut Command, input: &[u8]) -> Result<String, String> {
     done(child.wait_with_output().map_err(run)?)
 }
 
+/// 경로를 명령줄 한도(max 바이트) 안에서 되도록 많이씩 묶음 (한 줄이 한도보다 길면 그것만 따로).
+fn by_length(paths: &[String], max: usize) -> Vec<&[String]> {
+    let (mut out, mut from, mut len) = (Vec::new(), 0, 0);
+    for (i, p) in paths.iter().enumerate() {
+        if i > from && len + p.len() + 3 > max {
+            out.push(&paths[from..i]);
+            (from, len) = (i, 0);
+        }
+        len += p.len() + 3;
+    }
+    out.push(&paths[from..]);
+    out
+}
+
 /// 화면이 부른 git 실행. `--` 뒤 경로가 많아 명령줄 한도(Windows 약 32000자)를 넘을 호출은 경로를 stdin 으로 넘김 (clean 은 stdin 을 받지 않아 나눠 실행).
 fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     let writes = match args[0].as_str() {
@@ -770,7 +784,7 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     }
     let (head, paths) = (&args[..dd], &args[dd + 1..]);
     match head[0].as_str() {
-        "clean" => paths.chunks(64).map(|c| finish(git(&mut head.iter().chain([&args[dd]]).chain(c)))).collect(),
+        "clean" => by_length(paths, 20000).into_iter().map(|c| finish(git(&mut head.iter().chain([&args[dd]]).chain(c)))).collect(),
         "add" | "restore" | "reset" | "commit" | "rm" | "checkout" => {
             feed(git(&mut head.iter()).args(["--pathspec-from-file=-", "--pathspec-file-nul"]), paths.join("\0").as_bytes())
         }
@@ -1929,6 +1943,13 @@ mod tests {
         finish(git_in(&d, ["config", "log.decorate", "full"])).unwrap();
         assert!(!finish(git_in(&d, ["log", "-1", "--format=%D"])).unwrap().contains("refs/"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn long_path_lists_are_packed_by_length() {
+        let p: Vec<String> = ["aa", "bb", "cccccccccccc", "d"].map(String::from).to_vec();
+        assert_eq!(by_length(&p, 10).iter().map(|c| c.len()).collect::<Vec<_>>(), [2, 1, 1]);
+        assert_eq!(by_length(&p, 1000).len(), 1);
     }
 
     #[test]

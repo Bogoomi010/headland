@@ -7,6 +7,7 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { app as conf } from '../src-tauri/tauri.conf.json';
 import { parseLog, layout, reachable, descendants, type Commit } from './graph';
 import { runGit, tryGit, lines, laneVar, lsGet, lsSet, askOk, asking, type Git } from './lib/git';
+import { makeTurns } from './lib/turns';
 import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, type RepoTab } from './lib/repos';
 import { parseStatus, parseNumstat, parseWorktrees, ignoreEsc, extName, goneOnDiscard, unstageArgs, withFrom, type Changes, type Entry } from './lib/changes';
 import { parseStashList, type Stash } from './lib/stash';
@@ -134,9 +135,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const git = useCallback<Git>((args, quiet = false) => runGit(live.current.repo, args, setStatus, quiet), [setStatus]);
 
   // ---------- 불러오기 ----------
+  const [turn] = useState(makeTurns); // 겹친 조회 가운데 먼저 시작한 쪽의 결과가 새 결과를 덮지 않게 함
   // 불러오는 동안 다른 저장소로 넘어갔으면(탭 전환) 늦게 도착한 결과를 버림: 안 그러면 새 저장소 화면에 이전 저장소의 파일, branch 가 덮어씌워짐
   const loadChangesN = useCallback(async () => {
     const r = live.current.repo;
+    const newest = turn('changes');
     const [raw, numU, numS] = await Promise.all([
       git(['status', '--porcelain=v1', '-z', '-uall']),
       git(['diff', '--numstat', '-z'], true),
@@ -154,15 +157,16 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       } catch { /* 줄 수 없이 표시 */ }
     }
     if (live.current.repo !== r) return 0;
-    setChanges({ staged, unstaged, statS, statU, conflicts });
+    if (newest()) setChanges({ staged, unstaged, statS, statU, conflicts });
     return staged.length; // stage 된 파일 수
   }, [git]);
   const loadChanges = useCallback(async () => { await loadChangesN(); }, [loadChangesN]);
 
   const loadStashes = useCallback(async () => {
     const r = live.current.repo;
+    const newest = turn('stash');
     const raw = await git(['stash', 'list', '--format=%gd%x1f%H%x1f%gs%x1f%at'], true);
-    if (raw !== null && live.current.repo === r) setStashes(parseStashList(raw));
+    if (raw !== null && live.current.repo === r && newest()) setStashes(parseStashList(raw));
   }, [git]);
   const reloadWork = useCallback(async () => { await Promise.all([loadChanges(), loadStashes()]); }, [loadChanges, loadStashes]);
 
@@ -170,6 +174,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // 이름은 refs/heads/ 뒤 그대로 (refname:short 는 같은 이름의 tag 가 있으면 heads/v1 로 바뀌어 branch --show-current 와 어긋남)
     // upstream 은 원격 branch 일 때만 (로컬 branch 를 추적하는 설정은 pull, push 대상이 아님)
     const here = live.current.repo;
+    const newest = turn('rail');
     const raw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(upstream)%09%(upstream:track,nobracket)%09%(worktreepath)%09%(objectname)', 'refs/heads']);
     const local = lines(raw).map((l) => {
       const [name, up = '', track = '', worktree = ''] = l.split('\t');
@@ -178,15 +183,14 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     });
     const rraw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(objectname)', 'refs/remotes']);
     const remote = lines(rraw).map((l) => l.split('\t')[0]).filter((x) => !x.endsWith('/HEAD'));
-    if (live.current.repo !== here) return;
-    setRemotes(new Set(remote));
-    setRefStamp(`${raw}\n${rraw}`);
     // worktree 목록. 실패(오래된 git 등)는 조용히 빈 목록
     const wt = await tryGit(here, ['worktree', 'list', '--porcelain']);
     const worktrees = (wt.ok ? parseWorktrees(wt.out) : []).map((w) => ({ ...w, cur: samePath(w.path, here) }));
     // git remote 는 이름순: 고르지 않았을 때 쓰는 원격이 origin 이 되게 맨 앞에 놓음
     const names = lines(await git(['remote'], true)).sort((a, b) => Number(b === 'origin') - Number(a === 'origin'));
-    if (live.current.repo !== here) return;
+    if (live.current.repo !== here || !newest()) return;
+    setRemotes(new Set(remote));
+    setRefStamp(`${raw}\n${rraw}`);
     setRail({ local, remote, worktrees, names });
   }, [git]);
 
@@ -195,8 +199,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const args = ['log', ...(all ? ['--exclude=refs/stash', '--all'] : []), '--topo-order', '-n', String(n), LOG_FMT, ...(all ? [] : ['HEAD'])];
     // 갓 만든 저장소(commit 이 아직 없음)는 git log 가 실패함: 오류 창 없이 빈 히스토리로 둠
     const from = live.current.repo;
+    const newest = turn('log');
     const r = await tryGit(from, args);
-    if (live.current.repo !== from) return;
+    if (live.current.repo !== from || !newest()) return;
     if (!r.ok && !/does not have any commits yet|bad default revision|unknown revision/.test(r.err)) { setStatus(t('git {cmd} 실패', { cmd: 'log' }) + ': ' + r.err, true); return; }
     const cs = parseLog(r.ok ? r.out : '');
     setCommits(cs);
@@ -208,6 +213,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const { repo: r } = live.current;
     if (!r) return;
     const auto = opts?.auto === true;
+    const newest = turn('refresh');
     if (!auto) setStatus('');
     // 자동 새로고침(파일 감시, 실패한 작업 뒤)은 조용히: 바깥에서 저장소를 지우고 다시 만드는 중처럼 잠깐 실패하는 때에 오류 창을 띄우지 않고, 다음 감시 이벤트에서 다시 함
     const br = await git(['branch', '--show-current'], auto);
@@ -225,7 +231,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setTags(tagNames);
     await loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요
     const [nStaged, hd] = await Promise.all([loadChangesN(), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog()]);
-    if (live.current.repo === r) setHead(hd?.trim() || null);
+    if (live.current.repo === r && newest()) setHead(hd?.trim() || null);
     // merge --squash 뒤: git 이 준비해 둔 메시지(가져온 commit 들의 목록)를 빈 commit 메시지 칸에 한 번만 채움.
     // stage 된 변경이 있을 때만: squash 를 폐기해도 git 은 .git/SQUASH_MSG 를 남겨 두므로, 그 뒤의 상관없는 commit 에 채워지지 않게
     if (live.current.repo !== r) return;

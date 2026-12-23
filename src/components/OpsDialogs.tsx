@@ -11,6 +11,7 @@ import { useEsc } from '../ui/useEsc';
 import Button from '../ui/Button';
 import { t } from '../i18n';
 import StatusIcon from '../ui/StatusIcon';
+import LongList from '../ui/LongList';
 import { statusLabel } from './ChangesSheet';
 
 // 이번 merge 가 실제로 충돌로 멈춘 경우만 (git 이 시작도 하지 않고 거부할 때의 문장에도 conflict 가 들어 있음: 그때 취소를 권하면 먼저 하던 작업이 취소됨)
@@ -202,14 +203,14 @@ export function DiscardDialog({ entries, onDiscard, onClose }: { entries: Entry[
             <input type="checkbox" checked={all} onChange={() => setSel(all ? new Set() : new Set(entries.map((e) => e.file)))} className="accent-(--color-danger)" />{t('전체 선택')}
           </label>
           <div className="min-h-0 flex-1 overflow-y-auto rounded-btn border border-line">
-            {entries.map((e) => (
+            <LongList items={entries} row={(e) => (
               <label key={e.file} title={e.file} className="flex cursor-pointer items-center gap-2 border-b border-line px-2.5 py-1.5 text-caption last:border-b-0 hover:bg-fill">
                 <input type="checkbox" checked={sel.has(e.file)} onChange={() => toggle(e.file)} className="accent-(--color-danger)" />
                 <StatusIcon code={e.untracked ? '?' : e.code} label={statusLabel(e.untracked ? '?' : e.code)} />
                 <span className="min-w-0 flex-1 truncate text-ink">{e.file}</span>
                 {isNew(e) && <span className="flex-none text-small text-danger">{t('파일 삭제')}</span>}
               </label>
-            ))}
+            )} />
           </div>
         </>
       )}

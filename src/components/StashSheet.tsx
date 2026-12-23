@@ -7,6 +7,7 @@ import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import { LaptopIcon } from '../ui/icons';
 import PathLabel from '../ui/PathLabel';
+import LongList from '../ui/LongList';
 import { arrowRows } from '../ui/arrowRows';
 import Sheet from '../ui/Sheet';
 import { useMenu } from '../ui/ContextMenu';
@@ -196,7 +197,7 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
                       >{t('제거')}</Button>
                     </div>
                     <div onKeyDown={arrowRows} className="px-1.5 pb-2">
-                      {ready && files.list.map((f) => (
+                      {ready && <LongList items={files.list} row={(f) => (
                         <div
                           key={(f.untracked ? '?' : '') + f.file}
                           data-row
@@ -209,7 +210,7 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
                           <PathLabel path={f.file} />
                           <StatCell st={f.stat} />
                         </div>
-                      ))}
+                      )} />}
                       {ready && !files.list.length && <div className="px-2 py-1.5 text-small text-gray">{t('변경된 파일이 없습니다.')}</div>}
                     </div>
                   </div>

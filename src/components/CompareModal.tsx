@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
+import LongList from '../ui/LongList';
 import { arrowRows } from '../ui/arrowRows';
 import DiffPanel, { diffData, type DiffData } from './DiffPanel';
 import { lines, type Git } from '../lib/git';
@@ -61,12 +62,12 @@ export default function CompareModal({ git, base, target, onClose }: Props) {
         <div onKeyDown={arrowRows} className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
           {files === null && <div className="px-1.5 py-2 text-small text-gray">{t('불러오는 중…')}</div>}
           {files?.length === 0 && <div className="px-1.5 py-2 text-small text-gray">{t('두 쪽의 내용이 같습니다.')}</div>}
-          {files?.map((f, i) => (
+          <LongList items={files ?? []} row={(f, i) => (
             <button key={f.file} type="button" data-row autoFocus={i === 0} onClick={() => open(f.file)} className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur === f.file ? 'bg-fill' : ''}`}>
               <PathLabel path={f.file} />
               <span className="flex-none font-mono text-micro text-gray">{f.bin ? 'bin' : `+${f.add} −${f.del}`}</span>
             </button>
-          ))}
+          )} />
         </div>
       </section>
       {cur && <DiffPanel file={cur} staged={false} data={diff} tag={{ text: target ? short(target) : t('작업 폴더'), variant: 'neutral' }} onClose={() => setCur(null)} modal />}
