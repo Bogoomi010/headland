@@ -65,6 +65,10 @@ assert.equal(line.rows[3].color, line.rows[2].color);
 const own = (refs: string[]) => { const r = layout([mk('X', ['Y'], 's', refs), mk('Y', [])]).rows[0]; return [r.edges[0].name, r.color]; };
 assert.deepEqual(own(['HEAD', 'feature/a', 'origin/main', 'origin/HEAD', 'main']), own(['HEAD', 'main', 'origin/main', 'origin/HEAD', 'feature/a']));
 assert.equal(own(['origin/HEAD', 'origin/main'])[0], 'origin/main');
+// commit 해서 branch 의 줄 순서가 바뀌어도 branch 의 색은 그대로 (60개면 고른 색이 여럿 겹침)
+const tips = Array.from({ length: 60 }, (_, i) => mk(`t${i}`, ['R'], 's', [`topic/${i}`]));
+const hue = (l: Commit[]) => layout([...l, mk('R', [])]).rows.slice(0, 60).map((r) => `${r.commit.refs[0]} ${r.color}`).sort();
+assert.deepEqual(hue(tips), hue([...tips].reverse()));
 
 // reachable / descendants
 assert.deepEqual([...reachable(dia, 'A')].sort(), ['A', 'R']);

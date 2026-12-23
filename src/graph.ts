@@ -62,8 +62,12 @@ export function layout(commits: Commit[]): { rows: Row[]; maxLanes: number; lane
     return lanes.length - 1;
   };
   let maxLanes = 1;
+  // git 은 HEAD 의 branch 를 맨 앞에 적음: 그대로 고르면 checkout 할 때마다 레인 색이 바뀜. 짧은 이름부터(로컬이 그 원격보다 먼저) 늘 같은 순서로
+  const owners = commits.map((c) => pickOwnerRef(c.refs.filter((n) => !n.endsWith('/HEAD')).sort((a, b) => a.length - b.length || (a < b ? -1 : 1))));
+  // 겹친 색은 먼저 고른 쪽이 가지므로 이름순으로 미리 정해 둠: commit 해서 줄 순서가 바뀌어도 branch 의 색은 그대로
+  for (const n of [...new Set(owners)].sort()) if (n && byName.size < LANE_COLORS) byName.set(n, pick(n));
 
-  for (const c of commits) {
+  for (const [ci, c] of commits.entries()) {
     let lane = lanes.findIndex((l) => l.h === c.hash);
     if (lane < 0) {
       lane = freeSlot();
@@ -79,8 +83,7 @@ export function layout(commits: Commit[]): { rows: Row[]; maxLanes: number; lane
       lanes[j] = { h: null, child: '', color: 0 };
     });
 
-    // git 은 HEAD 의 branch 를 맨 앞에 적음: 그대로 고르면 checkout 할 때마다 레인 색이 바뀜. 짧은 이름부터(로컬이 그 원격보다 먼저) 늘 같은 순서로
-    const owner = pickOwnerRef(c.refs.filter((n) => !n.endsWith('/HEAD')).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)));
+    const owner = owners[ci];
     if (owner) { lanes[lane].name = owner; lanes[lane].color = nameColor(owner, lane); }
 
     const edges: Edge[] = [];

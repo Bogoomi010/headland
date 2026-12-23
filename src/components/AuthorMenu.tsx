@@ -55,7 +55,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
   const now = repoAuthor ?? cur;
   const who = (a: Author) => (a.name || a.email ? `${a.name} <${a.email}>` : t('(정해지지 않음)'));
   const pick = (a: Author) => { setOpen(false); onView(a); };
-  const openForm = (old?: Author) => { setForm({ old }); setName(old?.name ?? ''); setEmail(old?.email ?? ''); setAsGlobal(false); setErr(''); };
+  const openForm = (old?: Author) => { setForm({ old }); setName(old?.name ?? ''); setEmail(old?.email ?? ''); setAsGlobal(!global.name || !global.email); /* 전역이 비어 있으면 켜 둠: 끄고 추가하면 목록에만 들어가 commit 은 그대로 막힘 */ setErr(''); };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const a = { name: name.trim(), email: email.trim() };
@@ -128,7 +128,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
         className={`flex h-9 items-center gap-1.5 px-2 text-ink transition-colors hover:bg-fill ${open ? 'bg-fill' : ''}`}
       >
         <Avatar name={now.name || '?'} />
-        <span className="hidden max-w-32 truncate text-small sm:inline">{now.name}</span>
+        <span className="hidden max-w-32 truncate text-small sm:inline">{now.name || t('(정해지지 않음)')}</span>
       </button>
       {open && (
         <div role="menu" aria-label={t('commit 작성자')} className="absolute top-full right-0 z-21 flex w-72 flex-col slim:fixed slim:top-9 slim:right-3 slim:w-[min(18rem,calc(100vw-1.5rem))] gap-0.5 rounded-card border border-line bg-surface p-2 shadow-subtle">

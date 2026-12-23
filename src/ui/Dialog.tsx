@@ -102,6 +102,9 @@ export function PromptDialog({ title, label, initial = '', validate, submitLabel
 
 // 자주 나는 git 오류 → 할 일 한 줄 (모르는 오류는 '')
 function gitErrorHint(msg: string): string {
+  if (/^program not found$/im.test(msg)) return t('이 PC 에서 git 을 찾지 못했습니다. Git for Windows(git-scm.com)를 설치한 뒤 앱을 껐다가 다시 켜세요.');
+  if (/Please tell me who you are|empty ident name|no (name|email) was given/i.test(msg))
+    return t('commit 작성자의 이름과 이메일이 정해져 있지 않습니다. 화면 오른쪽 위의 작성자 단추를 눌러 작성자를 추가한 뒤 다시 하세요.');
   if (/would be overwritten by (merge|checkout)|Please commit your changes or stash them/i.test(msg))
     return t('작업 중인 변경이 겹쳐서 멈췄습니다. 그 파일들을 commit하거나 stash(또는 폐기)한 뒤 다시 하세요.');
   if (/would be overwritten by (cherry-pick|revert)/i.test(msg))
