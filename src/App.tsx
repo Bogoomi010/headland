@@ -179,7 +179,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const local = lines(raw).map((l) => {
       const [name, up = '', track = '', worktree = ''] = l.split('\t');
       const upstream = up.startsWith('refs/remotes/') ? up.slice('refs/remotes/'.length) : '';
-      return { name, upstream, track: parseTrack(upstream ? track : ''), worktree };
+      return { name, upstream, track: parseTrack(upstream ? track : ''), worktree: worktree.replace(/\//g, '\\') };
     });
     const rraw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(objectname)', 'refs/remotes']);
     const remote = lines(rraw).map((l) => l.split('\t')[0]).filter((x) => !x.endsWith('/HEAD'));
