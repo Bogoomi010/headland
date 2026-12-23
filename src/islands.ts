@@ -698,7 +698,7 @@ export function labelCands(pts: { x: number; y: number }[], w: number, h: number
  * 섬 이름표 배치 (좌표는 한 가지로만 주면 됨). 지금 보이는 범위(view)와 상자(box)가 겹치는 섬만 다룸.
  * 순서 = first(고른 섬, 현재 branch 의 섬), 그다음 commit 이 많은 섬부터. 섬마다 후보 자리(cands)를 앞에서부터 보고
  * view 안에 다 들어가고 이미 놓인 이름표와 겹치지 않는 첫 자리를 씀. 맞는 자리가 없으면 그 섬은 이름 없음.
- * tiles 를 주면 다른 섬의 칸(중심에서 r 안쪽)을 덮는 자리도 못 씀. first 만은 그런 자리밖에 없으면 덮고라도 그림.
+ * tiles 를 주면 다른 섬의 칸(중심에서 r 안쪽)을 덮는 자리도 못 씀. first 만은 그런 자리밖에 없으면 가장 적게 덮는 자리에 그림.
  * pref = 지난번에 고른 후보 번호: 아직 맞으면 그 자리를 먼저 봄 (확대, 옮기기 중에 이름표가 이쪽저쪽으로 뛰지 않게).
  * 섬 땅 위(labelCands 의 마지막 수단)는 예외: 바닷가 자리가 다시 비면 바닷가로 (패널을 닫거나 축소해 자리가 나면)
  * 반환: 섬 번호 → 고른 자리 (cands 의 그 객체)
@@ -714,14 +714,16 @@ export function layLabels(
   const head = [...new Set(first)].filter((i) => live.has(i));
   const rest = [...live].filter((i) => !head.includes(i)).sort((a, b) => size[b] - size[a] || a - b);
   const near = tiles.filter((p) => p.x > view.x - r && p.x < view.x + view.w + r && p.y > view.y - r && p.y < view.y + view.h + r);
-  const covers = (i: number, b: Rect, on = i) => near.some((p) => p.i !== i && p.i !== on && p.x > b.x - r && p.x < b.x + b.w + r && p.y > b.y - r && p.y < b.y + b.h + r);
+  // 덮는 다른 칸 수. 해역 이름(i = -1)은 바다에 적힌 글자라 섬의 칸보다 가볍게 셈
+  const covers = (i: number, b: Rect, on = i) => near.reduce((n, p) => n + (p.i !== i && p.i !== on && p.x > b.x - r && p.x < b.x + b.w + r && p.y > b.y - r && p.y < b.y + b.h + r ? (p.i === -1 ? 0.1 : 1) : 0), 0);
+  const least = (cs: Rect[], n: (c: Rect) => number) => cs.map((c) => [n(c), c] as const).reduce<readonly [number, Rect] | undefined>((a, b) => (!a || b[0] < a[0] ? b : a), undefined)?.[1];
   const out = new Map<number, Rect>();
   for (const i of [...head, ...rest]) {
     const free = (c: Rect) => inside(c) && ![...out.values()].some((p) => hit(p, c));
     const { cands, pref, on } = items[i], p = pref !== undefined && pref < AROUND.length ? cands[pref] : undefined;
     const order = p ? [p, ...cands.filter((c) => c !== p)] : cands;
     // on = 이름표가 올라앉은 섬 (섬 없는 현재 branch 의 HEAD 칸): 바다 자리가 없으면 그 섬의 칸은 덮어도 됨 (이웃 섬 위에 얹혀 그 섬의 이름처럼 보이지 않게)
-    const b = order.find((c) => free(c) && !covers(i, c)) ?? (on !== undefined ? order.find((c) => free(c) && !covers(i, c, on)) : undefined) ?? (head.includes(i) ? order.find(free) : undefined);
+    const b = order.find((c) => free(c) && !covers(i, c)) ?? (on !== undefined ? order.find((c) => free(c) && !covers(i, c, on)) : undefined) ?? (head.includes(i) ? least(order.filter(free), (c) => covers(i, c, on)) : undefined);
     if (b) out.set(i, b);
   }
   return out;
