@@ -32,6 +32,9 @@
   ::-webkit-scrollbar-thumb { background: var(--color-line); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
 }
 
+/* 고른 줄, 검색에 맞은 줄: 바탕이 물들어 옅은 회색 글자(시각, hash)가 묻히므로 한 단계 진하게 */
+.bg-brand-subtle .text-silver, .bg-warn-subtle .text-silver { color: var(--color-gray); }
+
 /* ---------- 현재 브랜치 강조 애니메이션 (transform/opacity 위주, 합성기 친화) ---------- */
 
 /* 그래프 HEAD 점 둘레의 잔물결 링: r 5 → 13 (scale 1 → 2.6), 투명도 0.55 → 0, 2.4초 반복 */
