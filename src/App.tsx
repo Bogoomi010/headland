@@ -30,6 +30,7 @@ import IslandMap, { colorOf as isleColor, type BranchDrop, type MapCtl, type Map
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
 import BranchDialog from './components/BranchDialog';
+import TreeMap from './components/TreeMap';
 import TreeSheet from './components/TreeSheet';
 import { useOtherTrees, treeName, treeState, uniqueFiles, type Tree } from './lib/trees';
 import { MergeDialog, TagDialog, DiscardDialog, PullDialog, WorktreeDialog } from './components/OpsDialogs';
@@ -307,6 +308,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const setRecent = (r: string[]) => { live.current.recent = r; setRecentState(r); saveRecent(r); };
 
   // 경로 검증 → 탭 추가/활성화 → 새로고침. 성공 여부 반환
+  const [top, setTop] = useState(true); // 섬 지도 대신 worktree 화면을 봄 (worktree 가 둘 이상일 때만 뜻이 있음)
+  const topNow = useRef(false), treePaths = useRef<string[]>([]); // 지금 worktree 화면이 떠 있는지, 이 저장소의 worktree 폴더들
   const openRepo = useCallback(async (path: string): Promise<boolean> => {
     const input = path.trim().replace(/^"(.*)"$/, '$1'); // 탐색기의 "경로로 복사"는 따옴표를 붙임
     if (!input) return false;
@@ -330,6 +333,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       // 앞 저장소의 목록을 비움: 새 저장소를 읽는 동안 남아 있으면 이름은 새 저장소인데 앞 저장소의 commit 과 파일에 작업하게 됨
       setCommits([]); setChanges(null); setStashes([]); setTags([]); setBranch(''); setHead(null); setOp(''); setRail({ local: [], remote: [], worktrees: [], names: [] });
     }
+    if (!samePath(prev, root)) { mapWant.current = null; if (treePaths.current.some((p) => samePath(p, root))) setTop(false); } // 같은 저장소의 다른 worktree 를 골라 열면 바로 그 섬 지도로
     live.current.repo = root;
     setRepo(root);
     setLoaded(false); // 섬 지도는 loaded 일 때만 그림: 새 저장소의 branch, HEAD 를 읽기 전에 앞 저장소 값으로 그리지 않게
@@ -457,6 +461,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const branchHead = (name: string) => commits.find((c) => c.refs.includes(name))?.hash ?? null;
   // 브랜치 지도 click: 선택(상세 패널) 없이 그래프 이동 + 효과만. 섬 지도를 보고 있으면 그 섬으로
   const mapCtl = useRef<MapCtl | null>(null);
+  // 섬 지도의 한 단계 위: worktree 가 둘 이상이면 worktree 화면(TreeMap)부터. 거기서 branch, tag, commit 을 고르면 섬 지도로 들어가 지도가 다 읽힌 뒤에 그 칸으로 (mapWant)
+  const mapWant = useRef<(() => void) | null>(null);
+  const onMap = (go: () => void) => { if (topNow.current) { mapWant.current = go; setTop(false); } else go(); };
   const [railFind, setRailFind] = useState(''); // 브랜치 지도에서 찾는 글자 (섬 지도가 맞는 섬만 또렷하게)
   // 섬 지도의 tag: 불러온 히스토리에 있으면 거기서, 없으면 git 에 한 번 묻고 다시 읽을 때까지(tags 가 바뀔 때까지) 기억. 늦게 온 답은 마지막 click, 지금 hover 만 씀
   const tagAt = useMemo(() => new Map<string, Promise<string | null>>(), [tags]);
@@ -473,7 +480,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const h = await tagHash(name);
     if (live.current.repo !== r || n !== tagSeq.current.go) return;
     if (!h) setStatus(t("tag '{name}' 을(를) 찾지 못했습니다", { name: name.slice(5) }), true);
-    else if (mapCtl.current && !mapCtl.current.at(h)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name }));
+    else onMap(() => { if (mapCtl.current && !mapCtl.current.at(h)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name })); });
   };
   const mapPeek = (name: string | null) => {
     tagSeq.current.peek = name;
@@ -484,7 +491,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   const jumpTo = (name: string) => {
     if (center === 'island' && name.startsWith('tag: ')) { void mapTag(name); return; }
-    if (center === 'island') { if (mapCtl.current && !mapCtl.current.go(name)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name })); return; }
+    if (center === 'island') { onMap(() => { if (mapCtl.current && !mapCtl.current.go(name)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name })); }); return; }
     const h = branchHead(name);
     if (h) setScrollReq((s) => ({ hash: h, n: (s?.n ?? 0) + 1, fx: true }));
     else if (name.startsWith('tag: ')) jumpToTag(name.slice(5));
@@ -515,17 +522,18 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // worktree 가 둘 이상이면 작업이 남은 worktree 마다 (지금 폴더 포함) 화면 종류와 상관없이 보임
   const others = useOtherTrees(rail.worktrees);
   const many = rail.worktrees.length > 1;
-  // 섬 지도는 할 일이 없는 worktree 도 대륙으로 그림 (allTrees). git 이 알려 준 목록이 먼저고, status 는 읽는 대로 채움
+  // worktree 화면(TreeMap)은 할 일이 없는 worktree 도 섬으로 그림 (allTrees). git 이 알려 준 목록이 먼저고, status 는 읽는 대로 채움
   const allTrees = useMemo<Tree[]>(() => (!many ? [] : rail.worktrees.filter((w) => !w.prunable && w.head).map((w) => {
     const mine: Tree | null = w.cur && changes ? { path: w.path, branch, head: headHash ?? '', op, files: uniqueFiles([...changes.staged, ...changes.unstaged]), conflicts: changes.conflicts.length, cur: true } : null;
     const x: Tree = mine ?? others.find((o) => o.path === w.path) ?? { path: w.path, branch: w.branch, head: w.head, op: '', files: [], conflicts: 0, cur: w.cur, wait: true };
     const track = rail.local.find((i) => i.name === x.branch)?.track;
     return { ...x, ahead: track?.ahead, behind: track?.behind };
   })), [many, rail, changes, branch, headHash, op, others]);
+  topNow.current = top && center === 'island' && loaded && allTrees.length > 1;
+  treePaths.current = rail.worktrees.map((w) => w.path);
   const trees = useMemo(() => allTrees.filter((w) => w.files.length || w.op), [allTrees]);
   const [treeFor, setTreeFor] = useState<string | null>(null); // 읽기 전용으로 보는 다른 worktree 의 폴더
   useEffect(() => setTreeFor(null), [repo]);
-  const openTree = (path: string) => (rail.worktrees.some((w) => w.cur && w.path === path) ? openSheet('changes') : setTreeFor(path));
   // 커밋 안 한 변경을 그 HEAD 위의 가짜 커밋 한 줄로 그림 (레인 배치는 layout 이 그대로 처리). HEAD 가 불러온 범위 밖이면 부모 없는 줄
   const viewCommits = useMemo<Commit[]>(() => {
     const row = (hash: string, head: string | null, subject: string): Commit => ({ hash, parents: head && commits.some((c) => c.hash === head) ? [head] : [], refs: [], subject, author: '', time: Date.now() / 1000 });
@@ -570,7 +578,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // commit 하나를 가운데 보기에서 골라 보임: 히스토리면 그 줄, 섬 지도면 그 칸
   const showCommit = (hash: string) => {
     if (center !== 'island') select(hash, true);
-    else if (mapCtl.current && !mapCtl.current.at(hash)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name: hash.slice(0, 7) }));
+    else onMap(() => { if (mapCtl.current && !mapCtl.current.at(hash)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name: hash.slice(0, 7) })); });
   };
   const selected = selectedHash ? commits.find((c) => c.hash === selectedHash) ?? null : null;
 
@@ -1499,7 +1507,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           <div className="flex min-h-0 flex-1">
             {/* 저장소가 열리고 첫 읽기(branch, HEAD, ref)가 끝난 뒤에만: 시작 화면이나 실행 직후의 빈 저장소로 git 을 부르지 않게 */}
             {repo && !loaded && <main className="flex min-w-0 flex-1 items-center justify-center text-caption text-gray"><span className="ga-pill flex items-center gap-2 isle:px-3.5 isle:py-1.5"><span className="fx-spin text-brand" />{t('불러오는 중…')}</span></main>}
-            {repo && loaded && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onFileMenu={commitFileMenu} onTints={setTints} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} answer={answers} trees={allTrees} onTree={openTree} />}
+            {repo && loaded && topNow.current && <TreeMap git={git} stamp={refStamp} trees={allTrees} onEnter={(path) => (samePath(path, repo) ? setTop(false) : void openRepo(path))} />}
+            {repo && loaded && !topNow.current && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onFileMenu={commitFileMenu} onTints={(j) => { setTints(j); const go = mapWant.current; mapWant.current = null; go?.(); }} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} answer={answers} onBack={allTrees.length > 1 ? () => setTop(true) : undefined} />}
           </div>
         </div>
         ) : (

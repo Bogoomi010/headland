@@ -1,6 +1,6 @@
-// worktree 대륙의 테마: 땅 색, 어느 그림을 쓰는지, 어느 worktree 에 어느 테마를 줄지, 바뀐 줄 수에 따른 건물 크기.
+// worktree 섬의 테마: 땅 색, 어느 그림을 쓰는지, 어느 worktree 에 어느 테마를 줄지, 바뀐 줄 수에 따른 건물 크기.
 // 그림은 src/assets/themes 의 <테마>_<칸>.webp (tools/planet/themes2.py 가 구움). 분재 정원만 마을 그림(src/assets/planet)을 그대로 씀. 이름은 ThemePicker
-export type Slot = '1' | '2' | '3' | '4' | '5' | '6' | 'ha' | 'hb' | 'hc' | 'ta' | 'tb' | 'prop' | 'shop'; // 크기 1~6 건물, 집 셋, 나무 둘, 소품, 가게
+export type Slot = '1' | '2' | '3' | '4' | '5' | '6' | 'ta' | 'tb'; // 크기 1~6 건물, 나무 둘
 
 // g = 땅, rim = 땅 가장자리와 칸 둘레, c1, c2 = 절벽. kind = 땅 색이 비슷해 헷갈리는 무리 (한 지도에 되도록 함께 쓰지 않음). f = 크기 4, 5, 6 건물의 배율
 // 차례 = 테마 메뉴에 보이는 차례 (오래된 시대부터, 그다음 상상의 나라)
@@ -31,9 +31,10 @@ export type Theme = keyof typeof THEMES;
 export const THEME_KEYS = Object.keys(THEMES) as Theme[];
 export const isTheme = (k: unknown): k is Theme => (THEME_KEYS as unknown[]).includes(k);
 
-const BONSAI: Record<Slot, string> = { 1: 'work_1', 2: 'work_2', 3: 'work_3', 4: 'work_4', 5: 'work_5', 6: 'work_6', ha: 'home_a_blue', hb: 'home_b_red', hc: 'home_a_yellow', ta: 'tree_a', tb: 'tree_b', prop: 'well', shop: 'market' };
+const BONSAI: Record<Slot, string> = { 1: 'work_1', 2: 'work_2', 3: 'work_3', 4: 'work_4', 5: 'work_5', 6: 'work_6', ta: 'tree_a', tb: 'tree_b' };
 export const artOf = (theme: Theme, slot: Slot) => (theme === 'bonsai' ? BONSAI[slot] : `${theme}_${slot}`);
-export const scaleOf = (theme: Theme, tier: number) => (tier > 3 ? THEMES[theme].f[tier - 4] : 1);
+// 작은 건물(1~3)은 그림이 한두 칸 크기라 섬 가운데에서 잘 보이게 키움
+export const scaleOf = (theme: Theme, tier: number) => (tier > 3 ? THEMES[theme].f[tier - 4] : [2.2, 2.1, 1.7][tier - 1]);
 
 /**
  * worktree 마다 테마: 기억해 둔 것(kept)은 그대로, 새 worktree 는 가장 덜 쓴 테마 중 가장 덜 쓴 무리(kind)의 것.
@@ -61,14 +62,3 @@ export const linesOf = (raw: string) => raw.split('\0').reduce((s, l) => {
   const [a, d, ...f] = l.split('\t');
   return f.length && !MADE.test(f.join('\t')) ? s + (Number(a) || 0) + (Number(d) || 0) : s;
 }, 0);
-
-// 대륙 위 branch 섬의 마을 그림을 그 테마의 것으로. 없는 것(풍차, 성당, 밭)은 가장 가까운 것으로 바꾸거나(null 이면 뺌)
-const DRESS: [RegExp, Slot | null][] = [
-  [/^(tent|home_a_(blue|green))$/, 'ha'], [/^home_a_/, 'hb'], [/^home_b_/, 'hc'], [/^(tree_a|trees|hill|mountain)$/, 'ta'], [/^(tree_b|stump|grain)$/, 'tb'],
-  [/^(dirt|barn)$/, null], [/^(well|wheelbarrow|lumber|fountain)$/, 'prop'], [/^(market|fair|tavern|blacksmith|lumbermill|mine)$/, 'shop'], [/^rock_/, 'prop'],
-];
-export const dress = (theme: Theme, art: string) => {
-  if (theme === 'bonsai') return art;
-  const slot = DRESS.find(([re]) => re.test(art));
-  return slot ? slot[1] && artOf(theme, slot[1]) : artOf(theme, '2'); // 나머지 큰 건물
-};

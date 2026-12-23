@@ -1,4 +1,4 @@
-// worktree 테마 고르기 (지도 설정 판 안): worktree 마다 지금 테마를 보이고, 누르면 21개 그림에서 고름. 지도의 이름판에 있는 색 단추나 대륙 우클릭으로도 열림
+// worktree 테마 고르기 (worktree 화면 TreeMap): worktree 마다 지금 테마를 보이고, 누르면 21개 그림에서 고름. 이름판의 색 단추나 섬 우클릭으로 엶
 import { treeName } from '../lib/trees';
 import { artOf, THEME_KEYS, type Theme } from '../themes';
 import { ChevronIcon } from '../ui/icons';
