@@ -292,7 +292,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
             onDoubleClick={() => { if (!w.cur && !w.prunable) onWorktree(w.path); }}
             onContextMenu={(e) => onMenu(e, 'worktree', w.path)}
           >
-            <span className="max-w-[55%] flex-none truncate text-small text-gray @max-[180px]/rail:hidden" title={w.branch || w.head}>{w.branch || w.head.slice(0, 7)}</span>
+            <span className={`max-w-[55%] flex-none truncate text-small text-gray ${w.prunable ? '@max-[240px]/rail:hidden' : '@max-[180px]/rail:hidden'}`} title={w.branch || w.head}>{w.branch || w.head.slice(0, 7)}</span>
             {w.cur && <Badge variant="brand" className="flex-none @max-[240px]/rail:hidden">{t('현재')}</Badge>}
             {w.prunable && <Badge variant="neutral" className="flex-none text-silver" title={t('이 worktree 의 폴더가 없습니다. 우클릭 메뉴에서 기록을 정리할 수 있습니다.')}>{t('폴더 없음')}</Badge>}
           </Item>
@@ -302,7 +302,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
     { id: 'remote', title: t('원격 branch'), count: remotes.length, icon: <CloudIcon size={16} />, list: remoteList },
     { id: 'tag', title: t('tag'), count: tagsHit.length, icon: <TagIcon size={16} />, list: tagList },
     // worktree 를 따로 만들어 쓰는 저장소에만 (주 worktree 하나뿐이면 구역을 내지 않음)
-    ...(rail.worktrees.length > 1 ? [{ id: 'worktree', title: 'worktree', count: wts.length, icon: <FolderIcon size={16} />, list: wtList }] : []),
+    ...(rail.worktrees.length > 1 ? [{ id: 'worktree', title: t('worktree'), count: wts.length, icon: <FolderIcon size={16} />, list: wtList }] : []),
   ];
 
   // 심플 화면(팝오버): 왼쪽 체크박스로 구역을 고르면, 고른 구역마다 오른쪽에 목록 창이 하나씩 붙어 팝오버가 옆으로 늘어남
