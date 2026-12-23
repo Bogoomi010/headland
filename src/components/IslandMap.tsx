@@ -356,9 +356,9 @@ const pill = (s: string) => textWidth(s, BADGE, 500) + 10; // 배지 너비 (화
 type Spot = { x: number; y: number; name: string; detached: boolean; on: number }; // on = 그 칸이 있는 섬
 // find(브랜치 지도에서 찾는 글자)가 있으면 맞는 섬의 이름표가 먼저 자리를 잡고, 안 맞는 섬의 이름표는 흐림.
 // 자리가 바뀐 섬의 이름표는 섬이 미끄러져 온 뒤에 나타남 (fx-late)
-// sea(카툰 바다)면 이름표는 크림색 알약 모양 (자리는 그대로)
-function Labels({ data, shape, px, view, cur, sel, spot, onHover, find, was, sea }: {
-  data: Data; shape: Shape; px: number; view: Box; cur: number; sel: number; spot: Spot | null; onHover: (i: number) => void; find: string; was: { current: Map<string, number> }; sea: boolean;
+// sea(카툰 바다)면 이름표는 크림색 알약 모양 (자리는 그대로). late = 섬의 칸이 모두 늦게 솟으면 그 늦춤: 이름표가 아니라 늘 있는 바깥 g 에 주어, 기다리는 동안 확대해 이름표가 새로 놓여도 처음부터 다시 기다리지 않음
+function Labels({ data, shape, px, view, cur, sel, spot, onHover, find, was, sea, late }: {
+  data: Data; shape: Shape; px: number; view: Box; cur: number; sel: number; spot: Spot | null; onHover: (i: number) => void; find: string; was: { current: Map<string, number> }; sea: boolean; late: (i: number) => ReturnType<typeof lateBy> | undefined;
 }) {
   const { islands } = data;
   const [vx, vy, vw, vh] = view;
@@ -413,13 +413,13 @@ function Labels({ data, shape, px, view, cur, sel, spot, onHover, find, was, sea
   return (
     <>
       {islands.map((isl, i) => {
-        const at = placed.get(i);
-        if (!at) return null;
+        const at = placed.get(i), wait = late(i), box = (kid?: ReactNode) => <g key={isl.name + isl.local} className={wait && 'fx-fade'} style={wait}>{kid}</g>;
+        if (!at) return box();
         const hover = { onPointerEnter: () => onHover(i), onPointerLeave: () => onHover(-1), opacity: find && !isl.name.toLowerCase().includes(find) ? 0.35 : undefined };
         const g = glideOf(data, i), key = isl.name + isl.local + g.key, cls = g.cls ? 'fx-late' : 'fx-fade';
         const label = shape.land[i].label;
-        if (i === cur) return <g key={key} data-i={i} data-label="" data-current-label="" className={cls} {...hover}>{pillBg(at)}{current(at, label)}</g>;
-        return <g key={key} className={cls} {...hover}>{pillBg(at, { 'data-i': i, 'data-label': '' })}{name(at.x + at.w / 2, at.y, label, 'middle', { 'data-i': i, 'data-label': '' })}</g>;
+        if (i === cur) return box(<g key={key} data-i={i} data-label="" data-current-label="" className={cls} {...hover}>{pillBg(at)}{current(at, label)}</g>);
+        return box(<g key={key} className={cls} {...hover}>{pillBg(at, { 'data-i': i, 'data-label': '' })}{name(at.x + at.w / 2, at.y, label, 'middle', { 'data-i': i, 'data-label': '' })}</g>);
       })}
       {spot && sp && (
         <g data-current-label="" pointerEvents="none" className="fx-fade">
@@ -1109,7 +1109,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const awake = useSyncExternalStore(subscribeUi, awakeNow), noMotion = useSyncExternalStore(subscribeUi, still);
   const [look, setLook] = useState(lookOf); // 지도 설정 (Tune)
   TY = look.sea ? TILT : 1;
-  const seaFx = useRef<{ gen: number; list: Splash[]; late: Map<string, number>; mail: Set<string>; seas?: Shape['seas']; was?: Shape['seas'] }>({ gen: -1, list: [], late: new Map(), mail: new Set() }); // 카툰 바다의 한 번짜리 장면 (자료를 읽은 회차마다). seas = 지금 해역, was = 지난 회차의 해역
+  const seaFx = useRef<{ gen: number; list: Splash[]; late: Map<string, number>; mail: Set<string>; end: number; seas?: Shape['seas']; was?: Shape['seas'] }>({ gen: -1, list: [], late: new Map(), mail: new Set(), end: 0 }); // 카툰 바다의 한 번짜리 장면 (자료를 읽은 회차마다). end = 늦는 칸이 다 솟은 시각, seas = 지금 해역, was = 지난 회차의 해역
   const tune = useCallback((v: Partial<Look>) => setLook((o) => { const n = { ...o, ...v }; lsSet('ga.map.look', lookText(n)); paintIsle(); return n; }), []);
   // 원격 작업: net = 마지막 작업과 끝난 때 (자료는 끝난 뒤에 읽힘), ask = 등대가 origin 에 묻기 시작한 때 (금방 끝나도 한 번은 깜빡이고, 끝나면 0)
   const net = useRef({ kind: busy, end: 0 }), [ask, setAsk] = useState(0);
@@ -1565,10 +1565,12 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       list.push(s);
       late.set(h, s.at);
     }
-    seaFx.current = { gen: data.gen, list, late, mail: brought, was: seaFx.current.seas };
+    seaFx.current = { gen: data.gen, list, late, mail: brought, end: performance.now() + Math.max(0, ...late.values()) + 600, was: seaFx.current.seas };
   }
   seaFx.current.seas = shape.seas;
   const held = look.sea ? seaFx.current.late : undefined, heldMs = (i: number) => Math.min(...islands[i].commits.map((h) => held?.get(h) ?? Infinity)); // 섬 i 의 늦게 솟는 칸들이 솟는 시각
+  // 칸이 모두 늦게 솟는 섬의 다리, 이름표와 그 칸의 tag 깃발도 그때 나타남. 장면이 끝난 뒤에 새로 그려지는 것(확대, 표시 켜기)은 늦추지 않음
+  const fresh = performance.now() < seaFx.current.end ? held : undefined, lateIsle = (i: number) => (fresh?.size && islands[i].commits.every((h) => fresh.has(h)) ? lateBy(heldMs(i)) : undefined);
   // 바다 생물이 피할 점들 (나올 때 한 번만 셈): 돛단배의 뱃길(칸 반지름마다 한 점), 해역 이름, 그려진 이름표 (화면 px 크기라 배율마다 다름)
   const lifeKeep = () => [
     ...recent.flatMap((m) => { const n = Math.ceil(qLen(m.q) / S); return Array.from({ length: n + 1 }, (_, j) => qAt(m.q, j / n)); }),
@@ -1681,9 +1683,9 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               {look.forks && <>
                 <g fill="none" stroke={look.sea ? 'var(--sea-foam)' : 'var(--color-gray)'} strokeWidth={bridgeW} strokeDasharray={dash(2 * look.line, 8 * look.line, bridgeF)} strokeLinecap="round" pointerEvents="none" className="fx-fade">
                   {/* 고른 섬의 다리(갈라져 나온 곳, 거기서 갈라져 나간 섬)는 진하게. 원격 해역 섬의 다리(본섬까지 길어짐)는 평소에 흐리게. 새 섬의 다리는 스며듦 (fx-fade 는 처음 그릴 때만 돎) */}
-                  {shape.land.map((l, i) => l.bridge.map((q, j) => {
+                  {shape.land.flatMap((l, i) => l.bridge.map((q, j) => {
                     const lit = selI >= 0 && (i === selI || islands[i].parent === selI);
-                    return <path key={`${islands[i].name}${islands[i].local}:${j}`} d={quad(q)} strokeDashoffset={q[6]} className="fx-path fx-fade" stroke={lit ? 'var(--color-ink)' : undefined} opacity={!lit && !islands[i].local ? 0.5 : undefined} />;
+                    return <path key={`${islands[i].name}${islands[i].local}:${j}`} d={quad(q)} strokeDashoffset={q[6]} className="fx-path fx-fade" style={lateIsle(i)} stroke={lit ? 'var(--color-ink)' : undefined} opacity={!lit && !islands[i].local ? 0.5 : undefined} />;
                   }))}
                 </g>
                 {/* 갈라진 commit 표시: 다리가 닿는 부모 섬의 칸에 고리 (어느 commit 에서 갈라져 나갔는지). 원격 섬의 고리는 그 다리처럼 평소에 흐리게. 칸이 모두 늦게 솟는 섬의 고리는 그때 나타남 */}
@@ -1759,7 +1761,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                   const [px0, py0] = xy(cells[x.island][x.index]);
                   return (
                     <g key={x.name} transform={`translate(${px0} ${py0})`}>
-                      <g className="fx-pin">
+                      <g className="fx-pin" style={{ animationDelay: `${fresh?.get(islands[x.island].commits[x.index]) ?? 0}ms` }}>
                         <use href="#sea-tag" transform={`translate(${S * 0.3} 0) scale(${PX * look.tile})`} />
                       </g>
                     </g>
@@ -1776,7 +1778,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 )}
               </g>
               {/* 이름표는 아래쪽 범례 줄(약 34px)에는 놓지 않음 (범례에 가려지지 않게) */}
-              {look.names && <Labels data={data} shape={shape} px={px} view={[zoom.view[0], zoom.view[1], zoom.view[2], zoom.view[3] - u(34)]} cur={curI} sel={selI} spot={spotTag} onHover={(i) => lit.current?.(drag ? -1 : i)} find={find} was={labelWas} sea={look.sea} />}
+              {look.names && <Labels data={data} shape={shape} px={px} view={[zoom.view[0], zoom.view[1], zoom.view[2], zoom.view[3] - u(34)]} cur={curI} sel={selI} spot={spotTag} onHover={(i) => lit.current?.(drag ? -1 : i)} find={find} was={labelWas} sea={look.sea} late={lateIsle} />}
               {drop && cells[drop.i] && (
                 <g pointerEvents="none" className={drop.ok ? 'fx-sink' : 'fx-return'}
                   style={{ ['--x' as string]: `${drop.x}px`, ['--y' as string]: `${drop.y}px`, ['--s' as string]: drop.s, ['--nx' as string]: `${-drop.ox}px`, ['--ny' as string]: `${-drop.oy}px` }}
