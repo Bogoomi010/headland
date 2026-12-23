@@ -4,6 +4,7 @@ import { fmtDate, lines, type Git, type Report } from '../lib/git';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
+import LongList from '../ui/LongList';
 import { arrowRows } from '../ui/arrowRows';
 import RefPill from '../ui/RefPill';
 import DiffPanel, { DiffModal, diffData, type DiffData } from './DiffPanel';
@@ -112,7 +113,7 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
       <Relation label={t('자식')} hashes={children} loaded={loaded} onSelect={(h) => onSelect(h, true)} />
       <div onKeyDown={arrowRows}>
         {files && <div className="mt-4 mb-1.5 text-micro font-semibold tracking-wide text-silver">{t('변경 파일 {n}개', { n: files.length })}</div>}
-        {files?.map((f) => (
+        <LongList items={files ?? []} row={(f) => (
           <button
             key={f.file}
             type="button"
@@ -127,7 +128,7 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
               <i className="block h-full bg-success" style={{ width: f.add + f.del ? `${(f.add / (f.add + f.del)) * 100}%` : '0' }} />
             </span>
           </button>
-        ))}
+        )} />
       </div>
       {cur && modal && <DiffModal file={cur} staged={false} data={diff} tag={{ text: c.hash.slice(0, 7), variant: 'neutral' }} onClose={() => setCur(null)} />}
       {cur && !modal && (

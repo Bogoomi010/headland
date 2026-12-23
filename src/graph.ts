@@ -6,7 +6,8 @@ export type Edge = { fromLane: number; toLane: number; color: number; kind: 'str
 export type Row = { commit: Commit; lane: number; color: number; edges: Edge[]; isMerge: boolean };
 
 // git log --format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%at%x1e 출력 파싱
-export function parseLog(raw: string): Commit[] {
+// none: 메시지가 빈 commit 의 제목 자리에 적을 글
+export function parseLog(raw: string, none = ''): Commit[] {
   const out: Commit[] = [];
   for (const rec of raw.split('\x1e')) {
     const [hash, parents, decor, subject, author, at] = rec.replace(/^\n+/, '').split('\x1f');
@@ -16,7 +17,7 @@ export function parseLog(raw: string): Commit[] {
       if (r.startsWith('HEAD -> ')) refs.push('HEAD', r.slice(8));
       else if (r !== 'grafted') refs.push(r); // grafted: 얕게 받은(shallow) 저장소의 끝 commit 에 git 이 붙이는 표시 (ref 가 아님)
     }
-    out.push({ hash, parents: (parents ?? '').split(' ').filter(Boolean), refs, subject: subject ?? '', author: author ?? '', time: Number(at) || 0 });
+    out.push({ hash, parents: (parents ?? '').split(' ').filter(Boolean), refs, subject: subject || none, author: author ?? '', time: Number(at) || 0 });
   }
   return out;
 }
@@ -119,6 +120,30 @@ export function layout(commits: Commit[]): { rows: Row[]; maxLanes: number; lane
   return { rows, maxLanes, laneName };
 }
 
+/** 자식 commit 에서 부모 commit 까지 이어진 선 하나. at: 시작 줄, lanes: 줄마다 지나는 레인 (첫 값이 시작 레인), e: 색과 양끝 */
+export type Link = { at: number; lanes: number[]; e: Edge };
+// 줄마다 끊긴 선을 한 줄기로 묶음: 그대로 그리면 요소가 줄 수 x 레인 수라 branch 가 수백 개인 저장소에서 화면이 멈춤
+export function links(rows: Row[]): Link[] {
+  const out: Link[] = [];
+  const last = new Map<string, Link>();
+  rows.forEach((r, i) => {
+    for (const e of r.edges) {
+      const key = `${e.child} ${e.hash}`, l = last.get(key);
+      if (l && l.at + l.lanes.length - 1 === i && l.lanes[l.lanes.length - 1] === e.fromLane) { l.lanes.push(e.toLane); continue; }
+      const n = { at: i, lanes: [e.fromLane, e.toLane], e };
+      out.push(n);
+      last.set(key, n);
+    }
+  });
+  return out;
+}
+
+/** 줄 i 의 위쪽(low = false) 또는 아래쪽 절반에서 이 레인을 지나는 선의 branch 이름. 지워진 branch 는 merge commit 제목에 남은 이름, 모르면 '' */
+export function nameAt(rows: Row[], i: number, low: boolean, lane: number): string {
+  const es = (low ? rows[i] : rows[i - 1])?.edges.filter((e) => (low ? e.fromLane : e.toLane) === lane) ?? [];
+  return (es.find((e) => e.kind === 'straight') ?? es[0])?.name ?? '';
+}
+
 function walk(start: string, next: (h: string) => string[]): Set<string> {
   const seen = new Set<string>();
   const stack = [start];
@@ -146,10 +171,12 @@ export function descendants(commits: Commit[], fromHash: string): Set<string> {
 
 // ---------- branch 가 많을 때의 히스토리 줄 ----------
 
-/** 레인 간격(px): 평소 18. 레인이 많아 레인 칸이 목록 너비의 40% 를 넘으면 그 안에 들어오게 좁힘. pad 는 레인 칸의 좌우 여백 */
-// ponytail: 4px 아래로는 안 좁힘 (420px 창에서 레인 30개쯤부터 레인 칸이 40% 를 넘음). 거기까지 쓰게 되면 레인 칸만 옆으로 스크롤하게 바꿀 것
-export const laneGap = (listW: number, lanes: number, pad: number) =>
-  (listW > 0 ? Math.max(4, Math.min(18, Math.floor((listW * 0.4 - pad * 2) / Math.max(1, lanes)))) : 18);
+/** 레인 간격(px): 평소 18. 레인이 많아 레인 칸이 목록 너비의 40% 를 넘으면 그 안에 들어오게 좁힘 (4 아래는 소수로). pad 는 레인 칸의 좌우 여백 */
+// ponytail: 레인이 수백 개면 선이 겹쳐 띠처럼 보임 (점은 줄마다 하나라 보임). 하나씩 가려 봐야 하면 레인 칸만 옆으로 스크롤하게 바꿀 것
+export const laneGap = (listW: number, lanes: number, pad: number) => {
+  const gap = (listW * 0.4 - pad * 2) / Math.max(1, lanes);
+  return listW > 0 ? Math.max(0, Math.min(18, gap < 4 ? gap : Math.floor(gap))) : 18;
+};
 
 /** 줄에 알약으로 보일 ref 개수: 글 칸(목록 너비에서 레인 칸을 뺀 것)이 좁을수록 적게. 넘는 것은 +N 으로 묶음 (전부는 말풍선과 상세 패널에) */
 export const pillMax = (textW: number) => (textW < 300 ? 1 : textW < 560 ? 2 : textW < 900 ? 3 : 4);

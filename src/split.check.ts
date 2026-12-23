@@ -1,6 +1,7 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
 import { goneOnDiscard, inlineMarks, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit, unstageArgs, noPick, cachedArgs } from './lib/changes.ts';
+import { makeTurns } from './lib/turns.ts';
 
 // 충돌 구간: Rust resolve_markers 의 검사와 같은 입력. 충돌 밖의 ======= 는 보통 글자, 원본 구간은 버림
 assert.deepEqual(parseConflicts('top\r\n<<<<<<< HEAD\r\nA1\r\n||||||| base\r\nO\r\n=======\r\nB1\r\nB2\r\n>>>>>>> side\r\ntitle\n=======\n<<<<<<< HEAD\nA2\n=======\n>>>>>>> side\nend'), [
@@ -91,4 +92,13 @@ assert.deepEqual(parseWorktrees('worktree C:/r/bare.git\nbare\n\nworktree C:/r/w
   assert.deepEqual(cachedArgs(st.staged[0], 'new.txt'), ['diff', '--cached', '-M', '--', 'new.txt', 'old.txt']);
   assert.deepEqual(cachedArgs(st.staged[2], 'm.txt'), ['diff', '--cached', '--', 'm.txt']);
 }
+// 겹친 조회: 늦게 시작한 쪽이 먼저 끝났으면 먼저 시작한 쪽은 버림. 차례대로 끝나면 둘 다 넣음. 이름이 다르면 서로 상관없음
+{
+  const turn = makeTurns();
+  const a = turn('x'), b = turn('x'), c = turn('y');
+  assert.deepEqual([b(), a(), c()], [true, false, true]);
+  const d = turn('x'), e = turn('x');
+  assert.deepEqual([d(), e()], [true, true]);
+}
+
 console.log('split ok');

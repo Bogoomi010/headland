@@ -49,13 +49,14 @@ export function defaultRef(raw: string): string | null {
   return null;
 }
 
-export function parseCommits(raw: string): Map<string, ICommit> {
+// none: 메시지가 빈 commit 의 제목 자리에 적을 글
+export function parseCommits(raw: string, none = ''): Map<string, ICommit> {
   const out = new Map<string, ICommit>();
   for (const l of raw.split('\n')) {
     const [hash, parents, at, author, subject] = l.replace(/\r$/, '').split('\x1f');
     if (subject === undefined) continue;
     const [parent, ...merged] = parents.split(' ');
-    out.set(hash, { hash, parent: parent || null, merged, at: Number(at), author, subject });
+    out.set(hash, { hash, parent: parent || null, merged, at: Number(at), author, subject: subject || none });
   }
   return out;
 }
@@ -185,7 +186,8 @@ export function cellRef(islands: Island[], flags: Flag[], near: Set<string>, i: 
 /**
  * 본섬(맨 먼저 차지할 branch) 고르기. 반환 first 는 claim 에 그대로, keep 은 기억해 둘 본섬 (없으면 null: 기억을 바꾸지 않음).
  * 원격 기본 branch(def, 예: 'origin/main')가 있으면 그 로컬 branch, def 순 (기억하지 않음. 현재 branch 는 claimHere 가 필요할 때만).
- * 없으면 기억해 둔 본섬(kept)이 로컬 branch 로 남아 있는 동안 그것. 처음 고를 때는 현재 branch 가 upstream 을 추적하면 그것,
+ * 없으면 기억해 둔 본섬(kept)이 로컬 branch 로 남아 있는 동안 그것. 처음 고를 때는 이름이 main 이나 master 인 branch (작업 branch 에서 처음 열면 그 branch 가 main 의 기록까지 차지해
+ * main 의 섬이 없으므로, 뒤처져 있어도 고름), 없으면 현재 branch 가 upstream 을 추적하면 그것,
  * 아니면 추적하는 로컬 branch 중 첫 부모 줄기가 가장 긴 것(같으면 이름 순), 그것도 없으면 현재 branch.
  * 단 끝이 현재 branch 의 첫 부모 줄기 위에 있는(현재 branch 보다 뒤처진) branch 는 고르지 않음: 옛 commit 에 멈춘 branch 가 본섬이 되지 않게.
  * HEAD 분리(branch = '')에 추적하는 branch 도 없으면 아무것도 고르지 않음 (claim 의 나머지 순서대로)
@@ -194,6 +196,8 @@ export function mainOf(refs: IRef[], commits: Map<string, ICommit>, def: string 
   if (def) return { first: [def.replace(/^[^/]+\//, ''), def], keep: null };
   const locals = refs.filter((r) => r.local && commits.has(r.tip));
   if (kept && locals.some((r) => r.name === kept)) return { first: [kept], keep: kept };
+  const std = locals.find((r) => r.name === 'main') ?? locals.find((r) => r.name === 'master');
+  if (std) return { first: [std.name], keep: std.name };
   const len = (h: string | null) => { let n = 0; for (; h && commits.has(h); h = commits.get(h)!.parent) n++; return n; };
   const cur = locals.find((r) => r.name === branch);
   const behind = new Set<string>();
@@ -466,7 +470,14 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
   // 제 모양에서 벗어난 칸이 절반을 넘으면(이웃이 자라 섬 자리를 덮음) 새 자리로.
   // ponytail: 먼저 있던 섬을 모름: 제 모양인 이웃이 자라 일그러진 섬의 씨앗 칸에 닿으면 일그러진 쪽이 새 자리로. 막으려면 지난번 칸을 place 에 넘겨 먼저 있던 땅을 비켜 자라게
   for (const [i, seed] of bent) {
-    const f = look(i), own = new Map(owner), free = new Set(solo(i, seed, f).map(cellKey)), got = room(seed) && far(MOAT_KEEP)(seed) ? grow(i, seed, f.n, f.shape, f.bay, own, far(MOAT_KEEP)) : [];
+    const f = look(i), free = new Set(solo(i, seed, f).map(cellKey));
+    // 제 모양 안에 통째로 들어온 작은 섬은 새 자리로 (그대로 두면 이 섬이 둘레를 감싸 호수 속 섬이 됨)
+    cells.forEach((cs, j) => {
+      if (!j || cs.length >= f.n || !cs.every((c) => [[0, 0], ...NEIGHBORS].every((d) => free.has(cellKey([c[0] + d[0], c[1] + d[1]]))))) return;
+      for (const c of cs) owner.delete(cellKey(c));
+      delete cells[j]; later.push(j);
+    });
+    const own = new Map(owner), got = room(seed) && far(MOAT_KEEP)(seed) ? grow(i, seed, f.n, f.shape, f.bay, own, far(MOAT_KEEP)) : [];
     if (got.length === f.n && got.filter((c) => !free.has(cellKey(c))).length <= Math.max(3, f.n / 2)) { cells[i] = got; for (const c of got) owner.set(cellKey(c), i); }
     else later.push(i);
   }

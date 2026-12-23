@@ -131,13 +131,18 @@ assert.deepEqual(led.islands.map((x) => [x.name, x.parent, x.fork, x.commits.len
   const kept = mainOf(caseR, hist, null, 'release/2.0', 'main');
   assert.deepEqual(kept, { first: ['main'], keep: 'main' });
   assert.deepEqual(tiles(caseR, kept.first), [['main', 41], ['release/2.0', 5]]);
-  assert.deepEqual(mainOf(caseR, hist, null, 'release/2.0', 'gone').keep, 'release/2.0'); // 둘 다 추적하면 현재 branch
+  assert.deepEqual(mainOf(caseR, hist, null, 'release/2.0', 'gone').keep, 'main');
+  const caseD = R('refs/heads/dev\tm41\t\torigin/dev', 'refs/heads/release/2.0\tr5\t\torigin/release/2.0');
+  assert.deepEqual(mainOf(caseD, hist, null, 'release/2.0', 'gone').keep, 'release/2.0'); // 둘 다 추적하면 현재 branch
+  // 원격이 없는 저장소를 작업 branch 에서 처음 열어도 main 이 제 기록을 가진 섬이 됨
+  const local = R('refs/heads/main\tm30\t\t', 'refs/heads/x\tr5\t\t');
+  assert.deepEqual(tiles(local, mainOf(local, hist, null, 'x', null).first), [['main', 30], ['x', 5]]);
   assert.deepEqual(mainOf(R('refs/heads/main\tm41\t\torigin/main', 'refs/heads/release/2.0\tr5\t\t'), hist, null, 'release/2.0', null).keep, 'main');
   // 원격 기본 branch 가 있으면 그것이 먼저 (기억하지 않음)
   assert.deepEqual(mainOf(caseR, hist, 'origin/main', 'release/2.0', null), { first: ['main', 'origin/main'], keep: null });
   // HEAD 분리: 추적하는 branch 가 있으면 그것, 없으면 아무것도 고르지 않음
-  assert.deepEqual(mainOf(caseR, hist, null, '', null).keep, 'main');
-  assert.deepEqual(mainOf(R('refs/heads/main\tm41\t\t'), hist, null, '', null), { first: [], keep: null });
+  assert.deepEqual(mainOf(caseD, hist, null, '', null).keep, 'dev');
+  assert.deepEqual(mainOf(R('refs/heads/dev\tm41\t\t'), hist, null, '', null), { first: [], keep: null });
   // 3) 함정: m5 에 멈춘 old 는 main 의 처음 기록을 차지하지 않고 main 섬의 깃발. old 만 추적해도 본섬으로 고르지 않음
   const trap = R('refs/heads/main\tm41\t\torigin/main', 'refs/heads/old\tm5\t\torigin/old');
   assert.deepEqual(tiles(trap), [['main', 41]]);
@@ -348,6 +353,14 @@ assert.deepEqual(place(renames, (x) => seedAt(ren.get(x) ?? x)).cells[2], was[2]
   assert.deepEqual(keep(3)[1][0], at(3), '본섬과 바다 2 칸인 섬이 옮김');
   assert.notDeepEqual(keep(2)[1][0], at(2), '본섬과 바다 1 칸인 섬이 그대로');
   assert.ok(gap0(keep(2), 1) > 4);
+}
+// 본섬이 아닌 큰 섬이 자라도(기본 branch 가 아닌 곳에 commit 이 쌓임) 곁의 작은 섬을 둘러싸지 않음: 두 칸 떨어진 12칸 중 큰 섬 땅이 절반 이하. 다시 놓아도 그대로
+{
+  const grown = [{ ...mk(56, -1, 0), name: 'topic/a' }, { ...mk(252, 0, 3), name: 'main' }, { ...mk(1, 1, 20), name: 's/b2' }], seeds: Record<string, Cell> = { 'topic/a': [0, 0], main: [0, 10], 's/b2': [-2, 15] };
+  const g = place(grown, (x) => seeds[x.name]), round = g.cells[1].filter((c) => hd(c, g.cells[2][0]) === 2).length;
+  assert.ok(round <= 6, `작은 섬이 큰 섬에 둘러싸임 (12칸 중 ${round})`);
+  assert.deepEqual(g.cells[1][0], [0, 10], '큰 섬이 옮김');
+  assert.deepEqual(place(grown, (x) => g.cells[grown.indexOf(x)][0]).cells, g.cells, '다시 놓으니 옮김');
 }
 // merge 선의 바다 구간(seaSpans): 섬마다 끝 칸에서 다른 섬들의 첫 칸으로 가는 굽은 선(제 섬, 받는 섬, 사이의 다른 섬을 지남) 모두에서
 // (1) 그리는 구간 위의 점, (2) 배가 보이는 자리(길이 비율이 몸통 구간 안)의 몸통이 어느 섬의 칸에도 놓이지 않음. 그리고 지나는 다른 섬이 있으면 구간이 둘 이상으로 끊김

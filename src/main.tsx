@@ -1,8 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Component, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import OpenerWindow from './OpenerWindow';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import Button from './ui/Button';
 import { dockSide, loadUi, showSimple, subscribeUi, type DockSide } from './lib/uiMode';
 import { loadBackground, resetOnInstall } from './lib/background';
 import './styles.css';
@@ -27,6 +29,25 @@ window.addEventListener('keydown', (e) => {
   if (reload && !e.repeat) window.dispatchEvent(new Event('ga-refresh'));
 }, true);
 
+// 화면을 그리다 난 오류를 받는 자리. 없으면 React 가 화면을 통째로 떼어 내 제목 표시줄까지 사라지고, 창을 닫을 수도 없음
+class Guard extends Component<{ children: ReactNode }, { err: string }> {
+  state = { err: '' };
+  static getDerivedStateFromError(e: unknown) { return { err: String(e) }; }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return (
+      <div data-tauri-drag-region className="flex h-full flex-col items-center justify-center gap-3 bg-surface p-6 text-center">
+        <div className="text-caption">{t('화면을 그리다 오류가 나서 멈췄습니다. 저장소의 파일은 그대로입니다.')}</div>
+        <div className="max-h-40 max-w-full overflow-auto rounded-btn bg-fill px-3 py-2 font-mono text-small break-words text-danger">{this.state.err}</div>
+        <div className="flex gap-2">
+          <Button onClick={() => getCurrentWindow().close()}>{t('닫기')}</Button>
+          <Button variant="primary" onClick={() => location.reload()}>{t('화면 다시 열기')}</Button>
+        </div>
+      </div>
+    );
+  }
+}
+
 // 언어를 바꾸면 앱을 다시 그림(key). 열린 저장소 탭은 localStorage 에서 다시 열림
 // ponytail: 통째로 다시 마운트 — memo 된 행까지 새 문구로 바뀌는 가장 단순한 방법. 바꾸는 일이 드물어 감수
 // 화면 종류(심플, 노멀)는 설정 메뉴의 토글로 바꿈. 상태와 훅은 두 화면이 같아서 다시 마운트하지 않고 배치만 바뀜
@@ -50,7 +71,9 @@ function Ghost() {
   useEffect(() => {
     const un = listen<DockSide>('dock-aim', (e) => setSide(e.payload));
     // 메인 창에서 언어를 바꾸면 이 창도 새 문구로
-    const onStore = (e: StorageEvent) => { if (e.key === 'ga.lang') location.reload(); };
+    // 메인 창이 저장하는 값(섬 자리 기억은 수백 KB)은 이 창에도 통째로 전달됨. 숨어 있는 창은 하는 일이 없어 GC 가 돌지 않고 쌓이기만 하므로
+    // (200KB 를 300번 쓰면 260MB) 같은 크기를 잠깐 잡아 V8 이 GC 할 때를 알게 함
+    const onStore = (e: StorageEvent) => { if (e.key === 'ga.lang') location.reload(); else new Uint8Array(((e.oldValue?.length ?? 0) + (e.newValue?.length ?? 0)) * 2); };
     window.addEventListener('storage', onStore);
     return () => { un.then((f) => f()); window.removeEventListener('storage', onStore); };
   }, []);
@@ -72,11 +95,11 @@ if (win === 'ghost') {
 } else if (win === 'opener') {
   // 따로 뜨는 저장소 열기 창 (메인 창이 ?win=opener 로 엶): 화면 종류, 배경 그림, 설치 뒤 되돌리기는 메인 창의 일이라 하지 않음
   document.title = `Bonsai: ${t('저장소 열기')}`;
-  createRoot(document.getElementById('root')!).render(<OpenerWindow />);
+  createRoot(document.getElementById('root')!).render(<Guard><OpenerWindow /></Guard>);
 } else {
   // 설치 직후의 설정 되돌리기는 화면이 값을 읽기 전에 끝내야 해서 함께 기다림
   Promise.all([loadUi(), resetOnInstall()]).then(() => {
-    createRoot(document.getElementById('root')!).render(<Root />);
+    createRoot(document.getElementById('root')!).render(<Guard><Root /></Guard>);
     loadBackground(); // 배경 그림은 화면이 뜬 뒤에 깔려도 됨
   });
 }

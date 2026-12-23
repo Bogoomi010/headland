@@ -5,12 +5,13 @@ import type { Entry } from '../lib/changes';
 import { open } from '@tauri-apps/plugin-dialog';
 import { askOk, lines, lsGet, lsSet, tryGit } from '../lib/git';
 import { parentDir, repoName } from '../lib/repos';
-import { branchNameError } from '../push';
+import { branchNameError, fitCase } from '../push';
 import Dialog, { Choice, ErrText, fieldCls } from '../ui/Dialog';
 import { useEsc } from '../ui/useEsc';
 import Button from '../ui/Button';
 import { t } from '../i18n';
 import StatusIcon from '../ui/StatusIcon';
+import LongList from '../ui/LongList';
 import { statusLabel } from './ChangesSheet';
 
 // 이번 merge 가 실제로 충돌로 멈춘 경우만 (git 이 시작도 하지 않고 거부할 때의 문장에도 conflict 가 들어 있음: 그때 취소를 권하면 먼저 하던 작업이 취소됨)
@@ -21,12 +22,12 @@ const isConflict = (err: string) => /^CONFLICT \(|Automatic merge failed/m.test(
 export function PullDialog({ upstream, ahead, behind, onPull, onClose }: { upstream: string; ahead: number; behind: number; onPull: (how: 'merge' | 'rebase') => void; onClose: () => void }) {
   const [how, setHow] = useState<'merge' | 'rebase'>(() => (lsGet('ga.pull.how') === 'rebase' ? 'rebase' : 'merge'));
   return (
-    <Dialog title="pull" pic="pull" sub={upstream} onClose={onClose} onSubmit={() => { lsSet('ga.pull.how', how); onPull(how); }} submitLabel={`git pull ${how === 'rebase' ? '--rebase' : '--no-rebase'}`}>
+    <Dialog title={t('pull')} pic="pull" sub={upstream} onClose={onClose} onSubmit={() => { lsSet('ga.pull.how', how); onPull(how); }} submitLabel={`git pull ${how === 'rebase' ? '--rebase' : '--no-rebase'}`}>
       <div className="text-caption text-ink">{t('로컬과 원격이 갈라졌습니다 (내 commit {ahead}개, 원격 commit {behind}개). 합치는 방법을 고르세요.', { ahead, behind })}</div>
-      <Choice on={how === 'merge'} title="merge" onPick={() => setHow('merge')}>
+      <Choice on={how === 'merge'} title={t('merge')} onPick={() => setHow('merge')}>
         <div className="text-small text-gray">{t('원격 commit을 내 branch에 합칩니다. merge commit이 하나 생깁니다.')}</div>
       </Choice>
-      <Choice on={how === 'rebase'} title="rebase" onPick={() => setHow('rebase')}>
+      <Choice on={how === 'rebase'} title={t('rebase')} onPick={() => setHow('rebase')}>
         <div className="text-small text-gray">{t('내 commit을 원격 commit 뒤로 옮깁니다. 히스토리가 한 줄로 남고 내 commit의 해시가 바뀝니다.')}</div>
       </Choice>
     </Dialog>
@@ -146,7 +147,7 @@ export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { 
     const e = branchNameError(name, tags); // 태그 이름 규칙은 브랜치와 같음
     if (e) return setErr(t(e.replace(/branch/g, 'tag'))); // i18n-ok: 한국어 키 안의 단어 바꾸기
     if (from === 'commit' && !target.trim()) return setErr(t('대상 commit을 입력하세요'));
-    const n = name.trim();
+    const n = fitCase(name.trim(), tags);
     setBusy(true);
     const at = target.trim();
     // 대상이 로컬 branch 이름이면 refs/heads/ 로 (이름이 같은 tag 가 있으면 git 이 경고만 하고 tag 쪽 commit 에 붙임)
@@ -202,14 +203,14 @@ export function DiscardDialog({ entries, onDiscard, onClose }: { entries: Entry[
             <input type="checkbox" checked={all} onChange={() => setSel(all ? new Set() : new Set(entries.map((e) => e.file)))} className="accent-(--color-danger)" />{t('전체 선택')}
           </label>
           <div className="min-h-0 flex-1 overflow-y-auto rounded-btn border border-line">
-            {entries.map((e) => (
+            <LongList items={entries} row={(e) => (
               <label key={e.file} title={e.file} className="flex cursor-pointer items-center gap-2 border-b border-line px-2.5 py-1.5 text-caption last:border-b-0 hover:bg-fill">
                 <input type="checkbox" checked={sel.has(e.file)} onChange={() => toggle(e.file)} className="accent-(--color-danger)" />
                 <StatusIcon code={e.untracked ? '?' : e.code} label={statusLabel(e.untracked ? '?' : e.code)} />
                 <span className="min-w-0 flex-1 truncate text-ink">{e.file}</span>
                 {isNew(e) && <span className="flex-none text-small text-danger">{t('파일 삭제')}</span>}
               </label>
-            ))}
+            )} />
           </div>
         </>
       )}

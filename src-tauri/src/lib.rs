@@ -6,7 +6,7 @@ mod sshkey;
 pub use askpass::client as askpass_client;
 
 use std::path::{Path, PathBuf};
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 use std::process::{Command, Stdio};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -22,7 +22,7 @@ use std::os::windows::process::CommandExt;
 const ALLOWED: &[&str] = &[
     "status", "diff", "log", "show", "branch", "tag", "switch", "checkout", "add", "restore",
     "reset", "commit", "fetch", "pull", "push", "merge", "cherry-pick", "revert", "stash", "rev-parse",
-    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame", "worktree",
+    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame", "worktree", "diff-tree",
 ];
 
 /// 지정한 파일에만 쓰는 `<명령> <옵션> -- <경로...>` 형태만 허용.
@@ -557,6 +557,50 @@ fn git_command() -> Command {
     cmd
 }
 
+/// BOM 이 있는 UTF-16 을 글자로 (Visual Studio 가 만드는 .rc 등). 아니면 None
+fn utf16(b: &[u8]) -> Option<String> {
+    let unit = match b {
+        [0xff, 0xfe, ..] => u16::from_le_bytes,
+        [0xfe, 0xff, ..] => u16::from_be_bytes,
+        _ => return None,
+    };
+    Some(String::from_utf16_lossy(&b[2..].chunks_exact(2).map(|c| unit([c[0], c[1]])).collect::<Vec<_>>()))
+}
+
+/// git 이 textconv 로 실행한 경우(`bonsai.exe --utf16 <파일>`): UTF-16 파일을 UTF-8 로 적고 끝. UTF-16 이 아니면 실패로 끝내 git 도 실패하게 함.
+/// --utf16-lf 는 줄바꿈도 LF 로: blame 은 작업 폴더 쪽 글에만 autocrlf 를 적용해, CRLF 를 두면 모든 줄이 고친 줄로 나옴
+pub fn utf16_client() -> Option<i32> {
+    let mut args = std::env::args_os().skip(1);
+    let mode = args.next().filter(|m| m == "--utf16" || m == "--utf16-lf")?;
+    // 앞 두 바이트(BOM)부터 봄: 수백 MB 짜리 바이너리를 통째로 읽지 않게
+    let read = |p: std::ffi::OsString| {
+        let (mut f, mut b) = (std::fs::File::open(p).ok()?, vec![0; 2]);
+        f.read_exact(&mut b).ok()?;
+        utf16(&b)?;
+        f.read_to_end(&mut b).ok()?;
+        utf16(&b)
+    };
+    let text = args.next().and_then(read).map(|t| if mode == "--utf16" { t } else { t.replace("\r\n", "\n") });
+    Some(text.is_none_or(|t| std::io::stdout().write_all(t.as_bytes()).is_err()) as i32)
+}
+
+/// git 은 UTF-16 파일을 바이너리로 다뤄 내용을 보여 주지 않음. 바이너리라고 나오면 글자로 바꿔 다시 시키고, UTF-16 이 아니어서 실패하면 처음 결과를 그대로 씀.
+/// 저장소의 .gitattributes 가 그 파일의 diff 를 정해 두었으면 그쪽이 이김
+fn utf16_again(kind: &str, out: String, mut cmd: Command) -> String {
+    let binary = |s: &str| if kind == "blame" { s.contains('\0') } else { s.lines().any(|l| l.starts_with("Binary files ") && l.ends_with(" differ")) };
+    if !matches!(kind, "diff" | "show" | "blame") || !binary(&out) { return out; }
+    let attr = std::env::temp_dir().join("bonsai-utf16.attributes");
+    let Ok(exe) = std::env::current_exe() else { return out };
+    if !attr.exists() && std::fs::write(&attr, "* diff=bonsai-utf16\n").is_err() { return out; }
+    let conv = format!("'{}' --utf16{}", exe.to_string_lossy().replace('\\', "/").replace('\'', r"'\''"), if kind == "blame" { "-lf" } else { "" });
+    cmd.env("GIT_CONFIG_COUNT", "2").env("GIT_CONFIG_KEY_0", "core.attributesFile").env("GIT_CONFIG_VALUE_0", &attr);
+    cmd.env("GIT_CONFIG_KEY_1", "diff.bonsai-utf16.textconv").env("GIT_CONFIG_VALUE_1", conv);
+    match finish_max(cmd, DIFF_MAX) {
+        Ok(s) if !binary(&s) => s,
+        _ => out,
+    }
+}
+
 /// `git -C <폴더> <인자...>` 명령.
 fn git_in<S: AsRef<std::ffi::OsStr>>(dir: &str, args: impl IntoIterator<Item = S>) -> Command {
     let mut cmd = git_command();
@@ -576,8 +620,8 @@ fn git_in<S: AsRef<std::ffi::OsStr>>(dir: &str, args: impl IntoIterator<Item = S
 /// 줄 단위라서 CP949 → UTF-8 로 바뀐 파일의 diff 처럼 두 인코딩이 섞인 출력도 양쪽 다 읽힘.
 // ponytail: UTF-8 아니면 시스템 코드 페이지 하나로만 해석. 다른 나라 인코딩(Shift_JIS 등)까지 가려야 하면 chardetng + encoding_rs 로 교체
 fn decode(bytes: &[u8]) -> String {
-    if let Ok(s) = std::str::from_utf8(bytes) {
-        return s.to_owned();
+    if let Some(s) = std::str::from_utf8(bytes).ok().map(str::to_owned).or_else(|| utf16(bytes)) {
+        return s;
     }
     bytes
         .split_inclusive(|&b| b == b'\n')
@@ -609,6 +653,40 @@ fn ansi_to_string(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
+/// 글자를 Windows 시스템 코드 페이지(한국어 Windows 는 CP949)의 바이트로. 그 코드 페이지에 없는 글자가 있으면 None
+#[cfg(windows)]
+fn string_to_ansi(s: &str) -> Option<Vec<u8>> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn WideCharToMultiByte(cp: u32, flags: u32, src: *const u16, len: i32, dst: *mut u8, cap: i32, default: *const u8, used: *mut i32) -> i32;
+    }
+    let (w, mut lost) = (s.encode_utf16().collect::<Vec<_>>(), 0);
+    let mut b = vec![0u8; w.len() * 4];
+    // SAFETY: src/dst 는 각각 준 길이의 유효한 버퍼이고, 함수는 cap 을 넘겨 쓰지 않음
+    let n = unsafe { WideCharToMultiByte(0 /* CP_ACP */, 0x400 /* WC_NO_BEST_FIT_CHARS */, w.as_ptr(), w.len() as i32, b.as_mut_ptr(), b.len() as i32, std::ptr::null(), &mut lost) };
+    b.truncate(n.max(0) as usize);
+    (n > 0 && lost == 0).then_some(b)
+}
+
+#[cfg(not(windows))]
+fn string_to_ansi(_: &str) -> Option<Vec<u8>> {
+    None
+}
+
+/// 오류 글에서 터미널용 표시를 뺌: hook 이 넣는 색 코드(ESC [ … 글자)와, 같은 줄을 덮어쓰는 진행률(마지막 \r 앞)
+fn plain(s: &str) -> String {
+    let line = |l: &str| {
+        let mut parts = l.trim_end_matches('\r').rsplit('\r').next().unwrap_or("").split("\x1b[");
+        let first = parts.next().unwrap_or("").to_owned();
+        parts.fold(first, |out, p| {
+            let mut rest = p.trim_start_matches(|c: char| c.is_ascii_digit() || ";:?<=>".contains(c)).chars();
+            rest.next(); // 코드의 끝 글자
+            out + rest.as_str()
+        })
+    };
+    s.split('\n').map(line).collect::<Vec<_>>().join("\n")
+}
+
 /// 실행 결과를 성공 시 stdout, 실패 시 stderr 와 stdout 의 Err로 변환.
 /// 충돌 안내(CONFLICT ...)는 stdout 으로 나오므로 stderr 가 있어도(pull 이 받아 온 내용, rerere 안내) 뒤에 붙여 함께 돌려줌.
 fn done(out: std::process::Output) -> Result<String, String> {
@@ -616,7 +694,7 @@ fn done(out: std::process::Output) -> Result<String, String> {
     if out.status.success() {
         return Ok(stdout);
     }
-    let stderr = decode(&out.stderr);
+    let (stdout, stderr) = (plain(&stdout), plain(&decode(&out.stderr)));
     Err(match (stderr.trim().is_empty(), stdout.trim().is_empty()) {
         (true, _) => stdout,
         (_, true) => stderr,
@@ -626,6 +704,40 @@ fn done(out: std::process::Output) -> Result<String, String> {
 
 fn finish(mut cmd: Command) -> Result<String, String> {
     done(cmd.output().map_err(|e| format!("git 실행 실패: {e}"))?)
+}
+
+/// 두 통로를 함께 읽음 (stderr 는 따로 스레드에서: 한쪽 통로가 차서 서로 기다리지 않게). stdout 이 max 를 채우면 git 을 끝냄
+fn read_out(child: &mut std::process::Child, max: u64) -> (Vec<u8>, Vec<u8>) {
+    let (so, mut se) = (child.stdout.take(), child.stderr.take());
+    let errs = std::thread::spawn(move || {
+        let mut b = Vec::new();
+        if let Some(s) = se.as_mut() {
+            let _ = s.read_to_end(&mut b);
+        }
+        b
+    });
+    let mut out = Vec::new();
+    if let Some(s) = so {
+        let _ = s.take(max).read_to_end(&mut out);
+    }
+    if out.len() as u64 == max {
+        let _ = child.kill();
+    }
+    (out, errs.join().unwrap_or_default())
+}
+
+/// diff, show, blame 의 출력 한도. 수백 MB 를 넘기면 화면이 메모리를 다 쓰고 죽으므로 내용 대신 TOO_BIG 을 넘김 (화면이 이 표시를 보고 안내)
+const DIFF_MAX: u64 = 20 * 1024 * 1024;
+const TOO_BIG: &str = "\u{1}too-big";
+fn finish_max(mut cmd: Command, max: u64) -> Result<String, String> {
+    let run = |e: std::io::Error| format!("git 실행 실패: {e}");
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
+    let (stdout, stderr) = read_out(&mut child, max + 1);
+    let status = child.wait().map_err(run)?;
+    if stdout.len() as u64 > max {
+        return Ok(TOO_BIG.into());
+    }
+    done(std::process::Output { status, stdout, stderr })
 }
 
 /// 지금 도는 네트워크 명령의 git 프로세스 번호와, 취소했는지. 자리 0 = 저장소 명령(fetch, pull, push), 자리 1 = clone (창이 달라 함께 돌 수 있음).
@@ -640,21 +752,9 @@ fn finish_net(mut cmd: Command, slot: usize) -> Result<String, String> {
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
     let id = child.id();
     NET.lock().unwrap()[slot] = (Some(id), false);
-    // 출력은 손으로 읽음(stderr 는 따로 스레드에서: 한쪽 통로가 차서 서로 기다리지 않게). wait_with_output 은 프로세스 핸들을 놓아 버려서,
+    // 출력은 손으로 읽음. wait_with_output 은 프로세스 핸들을 놓아 버려서,
     // 자리를 비우기 전에 번호가 다른 프로세스에 다시 쓰이면 늦은 취소가 엉뚱한 프로세스를 끝낼 수 있음
-    let (mut so, mut se) = (child.stdout.take(), child.stderr.take());
-    let errs = std::thread::spawn(move || {
-        let mut b = Vec::new();
-        if let Some(s) = se.as_mut() {
-            let _ = s.read_to_end(&mut b);
-        }
-        b
-    });
-    let mut stdout = Vec::new();
-    if let Some(s) = so.as_mut() {
-        let _ = s.read_to_end(&mut stdout);
-    }
-    let stderr = errs.join().unwrap_or_default();
+    let (stdout, stderr) = read_out(&mut child, u64::MAX);
     let status = child.wait();
     // 자기 번호일 때만 비움 (그사이 같은 자리에 다른 명령이 들어왔으면 그 명령의 것)
     let canceled = {
@@ -700,6 +800,29 @@ fn index_turn(repo: &str) -> Arc<Mutex<()>> {
     t.get_or_insert_default().entry(normalize_path(repo).to_lowercase()).or_default().clone()
 }
 
+/// 다른 git(편집기, 탐색기 확장, 화면이 부른 diff)이 잠깐 잡은 index.lock 이 풀리기를 2초까지 기다림. 그래도 있으면 그대로 실행해 git 이 알리게 함
+fn wait_lock(repo: &str) {
+    let lock = resolve_git_dir(Path::new(repo)).join("index.lock");
+    for _ in 0..40 {
+        if !lock.exists() { return; }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// 고른 파일의 index 항목 (`ls-files -s -z` 형식, update-index --index-info 에 그대로 넘길 수 있음)
+fn index_entries(repo: &str, paths: &[String]) -> Result<Vec<u8>, String> {
+    let all = git_in(repo, ["ls-files", "-s", "-z"]).output().map_err(|e| format!("git 실행 실패: {e}"))?.stdout;
+    let want: std::collections::HashSet<&[u8]> = paths.iter().map(|p| p.as_bytes()).collect();
+    let picked: Vec<&[u8]> = all.split_inclusive(|&b| b == 0).filter(|l| l.iter().position(|&b| b == b'\t').is_some_and(|t| want.contains(&l[t + 1..l.len() - 1]))).collect();
+    Ok(picked.concat())
+}
+
+/// index 가 기억하는 파일 크기를 지워 git 이 내용으로 다시 견주게 함. index 를 거치지 않고 파일을 되돌리면(stash_paths, apply_lines) autocrlf 가 LF 파일을 CRLF 로 써서 크기가 달라지는데,
+/// git 은 크기만 달라도 고친 파일로 봐서 바뀐 것 없는 파일이 변경 목록에 남고 stash pop, switch 가 거부됨
+fn forget_size(repo: &str, paths: &[String]) -> Result<(), String> {
+    feed(&mut git_in(repo, ["update-index", "-z", "--index-info"]), &index_entries(repo, paths)?).map(|_| ())
+}
+
 /// 고른 파일만 stash. git 의 `stash push -- <파일>` 은 stage 해 둔 다른 파일의 변경까지 stash 에 담고, stage 한 삭제를 고르면 stash 만 만들고 실패함.
 /// 그래서 마지막 commit 에 고른 파일의 stage 상태만 얹은 임시 index 로 stash 하고, 진짜 index 에서는 고른 파일만 되돌림
 fn stash_paths(repo: &str, head: &[String], paths: &[String]) -> Result<String, String> {
@@ -708,16 +831,20 @@ fn stash_paths(repo: &str, head: &[String], paths: &[String]) -> Result<String, 
     let piped = |cmd: &mut Command, input: &[u8]| feed(literal(cmd), input);
     let from_stdin = ["--pathspec-from-file=-", "--pathspec-file-nul"];
     let list = paths.join("\0");
+    // git stash 는 받은 경로를 다시 명령줄로 넘겨 git add 를 띄움: 한도(Windows 32767자)를 넘으면 stash 만 만들어지고 변경은 그대로 남은 채 실패함
+    if paths.iter().map(|p| p.encode_utf16().count() + 3).sum::<usize>() > 30000 {
+        return Err("한 번에 stash할 파일이 너무 많습니다. 변경된 파일을 모두 고르거나, 몇 번에 나눠서 하세요.".into());
+    }
     let run = || {
         let on_tmp = |args: &[&str]| { let mut c = git_in(repo, args); c.env("GIT_INDEX_FILE", &tmp); c };
         finish(on_tmp(&["read-tree", "HEAD"]))?;
-        let all = git_in(repo, ["ls-files", "-s", "-z"]).output().map_err(|e| format!("git 실행 실패: {e}"))?.stdout;
-        let want: std::collections::HashSet<&[u8]> = paths.iter().map(|p| p.as_bytes()).collect();
-        let picked: Vec<&[u8]> = all.split_inclusive(|&b| b == 0).filter(|l| l.iter().position(|&b| b == b'\t').is_some_and(|t| want.contains(&l[t + 1..l.len() - 1]))).collect();
-        piped(&mut on_tmp(&["update-index", "-z", "--index-info"]), &picked.concat())?;
+        piped(&mut on_tmp(&["update-index", "-z", "--index-info"]), &index_entries(repo, paths)?)?;
         let mut push = on_tmp(&[]);
         let out = piped(push.args(head).args(from_stdin), list.as_bytes())?;
+        if out.contains("No local changes to save") { return Ok(out); } // submodule 만 골랐을 때: stage 상태를 그대로 둠
+        wait_lock(repo);
         piped(git_in(repo, ["reset", "-q"]).args(from_stdin), list.as_bytes())?;
+        forget_size(repo, paths)?;
         Ok(out)
     };
     let out = run();
@@ -725,12 +852,81 @@ fn stash_paths(repo: &str, head: &[String], paths: &[String]) -> Result<String, 
     out
 }
 
-/// 표준 입력으로 글을 넘기며 실행
+/// 표준 입력으로 글을 넘기며 실행. 따로 스레드에서 넘김: 넘기는 동안 출력 통로가 차면 git 과 서로 기다려 멈춤
+/// 다 넘기지 못한 것은 git 이 먼저 끝난 것이므로 git 의 결과로 알림
 fn feed(cmd: &mut Command, input: &[u8]) -> Result<String, String> {
     let run = |e: std::io::Error| format!("git 실행 실패: {e}");
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
-    child.stdin.take().ok_or("git 실행 실패: stdin")?.write_all(input).map_err(run)?;
-    done(child.wait_with_output().map_err(run)?)
+    let mut stdin = child.stdin.take().ok_or("git 실행 실패: stdin")?;
+    std::thread::scope(|s| {
+        s.spawn(move || { let _ = stdin.write_all(input); });
+        done(child.wait_with_output().map_err(run)?)
+    })
+}
+
+/// 코드 검색이 읽는 파일 크기의 한도 (라이브러리, 설치 파일 같은 것은 보지 않음)
+const SEARCH_MAX: u64 = 5 << 20;
+
+/// 히스토리의 코드 검색: 준 commit 중 term 의 개수가 달라진(넣거나 뺀) 것. git 의 -S 와 같은 규칙인데, -S 는 UTF-8 글자로만 찾아 CP949, UTF-16 파일을 놓치고
+/// 큰 바이너리까지 다 읽어 느리므로, 바뀐 파일의 내용을 cat-file 로 이어 받아 세 인코딩으로 직접 셈. 내용이 이 PC 에 없는 저장소(부분 clone)면 None
+fn code_search(repo: &str, term: &str, hashes: &str) -> Result<Option<String>, String> {
+    let raw = feed(&mut git_in(repo, ["diff-tree", "--stdin", "--root", "-r", "-M", "--raw", "--no-abbrev", "--format=%H"]), hashes.as_bytes())?;
+    // commit 마다 (옛 파일, 새 파일) 짝. submodule(160000)은 뺌
+    let none = |id: &str| id.bytes().all(|b| b == b'0');
+    let (mut pairs, mut at, mut ids, mut seen) = (Vec::new(), "", String::new(), std::collections::HashSet::new());
+    for l in raw.lines() {
+        let Some(l) = l.strip_prefix(':') else { if !l.is_empty() { at = l; } continue };
+        let f: Vec<&str> = l.splitn(5, ' ').collect();
+        if f.len() < 5 || f[0] == "160000" || f[1] == "160000" || f[2] == f[3] { continue; }
+        pairs.push((at, f[2], f[3]));
+        // 기록에 나온 순서 그대로: 같은 파일의 이웃한 판을 이어 읽어야 git 이 빨리 풂
+        for id in [f[3], f[2]] { if !none(id) && seen.insert(id) { ids += id; ids.push('\n'); } }
+    }
+    let sizes = feed(git_in(repo, ["cat-file", "--batch-check=%(objectname) %(objectsize)", "--buffer"]).env("GIT_NO_LAZY_FETCH", "1"), ids.as_bytes())?;
+    if sizes.lines().any(|l| l.ends_with(" missing")) { return Ok(None); }
+    let small: String = sizes.lines().filter_map(|l| l.split_once(' ')).filter(|(_, n)| n.parse().is_ok_and(|n: u64| n <= SEARCH_MAX)).flat_map(|(id, _)| [id, "\n"]).collect();
+
+    let mut needles = vec![term.as_bytes().to_vec(), term.encode_utf16().flat_map(u16::to_le_bytes).collect()];
+    needles.extend(string_to_ansi(term).filter(|b| b != term.as_bytes()));
+    let find: Vec<_> = needles.iter().map(memchr::memmem::Finder::new).collect();
+    let run = |e: std::io::Error| format!("git 실행 실패: {e}");
+    let mut child = git_in(repo, ["cat-file", "--batch", "--buffer"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(run)?;
+    let (mut stdin, out) = (child.stdin.take().ok_or("git 실행 실패: stdin")?, child.stdout.take().ok_or("git 실행 실패: stdout")?);
+    let counts = std::thread::scope(|s| -> std::io::Result<HashMap<String, usize>> {
+        s.spawn(|| { let _ = stdin.write_all(small.as_bytes()); drop(stdin); });
+        let (mut out, mut head, mut body, mut counts) = (std::io::BufReader::with_capacity(1 << 20, out), String::new(), Vec::new(), HashMap::new());
+        // 한 파일 = "<id> blob <크기>" 줄, 내용, 줄바꿈
+        while { head.clear(); out.read_line(&mut head)? > 0 } {
+            let f: Vec<&str> = head.split_whitespace().collect();
+            let Some(n) = f.get(2).and_then(|n| n.parse::<usize>().ok()) else { continue };
+            body.resize(n + 1, 0);
+            out.read_exact(&mut body)?;
+            counts.insert(f[0].to_string(), find.iter().map(|m| m.find_iter(&body[..n]).count()).sum());
+        }
+        Ok(counts)
+    }).map_err(run);
+    let _ = child.kill(); // 읽다가 실패했을 때만 뜻이 있음 (다 읽었으면 이미 끝남)
+    let _ = child.wait();
+    let counts = counts?;
+    // 한쪽이라도 읽지 않은(너무 큰) 파일은 견주지 않음
+    let count = |id: &str| if none(id) { Some(0) } else { counts.get(id).copied() };
+    let mut hits: Vec<&str> = pairs.iter().filter(|(_, a, b)| matches!((count(a), count(b)), (Some(x), Some(y)) if x != y)).map(|p| p.0).collect();
+    hits.dedup();
+    Ok(Some(hits.into_iter().flat_map(|h| [h, "\n"]).collect()))
+}
+
+/// 경로를 명령줄 한도(max 바이트) 안에서 되도록 많이씩 묶음 (한 줄이 한도보다 길면 그것만 따로).
+fn by_length(paths: &[String], max: usize) -> Vec<&[String]> {
+    let (mut out, mut from, mut len) = (Vec::new(), 0, 0);
+    for (i, p) in paths.iter().enumerate() {
+        if i > from && len + p.len() + 3 > max {
+            out.push(&paths[from..i]);
+            (from, len) = (i, 0);
+        }
+        len += p.len() + 3;
+    }
+    out.push(&paths[from..]);
+    out
 }
 
 /// 화면이 부른 git 실행. `--` 뒤 경로가 많아 명령줄 한도(Windows 약 32000자)를 넘을 호출은 경로를 stdin 으로 넘김 (clean 은 stdin 을 받지 않아 나눠 실행).
@@ -742,6 +938,7 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     };
     let turn = index_turn(repo);
     let _turn = writes.then(|| turn.lock().unwrap_or_else(|e| e.into_inner()));
+    if writes { wait_lock(repo); }
     // 아주 긴 commit 메시지(merge --squash 뒤 git 이 준비한 commit 목록 등)는 명령줄 한도(Windows 32767자)를 넘으므로 표준 입력으로 넘김
     if let Some(m) = args.iter().position(|a| a == "-m").filter(|&m| args[0] == "commit" && args.get(m + 1).is_some_and(|v| v.len() > 20000)) {
         let rest = args[..m].iter().chain(&args[m + 2..]);
@@ -750,9 +947,18 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     if matches!(args[0].as_str(), "fetch" | "pull" | "push") {
         return finish_net(git_in(repo, args), 0);
     }
+    let end = |cmd| if matches!(args[0].as_str(), "diff" | "show" | "blame") { finish_max(cmd, DIFF_MAX) } else { finish(cmd) };
     let Some(dd) = args.iter().position(|a| a == "--") else {
-        return finish(git_in(repo, args));
+        return end(git_in(repo, args));
     };
+    // 히스토리의 코드 검색: `--` 뒤는 경로가 아니라 찾아볼 commit 목록
+    if args[0] == "diff-tree" {
+        let hashes: String = args[dd + 1..].iter().flat_map(|h| [h, "\n"]).collect(); // 줄바꿈으로 끝나지 않으면 git 이 마지막 commit 을 읽지 않음
+        if let Some(term) = args[..dd].iter().find_map(|a| a.strip_prefix("-S")) {
+            if let Some(hits) = code_search(repo, term, &hashes)? { return Ok(hits); }
+        }
+        return feed(&mut git_in(repo, &args[..dd]), hashes.as_bytes());
+    }
     if args[0] == "stash" {
         return stash_paths(repo, &args[..dd], &args[dd + 1..]);
     }
@@ -766,11 +972,11 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
         cmd
     };
     if args.iter().map(|a| a.len() + 3).sum::<usize>() <= 20000 {
-        return finish(git(&mut args.iter()));
+        return end(git(&mut args.iter())).map(|out| utf16_again(&args[0], out, git(&mut args.iter())));
     }
     let (head, paths) = (&args[..dd], &args[dd + 1..]);
     match head[0].as_str() {
-        "clean" => paths.chunks(64).map(|c| finish(git(&mut head.iter().chain([&args[dd]]).chain(c)))).collect(),
+        "clean" => by_length(paths, 20000).into_iter().map(|c| finish(git(&mut head.iter().chain([&args[dd]]).chain(c)))).collect(),
         "add" | "restore" | "reset" | "commit" | "rm" | "checkout" => {
             feed(git(&mut head.iter()).args(["--pathspec-from-file=-", "--pathspec-file-nul"]), paths.join("\0").as_bytes())
         }
@@ -811,7 +1017,7 @@ async fn read_repo_file(repo: String, rel: String) -> Result<String, String> {
     .await
 }
 
-/// 파일별 줄 수 (바이너리/읽기 실패/거부된 경로는 None).
+/// 파일별 줄 수 (바이너리/읽기 실패/거부된 경로는 None, 너무 커서 세지 않은 글 파일은 0: 화면이 줄 수를 적지 않음).
 #[tauri::command]
 async fn line_counts(repo: String, files: Vec<String>) -> Result<Vec<Option<u32>>, String> {
     blocking(move || {
@@ -819,10 +1025,14 @@ async fn line_counts(repo: String, files: Vec<String>) -> Result<Vec<Option<u32>
             .iter()
             .map(|rel| {
                 let p = repo_file(&repo, rel).ok()?;
-                preview_size_ok(std::fs::metadata(&p).ok()?.len()).ok()?; // 아주 큰 파일은 세지 않음
-                let b = std::fs::read(p).ok()?;
+                let big = preview_size_ok(std::fs::metadata(&p).ok()?.len()).is_err();
+                let mut b = Vec::new();
+                std::fs::File::open(p).ok()?.take(if big { 8000 } else { u64::MAX }).read_to_end(&mut b).ok()?;
                 if b[..b.len().min(8000)].contains(&0) {
                     return None;
+                }
+                if big {
+                    return Some(0);
                 }
                 let n = b.iter().filter(|&&c| c == b'\n').count() as u32;
                 Some(if b.last().is_some_and(|&c| c != b'\n') { n + 1 } else { n })
@@ -915,8 +1125,9 @@ enum Kind {
 /// fsmonitor--daemon: git 의 내장 fsmonitor(core.fsmonitor=true)가 status, diff 마다 cookies 파일을 만들었다 지움. 변경으로 보면 새로고침이 새로고침을 불러 끝없이 돎
 fn classify(git_dir: &Path, work_dir: &Path, p: &Path) -> Option<Kind> {
     if let Ok(rel) = p.strip_prefix(git_dir) {
+        // "" 는 git 폴더 자체: 안에서 *.lock 이 생겼다 지워질 때마다 폴더의 수정 시각이 바뀜. 충돌한 파일이 있으면 git diff 가 매번 index.lock 을 잡아 새로고침이 끝없이 돎
         let first = rel.components().next().and_then(|c| c.as_os_str().to_str()).unwrap_or("");
-        if matches!(first, "objects" | "logs" | "hooks" | "info" | "fsmonitor--daemon") {
+        if matches!(first, "" | "objects" | "logs" | "hooks" | "info" | "fsmonitor--daemon") {
             return None;
         }
         if p.extension().is_some_and(|e| e == "lock") {
@@ -1009,9 +1220,28 @@ fn rebase_head(repo: String) -> String {
 }
 
 /// merge --squash 뒤에 git 이 준비해 둔 commit 메시지 (.git/SQUASH_MSG, commit 하거나 취소하면 git 이 지움). 없으면 빈 글.
-#[tauri::command]
+/// 가져온 변경을 파일 단위로 폐기하면 git 은 이 파일을 남겨 둠: 그 뒤의 상관없는 commit 에 메시지가 채워지지 않게 남은 변경이 없으면 지우고,
+/// 다른 까닭(stash 꺼내기)으로 난 충돌을 squash 의 충돌로 알고 취소(reset --merge)해 stage 한 작업을 잃지 않게 상대 쪽 내용이 가져온 commit 의 것인지 봄
+#[tauri::command(async)]
 fn squash_msg(repo: String) -> String {
-    std::fs::read(resolve_git_dir(Path::new(&repo)).join("SQUASH_MSG")).map(|b| decode(&b)).unwrap_or_default()
+    let file = resolve_git_dir(Path::new(&repo)).join("SQUASH_MSG");
+    let Ok(msg) = std::fs::read(&file).map(|b| decode(&b)) else { return String::new() };
+    let run = |args: &[&str]| finish(git_in(&repo, args)).unwrap_or_default();
+    let unmerged = run(&["ls-files", "-u", "-z"]);
+    if unmerged.is_empty() {
+        if !git_in(&repo, ["diff-index", "--quiet", "HEAD", "--"]).status().is_ok_and(|s| s.success()) { return msg; }
+        let _ = std::fs::remove_file(&file);
+        return String::new();
+    }
+    let Some(tip) = msg.lines().find_map(|l| l.strip_prefix("commit ")) else { return msg };
+    let tree: HashMap<String, String> = run(&["ls-tree", "-r", "-z", tip.trim()]).split('\0').filter_map(|l| l.split_once('\t')).map(|(m, f)| (f.into(), m.rsplit(' ').next().unwrap_or("").into())).collect();
+    // `<권한> <해시> <1 공통, 2 내 쪽, 3 상대 쪽>\t<경로>`
+    let mut theirs: HashMap<&str, &str> = HashMap::new();
+    for (m, f) in unmerged.split('\0').filter_map(|l| l.split_once('\t')) {
+        let side = theirs.entry(f).or_default();
+        if let Some(hash) = m.strip_suffix(" 3") { *side = hash.rsplit(' ').next().unwrap_or(""); }
+    }
+    if theirs.iter().any(|(f, h)| tree.get(*f).map_or("", |x| x) == *h) { msg } else { String::new() }
 }
 
 /// 저장소(.git 과 작업 폴더) 감시 시작. 이전 감시는 중지. 변경 시 `repo-changed` 이벤트 발생.
@@ -1076,12 +1306,23 @@ fn read_mode(app: &tauri::AppHandle) -> &'static str {
     if saved.as_deref().map(str::trim) == Some("normal") { "normal" } else { "simple" }
 }
 
-/// 창 크기를 화면 종류에 맞춤. 최대화된 창은 그대로 둠.
+/// 원하는 크기(논리)를 화면의 작업 영역(작업 표시줄을 뺀 자리, 물리)에 들어가게 줄임.
+/// 배율 150% 인 1920x1080 노트북은 논리 1280x720 이라, 노멀 크기 그대로면 제목 표시줄과 아래 단추가 화면 밖으로 나감
+fn fit_size(want: (f64, f64), scale: f64, area: (u32, u32)) -> (u32, u32) {
+    (((want.0 * scale).round() as u32).min(area.0), ((want.1 * scale).round() as u32).min(area.1))
+}
+
+/// 창 크기를 화면 종류에 맞추고 작업 영역 가운데에 놓음. 최대화된 창은 그대로 둠.
 fn fit_window(w: &tauri::WebviewWindow, mode: &str) {
     if w.is_maximized().unwrap_or(false) { return; }
-    let (width, height) = if mode == "simple" { SIMPLE_SIZE } else { NORMAL_SIZE };
-    let _ = w.set_size(tauri::LogicalSize::new(width, height));
-    let _ = w.center();
+    let want = if mode == "simple" { SIMPLE_SIZE } else { NORMAL_SIZE };
+    let Ok(Some(m)) = w.current_monitor() else { return };
+    let (at, area) = (m.work_area().position, m.work_area().size);
+    let (width, height) = fit_size(want, m.scale_factor(), (area.width, area.height));
+    let _ = w.set_size(tauri::PhysicalSize::new(width, height));
+    // 자리는 바깥 크기 기준: 테두리 없는 창도 좌우와 아래에 보이지 않는 크기 조절 테두리가 있음 (위에는 없음)
+    let outer = w.outer_size().map_or(width, |s| s.width);
+    let _ = w.set_position(tauri::PhysicalPosition::new(at.x + (area.width as i32 - outer as i32) / 2, at.y + (area.height - height) as i32 / 2));
 }
 
 #[tauri::command]
@@ -1351,6 +1592,7 @@ fn apply_lines(repo: &str, file: &str, staged: bool, discard: bool, picked: Vec<
     let run = |e: std::io::Error| format!("git 실행 실패: {e}");
     let turn = index_turn(repo);
     let _turn = turn.lock().unwrap_or_else(|e| e.into_inner());
+    wait_lock(repo);
     let mut args = vec!["diff"];
     if staged {
         args.push("--cached");
@@ -1369,7 +1611,12 @@ fn apply_lines(repo: &str, file: &str, staged: bool, discard: bool, picked: Vec<
     let mut child = cmd.arg("-").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(run)?;
     child.stdin.take().ok_or("git 실행 실패: stdin")?.write_all(&patch).map_err(run)?;
     let o = child.wait_with_output().map_err(run)?;
-    if o.status.success() { Ok(()) } else { Err(decode(&o.stderr)) }
+    if !o.status.success() { return Err(decode(&o.stderr)); }
+    // 모두 폐기해 남은 차이가 없을 때
+    if discard && literal(&mut git_in(repo, ["diff", "--quiet", "--", file])).status().is_ok_and(|s| s.success()) {
+        forget_size(repo, &[file.into()])?;
+    }
+    Ok(())
 }
 
 /// 코드 뷰에서 고른 줄만 stage(staged = false) 하거나 unstage(staged = true).
@@ -1446,14 +1693,22 @@ async fn resolve_conflict(repo: String, rel: String, picks: Vec<u8>) -> Result<(
     .await
 }
 
-/// 저장소 안의 파일을 디스크에서 지움 (폴더와 .git 안은 지우지 않음, 이미 없는 파일은 넘어감).
+/// 저장소 안의 파일을 디스크에서 지움 (폴더와 .git 안은 지우지 않음, 이미 없는 파일은 넘어감). 지울 수 없는 것이 섞여 있으면 하나도 지우지 않고 알림.
 // ponytail: 휴지통을 거치지 않고 바로 지움. 되살릴 길이 필요해지면 trash crate 로 바꿀 것
 fn remove_files(repo: &str, files: &[String]) -> Result<(), String> {
+    let mut paths = Vec::new();
     for f in files {
         if in_git_dir(f) {
             return Err("허용되지 않은 경로".into());
         }
-        match std::fs::remove_file(repo_file(repo, f)?) {
+        let p = repo_file(repo, f)?;
+        if p.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            return Err(format!("submodule 폴더는 여기서 삭제할 수 없습니다: {f}"));
+        }
+        paths.push(p);
+    }
+    for (p, f) in paths.iter().zip(files) {
+        match std::fs::remove_file(p) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{f}: {e}")),
             _ => {}
         }
@@ -1474,14 +1729,11 @@ pub fn run() {
         // 자동 업데이트: 켤 때 bonsai-releases 의 latest.json 확인 (App.tsx), 설치 뒤 다시 켜기
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        // 심플 화면은 작은 창으로 시작 (노멀은 tauri.conf.json 의 처음 크기 그대로)
         .setup(|app| {
             askpass::start(app.handle().clone());
             #[cfg(windows)]
             dock::start(app.handle());
-            if read_mode(app.handle()) == "simple" {
-                if let Some(w) = app.get_webview_window("main") { fit_window(&w, "simple"); }
-            }
+            if let Some(w) = app.get_webview_window("main") { fit_window(&w, read_mode(app.handle())); }
             Ok(())
         })
         // 최소화하면 webview 에 숨었다고 알림 (document.hidden 이 되어 그리기, 애니메이션, rAF 가 쉼). wry 는 최소화의 WM_SIZE 를 건너뛰어 스스로 알리지 않음.
@@ -1628,6 +1880,14 @@ mod tests {
     }
 
     #[test]
+    fn window_fits_small_screens() {
+        assert_eq!(fit_size(NORMAL_SIZE, 1.0, (1920, 1032)), (1280, 820)); // 넉넉하면 원하는 크기 그대로
+        assert_eq!(fit_size(NORMAL_SIZE, 1.5, (1920, 1008)), (1920, 1008)); // 150% 노트북
+        assert_eq!(fit_size(NORMAL_SIZE, 1.0, (1366, 720)), (1280, 720));
+        assert_eq!(fit_size(SIMPLE_SIZE, 1.5, (1920, 1008)), (1440, 773));
+    }
+
+    #[test]
     fn resolve_markers_keeps_picked_side() {
         // 충돌 둘: 첫째는 diff3 방식(원본 구간 있음)과 CRLF, 둘째는 보통. 충돌 밖의 ======= 줄은 보통 글자
         let src = b"top\r\n<<<<<<< HEAD\r\nA1\r\n||||||| base\r\nO\r\n=======\r\nB1\r\nB2\r\n>>>>>>> side\r\ntitle\n=======\n<<<<<<< HEAD\nA2\n=======\n>>>>>>> side\nend";
@@ -1714,6 +1974,12 @@ mod tests {
         std::fs::write(dir.join("f.txt"), nums("\r\n", &[(5, "a"), (6, "b"), (7, "c")])).unwrap();
         drop("f.txt", &["-6", "+b"]);
         assert_eq!(read("f.txt"), nums("\r\n", &[(5, "a"), (7, "c")]));
+        // LF 로 저장한 파일의 변경을 모두 폐기: 파일이 CRLF 로 돌아와도 고친 파일로 남지 않음
+        std::fs::write(dir.join("f.txt"), nums("\n", &[])).unwrap();
+        git(&["add", "."]);
+        std::fs::write(dir.join("f.txt"), nums("\n", &[(3, "three")])).unwrap();
+        drop("f.txt", &["-3", "+three"]);
+        assert_eq!(git(&["status", "--porcelain"]), "");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1742,6 +2008,18 @@ mod tests {
         assert!(squash_msg(d.clone()).starts_with("Squashed commit of the following:"));
         assert!(git(&["reset", "--merge"]));
         assert_eq!(squash_msg(d.clone()), "");
+        // 폐기한 squash 의 메시지가 남아 있을 때 stash 를 꺼내다 난 충돌은 squash 의 것이 아님. 변경이 없으면 남은 메시지를 지움
+        write("stashed\n");
+        assert!(git(&["stash", "push", "-q"]));
+        write("mine\n");
+        assert!(git(&["commit", "-q", "-am", "mine"]));
+        std::fs::write(dir.join(".git/SQUASH_MSG"), format!("Squashed commit of the following:\n\ncommit {}\n", finish(git_in(&d, ["rev-parse", "side"])).unwrap().trim())).unwrap();
+        assert!(!git(&["stash", "pop"]));
+        assert_eq!(squash_msg(d.clone()), "");
+        assert!(git(&["reset", "-q", "--merge"]) && git(&["stash", "drop", "-q"]) && git(&["reset", "-q", "--hard", "HEAD~1"]));
+        std::fs::write(dir.join(".git/SQUASH_MSG"), "x").unwrap();
+        assert_eq!(squash_msg(d.clone()), "");
+        assert!(!dir.join(".git/SQUASH_MSG").exists());
         assert!(!git(&["merge", "side"])); // 충돌로 멈춤
         assert_eq!(state(), "merge");
         write("both\n");
@@ -1786,7 +2064,9 @@ mod tests {
         // .git 안, 저장소 밖, 폴더는 거부
         assert!(remove_files(&d, &[".git/config".into()]).is_err());
         assert!(remove_files(&d, &["../x".into()]).is_err());
-        assert!(remove_files(&d, &["sub".into()]).is_err());
+        std::fs::write(dir.join("keep.txt"), "x").unwrap();
+        assert!(remove_files(&d, &["keep.txt".into(), "sub".into()]).is_err());
+        assert!(dir.join("keep.txt").exists()); // 지울 수 없는 것이 섞이면 하나도 지우지 않음
         assert!(dir.join(".git/config").exists() && dir.join("sub").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1801,6 +2081,7 @@ mod tests {
         assert_eq!(c(".git/index"), Some(Kind::Git));
         assert_eq!(c(".git/objects/ab/cd"), None);
         assert_eq!(c(".git/index.lock"), None);
+        assert_eq!(c(".git"), None);
         assert_eq!(c(".git/logs/HEAD"), None);
         assert_eq!(c("src/a.ts"), Some(Kind::Worktree));
         assert_eq!(c("node_modules/x/y.js"), None);
@@ -1878,6 +2159,27 @@ mod tests {
     }
 
     #[test]
+    fn utf16_files_are_text() {
+        let le: Vec<u8> = [0xff, 0xfe].into_iter().chain("IDS_OK \"확인\"\r\n".encode_utf16().flat_map(u16::to_le_bytes)).collect();
+        let be: Vec<u8> = [0xfe, 0xff].into_iter().chain("가".encode_utf16().flat_map(u16::to_be_bytes)).collect();
+        assert_eq!(decode(&le), "IDS_OK \"확인\"\r\n");
+        assert_eq!(utf16(&be).unwrap(), "가");
+        assert_eq!(utf16(b"\x89PNG"), None);
+        // 바꾸지 못하면(여기서는 시험 실행 파일이 --utf16 을 모름) 처음 결과 그대로. 바이너리가 아니면 다시 시키지 않음
+        let dir = std::env::temp_dir().join(format!("ga_u16_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        finish(git_in(&d, ["init", "-q"])).unwrap();
+        std::fs::write(dir.join("a.rc"), &le).unwrap();
+        finish(git_in(&d, ["add", "a.rc"])).unwrap();
+        let out = run_git(&d, &["diff", "--cached", "--", "a.rc"].map(String::from)).unwrap();
+        assert!(out.starts_with("diff --git") && out.contains("Binary files /dev/null and b/a.rc differ"), "{out}");
+        assert_eq!(utf16_again("diff", "+Binary files a differ\n".into(), Command::new("없는 실행 파일")), "+Binary files a differ\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn literal_paths_and_many_paths() {
         let dir = std::env::temp_dir().join(format!("ga_many_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1920,9 +2222,71 @@ mod tests {
         assert_eq!(log("*.txt"), "");
         assert_ne!(log(":(top)*.txt"), "");
         assert_ne!(log("r[1].txt"), "");
+        // 코드 검색: 넘긴 commit 가운데 그 글자를 넣거나 뺀 것만. 넘기는 글과 출력이 모두 길어도 멈추지 않음
+        let head = finish(git_in(&d, ["rev-parse", "HEAD"])).unwrap();
+        let all = finish(git_in(&d, ["rev-list", "HEAD"])).unwrap();
+        std::fs::write(dir.join("code.txt"), "needle\n").unwrap();
+        run_git(&d, &["add", "code.txt"].map(String::from)).unwrap();
+        run_git(&d, &["commit", "-q", "-m", "code"].map(String::from)).unwrap();
+        let hits = |s: &str, of: &str| {
+            let a = ["diff-tree", "--stdin", "--root", "-r", "-s", "--format=%H", s, "--"].into_iter().chain(of.lines()).map(String::from).collect::<Vec<_>>();
+            validate(&a).and_then(|_| run_git(&d, &a)).unwrap()
+        };
+        let new = finish(git_in(&d, ["rev-parse", "HEAD"])).unwrap();
+        assert_eq!(hits("-Sneedle", &format!("{new}{all}")), new);
+        assert_eq!(hits("-Sneedle", &all), "");
+        // 글자는 UTF-16, 시스템 코드 페이지(CP949)로 적힌 파일에서도 찾음. 인코딩만 바꾼 commit 은 개수가 같아 나오지 않음
+        let put = |bytes: &[u8]| {
+            std::fs::write(dir.join("res.rc"), bytes).unwrap();
+            run_git(&d, &["add", "res.rc"].map(String::from)).unwrap();
+            run_git(&d, &["commit", "-q", "-m", "rc"].map(String::from)).unwrap();
+            finish(git_in(&d, ["rev-parse", "HEAD"])).unwrap()
+        };
+        let wide = |s: &str| [0xff, 0xfe].into_iter().chain(s.encode_utf16().flat_map(u16::to_le_bytes)).collect::<Vec<u8>>();
+        let (a, b) = (put(&wide("IDS_OK 확인")), put("IDS_OK 확인".as_bytes()));
+        assert_eq!(hits("-SIDS_OK", &format!("{b}{a}{all}")), a);
+        assert_eq!(hits("-S확인", &format!("{b}{a}{all}")), a);
+        if let Some(cp949) = string_to_ansi("확인") {
+            assert_eq!(ansi_to_string(&cp949), "확인");
+            assert_eq!(put(&cp949), hits("-SIDS_OK", &finish(git_in(&d, ["rev-list", "-n1", "HEAD"])).unwrap()));
+            assert_eq!(hits("-S확인", &finish(git_in(&d, ["rev-list", "-n1", "HEAD"])).unwrap()), "");
+        }
+        assert_eq!(feed(&mut git_in(&d, ["cat-file", "--batch-check"]), head.repeat(20000).as_bytes()).unwrap().lines().count(), 20000);
         // log.decorate=full 이어도 ref 이름은 짧게 나옴 (화면이 branch, tag 이름으로 읽음)
         finish(git_in(&d, ["config", "log.decorate", "full"])).unwrap();
         assert!(!finish(git_in(&d, ["log", "-1", "--format=%D"])).unwrap().contains("refs/"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn error_text_drops_terminal_codes() {
+        assert_eq!(plain("\x1b[31m✖\x1b[39m eslint\r\n  \x1b[1;4ma.ts\x1b[0m\x1b[K\n"), "✖ eslint\n  a.ts\n");
+        assert_eq!(plain("Receiving:  1%\rReceiving: 50%\rfatal: early EOF\n끝"), "fatal: early EOF\n끝");
+        assert_eq!(plain("a[1] [x] 그대로"), "a[1] [x] 그대로");
+    }
+
+    #[test]
+    fn long_path_lists_are_packed_by_length() {
+        let p: Vec<String> = ["aa", "bb", "cccccccccccc", "d"].map(String::from).to_vec();
+        assert_eq!(by_length(&p, 10).iter().map(|c| c.len()).collect::<Vec<_>>(), [2, 1, 1]);
+        assert_eq!(by_length(&p, 1000).len(), 1);
+    }
+
+    #[test]
+    fn huge_diff_is_cut_off() {
+        let dir = std::env::temp_dir().join(format!("ga_max_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        for a in [vec!["init", "-q"], vec!["config", "core.autocrlf", "false"]] { finish(git_in(&d, a)).unwrap(); }
+        std::fs::write(dir.join("a.txt"), "x\n".repeat(200_000)).unwrap();
+        finish(git_in(&d, ["add", "a.txt"])).unwrap();
+        let diff = || git_in(&d, ["diff", "--cached"]);
+        let full = finish(diff()).unwrap();
+        assert_eq!(finish_max(diff(), 100_000).unwrap(), TOO_BIG); // 통로(64KB)보다 많이 남아 있어도 기다리지 않고 끝남
+        assert_eq!(finish_max(diff(), full.len() as u64 - 1).unwrap(), TOO_BIG);
+        assert_eq!(finish_max(diff(), full.len() as u64).unwrap(), full);
+        assert!(finish_max(git_in(&d, ["show", "nope"]), 100).unwrap_err().contains("nope"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1961,6 +2325,21 @@ mod tests {
             for j in jobs { j.join().unwrap().unwrap(); }
         });
         assert_eq!(finish(git_in(&d, ["diff", "--cached", "--name-only"])).unwrap().lines().filter(|l| l.starts_with('n')).count(), 12);
+        // 다른 git 이 잠깐 잡은 index.lock 은 풀리기를 기다림
+        write(".git/index.lock", "");
+        std::thread::scope(|s| {
+            s.spawn(|| { std::thread::sleep(Duration::from_millis(300)); std::fs::remove_file(dir.join(".git/index.lock")).unwrap(); });
+            run_git(&d, &["reset".into(), "-q".into()]).unwrap();
+        });
+        // autocrlf 인데 LF 로 저장한 파일: stash 한 뒤 고친 파일로 남지 않아 다시 꺼낼 수 있음
+        git(&["add", "-A"]);
+        git(&["-c", "core.safecrlf=false", "commit", "-q", "-m", "all"]);
+        git(&["config", "core.autocrlf", "true"]);
+        write("part", "4\n");
+        git(&["stash", "push", "-u", "--", "part"]);
+        assert_eq!(git(&["status", "--porcelain"]), "");
+        git(&["stash", "pop"]);
+        assert_eq!(git(&["diff", "--name-only"]), "part\n");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

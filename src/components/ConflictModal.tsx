@@ -12,6 +12,7 @@ import Overlay from '../ui/Overlay';
 type Props = {
   repo: string;
   file: string;
+  rebase: boolean; // rebase 중: HEAD 가 내 commit 이 아니라 올라탈 쪽
   onDone: () => void; // 파일을 고쳐 쓴 뒤 (stage 는 부모가)
   onError: (msg: string) => void;
   onClose: () => void;
@@ -19,7 +20,7 @@ type Props = {
 
 const KEEP = 3; // 충돌 앞뒤로 보여 줄 그대로인 줄 수 (나머지는 접음)
 
-export default function ConflictModal({ repo, file, onDone, onError, onClose }: Props) {
+export default function ConflictModal({ repo, file, rebase, onDone, onError, onClose }: Props) {
   const [text, setText] = useState<string | null | undefined>(undefined); // undefined = 불러오는 중, null = 읽기 실패
   const [picks, setPicks] = useState<(number | undefined)[]>([]);
   const [busy, setBusy] = useState(false);
@@ -90,7 +91,7 @@ export default function ConflictModal({ repo, file, onDone, onError, onClose }: 
                     <b className="flex-1 text-ink">{t('충돌 {n}', { n: n + 1 })}</b>
                     <Button size="xs" variant={cur === 2 ? 'primary' : 'secondary'} aria-pressed={cur === 2} onClick={() => pick(n, 2)}>{t('둘 다 사용')}</Button>
                   </div>
-                  {side(0, p.oursLabel, p.ours)}
+                  {side(0, p.oursLabel === 'HEAD' ? rebase ? t('HEAD (올라탈 branch)') : t('HEAD (현재 branch)') : p.oursLabel, p.ours)}
                   {side(1, p.theirsLabel, p.theirs)}
                 </div>
               );

@@ -159,8 +159,9 @@ dependencies = [
 
 [[package]]
 name = "bonsai"
-version = "0.1.54"
+version = "0.1.57"
 dependencies = [
+ "memchr",
  "notify-debouncer-mini",
  "reqwest",
  "rustls",

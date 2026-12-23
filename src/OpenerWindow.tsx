@@ -58,7 +58,7 @@ export default function OpenerWindow() {
       <StartScreen win clone={location.search.includes('clone=1')} recent={recent.filter((p) => inView(authors, view, p))} report={(msg, err) => setNote({ msg: tx(msg), err: !!err })} onOpen={onOpen} onRemoveRecent={onRemoveRecent} onHold={(v) => { hold.current = v; }} />
       {/* clone 중의 인증 질문(처음 보는 서버, passphrase): 메인 창에도 뜨지만 이 창에 가려지므로 여기에도 띄움 */}
       <AskpassDialog />
-      {note?.msg && <div role="status" className="flex-none border-t border-line px-4 py-2 text-small break-all text-gray">{note.err ? <ErrText text={note.msg} /> : note.msg}</div>}
+      {note?.msg && <div role="status" className="flex-none border-t border-line px-4 py-2 text-small break-words text-gray">{note.err ? <ErrText text={note.msg} /> : note.msg}</div>}
     </div>
   );
 }

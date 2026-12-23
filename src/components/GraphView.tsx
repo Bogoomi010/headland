@@ -2,7 +2,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Search } from '../lib/useCommitSearch';
-import { laneGap, pillMax, type Edge, type Row } from '../graph';
+import { laneGap, links, nameAt, pillMax, type Edge, type Link, type Row } from '../graph';
 import { fmtDate, laneVar, relTime } from '../lib/git';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
@@ -25,26 +25,24 @@ export type Mark = 'w' | 'u' | 'i';
 
 type Opts = { branch: string; remotes: Set<string>; colorOf: (name: string) => string; date: boolean; pills: number; tight: boolean }; // date: 시간을 '3분 전' 대신 날짜와 시각으로 (심플 화면). pills: 줄에 보일 알약 개수. tight: 글 칸이 좁아 시각 칸을 숨김
 
-const EdgeRow = memo(function EdgeRow({ row, i, lw, dim, dash }: { row: Row; i: number; lw: number; dim: string; dash: string }) {
-  const y = i * ROW_H + ROW_H / 2;
+// 선 하나의 모양: 같은 레인을 지나는 동안은 세로선 하나로, 레인을 옮기는 줄에서만 곡선
+const linkPath = ({ at, lanes }: Link, lw: number) => lanes.reduce((d, n, k) => {
+  const x1 = laneX(n, lw), y1 = (at + k) * ROW_H + ROW_H / 2;
+  if (!k) return `M${x1} ${y1}`;
+  if (n === lanes[k - 1]) return n === lanes[k + 1] ? d : `${d}V${y1}`;
+  const x0 = laneX(lanes[k - 1], lw);
+  return `${d}C${x0} ${y1 - ROW_H * 0.4} ${x1} ${y1 - ROW_H * 0.6} ${x1} ${y1}`;
+}, '');
+
+// dim: 0 그대로, 1 흐리게, 2 굵게(beam). thin: 레인이 아주 많아 간격이 좁을 때
+const LinkLine = memo(function LinkLine({ d, color, dim, dash, thin }: { d: string; color: number; dim: number; dash: boolean; thin: boolean }) {
   return (
-    <g>
-      {row.edges.map((e, k) => {
-        const x0 = laneX(e.fromLane, lw), x1 = laneX(e.toLane, lw), y1 = y + ROW_H;
-        const d = x0 === x1 ? `M${x0} ${y}V${y1}` : `M${x0} ${y}C${x0} ${y + ROW_H * 0.6} ${x1} ${y1 - ROW_H * 0.6} ${x1} ${y1}`;
-        return (
-          <path
-            key={k}
-            d={d}
-            style={{ stroke: laneVar(e.color) }}
-            strokeDasharray={dash[k] === '1' ? '4 4' : undefined}
-            className={`fill-none transition-[opacity,stroke-width] duration-300 [stroke-linecap:round] ${dim[k] === '2' ? 'stroke-4' : 'stroke-2'} ${e.name ? '[pointer-events:stroke]' : ''} ${dim[k] === '1' ? 'opacity-[0.18]' : ''}`}
-          >
-            {e.name && <title>{e.name}</title>}
-          </path>
-        );
-      })}
-    </g>
+    <path
+      d={d}
+      style={{ stroke: laneVar(color) }}
+      strokeDasharray={dash ? '4 4' : undefined}
+      className={`fill-none transition-[opacity,stroke-width] duration-300 [stroke-linecap:round] ${dim === 2 ? 'stroke-4' : thin ? 'stroke-1' : 'stroke-2'} ${dim === 1 ? 'opacity-[0.18]' : ''}`}
+    />
   );
 });
 
@@ -145,19 +143,21 @@ export default function GraphView(p: Props) {
   // 브랜치 지도에서 이동한 직후 잠깐(beam): 그 브랜치의 첫 부모 줄기만 굵게, 나머지는 흐리게 (포커스, 검색보다 우선)
   const [beam, setBeam] = useState<Beam | null>(null);
   const dimSet = beam?.chain ?? (search.active ? search.matches : focus?.set ?? null);
+  const lines = useMemo(() => links(rows), [rows]);
+  const paths = useMemo(() => lines.map((l) => linkPath(l, lw)), [lines, lw]);
   const { edgeDim, dotDim } = useMemo(() => {
     const set = dimSet;
     const loaded = new Set(rows.map((r) => r.commit.hash));
     const onEdge = (e: Edge) => !set || (set.has(e.child ?? '') && (set.has(e.hash ?? '') || !loaded.has(e.hash ?? '')));
     const onBeam = (e: Edge) => !!beam && beam.chain.has(e.child ?? '') && beam.p0.get(e.child ?? '') === e.hash;
     return {
-      edgeDim: rows.map((r) => r.edges.map((e) => (onBeam(e) ? '2' : onEdge(e) ? '0' : '1')).join('')),
+      edgeDim: lines.map(({ e }) => (onBeam(e) ? 2 : onEdge(e) ? 0 : 1)),
       dotDim: rows.map((r) => !!set && !set.has(r.commit.hash)),
     };
-  }, [rows, dimSet, beam]);
+  }, [rows, lines, dimSet, beam]);
   // 점선: 커밋 안 한 변경과 pull 안 한 커밋에서 내려가는 선
   const marks = p.marks;
-  const edgeDash = useMemo(() => rows.map((r) => r.edges.map((e) => { const m = marks?.get(e.child ?? ''); return m === 'w' || m === 'i' ? '1' : '0'; }).join('')), [rows, marks]);
+  const dashed = (e: Edge) => { const m = marks?.get(e.child ?? ''); return m === 'w' || m === 'i'; };
   // 심플 화면: 끝 가까이 내리면 더 불러옴 (불러오는 중의 거듭된 요청은 App 의 onMore 가 거름)
   const onScroll = p.bar === undefined ? undefined : () => {
     const box = scrollRef.current;
@@ -301,11 +301,19 @@ export default function GraphView(p: Props) {
     if (!el) return;
     tipTimer.current = window.setTimeout(() => {
       const subj = el.querySelector<HTMLElement>('[data-subj]'), box = scrollRef.current;
-      if (!subj || !box || subj.scrollWidth <= subj.clientWidth) return;
+      if (el.title || !subj || !box || subj.scrollWidth <= subj.clientWidth) return;
       setTip({ i, hash: rows[i]?.commit.hash ?? '', below: i * ROW_H - box.scrollTop < TIP_ROOM, left: box.scrollLeft + 10, width: Math.min(box.clientWidth - 20, 440) });
     }, 300);
   };
   useEffect(() => () => window.clearTimeout(tipTimer.current), []);
+  // 레인의 선 위에서는 그 선의 branch 이름을 툴팁으로 (선은 줄 아래에 깔려 있어 마우스를 직접 받지 못하므로 줄에서 자리로 찾음)
+  const hoverLine = (e: MouseEvent) => {
+    const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-i]') : null;
+    if (!el) return;
+    const b = el.getBoundingClientRect(), x = e.clientX - b.left, lane = Math.round((x - PAD - lw / 2) / lw);
+    const name = x < W && Math.abs(x - laneX(lane, lw)) <= 5 ? nameAt(rows, Number(el.dataset.i), e.clientY - b.top >= ROW_H / 2, lane) : '';
+    if (el.title !== name) el.title = name;
+  };
   const tipRow = tip && rows[tip.i]?.commit.hash === tip.hash ? rows[tip.i] : undefined; // 그사이 목록이 바뀌었으면(저장소 전환, 새 commit) 숨김
   const tipRefs = tipRow ? shownRefs(tipRow.commit.refs, p.remotes, tipRow.commit.refs.includes('HEAD') ? p.branch : '') : [];
   // 심플 화면의 위 띠가 좁으면(520px 아래) 검색 묶음을 아이콘 하나로 접고, 누르면 아래로 펼침. 넓을 때는 sOpen 이 켜져 있어도 그대로 한 줄
@@ -352,6 +360,7 @@ export default function GraphView(p: Props) {
             ? '@max-[520px]/sbar:absolute @max-[520px]/sbar:top-full @max-[520px]/sbar:right-0 @max-[520px]/sbar:z-20 @max-[520px]/sbar:mt-2 @max-[520px]/sbar:w-max @max-[520px]/sbar:max-w-[calc(100vw-24px)] @max-[520px]/sbar:flex-wrap @max-[520px]/sbar:justify-start @max-[520px]/sbar:rounded-card @max-[520px]/sbar:border @max-[520px]/sbar:border-line @max-[520px]/sbar:bg-surface @max-[520px]/sbar:p-2.5 @max-[520px]/sbar:shadow-subtle'
             : '@max-[520px]/sbar:hidden'}` : 'flex-1 @max-[480px]/top:basis-full'}`}
         >
+          {search.busy && search.q.trim() && <span className="flex-none text-small whitespace-nowrap text-gray [animation:fade_150ms_ease_300ms_backwards]">{t('찾는 중…')}</span>}
           {search.active && !search.busy && (
             // 심플 화면의 위 띠는 한 줄이라 "(불러온 n개 중)"은 툴팁으로만. 좁으면 그 글만 말줄임
             <span className={`flex gap-1 overflow-hidden text-small whitespace-nowrap ${!simple && p.hasMore ? 'min-w-0' : 'flex-none'}`} title={simple && p.hasMore ? t('(불러온 {n}개 중)', { n: p.count }) : undefined}>
@@ -406,7 +415,7 @@ export default function GraphView(p: Props) {
         {!rows.length && <div className="px-4 py-10 text-center text-caption text-gray [animation:fade_150ms_ease_300ms_backwards]">{p.loading ? t('불러오는 중…') : t('아직 commit이 없습니다. 변경에서 파일을 stage하고 첫 commit을 만드세요.')}</div>}
         <div className="relative">
           <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width={W} height={rows.length * ROW_H + ROW_H / 2}>
-            <g>{rows.map((r, i) => <EdgeRow key={r.commit.hash} row={r} i={i} lw={lw} dim={edgeDim[i]} dash={edgeDash[i]} />)}</g>
+            <g>{lines.map(({ e }, i) => <LinkLine key={`${e.child} ${e.hash}`} d={paths[i]} color={e.color} dim={edgeDim[i]} dash={dashed(e)} thin={lw < 4} />)}</g>
             <g>{rows.map((r, i) => <DotRow key={r.commit.hash} row={r} i={i} lw={lw} head={r.commit.hash === headHash} dim={dotDim[i]} mark={marks?.get(r.commit.hash)} />)}</g>
           </svg>
           <div
@@ -415,6 +424,7 @@ export default function GraphView(p: Props) {
             onClick={(ev) => { const h = hashAt(ev.target); if (h) onSelect(h); }}
             onContextMenu={(ev) => { const h = hashAt(ev.target); if (h && p.onMenu) { ev.preventDefault(); p.onMenu(ev, h); } }}
             onMouseOver={(ev) => { onHover(hashAt(ev.target)); hoverTip(ev.target); }}
+            onMouseMove={hoverLine}
             onMouseLeave={() => { onHover(null); hoverTip(null); }}
           >
             {rows.map((r, i) => (

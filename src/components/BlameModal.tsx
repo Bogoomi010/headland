@@ -8,8 +8,9 @@ import Button from '../ui/Button';
 import ContextMenu from '../ui/ContextMenu';
 import PathLabel from '../ui/PathLabel';
 import { fmtDate, type Git } from '../lib/git';
-import { parseBlame, type BlameRow } from '../lib/changes';
+import { parseBlame, TOO_BIG, type BlameRow } from '../lib/changes';
 import { t } from '../i18n';
+import LongList from '../ui/LongList';
 import Overlay from '../ui/Overlay';
 
 type Props = {
@@ -39,11 +40,12 @@ export default function BlameModal({ git, file: firstFile, rev: first, loaded, o
   const rows = useMemo(() => (raw ? parseBlame(raw) : []), [raw]);
   // 묶음 번호의 홀짝으로 바탕을 번갈아 칠함
   const band = useMemo(() => { let k = 0; return rows.map((r) => (r.first ? ++k : k) % 2 === 0); }, [rows]);
+  const numW = `calc(${String(rows.length).length}ch + 1rem)`; // 줄 번호 칸: 만 줄이 넘어도 번호가 꺾이지 않게
   return (
     <Overlay onClose={onClose}>
-      <section role="dialog" aria-modal="true" aria-label="blame" className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface">
+      <section role="dialog" aria-modal="true" aria-label={t('blame')} className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface">
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-2.5">
-          <b className="flex-none text-caption">blame</b>
+          <b className="flex-none text-caption">{t('blame')}</b>
           <PathLabel path={file} />
           {revs.length > 1 && <Button size="xs" className="flex-none" title={t('이전에 보던 판으로: {rev}', { rev: revLabel(revs[revs.length - 2].rev) })} onClick={() => setRevs(revs.slice(0, -1))}>{t('← 뒤로')}</Button>}
           <Badge variant="neutral">{revLabel(rev)}</Badge>
@@ -53,9 +55,10 @@ export default function BlameModal({ git, file: firstFile, rev: first, loaded, o
           {raw === undefined && <div className="px-4 py-3 font-sans text-gray">{t('불러오는 중…')}</div>}
           {raw === null && <div className="px-4 py-3 font-sans text-gray">{t('이 파일은 blame 을 볼 수 없습니다. 새 파일이거나, 그 commit 에 없는 파일이거나, 바이너리입니다.')}</div>}
           {raw === '' && <div className="px-4 py-3 font-sans text-gray">{t('빈 파일입니다.')}</div>}
-          {/* ponytail: 줄을 모두 그림 (화면 밖 줄은 content-visibility 로 건너뜀). 수만 줄 파일에서 느리면 보이는 줄만 그리게 바꿀 것 */}
+          {raw === TOO_BIG && <div className="px-4 py-3 font-sans text-gray">{t('내용이 너무 커서 표시하지 않습니다 (20MB 넘음).')}</div>}
+          {/* 5000줄씩 이어 그림 (그중 화면 밖 줄은 content-visibility 로 건너뜀) */}
           <div className="w-max min-w-full">
-            {rows.map((r, i) => {
+            <LongList key={`${rev} ${file}`} items={rows} step={5000} row={(r, i) => {
               const none = NONE.test(r.hash);
               const can = !none && loaded(r.hash);
               return (
@@ -81,11 +84,11 @@ export default function BlameModal({ git, file: firstFile, rev: first, loaded, o
                       </>
                     )}
                   </button>
-                  <span className="w-12 flex-none px-2 text-right text-silver select-none">{r.n}</span>
+                  <span style={{ width: numW }} className="min-w-12 flex-none px-2 text-right text-silver select-none">{r.n}</span>
                   <span className="pr-4 whitespace-pre text-ink">{r.text}</span>
                 </div>
               );
-            })}
+            }} />
           </div>
         </div>
       </section>

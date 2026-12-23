@@ -9,6 +9,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import type { Exec, Done } from './BranchDialog';
 import { extName, ignoreEsc } from '../lib/changes';
 import { askOk, lines, tryGit } from '../lib/git';
+import { useSlow } from '../ui/useSlow';
 import Dialog, { fieldCls } from '../ui/Dialog';
 import Button from '../ui/Button';
 import Segmented from '../ui/Segmented';
@@ -149,12 +150,12 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
     } catch (e) { setErr(errText(e)); }
   };
 
+  const [slow, watch] = useSlow();
   const untrack = async (fs: string[]) => {
     const list = fs.slice(0, 12).join('\n') + (fs.length > 12 ? '\n' + t('… 외 {n}개', { n: fs.length - 12 }) : '');
     if (!(await askOk(t('파일 {n}개의 추적을 중지할까요?\n파일은 그대로 남고 저장소에서만 빠집니다. commit하면 다른 사람에게는 삭제로 보입니다.\n\n{list}', { n: fs.length, list })))) return;
-    // 한 번에 200개씩: 경로가 많으면 명령줄 길이를 넘음
-    for (let i = 0; i < fs.length; i += 200) if (!(await exec(['rm', '--cached', '--', ...fs.slice(i, i + 200)], t('{n}개 추적 중지', { n: Math.min(200, fs.length - i) })))) break;
-    await loadReport();
+    // 경로가 많으면 Rust 가 표준 입력으로 한 번에 넘김. 그래도 수만 개면 10초쯤 걸려 단추에 실행 중이라고 보임
+    await watch((async () => { await exec(['rm', '--cached', '--', ...fs], t('{n}개 추적 중지', { n: fs.length })); await loadReport(); })());
   };
 
   // 경로 시험: 저장된 내용 기준으로 git 에게 물음 (입력이 멈춘 뒤 0.3초)
@@ -222,7 +223,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
                     {tr.length > 0 && (
                       <>
                         <span title={tr.slice(0, 15).join('\n')} className="flex-none rounded-chip bg-warn-subtle px-1.5 text-small text-warn">{t('추적 중 {n}개', { n: tr.length })}</span>
-                        <Button size="xs" onClick={() => untrack(tr)}>{t('추적 중지')}</Button>
+                        <Button size="xs" disabled={slow} onClick={() => untrack(tr)}>{slow ? t('실행 중…') : t('추적 중지')}</Button>
                       </>
                     )}
                     {!l.startsWith('!') && <span title={paths.slice(0, 15).join('\n')} className={`flex-none text-small ${paths.length ? 'text-gray' : 'text-silver'}`}>{fresh ? t('저장 뒤 계산') : t('{n}개', { n: paths.length })}</span>}

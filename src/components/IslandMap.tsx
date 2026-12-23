@@ -16,6 +16,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal, flushSync } from 'react-dom';
 import { fmtDate, laneVar, lines, lsGet, lsSet, type Git } from '../lib/git';
 import PathLabel from '../ui/PathLabel';
+import LongList from '../ui/LongList';
 import DiffPanel, { diffData, type DiffData } from './DiffPanel';
 import Switch from '../ui/Switch';
 import { useDragWidth } from '../ui/useDragWidth';
@@ -195,7 +196,7 @@ const short = (s: string) => (s.length > 24 ? s.slice(0, 23) + '…' : s);
 const widths = new Map<string, number>();
 let pen: CanvasRenderingContext2D | null | undefined;
 const textWidth = (s: string, size = LABEL, weight = 600) => {
-  const k = `${weight} ${size} ${s}`;
+  const k = `${document.documentElement.lang} ${weight} ${size} ${s}`; // 언어마다 글꼴이 다름
   let w = widths.get(k);
   if (w === undefined) {
     pen ??= document.createElement('canvas').getContext('2d');
@@ -745,7 +746,7 @@ function Files({ git, hash, onMenu }: { git: Git; hash: string; onMenu: (e: Mous
   return (
     <div ref={root} className="px-2 py-2.5">
       <div className="px-1.5 pb-1 text-small font-semibold text-gray">{t('변경 파일 {n}개', { n: files.length })}</div>
-      {files.map((f) => {
+      <LongList items={files} row={(f) => {
         const add = Number(f.a) || 0, del = Number(f.d) || 0;
         return (
           <button key={f.file} type="button" onClick={() => open(f.file)} onContextMenu={(e) => { e.preventDefault(); onMenu(e, f.file); }} className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur === f.file ? 'bg-fill' : ''}`}>
@@ -753,7 +754,7 @@ function Files({ git, hash, onMenu }: { git: Git; hash: string; onMenu: (e: Mous
             <span className="flex-none font-mono text-micro text-gray">{f.a === '-' ? 'bin' : `+${add} −${del}`}</span>
           </button>
         );
-      })}
+      }} />
       {cur && box && (
         // data-diff-side: 떠 있는 동안 지도의 화살표 이동을 멈춤. 패널 밖의 지도 자리를 누르면 닫힘
         <div data-diff-side style={box} className="fixed z-20 flex justify-end" onClick={(e) => { if (e.target === e.currentTarget) setCur(null); }}>
@@ -1289,7 +1290,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       // 다시 읽다가 git 이 실패하면(빈 저장소는 빈 글자) 지난번 지도를 그대로: 모든 섬이 가라앉았다 다시 솟거나 섬 자리 기억이 지워지지 않게
       if (off || ((refs === null || log === null) && last.current)) return;
       raw.current = { key, v: [refs, log, tagRaw], gap: look.gap };
-      const list = parseRefs(refs ?? ''), commits = parseCommits(log ?? ''), read = commits.size;
+      const list = parseRefs(refs ?? ''), commits = parseCommits(log ?? '', t('(메시지 없음)')), read = commits.size;
       // 지난번 목록의 끝이 잘려 있었으면(읽는 범위가 참) 이번 끝을 지난번 끝(그중 아직 남은 마지막 commit)에 묶음: branch 를 지워 commit 이 빠져도(squash merge 뒤 지우기,
       // fetch --prune) 더 오래된 commit 이 끝으로 들어와 본섬 뿌리가 자라고 이웃 섬들이 자리를 옮기지 않게. 새 commit 이 쌓이면 끝이 다시 밀려남. 앱을 다시 켜면 풀림
       if (last.current?.limited) stickEnd(commits, last.current.commits);
@@ -1829,8 +1830,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
             </>
           ) : <Badge variant="brand" className="flex-none">{curName}</Badge> /* HEAD 분리: "detached HEAD" 가 곧 표시 (현재 배지 없음) */}
         </button>
-        <span>branch <b className="font-semibold text-ink">{num(islands.length + flags.length)}</b></span>
-        <span>commit <b className="font-semibold text-ink">{num(commits.size)}</b></span>
+        <span>{t('branch')} <b className="font-semibold text-ink">{num(islands.length + flags.length)}</b></span>
+        <span>{t('commit')} <b className="font-semibold text-ink">{num(commits.size)}</b></span>
         {data.limited && <span className="text-silver">{t('최근 commit {n}개 기준', { n: MAX })}</span>}
       </>)}
 
@@ -1838,10 +1839,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         <Drawer open={!!island && !solo} side="left" max={drawerMax}>
           {island && (
             <>
-              <Head kind="branch" title={island.name} onClose={() => setSel(null)} />
+              <Head kind={t('branch')} title={island.name} onClose={() => setSel(null)} />
               {/* 갈라진 곳, 마지막 commit 을 누르면 그 칸으로 (갈라진 섬의 그 칸, 이 섬의 바닷가 칸) */}
               <Stats items={[
-                ['commit', num(island.commits.length)],
+                [t('commit'), num(island.commits.length)],
                 [t('갈라진 곳'), islands[island.parent] ? go(islands[island.parent].name, () => jump(islands[island.parent].commits[Math.min(island.fork, islands[island.parent].commits.length - 1)])) : '-'],
                 [t('마지막 commit'), go(fmtDate(commits.get(island.commits[newest(selI)])!.at), () => jump(island.commits[newest(selI)]))],
               ]} />
@@ -2024,13 +2025,13 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         <Drawer open={!!picked} side="right" max={drawerMax}>
           {picked && spot && (
             <>
-              <Head kind="commit" title={picked.hash.slice(0, 8)} mono onClose={() => setPick(null)} />
+              <Head kind={t('commit')} title={picked.hash.slice(0, 8)} mono onClose={() => setPick(null)} />
               <Message key={picked.hash} git={git} hash={picked.hash} subject={picked.subject} />
               <Stats items={[
                 [t('작성자'), picked.author],
                 [t('날짜'), fmtDate(picked.at)],
-                ['branch', nameAt(spot[0], spot[1]).name],
-                ...(data.out ? [['push', !data.near.has(picked.hash) ? t('원격에만 있음') : data.out.has(picked.hash) ? t('됨') : t('안 됨')] as [string, ReactNode]] : []),
+                [t('branch'), nameAt(spot[0], spot[1]).name],
+                ...(data.out ? [[t('push'), !data.near.has(picked.hash) ? t('원격에만 있음') : data.out.has(picked.hash) ? t('됨') : t('안 됨')] as [string, ReactNode]] : []),
               ]} />
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <Files key={picked.hash} git={git} hash={picked.hash} onMenu={onFileMenu(picked.hash)} />

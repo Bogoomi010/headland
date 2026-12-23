@@ -7,6 +7,7 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { app as conf } from '../src-tauri/tauri.conf.json';
 import { parseLog, layout, reachable, descendants, type Commit } from './graph';
 import { runGit, tryGit, lines, laneVar, lsGet, lsSet, askOk, asking, type Git } from './lib/git';
+import { makeTurns } from './lib/turns';
 import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, type RepoTab } from './lib/repos';
 import { parseStatus, parseNumstat, parseWorktrees, ignoreEsc, extName, goneOnDiscard, unstageArgs, withFrom, type Changes, type Entry } from './lib/changes';
 import { parseStashList, type Stash } from './lib/stash';
@@ -41,12 +42,13 @@ import StartScreen from './components/StartScreen';
 import BlameModal from './components/BlameModal';
 import CompareModal from './components/CompareModal';
 import ConflictModal from './components/ConflictModal';
+import { sideNames } from './components/DiffPanel';
 import PushDialog from './components/PushDialog';
 import ReflogDialog from './components/ReflogDialog';
 import AskpassDialog from './components/AskpassDialog';
 import SshKeyDialog from './components/SshKeyDialog';
 import { parseTrack } from './track';
-import { branchNameError, pushArgs, splitRemote } from './push';
+import { branchNameError, fitCase, pushArgs, splitRemote } from './push';
 import { t, tx } from './i18n';
 
 type Pt = { clientX: number; clientY: number }; // 우클릭 메뉴를 띄울 자리
@@ -64,7 +66,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [repo, setRepo] = useState(''); // '' = 시작 화면
   const [tabs, setTabsState] = useState<RepoTab[]>(loadTabs);
   const [recent, setRecentState] = useState<string[]>(loadRecent);
-  const [branch, setBranch] = useState('');
+  const [headName, setBranch] = useState(''); // HEAD 에 적힌 이름. 화면은 아래의 branch 를 씀
   // 브랜치 전환 연출: tick = 알약 애니메이션, settle = 데이터 갱신 완료 후 그래프/사이드바 연출, from = 이전 이름
   const [bfx, setBfx] = useState({ tick: 0, settle: 0, from: '' });
   const [commitFx, setCommitFx] = useState(0); // commit 직후 그래프의 새 HEAD 행 강조
@@ -103,6 +105,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [limit, setLimit] = useState(PAGE);
   const [scrollReq, setScrollReq] = useState<ScrollReq | null>(null);
   const [head, setHead] = useState<string | null>(null); // HEAD 의 commit (없으면 null: 갓 만든 저장소)
+  // 다른 프로그램이 feature/ 옆에 Feature/x 를 만들어 HEAD 와 목록의 대소문자가 어긋나 있으면 목록의 이름으로 (push.ts fitCase 의 설명). commit 이 없는 HEAD 는 그대로 둠: 목록의 그 branch 로 전환해 돌아올 수 있게
+  const branch = useMemo(() => {
+    if (!head || !headName || rail.local.some((l) => l.name === headName)) return headName;
+    const low = headName.toLowerCase();
+    return rail.local.find((l) => l.name.toLowerCase() === low)?.name ?? headName;
+  }, [head, headName, rail.local]);
   const [sheet, setSheet] = useState<'changes' | 'stash' | null>(null);
   const centerSet = useSyncExternalStore(subscribeUi, centerView); // 설정 "섬 지도": 히스토리 대신 섬 지도
   const [fileLog, setFileLog] = useState(false); // 섬 지도를 보던 중에 연 파일 기록: 검색어를 지울 때까지 히스토리를 보임 (지도에는 검색이 없음)
@@ -137,9 +145,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const git = useCallback<Git>((args, quiet = false) => runGit(live.current.repo, args, setStatus, quiet), [setStatus]);
 
   // ---------- 불러오기 ----------
+  const [turn] = useState(makeTurns); // 겹친 조회 가운데 먼저 시작한 쪽의 결과가 새 결과를 덮지 않게 함
   // 불러오는 동안 다른 저장소로 넘어갔으면(탭 전환) 늦게 도착한 결과를 버림: 안 그러면 새 저장소 화면에 이전 저장소의 파일, branch 가 덮어씌워짐
   const loadChangesN = useCallback(async () => {
     const r = live.current.repo;
+    const newest = turn('changes');
     const [raw, numU, numS] = await Promise.all([
       git(['status', '--porcelain=v1', '-z', '-uall']),
       git(['diff', '--numstat', '-z'], true),
@@ -157,15 +167,16 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       } catch { /* 줄 수 없이 표시 */ }
     }
     if (live.current.repo !== r) return 0;
-    setChanges({ staged, unstaged, statS, statU, conflicts });
+    if (newest()) setChanges({ staged, unstaged, statS, statU, conflicts });
     return staged.length; // stage 된 파일 수
   }, [git]);
   const loadChanges = useCallback(async () => { await loadChangesN(); }, [loadChangesN]);
 
   const loadStashes = useCallback(async () => {
     const r = live.current.repo;
+    const newest = turn('stash');
     const raw = await git(['stash', 'list', '--format=%gd%x1f%H%x1f%gs%x1f%at'], true);
-    if (raw !== null && live.current.repo === r) setStashes(parseStashList(raw));
+    if (raw !== null && live.current.repo === r && newest()) setStashes(parseStashList(raw));
   }, [git]);
   const reloadWork = useCallback(async () => { await Promise.all([loadChanges(), loadStashes()]); }, [loadChanges, loadStashes]);
 
@@ -173,23 +184,23 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // 이름은 refs/heads/ 뒤 그대로 (refname:short 는 같은 이름의 tag 가 있으면 heads/v1 로 바뀌어 branch --show-current 와 어긋남)
     // upstream 은 원격 branch 일 때만 (로컬 branch 를 추적하는 설정은 pull, push 대상이 아님)
     const here = live.current.repo;
+    const newest = turn('rail');
     const raw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(upstream)%09%(upstream:track,nobracket)%09%(worktreepath)%09%(objectname)', 'refs/heads']);
     const local = lines(raw).map((l) => {
       const [name, up = '', track = '', worktree = ''] = l.split('\t');
       const upstream = up.startsWith('refs/remotes/') ? up.slice('refs/remotes/'.length) : '';
-      return { name, upstream, track: parseTrack(upstream ? track : ''), worktree };
+      return { name, upstream, track: parseTrack(upstream ? track : ''), worktree: worktree.replace(/\//g, '\\') };
     });
     const rraw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(objectname)', 'refs/remotes']);
     const remote = lines(rraw).map((l) => l.split('\t')[0]).filter((x) => !x.endsWith('/HEAD'));
-    if (live.current.repo !== here) return;
-    setRemotes(new Set(remote));
-    setRefStamp(`${raw}\n${rraw}`);
     // worktree 목록. 실패(오래된 git 등)는 조용히 빈 목록
     const wt = await tryGit(here, ['worktree', 'list', '--porcelain']);
     const worktrees = (wt.ok ? parseWorktrees(wt.out) : []).map((w) => ({ ...w, cur: samePath(w.path, here) }));
     // git remote 는 이름순: 고르지 않았을 때 쓰는 원격이 origin 이 되게 맨 앞에 놓음
     const names = lines(await git(['remote'], true)).sort((a, b) => Number(b === 'origin') - Number(a === 'origin'));
-    if (live.current.repo !== here) return;
+    if (live.current.repo !== here || !newest()) return;
+    setRemotes(new Set(remote));
+    setRefStamp(`${raw}\n${rraw}`);
     setRail({ local, remote, worktrees, names });
   }, [git]);
 
@@ -198,10 +209,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const args = ['log', ...(all ? ['--exclude=refs/stash', '--all'] : []), '--topo-order', '-n', String(n), LOG_FMT, ...(all ? [] : ['HEAD'])];
     // 갓 만든 저장소(commit 이 아직 없음)는 git log 가 실패함: 오류 창 없이 빈 히스토리로 둠
     const from = live.current.repo;
+    const newest = turn('log');
     const r = await tryGit(from, args);
-    if (live.current.repo !== from) return;
+    if (live.current.repo !== from || !newest()) return;
     if (!r.ok && !/does not have any commits yet|bad default revision|unknown revision/.test(r.err)) { setStatus(t('git {cmd} 실패', { cmd: 'log' }) + ': ' + r.err, true); return; }
-    const cs = parseLog(r.ok ? r.out : '');
+    const cs = parseLog(r.ok ? r.out : '', t('(메시지 없음)'));
     setCommits(cs);
     setSelectedHash((h) => (h && !cs.some((c) => c.hash === h) ? null : h));
   }, [setStatus]);
@@ -211,6 +223,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const { repo: r } = live.current;
     if (!r) return;
     const auto = opts?.auto === true;
+    const newest = turn('refresh');
     if (!auto) setStatus('');
     // 자동 새로고침(파일 감시, 실패한 작업 뒤)은 조용히: 바깥에서 저장소를 지우고 다시 만드는 중처럼 잠깐 실패하는 때에 오류 창을 띄우지 않고, 다음 감시 이벤트에서 다시 함
     const br = await git(['branch', '--show-current'], auto);
@@ -228,7 +241,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setTags(tagNames);
     await loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요
     const [nStaged, hd] = await Promise.all([loadChangesN(), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog()]);
-    if (live.current.repo === r) setHead(hd?.trim() || null);
+    if (live.current.repo === r && newest()) setHead(hd?.trim() || null);
     // merge --squash 뒤: git 이 준비해 둔 메시지(가져온 commit 들의 목록)를 빈 commit 메시지 칸에 한 번만 채움.
     // stage 된 변경이 있을 때만: squash 를 폐기해도 git 은 .git/SQUASH_MSG 를 남겨 두므로, 그 뒤의 상관없는 commit 에 채워지지 않게
     if (live.current.repo !== r) return;
@@ -670,6 +683,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setStatus(t('{cmd} 중...', { cmd: args[0] }));
     const out = await work(gitHere(args)).finally(() => running.current.delete(id));
     if (out === null) { await refresh({ auto: true }); return false; }
+    if (args[0] === 'stash' && /No local changes to save/i.test(out)) { await refresh(); setStatus(t('stash할 변경이 없습니다. submodule 의 변경은 stash에 담기지 않습니다.')); return false; } // git 은 성공으로 끝냄
     // 새로고침이 상태줄을 비우므로 결과 글은 새로고침 뒤에 띄움 (먼저 띄우면 같은 순간에 지워져 보이지 않음)
     await refresh();
     setStatus(ok);
@@ -759,7 +773,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const byFile = (es: Entry[]) => { const seen = new Set<string>(); return es.filter((x) => !seen.has(x.file) && seen.add(x.file)); };
   // 폐기 실행 (묻는 것은 부른 쪽이): 추적 파일은 마지막 commit 상태로(stage 포함), 새 파일은 디스크에서 삭제 (폐기 창, 여러 파일 메뉴, 심플 변경 창 공통)
   const discardRun = async (es: Entry[]) => {
-    const untracked = es.filter((x) => x.untracked).map((x) => x.file);
+    // 안에 다른 git 저장소가 있는 새 폴더('이름/' 으로 나옴)는 git clean 이 지우지 않고도 성공으로 끝냄: 빼고 따로 알림
+    const nested = es.filter((x) => x.untracked && x.file.endsWith('/')).map((x) => x.file);
+    const untracked = es.filter((x) => x.untracked && !x.file.endsWith('/')).map((x) => x.file);
     // 마지막 commit 에 없는 파일의 충돌(DU, UA, DD)은 git restore 가 거부하고 다른 파일까지 되돌리지 않음: 빼고 따로 알림
     const stuck = es.filter((x) => ['DU', 'UA', 'DD'].includes(x.xy ?? '')).map((x) => x.file);
     const tracked = es.filter((x) => !x.untracked && !stuck.includes(x.file)).map((x) => x.file);
@@ -778,7 +794,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (untracked.length && (await gitHere(['clean', '-f', '--', ...untracked])) === null) { await refresh({ auto: true }); return false; }
     // 폐기해도 남는 것: 안쪽이 바뀐 submodule (git restore 는 submodule 안의 파일을 건드리지 않음)
     const inner = tracked.length ? ((await gitHere(['diff', '--name-only', '-z', 'HEAD', '--', ...tracked], true)) ?? '').split('\0').filter(Boolean) : [];
-    await done(t('변경 {n}개 폐기', { n: es.length - stuck.length - inner.length }));
+    await done(t('변경 {n}개 폐기', { n: es.length - stuck.length - inner.length - nested.length }));
+    if (nested.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git clean', err: `${t('안에 다른 git 저장소가 있는 폴더는 폐기하지 않았습니다. 필요 없으면 탐색기에서 지우세요.')}\n\n${list(nested)}` }), true);
     if (inner.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('submodule 안의 변경은 여기서 폐기할 수 없습니다. 그 폴더를 저장소로 열어 폐기하세요.')}\n\n${list(inner)}` }), true);
     if (stuck.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.', { n: stuck.length })}\n\n${list(stuck)}` }), true);
     return true;
@@ -809,7 +826,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 이름을 바꿔 stage 한 파일은 옛 경로도 함께 넘김 (안 그러면 옛 이름의 삭제가 stage 된 채 남음)
   const stashFiles = (es: Entry[]) => {
     if (opBlocks()) return;
-    return exec(['stash', 'push', '-u', '--', ...withFrom(byFile(es).map((x) => x.file), changes?.staged ?? [])], t('stash 저장'));
+    const files = byFile(es).map((x) => x.file), all = byFile([...(changes?.staged ?? []), ...(changes?.unstaged ?? [])]).length;
+    return exec(['stash', 'push', '-u', ...(files.length === all ? [] : ['--', ...withFrom(files, changes?.staged ?? [])])], t('stash 저장')); // 모두 골랐으면 경로 없이 (파일이 많아도 됨)
   };
   // 여러 파일 선택 메뉴: 선택 전체에 할 수 있는 것만 (열기, 탐색기, 충돌 해결, 기록은 한 파일 전용)
   const onFilesMenu = (ev: Pt, es: Entry[], staged: boolean) => {
@@ -840,7 +858,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setMenu({ x: ev.clientX, y: ev.clientY, items });
   };
   // 충돌 파일을 한쪽 내용으로 정하고 stage (두 화면의 파일 메뉴 공통). 충돌 파일이 아니면 빈 목록
-  // rebase 중에는 git 의 ours, theirs 가 뒤바뀜: ours = 올라탈 쪽, theirs = 옮기고 있는 내 commit. 그래서 라벨을 따로 둠
   const resolveMenu = (f: string): MenuItem[] => {
     const xy = changes?.unstaged.find((e) => e.file === f)?.xy;
     if (!xy) return [];
@@ -858,13 +875,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     } });
     // 충돌 표시가 파일 안에 있는 것은 양쪽에 내용이 있을 때뿐
     const each: MenuItem = { label: t('구간별로 고르기…'), disabled: !(has.ours && has.theirs), onClick: () => setConflictFile(f) };
-    return [{ label: t('충돌 해결'), sub: op === 'rebase'
-      ? [each, pick('theirs', t('내 commit 쪽 사용 (옮기는 commit)')), pick('ours', t('기준 쪽 사용 (올라탈 branch)'))]
-      : [each, pick('ours', t('내 것 사용 (현재 branch)')), pick('theirs', t('상대 것 사용 (가져온 branch)'))] }];
+    const { ours, theirs } = sideNames(op === 'rebase'), a = pick('ours', ours), b = pick('theirs', theirs);
+    return [{ label: t('충돌 해결'), sub: [each, ...(op === 'rebase' ? [b, a] : [a, b])] }]; // 내 것이 먼저
   };
   // commit 상세의 파일 우클릭 메뉴 (히스토리의 상세 패널과 섬 지도의 commit 패널이 함께 씀)
   const commitFileMenu = (hash: string) => (ev: Pt, file: string) => setMenu({ x: ev.clientX, y: ev.clientY, items: [
-    { label: 'blame', onClick: () => setBlame({ file, rev: hash }) },
+    { label: t('blame'), onClick: () => setBlame({ file, rev: hash }) },
     { label: t('이 파일 기록 보기'), onClick: () => showFileLog(file) },
     { label: t('이 commit의 내용으로 파일 되돌리기…'), onClick: async () => {
       const h = hash.slice(0, 10);
@@ -913,7 +929,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ...resolveMenu(f),
       { sep: true },
       { label: t('이 파일 기록 보기'), onClick: () => { setSheet(null); showFileLog(f); } },
-      { label: 'blame', disabled: e.untracked || e.code === 'A' || e.code === 'D', onClick: () => setBlame({ file: f, rev: '' }) },
+      { label: t('blame'), disabled: e.untracked || e.code === 'A' || e.code === 'D', onClick: () => setBlame({ file: f, rev: '' }) },
     ];
     setMenu({ x: ev.clientX, y: ev.clientY, items });
   };
@@ -926,8 +942,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const lost = (await gitHere(['log', '-1', '--format=%h', 'HEAD', '--not', '--branches', '--tags', '--remotes', ...(to ? [to] : [])], true))?.trim();
     return !lost || await askOk(t('지금 HEAD 는 어느 branch 에도 속하지 않은 commit({hash})에 있습니다. 다른 곳으로 전환하면 이 commit은 reflog 에서만 찾을 수 있습니다.\n남기려면 취소한 뒤 branch 창에서 이 자리에 새 branch를 만드세요.\n\n그래도 전환할까요?', { hash: lost }));
   };
-  // 원격 branch 에 맞는 로컬 branch: 그것을 추적하는 것, 없으면 이름이 같은 것 (git 은 같은 이름의 로컬 branch 를 또 만들지 못함)
-  const localOf = (r: string) => rail.local.find((l) => l.upstream === r) ?? rail.local.find((l) => l.name === splitRemote(r).branch);
+  // 원격 branch 에 맞는 로컬 branch: 이름이 같은 것(다른 원격 branch 를 추적하면 빼고), 없으면 그것을 추적하는 것, 그것도 없으면 이름만 같은 것 (git 은 같은 이름의 로컬 branch 를 또 만들지 못함)
+  // 추적하는 것부터 보면 origin/main 에서 갈라 만든 작업 branch 도 origin/main 을 추적해, main 이 아니라 그 branch 로 감
+  const localOf = (r: string) => {
+    const same = rail.local.find((l) => l.name === splitRemote(r).branch);
+    return same && (!same.upstream || same.upstream === r) ? same : rail.local.find((l) => l.upstream === r) ?? same;
+  };
   // lead: 메뉴 맨 위에 덧붙일 항목 (지도 우클릭의 cherry-pick, branch 전환 목록)
   const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string, lead: MenuItem[] = []) => {
     const fetchItem = (remote: string): MenuItem => ({ label: `Fetch ${remote}`, onClick: () => netExec('fetch', ['fetch', remote, '--prune'], t('{remote} 에서 fetch 중…', { remote }), t('{remote} fetch 완료', { remote })) });
@@ -999,7 +1019,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       // 원격 이름: 등록된 원격들 (하나도 없으면 origin 으로 봄)
       const rs = rail.names.length ? rail.names : ['origin'];
       const pushTag = async (remote: string) => { if (await askOk(`${t('tag {name} 을(를) {remote} 에 push할까요?', { name, remote })}\n\ngit push ${remote} ${ref}`)) netExec('push', ['push', remote, ref], t('{target}(으)로 push 중…', { target: `${remote}/${name}` }), t('push 완료')); };
-      const dropTag = async (remote: string) => { if (await askOk(`${t("원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.", { name, remote })}\n\ngit push ${remote} --delete ${ref}`)) netExec('push', ['push', remote, '--delete', ref], t('{target}(으)로 push 중…', { target: `${remote}/${name}` }), t('{name} 삭제', { name })); };
+      const dropTag = async (remote: string) => { if (await askOk(`${t("원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.", { name, remote })}\n\ngit push ${remote} --delete ${ref}`)) netExec('push', ['push', remote, '--delete', ref], t('{target}(으)로 push 중…', { target: `${remote}/${name}` }), t('원격 서버에서 {name} 삭제함', { name: `tag ${name}` })); };
       items = [
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
         { label: t('{name} checkout (HEAD 분리)', { name }), onClick: async () => { if (!opBlocks() && await askOk(`${t('branch 가 아니라 tag {name} 을(를) checkout할까요? HEAD 가 분리됩니다.', { name })}\n\ngit switch --detach ${ref}`) && await orphanOk() && await switchTo(name, ['--detach', ref])) jumpTo('tag: ' + name); } },
@@ -1013,9 +1033,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ];
     } else {
       const { remote: rn, branch: rb } = splitRemote(name);
-      const mine = localOf(name);
+      const mine = localOf(name), as = fitCase(rb, rail.local.map((l) => l.name));
       items = [
-        mine ? { label: t('checkout {name}', { name: mine.name }), disabled: mine.name === branch || !!mine.worktree, onClick: () => doSwitch(mine.name) } : { label: t('{name} checkout (로컬 branch 만들기)', { name }), onClick: async () => { if (!opBlocks() && await askOk(t("'{name}' 을(를) 추적하는 로컬 branch '{local}' 를 만들고 전환할까요?\n\ngit switch --track {name}", { name, local: rb })) && await orphanOk()) switchTo(name, ['--track', name]); } },
+        mine ? { label: t('checkout {name}', { name: mine.name }), disabled: mine.name === branch || !!mine.worktree, onClick: () => doSwitch(mine.name) } : { label: t('{name} checkout (로컬 branch 만들기)', { name }), onClick: async () => { if (!opBlocks() && await askOk(t("'{name}' 을(를) 추적하는 로컬 branch '{local}' 를 만들고 전환할까요?\n\ngit switch --track {name}", { name, local: as })) && await orphanOk()) switchTo(name, as === rb ? ['--track', name] : ['--create', as, '--track', name]); } },
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: name }); } },
         { label: t('현재 branch를 {name} 위로 rebase…', { name }), disabled: !branch, onClick: () => doRebase(name) },
@@ -1023,7 +1043,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { sep: true },
         fetchItem(rn),
         { sep: true },
-        { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, onClick: async () => { if (await askOk(t("원격 서버에서 '{name}' branch를 삭제할까요?\n다른 사람에게도 바로 반영되며 되돌리기 어렵습니다.\n\ngit push {remote} --delete {branch}", { name, remote: rn, branch: `refs/heads/${rb}` }))) exec(['push', rn, '--delete', `refs/heads/${rb}`], t('{name} 삭제', { name })); } },
+        { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, onClick: async () => { if (await askOk(t("원격 서버에서 '{name}' branch를 삭제할까요?\n다른 사람에게도 바로 반영되며 되돌리기 어렵습니다.\n\ngit push {remote} --delete {branch}", { name, remote: rn, branch: `refs/heads/${rb}` }))) exec(['push', rn, '--delete', `refs/heads/${rb}`], t('원격 서버에서 {name} 삭제함', { name })); } },
       ];
     }
     setMenu({ x: e.clientX, y: e.clientY, items: [...lead, ...items] });
@@ -1048,19 +1068,20 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 지도 우클릭: 섬 위면 그 칸의 commit 메뉴(하위 메뉴, 히스토리의 줄 메뉴와 같음)와 그 branch 의 메뉴. 그 밖에는 로컬 branch 로 전환하는 목록 + 현재 branch 의 메뉴 (HEAD 가 분리돼 있으면 전환 목록만)
   const onMapMenu = (e: Pt, ref?: MapRef) => {
     if (ref) return onBranchMenu(e, ref.local ? 'local' : 'remote', ref.name, [{ label: `commit ${ref.hash.slice(0, 7)}`, sub: commitItems(ref.hash) }, { sep: true }]);
-    const sw: MenuItem = { label: 'checkout', sub: rail.local.map((l) => ({ label: l.name === branch ? `${l.name}  ✓` : l.name, disabled: l.name === branch || !!l.worktree, onClick: () => doSwitch(l.name) })) };
+    const sw: MenuItem = { label: t('checkout'), sub: rail.local.map((l) => ({ label: l.name === branch ? `${l.name}  ✓` : l.name, disabled: l.name === branch || !!l.worktree, onClick: () => doSwitch(l.name) })) };
     if (!rail.local.length) return;
     if (branch) onBranchMenu(e, 'local', branch, [sw, { sep: true }]);
     else setMenu({ x: e.clientX, y: e.clientY, items: [sw] });
   };
   const doPull = async () => {
     if (!curTrack?.upstream || opBlocks()) return;
-    let { ahead, behind } = curTrack.track;
+    let { ahead, behind, gone } = curTrack.track;
     // 받을 것이 없다고 보이면 먼저 fetch: 마지막으로 받아 온 뒤에 원격이 앞서 나갔을 수 있음 (push 가 거부된 직후 등)
     if (!behind) {
       const at = live.current.repo;
       if (!(await netExec('fetch', ['fetch', splitRemote(curTrack.upstream).remote], t('원격에서 fetch 중…'), t('fetch 완료'))) || live.current.repo !== at) return;
-      ({ ahead, behind } = parseTrack(((await git(['for-each-ref', '--format=%(upstream:track,nobracket)', `refs/heads/${branch}`])) ?? '').trim()));
+      ({ ahead, behind, gone } = parseTrack(((await git(['for-each-ref', '--format=%(upstream:track,nobracket)', `refs/heads/${branch}`])) ?? '').trim()));
+      if (gone) return setStatus(t('{cmd} 실패: {err}', { cmd: 'git pull', err: `no such ref was fetched: ${curTrack.upstream}` }), true); // 원격에서 지워진 branch: 오류 창이 이 문구로 할 일을 안내함
       if (!behind) return setStatus(t('이미 최신입니다. {upstream} 에서 받을 commit이 없습니다.', { upstream: curTrack.upstream }));
     }
     // 갈라졌으면(양쪽에 서로 없는 commit) 합치는 방법을 고르는 창으로
@@ -1219,10 +1240,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     try {
       setDoing(cmd);
       const r = await tryGit(repo, ['switch', ...args]);
-      if (r.ok) { if (args.length > 1) setStatus(t('{name} checkout', { name })); await refresh(); return true; }
+      if (r.ok) { await refresh(); if (args.length > 1) setStatus(t('{name} checkout', { name })); return true; } // 새로고침이 상태줄을 비우므로 그 뒤에 알림
       setDoing(null); // 물어보는 동안은 돌지 않음
       // 작업 중인 변경이 겹쳐서 거부되면: 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음. 꺼내다 충돌하면 stash 는 목록에 그대로 남음 (git stash pop 의 동작)
-      if (!/would be overwritten by checkout/i.test(r.err)) return fail('git switch', r.err);
+      // 추적하지 않는 파일이 겹친 것이면 묻지 않음: 전환한 뒤에는 같은 이름의 파일이 있어 다시 꺼내지 못함
+      if (!/would be overwritten by checkout/i.test(r.err) || /untracked working tree files would be/i.test(r.err)) return fail('git switch', r.err);
       if (!(await askOk(t("작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\n{cmd}\ngit stash pop", { name, cmd })))) return false;
       setDoing(cmd);
       const st = await tryGit(repo, ['stash', 'push', '-u']);
@@ -1573,7 +1595,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onPick={(hash) => { setBlame(null); closeSheet(); showCommit(hash); }} />
       )}
       {repo && conflictFile && (
-        <ConflictModal key={conflictFile} repo={repo} file={conflictFile} onClose={() => setConflictFile(null)}
+        <ConflictModal rebase={op === 'rebase'} key={conflictFile} repo={repo} file={conflictFile} onClose={() => setConflictFile(null)}
           onError={(m) => setStatus(t('{what} 실패: {err}', { what: t('충돌 해결'), err: m }), true)}
           onDone={() => { const f = conflictFile; setConflictFile(null); exec(['add', '--', f], t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) })); }} />
       )}
@@ -1597,7 +1619,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           validate={(v) => (v.trim() === dlg.name ? t('이름이 같습니다') : t(branchNameError(v, rail.local.map((l) => l.name).filter((n) => n !== dlg.name))))}
           submitLabel={t('이름 변경')}
           onClose={closeDlg}
-          onSubmit={async (v) => { if (await exec(['branch', '-m', dlg.name, v.trim()], t('{old} → {new} 이름 변경', { old: dlg.name, new: v.trim() }))) closeDlg(); }}
+          onSubmit={async (v) => { const to = fitCase(v.trim(), rail.local.map((l) => l.name).filter((n) => n !== dlg.name)); if (await exec(['branch', '-m', dlg.name, to], t('{old} → {new} 이름 변경', { old: dlg.name, new: to }))) closeDlg(); }}
         />
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />}

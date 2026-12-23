@@ -6,6 +6,8 @@ export type Entry = { file: string; code: string; untracked: boolean; xy?: strin
 // stage 된 삭제(index 에 파일이 없어 일부만 되살릴 수 없음)
 export const noPick = (e: Entry | undefined, staged: boolean) => !e || e.untracked || /[?U]/.test(e.code) || (staged && (!!e.from || e.code === 'D'));
 // stage 된 변경을 볼 때의 git diff 인자: 이름 변경은 옛 경로도 함께 주어야 새 파일 전체가 아니라 바뀐 줄만 나옴
+// diff, show, blame 의 출력이 20MB 를 넘으면 Rust 가 내용 대신 넘기는 표시 (lib.rs 의 TOO_BIG)
+export const TOO_BIG = '\x01too-big';
 export const cachedArgs = (e: Entry | undefined, file: string) => (e?.from ? ['diff', '--cached', '-M', '--', file, e.from] : ['diff', '--cached', '--', file]);
 export type Stat = { add: number; del: number } | 'bin';
 export type StatMap = Map<string, Stat>;
@@ -43,10 +45,10 @@ export function withFrom(files: string[], staged: Entry[]): string[] {
 }
 // stage 해제. restore --staged 는 commit 이 없는 저장소에서 실패(HEAD 가 없음)하므로 어디서나 되는 reset 으로
 export const unstageArgs = (files: string[], staged: Entry[]) => ['reset', '-q', '--', ...withFrom(files, staged)];
-// 폐기하면 디스크에서 없어지는 파일: 추적 안 된 파일과 stage 만 된 새 파일 (stage 한 뒤 또 고쳐서 '수정'으로 보이는 줄도 포함)
+// 폐기하면 디스크에서 없어지는 파일: 추적 안 된 파일과 stage 만 된 새 파일 (stage 한 뒤 또 고쳐서 '수정'으로 보이는 줄도 포함). '이름/' 은 안에 다른 git 저장소가 있는 폴더라 지워지지 않음
 export function goneOnDiscard(es: Entry[], staged: Entry[]): Entry[] {
   const added = new Set(staged.filter((s) => s.code === 'A').map((s) => s.file));
-  return es.filter((e) => e.untracked || e.code === 'A' || added.has(e.file));
+  return es.filter((e) => (e.untracked && !e.file.endsWith('/')) || e.code === 'A' || added.has(e.file));
 }
 
 // git diff --numstat -z: `add\tdel\tpath\0`, 이름 변경/복사는 `add\tdel\t\0old\0new\0` (새 경로 기준)

@@ -1,6 +1,6 @@
 // node src/push.check.ts
 import assert from 'node:assert';
-import { branchNameError, pushArgs } from './push.ts';
+import { branchNameError, fitCase, pushArgs } from './push.ts';
 
 assert.deepEqual(pushArgs('feat/a', { kind: 'pick', remoteBranch: 'origin/develop' }, 'origin'), ['push', 'origin', 'feat/a:develop']);
 assert.deepEqual(pushArgs('feat/a', { kind: 'pick', remoteBranch: 'upstream/rel/1.0' }, 'origin'), ['push', 'upstream', 'feat/a:rel/1.0']);
@@ -18,4 +18,12 @@ for (const bad of ['', '  ', 'a b', 'a..b', '-x', '+x', '/x', 'x/', 'x.', 'a//b'
 assert.match(branchNameError('v2.0 beta'), /빈칸/);
 for (const [v, taken, bad] of [['Main', ['main'], true], ['main/x', ['main'], true], ['feature', ['feature/a'], true], ['feature/b', ['feature/a'], false], ['main2', ['main'], false]] as const)
   assert.equal(!!branchNameError(v, [...taken]), bad, v);
+for (const [v, taken, want] of [
+  ['Feature/new', ['main', 'feature/one'], 'feature/new'],
+  ['Feature/UI/x', ['feature/ui/a'], 'feature/ui/x'],
+  ['Feature/New/x', ['feature/one'], 'feature/New/x'],
+  ['Feature/x', ['feature/a', 'Feature/b'], 'Feature/x'], // 그대로인 것이 있으면 그대로
+  ['Main', ['main2/a'], 'Main'],
+  ['fix/x', ['main'], 'fix/x'],
+] as [string, string[], string][]) assert.equal(fitCase(v, taken), want, v);
 console.log('push ok');
