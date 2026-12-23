@@ -41,44 +41,43 @@ export default function StashSheet({ stashes, changeN, blocked, git, report, onR
   gitRef.current = git;
 
   const entry = stashes.find((s) => s.hash === selHash) ?? null;
-  const ref = entry?.ref ?? '';
 
   useEffect(() => { if (selHash && !entry) setSelHash(null); }, [entry, selHash]);
   useEffect(() => { setFile(null); }, [selHash]);
 
-  // 선택한 스태시의 파일 목록: 추적 파일(numstat) + 추적 안 된 파일(^3 이 있을 때만)
+  // 선택한 스태시의 파일 목록: 추적 파일(numstat) + 추적 안 된 파일(^3 이 있을 때만). 읽는 사이 번호(stash@{n})가 밀릴 수 있어 해시로 읽음
   useEffect(() => {
     if (!entry) { setFiles(null); return; }
     let live = true;
-    const { ref: r, hash } = entry;
+    const { hash } = entry;
     (async () => {
       const g = gitRef.current;
-      const num = await g(['diff', '--numstat', '-z', `${r}^1`, r]);
+      const num = await g(['diff', '--numstat', '-z', `${hash}^1`, hash]);
       if (num === null) return;
       const list: SFile[] = [...parseNumstat(num)].map(([f, stat]) => ({ file: f, stat, untracked: false }));
-      if ((await g(['rev-parse', '--verify', '-q', `${r}^3`], true)) !== null) {
-        const names = await g(['show', '--name-only', '--format=', `${r}^3`]);
+      if ((await g(['rev-parse', '--verify', '-q', `${hash}^3`], true)) !== null) {
+        const names = await g(['show', '--name-only', '--format=', `${hash}^3`]);
         for (const f of lines(names)) list.push({ file: f, stat: undefined, untracked: true });
       }
       if (live) setFiles({ hash, list });
     })();
     return () => { live = false; };
-  }, [entry?.hash, entry?.ref]);
+  }, [entry?.hash]);
 
   // 선택한 파일의 변경 내용
   const cur = files && files.hash === selHash ? files.list.find((x) => x.file === file) ?? null : null;
   useEffect(() => {
     setDiff(null);
-    if (!cur || !ref) return;
+    if (!cur || !selHash) return;
     let live = true;
     const key = `0:${cur.file}`;
     (async () => {
       // 추적 안 된 파일은 ^3 에 통째로 들어 있음 (전체를 추가 줄로)
-      const out = await gitRef.current(cur.untracked ? ['show', `${ref}^3:${cur.file}`] : ['diff', `${ref}^1`, ref, '--', cur.file]);
+      const out = await gitRef.current(cur.untracked ? ['show', `${selHash}^3:${cur.file}`] : ['diff', `${selHash}^1`, selHash, '--', cur.file]);
       if (live && out !== null) setDiff(cur.untracked ? textData(key, out) : diffData(key, out));
     })();
     return () => { live = false; };
-  }, [cur?.file, cur?.untracked, ref, selHash]);
+  }, [cur?.file, cur?.untracked, selHash]);
 
   // Esc: 변경 내용 패널 → 시트
   useEffect(() => {

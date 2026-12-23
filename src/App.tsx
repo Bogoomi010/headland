@@ -38,9 +38,6 @@ import StashSheet from './components/StashSheet';
 import StartScreen from './components/StartScreen';
 import BlameModal from './components/BlameModal';
 import CompareModal from './components/CompareModal';
-import SpreadDialog from './components/SpreadDialog';
-import BranchTableDialog from './components/BranchTableDialog';
-import FileSpreadModal from './components/FileSpreadModal';
 import ConflictModal from './components/ConflictModal';
 import PushDialog from './components/PushDialog';
 import ReflogDialog from './components/ReflogDialog';
@@ -304,7 +301,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     }
     // commit 메시지 초안은 저장소마다 따로: 다른 저장소로 넘어가면 쓰던 글을 그 저장소 몫으로 두고, 돌아오면 되살림 (안 그러면 A 에서 쓰던 메시지가 B 의 commit 에 들어감)
     const prev = live.current.repo;
-    if (!samePath(prev, root)) setMsg((cur) => { if (prev) drafts.current.set(prev, cur); return drafts.current.get(root) ?? ''; });
+    if (!samePath(prev, root)) {
+      setMsg((cur) => { if (prev) drafts.current.set(prev, cur); return drafts.current.get(root) ?? ''; });
+      // 읽는 동안 앞 저장소의 branch, 변경, commit 을 남겨 두지 않음: 그때 누르면 앞 저장소의 이름과 파일로 새 저장소를 고치게 됨
+      setBranch(''); setTags([]); setRail({ local: [], remote: [], worktrees: [], names: [] }); setCommits([]); setChanges(null); setStashes([]); setOp(''); setHead(null);
+    }
     live.current.repo = root;
     setRepo(root);
     setLoaded(false); // 섬 지도는 loaded 일 때만 그림: 새 저장소의 branch, HEAD 를 읽기 전에 앞 저장소 값으로 그리지 않게
@@ -600,30 +601,24 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
 
   // 창들 공용: git 실행 → 성공 시 보고 + 새로고침 / 보고 + 새로고침
+  // gitHere: 화면을 그릴 때의 저장소에 묶인 git. 여러 단계로 이어지는 동작은 이것을 씀: 도는 사이 다른 저장소로 넘어가도(git 은 지금 보는 저장소) 시작한 저장소에서 끝남
+  const gitHere = useCallback<Git>((args, quiet = false) => runGit(repo, args, setStatus, quiet), [repo, setStatus]);
   const exec = useCallback(async (args: string[], ok: string) => {
     setStatus(t('{cmd} 중...', { cmd: args[0] }));
-    if ((await git(args)) === null) { await refresh({ auto: true }); return false; }
+    if ((await gitHere(args)) === null) { await refresh({ auto: true }); return false; }
     // 새로고침이 상태줄을 비우므로 결과 글은 새로고침 뒤에 띄움 (먼저 띄우면 같은 순간에 지워져 보이지 않음)
     await refresh();
     setStatus(ok);
     return true;
-  }, [git, refresh, setStatus]);
+  }, [gitHere, refresh, setStatus]);
   const done = useCallback(async (m: string) => { await refresh(); if (m) setStatus(m); }, [refresh, setStatus]);
 
-  type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' } | { k: 'reflog' } | { k: 'worktree'; branch: string } | { k: 'spread'; hash: string } | { k: 'table'; base: string };
+  type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' } | { k: 'reflog' } | { k: 'worktree'; branch: string };
   const [dlg, setDlg] = useState<Dlg | null>(null);
   const closeDlg = useCallback(() => setDlg(null), []);
-  const spreadCommit = dlg?.k === 'spread' ? commits.find((c) => c.hash === dlg.hash) : undefined;
-  // ref 전체 이름을 화면에 쓸 짧은 이름으로. 짧은 이름이 다른 것(tag, 이름이 같은 로컬과 원격 branch)을 가리킬 수 있으면 그대로 둠
-  const refName = (ref: string) => {
-    const m = /^refs\/(heads|remotes)\/(.+)$/.exec(ref);
-    if (!m || tags.includes(m[2])) return ref;
-    return m[1] === 'heads' ? (rail.remote.includes(m[2]) ? ref : m[2]) : rail.local.some((l) => l.name === m[2]) ? ref : m[2];
-  };
   const [blame, setBlame] = useState<{ file: string; rev: string } | null>(null); // rev '' = 작업 폴더의 지금 내용
   const [conflictFile, setConflictFile] = useState<string | null>(null); // 충돌 해결 창 (구간별로 고르기)
   const [cmp, setCmp] = useState<{ base: string; target: string } | null>(null); // 비교 창. target '' = 작업 폴더
-  const [fileSpread, setFileSpread] = useState<string | null>(null); // 파일의 branch 별 보기 창
   const onAction = (a: TopAction) => {
     if (a === 'explorer' || a === 'terminal') {
       invoke(a === 'explorer' ? 'open_folder' : 'open_terminal', { path: repo }).catch((e) => setStatus(String(e), true));
@@ -712,10 +707,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       let r = await tryGit(repo, ['restore', '--source=HEAD', '--staged', '--worktree', '--', ...paths.filter((p) => !keep.includes(p))]);
       if (r.ok && keep.length) r = await tryGit(repo, ['reset', '-q', '--', ...keep]);
       // commit 이 없는 저장소: 되돌릴 commit 이 없으므로 stage 를 풀고 새 파일로 지움
-      if (!r.ok && /could not resolve 'HEAD'/.test(r.err) && (await git(['reset', '-q', '--', ...tracked])) !== null) untracked.push(...tracked);
+      if (!r.ok && /could not resolve 'HEAD'/.test(r.err) && (await gitHere(['reset', '-q', '--', ...tracked])) !== null) untracked.push(...tracked);
       else if (!r.ok) { setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: r.err }), true); await refresh({ auto: true }); return false; }
     }
-    if (untracked.length && (await git(['clean', '-f', '--', ...untracked])) === null) { await refresh({ auto: true }); return false; }
+    if (untracked.length && (await gitHere(['clean', '-f', '--', ...untracked])) === null) { await refresh({ auto: true }); return false; }
     await done(t('변경 {n}개 폐기', { n: es.length - stuck.length }));
     if (stuck.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.', { n: stuck.length })}\n\n${list(stuck)}` }), true);
     return true;
@@ -743,12 +738,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     await done(t('.gitignore 에 {n}줄 추가', { n: patterns.length }));
   };
   // 고른 파일만 stash (새 파일 포함). 그 파일의 stage 한 변경과 안 한 변경이 함께 들어감
-  // stage 된 이름 변경은 새 경로만 stash 에 들어가고 옛 경로의 삭제는 stage 된 채 남음 (옛 경로를 함께 넘기면 git 이 거부): 꺼낼 때 충돌하므로 막음
+  // 이름을 바꿔 stage 한 파일은 옛 경로도 함께 넘김 (안 그러면 옛 이름의 삭제가 stage 된 채 남음)
   const stashFiles = (es: Entry[]) => {
     if (opBlocks()) return;
-    const files = byFile(es).map((x) => x.file);
-    if (withFrom(files, changes?.staged ?? []).length !== files.length) return setStatus(t('{what} 실패: {err}', { what: 'stash', err: t('이름을 바꿔 stage 한 파일은 따로 stash 할 수 없습니다 (옛 이름의 삭제가 stage 된 채 남아, 나중에 꺼낼 때 충돌합니다). stash 창에서 전체를 stash 하세요.') }), true);
-    return exec(['stash', 'push', '-u', '--', ...files], t('stash 저장'));
+    return exec(['stash', 'push', '-u', '--', ...withFrom(byFile(es).map((x) => x.file), changes?.staged ?? [])], t('stash 저장'));
   };
   // 여러 파일 선택 메뉴: 선택 전체에 할 수 있는 것만 (열기, 탐색기, 충돌 해결, 기록은 한 파일 전용)
   const onFilesMenu = (ev: Pt, es: Entry[], staged: boolean) => {
@@ -833,7 +826,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ...resolveMenu(f),
       { sep: true },
       { label: t('이 파일 기록 보기'), onClick: () => { setSheet(null); search.onMode('file'); search.onQ(f); } },
-      { label: t('branch 별로 보기…'), disabled: e.untracked, onClick: () => setFileSpread(f) },
       { label: 'blame', disabled: e.untracked || e.code === 'A' || e.code === 'D', onClick: () => setBlame({ file: f, rev: '' }) },
     ];
     setMenu({ x: ev.clientX, y: ev.clientY, items });
@@ -844,7 +836,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // to: 옮겨 갈 commit (그쪽에서 지금 commit 에 닿으면 잃는 것이 없으므로 묻지 않음)
   const orphanOk = async (to?: string) => {
     if (branch || op) return true;
-    const lost = (await git(['log', '-1', '--format=%h', 'HEAD', '--not', '--branches', '--tags', '--remotes', ...(to ? [to] : [])], true))?.trim();
+    const lost = (await gitHere(['log', '-1', '--format=%h', 'HEAD', '--not', '--branches', '--tags', '--remotes', ...(to ? [to] : [])], true))?.trim();
     return !lost || await askOk(t('지금 HEAD 는 어느 branch 에도 속하지 않은 commit({hash})에 있습니다. 다른 곳으로 전환하면 이 commit은 reflog 에서만 찾을 수 있습니다.\n남기려면 취소한 뒤 branch 창에서 이 자리에 새 branch를 만드세요.\n\n그래도 전환할까요?', { hash: lost }));
   };
   // lead: 메뉴 맨 위에 덧붙일 항목 (지도 우클릭의 cherry-pick, branch 전환 목록)
@@ -869,7 +861,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, onClick: () => setDlg({ k: 'merge', src: name }) },
         { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: isCur || !branch, onClick: () => doRebase(ref) },
         { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: curRef, target: ref }) },
-        { label: t('{name} 기준 branch 비교표…', { name }), onClick: () => setDlg({ k: 'table', base: `refs/heads/${name}` }) },
         { sep: true },
         { ...fetchItem(r?.remote ?? rail.names[0] ?? 'origin'), disabled: !rail.names.length }, // 등록된 원격이 없으면 받아 올 곳이 없음
         { label: up ? t('pull {upstream} (추적됨)', { upstream: up }) : t('pull (추적 중인 원격 없음)'), disabled: !up || !isCur, onClick: doPull },
@@ -939,7 +930,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, onClick: () => setDlg({ k: 'merge', src: name }) },
         { label: t('현재 변경사항을 {name} 에 rebase', { name }), disabled: !branch, onClick: () => doRebase(name) },
         { label: t('현재 branch와 {name} 비교', { name }), onClick: () => setCmp({ base: curRef, target: name }) },
-        { label: t('{name} 기준 branch 비교표…', { name }), onClick: () => setDlg({ k: 'table', base: `refs/remotes/${name}` }) },
         { sep: true },
         fetchItem(rn),
         { sep: true },
@@ -949,7 +939,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setMenu({ x: e.clientX, y: e.clientY, items: [...lead, ...items] });
   };
   // 섬 지도: 칸(commit)을 현재 branch 로 가져오는 항목
-  const pickItem = (hash: string): MenuItem => ({ label: t('이 commit을 cherry-pick'), disabled: hash === headHash || !branch, onClick: async () => { const h = hash.slice(0, 10); if (await askOk(`${t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h })}\n\ngit cherry-pick ${h}`)) runOrAbort('cherry-pick', [hash]); } });
+  const pickItem = (hash: string): MenuItem => ({ label: t('이 commit을 cherry-pick'), disabled: hash === headHash || !branch || (commits.find((c) => c.hash === hash)?.parents.length ?? 0) > 1, onClick: async () => { const h = hash.slice(0, 10); if (await askOk(`${t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h })}\n\ngit cherry-pick ${h}`)) runOrAbort('cherry-pick', [hash]); } });
   // 섬(branch)을 다른 로컬 branch 의 섬에 끌어다 놓음: 놓은 자리에 메뉴. 받는 쪽이 현재 branch 면 merge 창(그 commit 칸에서 끌기 시작했으면 cherry-pick 도),
   // 다른 branch 면 먼저 그 branch 로 전환(doSwitch 가 묻고, 전환을 그만두거나 실패하면 거기서 끝)한 뒤 merge 창. 멈춘 작업이 있으면 막음
   const onMapBranchDrop = (e: Pt, d: BranchDrop) => {
@@ -1031,7 +1021,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 충돌 표시가 남은 파일이 있는지: 충돌을 고치지 않고 stage 하면 git 은 그 표시째로 commit 함. 남았으면 진행할지 물음
   // all: stage 하지 않은 파일도 봄 (멈춘 작업을 이어 갈 때: 해결했다고 stage 했다가 unstage 한 파일은 그 변경이 빠진 채 commit 됨)
   const markersOk = async (all: boolean) => {
-    const find = async (cached: boolean) => lines(await git(['diff', ...(cached ? ['--cached'] : []), '--name-only', '-G^(<<<<<<<|>>>>>>>)( |$)'], true));
+    const find = async (cached: boolean) => lines(await gitHere(['diff', ...(cached ? ['--cached'] : []), '--name-only', '-G^(<<<<<<<|>>>>>>>)( |$)'], true));
     const left = [...new Set([...(await find(true)), ...(all ? await find(false) : [])])];
     return !left.length || await askOk(`${t('충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일이 있습니다. 충돌을 마저 해결하지 않고 진행하면 잘못된 내용이 commit됩니다. 그래도 진행할까요?')}\n\n${list(left)}`);
   };
@@ -1048,8 +1038,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // 해결한 결과가 지금 내용과 같아 commit 할 것이 없는 cherry-pick, revert: 계속으로는 끝나지 않으므로 건너뛰어 마침 (작업 중인 다른 변경은 그대로)
     // 단, 그 commit 이 건드린 파일에 stage 하지 않은 변경이 있으면 건너뛰지 않음: 해결해 놓고 unstage 만 한 것이라 건너뛰면 해결한 내용이 commit 없이 남음
     const emptied = async () => {
-      const touched = await git(['show', '--name-only', '--format=', op === 'revert' ? 'REVERT_HEAD' : 'CHERRY_PICK_HEAD'], true);
-      const loose = await git(['diff', '--name-only'], true);
+      const touched = await gitHere(['show', '--name-only', '--format=', op === 'revert' ? 'REVERT_HEAD' : 'CHERRY_PICK_HEAD'], true);
+      const loose = await gitHere(['diff', '--name-only'], true);
       return touched !== null && loose !== null && !lines(loose).some((f) => lines(touched).includes(f));
     };
     if (!r.ok && how === 'continue' && (op === 'cherry-pick' || op === 'revert') && /is now empty|nothing (added )?to commit|no changes added to commit/i.test(r.err) && (await emptied()) && (await tryGit(repo, [op, '--skip'])).ok) {
@@ -1091,8 +1081,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ] },
       { label: t('이 commit을 revert…'), disabled: c.parents.length > 1, onClick: async () => { if (await ask(t('commit {hash} 의 변경을 되돌리는 새 commit을 만들까요?', { hash: h }), `git revert --no-edit ${h}`)) runOrAbort('revert', ['--no-edit', hash]); } },
       { label: t('이 commit을 cherry-pick'), disabled: here || c.parents.length > 1, onClick: async () => { if (await ask(t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h }), `git cherry-pick ${h}`)) runOrAbort('cherry-pick', [hash]); } },
-      { sep: true },
-      { label: t('이 변경이 든 branch…'), onClick: () => setDlg({ k: 'spread', hash }) },
       { sep: true },
       // 목록은 새 것이 위: 아래쪽(옛) commit 을 이전, 위쪽 commit 을 이후로 놓음
       { label: t('선택한 commit과 비교'), disabled: !selected || selected.hash === hash, onClick: () => { const [a, b] = [selected!.hash, hash].sort((x, y) => commits.findIndex((k) => k.hash === y) - commits.findIndex((k) => k.hash === x)); setCmp({ base: a, target: b }); } },
@@ -1150,7 +1138,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const names = (changes?.staged ?? []).filter((e) => e.code !== 'D').map((e) => e.file);
     if (!names.length) return true;
     // ponytail: ls-files --format 은 git 2.38 부터라 더 옛 git 에서는 실패하고 묻지 않음. 경로가 아주 많으면 index 전체를 받아 거름
-    const out = await git(['ls-files', '-z', '--format=%(objectsize)%x09%(path)', ...(names.join('').length < 15000 ? ['--', ...names] : [])], true);
+    const out = await gitHere(['ls-files', '-z', '--format=%(objectsize)%x09%(path)', ...(names.join('').length < 15000 ? ['--', ...names] : [])], true);
     const staged = new Set(names);
     const big = (out ?? '').split('\0').map((l) => l.split('\t')).filter(([n, p]) => Number(n) > 100 * 1024 * 1024 && staged.has(p));
     return !big.length || await askOk(t('100 MB가 넘는 파일이 commit에 들어 있습니다.\n\n{files}\n\nGitHub을 비롯한 여러 원격은 이런 파일이 든 push를 거부하고, commit한 뒤에는 기록에서 빼기가 번거롭습니다.\n\n그래도 commit할까요?', { files: big.map(([n, p]) => `${p} (${Math.round(Number(n) / 1048576)} MB)`).join('\n') }));
@@ -1162,7 +1150,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       && !(await askOk(t('마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?', { upstream: curTrack.upstream })))) return;
     if (!(await markersOk(false)) || !(await bigOk())) return;
     const before = op ? await stashTop() : null; // 멈춘 merge 를 commit 으로 마치면 git 이 넣어 둔 변경을 그때 꺼냄
-    if ((await git(['commit', ...(amend ? ['--amend'] : []), '-m', msg.replace(/\s+$/, '')])) === null) return;
+    if ((await gitHere(['commit', ...(amend ? ['--amend'] : []), '-m', msg.replace(/\s+$/, '')])) === null) return;
+    if (live.current.repo !== repo) { drafts.current.delete(repo); return setStatus(t('commit 완료')); } // 도는 사이(느린 hook 등) 다른 저장소로 넘어감: 그쪽에서 쓰던 메시지를 지우지 않음
     setMsg('');
     if (simple) setLeaving(true); else setSheet(null); // commit 이 되면 변경 창을 닫음 (실패하면 위에서 return 하므로 열린 채 오류를 봄)
     const kept = before !== null && (await stashTop()) !== before;
@@ -1185,7 +1174,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const stashOp = async (op: 'apply' | 'drop', s: Stash) => {
     if (op === 'drop' && !(await askOk(`${t('stash {ref}을(를) 삭제할까요?', { ref: s.ref })}\n\n${s.subject}\n\n${t('삭제하면 되돌리기 어렵습니다.')}`))) return;
     // stash 는 번호(stash@{n})로 가리키는데, 목록을 그린 뒤 번호가 밀렸을 수 있음: 같은 stash 인지 먼저 확인
-    if ((await git(['rev-parse', '--verify', '-q', s.ref], true))?.trim() !== s.hash) { await refresh({ auto: true }); return setStatus(t('{what} 실패: {err}', { what: 'stash', err: t('stash 목록이 그사이 바뀌었습니다. 목록을 다시 불러왔으니 다시 고르세요.') }), true); }
+    if ((await gitHere(['rev-parse', '--verify', '-q', s.ref], true))?.trim() !== s.hash) { await refresh({ auto: true }); return setStatus(t('{what} 실패: {err}', { what: 'stash', err: t('stash 목록이 그사이 바뀌었습니다. 목록을 다시 불러왔으니 다시 고르세요.') }), true); }
     exec(['stash', op, s.ref], t('완료: {cmd}', { cmd: `git stash ${op} ${s.ref}` }));
   };
   // 가끔 쓰는 기능 모음 (위 테두리의 점 세 개)
@@ -1396,7 +1385,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
               onFileMenu={(ev, file) => setMenu({ x: ev.clientX, y: ev.clientY, items: [
                 { label: 'blame', onClick: () => setBlame({ file, rev: selected.hash }) },
                 { label: t('이 파일 기록 보기'), onClick: () => { search.onMode('file'); search.onQ(file); } },
-                { label: t('branch 별로 보기…'), onClick: () => setFileSpread(file) },
                 { label: t('이 commit의 내용으로 파일 되돌리기…'), onClick: async () => {
                   const h = selected.hash.slice(0, 10);
                   if (!(await askOk(t("작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}", { path: file, hash: h })))) return;
@@ -1450,7 +1438,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <ChangesSheet repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={git} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />
       )}
       {repo && sheet === 'stash' && (
-        <StashSheet stashes={stashes} changeN={changeN} blocked={op ? t('{op} 이(가) 멈춰 있는 동안에는 할 수 없습니다. 먼저 히스토리 위의 띠에서 계속하거나 취소하세요.', { op }) : ''} git={git} report={setStatus} onReload={reloadWork} onClose={closeSheet} />
+        <StashSheet stashes={stashes} changeN={changeN} blocked={op ? t('{op} 이(가) 멈춰 있는 동안에는 할 수 없습니다. 먼저 히스토리 위의 띠에서 계속하거나 취소하세요.', { op }) : ''} git={gitHere} report={setStatus} onReload={reloadWork} onClose={closeSheet} />
       )}
       {pushTrack && (
         <PushDialog key={pushFor} local={pushFor} upstream={pushTrack.upstream} ahead={pushTrack.track.ahead} remoteBranches={rail.remote} remotes={rail.names} tags={tags} onCancel={closePush} onPush={doPush} />
@@ -1477,17 +1465,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onDone={() => { const f = conflictFile; setConflictFile(null); exec(['add', '--', f], t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) })); }} />
       )}
       {repo && cmp && <CompareModal key={`${cmp.base}:${cmp.target}`} git={git} base={cmp.base} target={cmp.target} onClose={() => setCmp(null)} />}
-      {repo && fileSpread !== null && <FileSpreadModal key={fileSpread} git={git} file={fileSpread} branch={branch} locals={rail.local} remotes={rail.remote} onClose={() => setFileSpread(null)} />}
-      {repo && dlg?.k === 'spread' && spreadCommit && (
-        <SpreadDialog key={dlg.hash} repo={repo} git={git} commit={spreadCommit} branch={branch} locals={rail.local} remotes={rail.remote} onClose={closeDlg}
-          onMoved={() => { refresh({ auto: true }); }}
-          onShow={(hash) => { closeDlg(); select(hash, true); }} />
-      )}
-      {/* 줄을 눌러 연 비교 창이 떠 있는 동안은 그리지 않음 (가운데 창이 비교 창 위에 놓임). 고른 기준은 dlg 에 두어 비교 창을 닫으면 그대로 돌아옴 */}
-      {repo && dlg?.k === 'table' && !cmp && (
-        <BranchTableDialog repo={repo} base={dlg.base} branch={branch} locals={rail.local} remotes={rail.remote} onClose={closeDlg} onBase={(base) => setDlg({ k: 'table', base })}
-          onCompare={(a, b) => setCmp({ base: refName(a), target: refName(b) })} />
-      )}
       {repo && dlg?.k === 'reflog' && (
         <ReflogDialog git={git} loaded={(h) => commits.some((c) => c.hash === h)} onClose={closeDlg}
           onBranch={(hash) => setDlg({ k: 'branch', tab: 'new', at: hash })}

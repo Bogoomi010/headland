@@ -73,17 +73,6 @@
   - 코드: 적은 글자를 넣거나 뺀 commit (`git log -S<글자>`, 그 글자의 개수가 달라진 commit. 대소문자 구분). 기록 전체의 변경 내용을 훑으므로 입력이 멈추고 0.5초 뒤에 찾음
   - 일치 강조, Enter / Shift+Enter 이동
 - 상세 패널: 전체 메시지, 부모, 자식 이동, 파일별 +/−. 노멀 화면은 히스토리 옆에 나란히(400px), 심플 화면은 히스토리 위를 덮고 기본 너비는 절반(200px, 히스토리 폭은 그대로이고 선택 알림은 `--ga-side` 만큼 비켜섬). 두 화면 모두 왼쪽 가장자리를 끌어 너비 조절(더블클릭은 기본값, `ga.side.width` 와 `ga.side.simple.width` 저장). 파일을 누르면 변경사항 시트와 같은 변경 내용 패널이 상세 패널 왼쪽으로 펼쳐짐(통합 또는 나란히 보기, 줄 번호, 너비 조절, 같은 파일을 다시 누르거나 Esc 로 닫기). 파일 우클릭 메뉴: blame(그 commit 시점의 내용으로), 이 파일 기록 보기, 이 commit 의 내용으로 파일 되돌리기(확인 후 `git checkout <commit> -- <파일>`. 그 파일의 commit 하지 않은 변경은 사라지고 되돌린 내용은 stage 됨. 그 commit 이 지운 파일이면 지우기 직전의 내용으로 되살릴지 다시 물음: `git checkout <commit>^ -- <파일>`), 경로 복사
-- 여러 branch 에 걸친 변경 보기 (두 화면 공통. 기준 형상 없이 branch 가 오래 갈라져 있는 저장소용. git 이 주는 정보만 씀)
-  - 변경이 든 branch 창(`SpreadDialog`): commit 줄 우클릭 메뉴의 "이 변경이 든 branch…". 그 commit 의 변경이 로컬, 원격 branch 마다 어떤지 보임
-    - 들어 있음: 그 commit 자체가 branch 기록에 있음 (`for-each-ref --contains`)
-    - 같은 변경: 해시는 다르지만 바뀐 줄이 같은 commit 이 있음 (cherry-pick 으로 옮긴 것). 앞뒤 줄을 뺀 변경 내용의 지문으로 견줌(`git log -p -U0 --full-index | git patch-id --stable`). branch 마다 주변 줄이 달라도 찾음
-    - 옮겼지만 내용 다름: 작성 시각, 작성자 이메일, 제목이 같거나 메시지에 `(cherry picked from commit …)` 줄이 있는 commit 이 있지만 변경 내용은 다름 (충돌을 풀며 고친 것)
-    - 아직 없음: 위의 어느 것도 아님. 로컬 branch 는 옮기면 충돌하는지 미리 알아봐 적음(충돌하는 파일 이름까지). 아무것도 바꾸지 않고 git 안에서만 합쳐 봄(`merge-tree --write-tree`, git 2.40 이상)
-    - 옮기기: 충돌 없이 옮길 수 있는 로컬 branch 를 골라 한 번에 옮김. 확인 창에 branch 목록과 `git cherry-pick <해시>` 를 보임. branch 마다 새 commit 이 하나 생기고(작성자와 작성 시각은 그대로) push 는 하지 않음. checkout 하지 않은 branch 는 작업 폴더를 거치지 않고 옮기고(`commit-tree`, `update-ref` 는 옮기기 전 commit 을 확인), 어느 worktree 가 checkout 한 branch 는 그 worktree 에서 `cherry-pick` 을 실행하되 commit 하지 않은 변경이 있으면 옮기지 않음. 충돌하는 branch 는 고를 수 없음 (그 branch 에서 직접 cherry-pick 해 해결)
-    - merge commit 과 첫 commit 은 들어 있는 branch 만 보이고 옮기지 않음. 같은 변경을 찾을 때 후보는 그 commit 이 건드린 첫 파일의 기록으로 좁힘
-    - 작업 폴더 없이 옮길 때는 commit hook 이 돌지 않고, 서명은 `commit.gpgsign` 이 켜져 있을 때만 함
-  - branch 비교표(`BranchTableDialog`): branch 우클릭 메뉴의 "{이름} 기준 branch 비교표…". 기준 branch 하나와 나머지 branch 를 견줘 줄마다 기준에만 있는 commit 수, 그 branch 에만 있는 commit 수, 갈라진 때를 보임. 괄호 안은 그중 반대쪽에 같은 변경이 없는 수 (옮겨 간 commit 을 뺀 실제 차이). 기준은 창 안에서 바꿀 수 있고, 줄을 누르면 두 branch 의 비교 창이 열림. 공통 조상이 없으면 그렇게 적음. 한쪽에만 있는 commit 이 3000개를 넘으면 괄호 안의 수는 세지 않음
-  - branch 별로 보기(`FileSpreadModal`): 변경 목록과 commit 상세의 파일 우클릭 메뉴. 파일 하나가 branch 마다 어떤지를 내용이 같은 것끼리 묶어 보임(`ls-tree` 의 blob 해시. 파일이 없는 branch 는 따로 묶음). 묶음을 누르면 기준 묶음과의 diff 가 나오고, 기준은 바꿀 수 있음. 처음 기준은 현재 branch 가 든 묶음
 - 비교 창(`CompareModal`): commit 줄 우클릭 메뉴의 "선택한 commit과 비교"(지금 고른 commit 과 우클릭한 commit. 목록에서 아래쪽인 옛 commit 이 이전, 위쪽이 이후)와 "작업 폴더와 비교"(그 commit 과 작업 폴더의 지금 내용. 새 파일은 빠짐), branch 우클릭 메뉴(로컬, 원격)의 "현재 branch와 비교"(현재 branch 가 이전, 그 branch 가 이후. `git diff <현재> <그 branch>`)로 엶. 왼쪽에 달라진 파일 목록과 줄 수 합계(`git diff --no-renames --numstat A [B]`), 오른쪽에 고른 파일의 변경 내용(상세 패널과 같은 코드 뷰, 통합 또는 나란히). 열면 첫 파일이 바로 보임. 이름이 바뀐 파일은 삭제 하나와 추가 하나로 나옴. Esc 나 어두운 바깥으로 닫음
 - 충돌 파일의 자리: 충돌이 풀리지 않은 파일은 stage 안 됨 쪽에만 한 줄로 나옴(빨간 느낌표). stage(`git add`)가 "해결했음" 표시. stage 됨 쪽에 두지 않는 까닭: unstage(`git reset -- <파일>`)가 index 의 충돌 기록을 지워 충돌이 없는 것처럼 보이게 만들기 때문. 충돌 파일의 변경 내용은 내 쪽(HEAD)과 견줘 보여 주고(`git diff --ours`), 줄이나 hunk 단위 stage 버튼은 없음
 - unstage 는 `git reset -q -- <파일>`: commit 이 아직 없는 저장소에서도 됨. stage 된 이름 변경은 옛 경로와 새 경로를 함께 풀어 이름 변경 전체가 풀림. 그 변경 내용은 옛 경로와 견준 바뀐 줄만 보이고(`git diff --cached -M -- <새 경로> <옛 경로>`), 줄이나 hunk 를 골라 unstage 하는 버튼은 없음(새 경로만 풀면 옛 경로의 삭제가 stage 에 남음). stage 된 삭제도 파일 전체로만 unstage
@@ -152,7 +141,7 @@
   - 등록된 원격이 없는 저장소에서 fetch, push 를 누르면 실행하지 않고 원격이 없다고 알림(fetch 는 아무것도 하지 않고 성공으로 끝나고, push 는 없는 `origin` 으로 가려다 실패하므로)
   - push 창: 원격 브랜치 선택(추적 중이면 기본 선택, 없으면 빈값) / 같은 이름으로 새로 만들기 / 다른 이름으로 새로 만들기(이름 검사). 새로 만들 원격은 추적 중인 원격, 없으면 등록된 첫 원격(`git remote`. 이름이 `origin` 이 아니어도 됨). tag 와 이름이 같은 branch 는 `refs/heads/` 로 적어 보냄(이름만으로는 git 이 어느 쪽인지 정하지 못해 거부)
   - 새로 만들면 추적 연결(`-u`), 기존 원격 브랜치를 고르면 추적은 그대로
-- 스태시: 목록, 파일, diff, 적용(`stash apply`, 작업 폴더에만 되살리고 목록에는 남음), 제거(`stash drop`), 새 스태시(추적 안 된 파일 포함 선택). pop 버튼은 없음 적용, 제거 전에 그 번호(`stash@{n}`)가 목록에 그려진 stash 와 같은지 확인하고(다른 곳에서 stash 를 넣고 빼 번호가 밀린 경우), 다르면 목록을 다시 불러오고 멈춤. 이름을 바꿔 stage 한 파일은 파일 메뉴에서 따로 stash 할 수 없음(옛 이름의 삭제가 stage 된 채 남아 꺼낼 때 충돌).
+- 스태시: 목록, 파일, diff, 적용(`stash apply`, 작업 폴더에만 되살리고 목록에는 남음), 제거(`stash drop`), 새 스태시(추적 안 된 파일 포함 선택). pop 버튼은 없음 적용, 제거 전에 그 번호(`stash@{n}`)가 목록에 그려진 stash 와 같은지 확인하고(다른 곳에서 stash 를 넣고 빼 번호가 밀린 경우), 다르면 목록을 다시 불러오고 멈춤. 파일 메뉴의 stash 는 고른 파일만 담음: git 의 `stash push -- <파일>` 은 stage 해 둔 다른 파일까지 담으므로, 고른 파일의 stage 상태만 얹은 임시 index 로 stash 함(`stash_paths`). 이름을 바꿔 stage 한 파일은 옛 이름도 함께 담음.
 - 상단 바 (SourceTree 툴바 기준, 높이 64px): 큰 아이콘 위에 이름, 개수는 오른쪽 위 배지, 원격 작업 중에는 아이콘 자리에 스피너와 "fetch 중"
   - 묶음: fetch, pull, push | 변경, 스태시 | 브랜치, 병합, 태그, reflog, 폐기 | 무시 목록, 저장소 설정, 탐색기, 터미널
   - 아이콘: `src/ui/icons.tsx` 인라인 SVG (16 격자, currentColor)
@@ -222,8 +211,6 @@ yarn tauri dev
 | 위치 | 내용 |
 |---|---|
 | `src-tauri/src/lib.rs` | Rust 명령: `git`(허용 목록), `read_repo_file`, `line_counts`, `repo_root`, `git_clone`, `watch_repo`/`unwatch_repo`(파일 감시, `repo-changed` 이벤트), `open_folder`, `open_terminal`, `open_path`, `reveal_path`, `add_gitignore`, `read_gitignore`/`write_gitignore`(무시 목록 창, 무시 파일 여러 개), `ignore_hits`(패턴 줄마다 걸리는 항목), `repo_identity`/`set_repo_identity`(저장소별 커밋 작성자), `auto_fetch`, `read_repo_bytes`, `git_blob`(미리보기용 바이트, ArrayBuffer 로 전달), `ui_mode`/`set_ui_mode`(화면 종류 읽기, 저장과 창 크기 맞춤), `background`/`set_background`(배경 그림 읽기, 저장과 지우기), `stage_lines`/`discard_lines`(고른 줄만 stage, unstage, 폐기), `resolve_conflict`(충돌 구간을 고른 쪽으로 고쳐 쓰기), `repo_state`(멈춘 작업 판정), `delete_files` |
-| `src-tauri/src/spread.rs` | Rust 명령: `same_change`(같은 변경을 담은 commit 찾기), `branch_gap`(두 branch 의 차이), `port_commit`(commit 을 여러 branch 에 옮기거나, 옮기면 어떻게 되는지 알아봄) |
-| `src/spread.ts` | branch 목록 만들기, branch 마다 변경이 든 정도 판정, 같은 내용끼리 묶기, 몇 개씩 함께 실행 |
 | `src/lib/uiMode.ts` | 화면 종류의 현재 값과 구독 (타이틀바 토글과 `main.tsx` 가 씀) |
 | `src/lib/background.ts` | 배경 그림 읽어 적용하기, 바꾸기 (깔리는 자리는 `styles.css` 의 `.ga-bg`) |
 | `src/tree.ts` | 이름을 `/` 기준 폴더 트리로 묶기(자연 정렬, 폴더별 개수) |
@@ -249,7 +236,6 @@ node src/search.check.ts
 node src/track.check.ts
 node src/tree.check.ts
 node src/push.check.ts
-node src/spread.check.ts # branch 마다 변경이 든 정도 판정, 같은 내용끼리 묶기
 node src/tone.check.ts   # 배경 그림 위 글자색 톤 판정
 node src/i18n.check.ts   # 번역 누락, {자리} 불일치, 파일끼리 다른 번역, t() 밖에 남은 한국어 (일부러 둔 줄은 // i18n-ok), 번역 없는 Rust 오류 문장
 node src/split.check.ts  # 나란히 보기 줄 짝짓기, 줄 안의 바뀐 부분, 상태, blame, 충돌 구간, reflog, worktree 목록 파싱
@@ -275,6 +261,8 @@ node src/islands.check.ts # 섬 지도의 섬 나누기, 섬 모양과 칸 배�
 - 파일 열기, 탐색기, .gitignore 명령: 저장소 밖 경로 거부(`..`, 절대 경로, `C:x` 같은 드라이브 상대 경로), 실행 파일(.exe, .bat, .cmd, .ps1, .py, .jar, .url 등. 이름 끝에 점이나 공백을 붙인 것 포함)은 '열기'로 실행하지 않음, 파일 삭제와 충돌 해결은 `.git` 폴더 안을 건드리지 않음(`.git.`, `GIT~1` 같은 다른 표기 포함), 무시 패턴은 한 줄만(줄바꿈과 `..` 거부, 중복 줄은 추가 안 함)
   - `rebase`: 대화형(`-i`), 명령 실행(`-x`) 거부. `GIT_MERGE_AUTOEDIT=no` 로 병합 메시지 편집기 안 띄움
 - 파일 읽기: 저장소 밖 경로(`..`, 절대 경로) 거부
+- index 를 고치는 명령(`add`, `reset`, `commit`, `merge` 등)은 저장소마다 한 줄로 세움(`index_turn`): 버튼을 빠르게 이어 눌러도 `index.lock` 에 걸려 실패하지 않음. 네트워크 명령은 제외
+- 여러 단계로 이어지는 동작(충돌 뒤의 `--abort`, commit 등)은 시작한 저장소에서 끝까지 실행함(`gitHere`). 다른 저장소로 넘어가면 읽는 동안 앞 저장소의 branch, 변경, commit 목록을 비움
 - 모든 git 호출에 `GIT_OPTIONAL_LOCKS=0`: 읽기 명령이 `.git/index` 를 다시 쓰지 않아 감시(`watch_repo`) 무한 반복 방지
 - push, pull: 확인 창 뒤 실행, 강제 push(`--force`) 버튼 없음. 도는 동안 진행 알림(clone 은 clone 버튼 옆)의 "취소"로 그만둘 수 있음: 서버가 답하지 않아 멈춰 있을 때 앱을 끄지 않아도 됨(`net_cancel`: git 과 딸린 ssh, git-remote-https 프로세스를 끝냄. 취소한 clone 은 받다 만 폴더를 지움. 창을 연 채 도는 원격 branch 삭제, tag push 에는 없음). 저장된 자격 증명을 먼저 쓰고, git 이나 ssh 가 물으면 앱 안의 인증 입력 창으로 받음(값은 저장하지 않음). 자동 fetch 를 기다리는 사이 저장소를 바꾸면 확인해 둔 명령은 실행하지 않음
 - 되돌리기 어려운 동작(브랜치, 원격 브랜치 삭제, 폐기, 재배치, 원격 제거, 스태시 삭제): 대상과 명령을 보여 주는 확인 창 뒤 실행

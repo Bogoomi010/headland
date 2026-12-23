@@ -2,14 +2,14 @@ mod askpass;
 #[cfg(windows)]
 mod dock;
 mod keylogin;
-mod spread;
 mod sshkey;
 pub use askpass::client as askpass_client;
 
 use std::path::{Path, PathBuf};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
@@ -22,7 +22,7 @@ use std::os::windows::process::CommandExt;
 const ALLOWED: &[&str] = &[
     "status", "diff", "log", "show", "branch", "tag", "switch", "checkout", "add", "restore",
     "reset", "commit", "fetch", "pull", "push", "merge", "cherry-pick", "revert", "stash", "rev-parse",
-    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "ls-tree", "check-ignore", "blame", "worktree",
+    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame", "worktree",
 ];
 
 /// 지정한 파일에만 쓰는 `<명령> <옵션> -- <경로...>` 형태만 허용.
@@ -687,18 +687,60 @@ fn net_cancel(clone: bool) {
     }
 }
 
+/// 저장소마다 index 를 고치는 명령의 차례. 버튼을 빠르게 이어 누르면 앞의 git add 가 끝나기 전에 다음 명령이 index.lock 에 걸려 실패하므로 한 줄로 세움.
+/// 네트워크 명령(pull 포함)은 서버를 오래 기다릴 수 있어 넣지 않음
+fn index_turn(repo: &str) -> Arc<Mutex<()>> {
+    static TURNS: Mutex<Option<HashMap<String, Arc<Mutex<()>>>>> = Mutex::new(None);
+    let mut t = TURNS.lock().unwrap_or_else(|e| e.into_inner());
+    t.get_or_insert_default().entry(normalize_path(repo).to_lowercase()).or_default().clone()
+}
+
+/// 고른 파일만 stash. git 의 `stash push -- <파일>` 은 stage 해 둔 다른 파일의 변경까지 stash 에 담고, stage 한 삭제를 고르면 stash 만 만들고 실패함.
+/// 그래서 마지막 commit 에 고른 파일의 stage 상태만 얹은 임시 index 로 stash 하고, 진짜 index 에서는 고른 파일만 되돌림
+fn stash_paths(repo: &str, head: &[String], paths: &[String]) -> Result<String, String> {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let tmp = std::env::temp_dir().join(format!("bonsai_index_{}_{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let piped = |cmd: &mut Command, input: &[u8]| feed(literal(cmd), input);
+    let from_stdin = ["--pathspec-from-file=-", "--pathspec-file-nul"];
+    let list = paths.join("\0");
+    let run = || {
+        let on_tmp = |args: &[&str]| { let mut c = git_in(repo, args); c.env("GIT_INDEX_FILE", &tmp); c };
+        finish(on_tmp(&["read-tree", "HEAD"]))?;
+        let all = git_in(repo, ["ls-files", "-s", "-z"]).output().map_err(|e| format!("git 실행 실패: {e}"))?.stdout;
+        let want: std::collections::HashSet<&[u8]> = paths.iter().map(|p| p.as_bytes()).collect();
+        let picked: Vec<&[u8]> = all.split_inclusive(|&b| b == 0).filter(|l| l.iter().position(|&b| b == b'\t').is_some_and(|t| want.contains(&l[t + 1..l.len() - 1]))).collect();
+        piped(&mut on_tmp(&["update-index", "-z", "--index-info"]), &picked.concat())?;
+        let mut push = on_tmp(&[]);
+        let out = piped(push.args(head).args(from_stdin), list.as_bytes())?;
+        piped(git_in(repo, ["reset", "-q"]).args(from_stdin), list.as_bytes())?;
+        Ok(out)
+    };
+    let out = run();
+    let _ = std::fs::remove_file(&tmp);
+    out
+}
+
+/// 표준 입력으로 글을 넘기며 실행
+fn feed(cmd: &mut Command, input: &[u8]) -> Result<String, String> {
+    let run = |e: std::io::Error| format!("git 실행 실패: {e}");
+    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
+    child.stdin.take().ok_or("git 실행 실패: stdin")?.write_all(input).map_err(run)?;
+    done(child.wait_with_output().map_err(run)?)
+}
+
 /// 화면이 부른 git 실행. `--` 뒤 경로가 많아 명령줄 한도(Windows 약 32000자)를 넘을 호출은 경로를 stdin 으로 넘김 (clean 은 stdin 을 받지 않아 나눠 실행).
 fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
-    let run = |e: std::io::Error| format!("git 실행 실패: {e}");
-    let piped = |cmd: &mut Command, input: &[u8]| {
-        let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
-        child.stdin.take().ok_or("git 실행 실패: stdin")?.write_all(input).map_err(run)?;
-        done(child.wait_with_output().map_err(run)?)
+    let writes = match args[0].as_str() {
+        "add" | "restore" | "reset" | "commit" | "merge" | "cherry-pick" | "revert" | "rebase" | "rm" | "switch" | "checkout" => true,
+        "stash" => args.get(1).is_some_and(|a| a != "list"),
+        _ => false,
     };
+    let turn = index_turn(repo);
+    let _turn = writes.then(|| turn.lock().unwrap_or_else(|e| e.into_inner()));
     // 아주 긴 commit 메시지(merge --squash 뒤 git 이 준비한 commit 목록 등)는 명령줄 한도(Windows 32767자)를 넘으므로 표준 입력으로 넘김
     if let Some(m) = args.iter().position(|a| a == "-m").filter(|&m| args[0] == "commit" && args.get(m + 1).is_some_and(|v| v.len() > 20000)) {
         let rest = args[..m].iter().chain(&args[m + 2..]);
-        return piped(git_in(repo, rest).args(["-F", "-"]), args[m + 1].as_bytes());
+        return feed(git_in(repo, rest).args(["-F", "-"]), args[m + 1].as_bytes());
     }
     if matches!(args[0].as_str(), "fetch" | "pull" | "push") {
         return finish_net(git_in(repo, args), 0);
@@ -706,6 +748,9 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     let Some(dd) = args.iter().position(|a| a == "--") else {
         return finish(git_in(repo, args));
     };
+    if args[0] == "stash" {
+        return stash_paths(repo, &args[..dd], &args[dd + 1..]);
+    }
     // 패턴으로 쓰는 경로는 둘뿐: 무시 목록 창의 `:(glob)**/.gitignore`, 히스토리 파일 검색의 `:(top)<입력>` (Windows 파일 이름에는 ':' 가 없어 실제 파일과 겹치지 않음)
     let plain = args[0] == "check-ignore" || args.iter().any(|a| a.starts_with(":(glob)") || a.starts_with(":(top)"));
     let git = |a: &mut dyn Iterator<Item = &String>| {
@@ -721,8 +766,8 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     let (head, paths) = (&args[..dd], &args[dd + 1..]);
     match head[0].as_str() {
         "clean" => paths.chunks(64).map(|c| finish(git(&mut head.iter().chain([&args[dd]]).chain(c)))).collect(),
-        "add" | "restore" | "reset" | "commit" | "stash" | "rm" | "checkout" => {
-            piped(git(&mut head.iter()).args(["--pathspec-from-file=-", "--pathspec-file-nul"]), paths.join("\0").as_bytes())
+        "add" | "restore" | "reset" | "commit" | "rm" | "checkout" => {
+            feed(git(&mut head.iter()).args(["--pathspec-from-file=-", "--pathspec-file-nul"]), paths.join("\0").as_bytes())
         }
         _ => finish(git(&mut args.iter())),
     }
@@ -1246,6 +1291,8 @@ fn pick_patch(diff: &[u8], picked: &std::collections::HashSet<usize>, total: usi
 fn apply_lines(repo: &str, file: &str, staged: bool, discard: bool, picked: Vec<usize>, total: usize) -> Result<(), String> {
     repo_file(repo, file)?;
     let run = |e: std::io::Error| format!("git 실행 실패: {e}");
+    let turn = index_turn(repo);
+    let _turn = turn.lock().unwrap_or_else(|e| e.into_inner());
     let mut args = vec!["diff"];
     if staged {
         args.push("--cached");
@@ -1399,7 +1446,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, net_cancel, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll, spread::same_change, spread::branch_gap, spread::port_commit])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, net_cancel, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
@@ -1798,6 +1845,44 @@ mod tests {
         // log.decorate=full 이어도 ref 이름은 짧게 나옴 (화면이 branch, tag 이름으로 읽음)
         finish(git_in(&d, ["config", "log.decorate", "full"])).unwrap();
         assert!(!finish(git_in(&d, ["log", "-1", "--format=%D"])).unwrap().contains("refs/"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn stash_only_the_picked_files() {
+        let dir = std::env::temp_dir().join(format!("ga_stash_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        let git = |args: &[&str]| run_git(&d, &args.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
+        let write = |f: &str, text: &str| std::fs::write(dir.join(f), text).unwrap();
+        for a in [vec!["init", "-q"], vec!["config", "user.name", "t"], vec!["config", "user.email", "t@t"], vec!["config", "core.autocrlf", "false"]] { finish(git_in(&d, a)).unwrap(); }
+        for f in ["other", "part", "gone", "old", "[p]"] { write(f, &format!("1 {f}\n")); }
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "base"]);
+        for f in ["other", "part", "[p]"] { write(f, "2\n"); }
+        write("새 파일", "n\n");
+        git(&["add", "-A"]);
+        git(&["rm", "-q", "--cached", "--", "gone"]);
+        std::fs::remove_file(dir.join("gone")).unwrap();
+        std::fs::rename(dir.join("old"), dir.join("renamed")).unwrap();
+        git(&["add", "-A"]);
+        write("part", "3\n"); // stage 한 뒤 또 고침
+        git(&["stash", "push", "-u", "--", "part", "gone", "old", "renamed", "[p]", "새 파일"]);
+        assert_eq!(git(&["status", "--porcelain"]), "M  other\n");
+        let names = finish(git_in(&d, ["stash", "show", "--include-untracked", "--no-renames", "--name-only"])).unwrap();
+        assert!(!names.contains("other") && ["part", "gone", "old", "renamed", "[p]", "새 파일"].iter().all(|f| names.contains(f)), "{names}");
+        git(&["stash", "pop"]);
+        assert_eq!(std::fs::read_to_string(dir.join("part")).unwrap(), "3\n");
+        assert!(!dir.join("gone").exists() && !dir.join("old").exists() && dir.join("renamed").exists());
+        // 한꺼번에 부른 stage 도 index.lock 에 걸리지 않고 모두 됨
+        git(&["reset", "-q", "--", "."]);
+        for i in 0..12 { write(&format!("n{i}"), "x\n"); }
+        std::thread::scope(|s| {
+            let jobs: Vec<_> = (0..12).map(|i| { let d = &d; s.spawn(move || run_git(d, &["add".into(), "--".into(), format!("n{i}")])) }).collect();
+            for j in jobs { j.join().unwrap().unwrap(); }
+        });
+        assert_eq!(finish(git_in(&d, ["diff", "--cached", "--name-only"])).unwrap().lines().filter(|l| l.starts_with('n')).count(), 12);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
