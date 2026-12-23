@@ -10,6 +10,7 @@ import { AllBranchesIcon, OneBranchIcon, SearchIcon } from '../ui/icons';
 import RefPill from '../ui/RefPill';
 import Segmented from '../ui/Segmented';
 import { t } from '../i18n';
+import { glide } from '../lib/uiMode';
 
 const ROW_H = 30;
 const PAD = 14;
@@ -168,7 +169,7 @@ export default function GraphView(p: Props) {
     const i = rows.findIndex((r) => r.commit.hash === scrollReq.hash);
     if (i < 0) return;
     scrolled.current = scrollReq.n;
-    listRef.current?.children[i]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    listRef.current?.children[i]?.scrollIntoView({ block: 'center', behavior: glide() });
   }, [scrollReq, rows]);
 
   // fx 이동: 스크롤이 멈춘 뒤 beam 1.4초 (이미 보이는 행이면 바로)
@@ -219,8 +220,7 @@ export default function GraphView(p: Props) {
     const box = scrollRef.current?.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     if (box && (r.top < box.top || r.bottom > box.bottom)) {
-      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+      el.scrollIntoView({ block: 'center', behavior: glide() });
     }
     setFlash(p.settleTick);
     const t = window.setTimeout(() => setFlash(0), 1200);
@@ -237,7 +237,7 @@ export default function GraphView(p: Props) {
     if (!pad) return;
     // 56: 패널 바로 위에 뜨는 선택 알림 자리
     const over = el.getBoundingClientRect().bottom - (box.getBoundingClientRect().bottom - pad - 56);
-    if (over > 0) box.scrollBy({ top: over, behavior: 'smooth' });
+    if (over > 0) box.scrollBy({ top: over, behavior: glide() });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 선택이 바뀔 때만
   }, [selected]);
 

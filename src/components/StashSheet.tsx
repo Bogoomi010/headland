@@ -127,6 +127,7 @@ export default function StashSheet({ stashes, changeN, blocked, git, report, onR
     <>
     <Sheet
       title={t('stash')}
+      pic="stash"
       onClose={onClose}
       left={file && cur && <DiffPanel file={file} staged={false} data={diff} tag={{ text: cur.untracked ? t('새 파일') : t('stash'), variant: cur.untracked ? 'success' : 'brand' }} onClose={() => setFile(null)} />}
     >

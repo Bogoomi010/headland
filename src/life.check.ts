@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { gapMs, MIN, nextKind, place, WIDE, type Kind } from './life.ts';
+import { flyAt, gapMs, MIN, nextKind, place, postTo, WIDE, type Kind } from './life.ts';
+import { TILT } from './planet.ts';
 
 const S = 11, PX = (S * Math.sqrt(3)) / 2 / 64, KINDS: Kind[] = ['kraken', 'whale', 'dolphin', 'gull', 'fish', 'turtle', 'bottle'];
 let seed = 7;
@@ -45,4 +46,16 @@ for (let n = 0; n < 500; n++) { const k = nextKind(last, rand); assert.notEqual(
 assert.equal(seen.size, KINDS.length);
 const art = JSON.parse(readFileSync(new URL('./assets/life/art.json', import.meta.url), 'utf8'));
 for (const k of Object.keys(art)) assert(readFileSync(new URL(`./assets/life/${k}.png`, import.meta.url)).length > 0);
+// 우편 비행기: 화면 밖에서 와서 over 에 칸 바로 위를 지나고, 끊기지 않게 돌아 온 쪽 화면 밖으로 나감. 상자가 놓이기까지 3.5초를 넘지 않고, 멀리서도 36px
+for (const view of [[0, 0, 1000, 600], [-300, 50, 120, 90], [0, 0, 4000, 1500]]) for (const [a, b] of [[0.05, 0.05], [0.5, 0.5], [0.05, 0.95], [0.95, 0.05], [0.95, 0.95]]) {
+  const [vx, vy, vw, vh] = view, x = vx + vw * a, y = vy + vh * b, px = vw / 1000, p = postTo(x, y, view, px, 0.149), v = [p.d, p.r, p.past], at = (ms: number) => { const [q, w] = flyAt(ms / p.ms, v); return [x + q, y + w * TILT]; };
+  const half = 85 * p.k, out = ([q, w]: number[]) => q - half > vx + vw || w + half < vy;
+  assert(out(at(0)) && out(at(p.ms)), '화면 밖에서 와서 화면 밖으로');
+  const [q, w] = at(p.over); assert(Math.hypot(q - x, w - y) < 1e-6 * vw, '상자를 떨어뜨리는 때 칸 바로 위');
+  assert(p.over + 1300 <= 3501 && p.k * 170 >= 36 * px - 1e-9);
+  let was = flyAt(0, v), far = 0;
+  for (let j = 1; j <= 400; j++) { const n = flyAt(j / 400, v), step = Math.hypot(n[0] - was[0], n[1] - was[1]); far = Math.max(far, step); assert(n[2] >= was[2]); was = n; }
+  assert(far < ((2 * (p.d + p.past) + Math.PI * p.r) / 400) * 1.01, '길이 끊기지 않음'); assert.equal(was[2], 1);
+}
+const strip = readFileSync(new URL('./assets/life/plane.png', import.meta.url)); assert.deepEqual([strip.readUInt32BE(16), strip.readUInt32BE(20)], [110 * 24, 110]);
 console.log('life ok');

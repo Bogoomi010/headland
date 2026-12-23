@@ -565,5 +565,5 @@ assert.deepEqual(lookFrom('{"fps":45,"off":"foam"}'), LOOK);
 // 기본 FPS 30: 예전에 적힌 60 은 기본값이었을 수 있어 30 으로, 이제 고른 60 은 그대로
 assert.equal(LOOK.fps, 30);
 assert.deepEqual(['{"fps":60}', '{"fps":15}', '{"fps":0}', '{"fps":60,"rate":60}', '{"rate":60}'].map((s) => lookFrom(s).fps), [30, 15, 0, 60, 60]);
-for (const fps of [15, 30, 60, 0] as const) assert.equal(lookFrom(lookText({ ...LOOK, fps })).fps, fps);
+for (const fps of [-1, 15, 30, 60, 0] as const) assert.equal(lookFrom(lookText({ ...LOOK, fps })).fps, fps);
 console.log('islands ok');

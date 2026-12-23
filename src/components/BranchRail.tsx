@@ -6,6 +6,7 @@ import { ChevronIcon, CloudIcon, FolderIcon, LaptopIcon, SearchIcon, TagIcon } f
 import { useDragWidth } from '../ui/useDragWidth';
 import { buildTree, type TreeNode } from '../tree';
 import { t } from '../i18n';
+import { glide } from '../lib/uiMode';
 
 // worktree: 이 branch 를 checkout 해 둔 worktree 의 경로 (없으면 ''. 현재 branch 는 지금 연 폴더)
 export type RailItem = { name: string; upstream: string; track: { ahead: number; behind: number; gone: boolean }; worktree: string };
@@ -88,7 +89,7 @@ function Section({ id, title, count, icon, first, force, children }: { id: strin
     try { localStorage.setItem(key, open ? '0' : '1'); } catch { /* 저장 불가여도 동작 */ }
   };
   return (
-    <section className={first ? '' : 'mt-3 border-t border-line pt-3'}>
+    <section className={first ? '' : 'mt-3 border-t border-line pt-3 isle:mt-2 isle:border-t-[1.5px] isle:pt-1.5'}>
       <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1 text-left select-none hover:bg-fill">
         <span className="flex-none text-gray">{icon}</span>
         <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink">{title}</span>
@@ -145,8 +146,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
       if (!el || !box) return;
       const r = el.getBoundingClientRect();
       if (r.top < box.top || r.bottom > box.bottom) {
-        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+        el.scrollIntoView({ block: 'center', behavior: glide() });
       }
     });
     const t = window.setTimeout(() => setFlash(0), 1200);
@@ -238,13 +238,13 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
               {gone && <Badge variant="neutral" className="text-silver" title={t('원격 branch({upstream})가 삭제됨 — merge가 끝났다면 로컬 branch 정리 후보', { upstream: it.upstream })}>{t('원격 삭제됨')}</Badge>}
               {/* 원격 추적 여부를 확실히: 추적 중 = 하늘색 구름 칩(이름이 다르면 원격 이름까지), 추적 없음 = 점선 칩 안에 노트북 아이콘 (두 화면 모두 글자 없이, 뜻은 툴팁) */}
               {live ? (
-                <span title={t('원격 추적: {upstream}', { upstream: it.upstream })} className="inline-flex h-4.5 max-w-28 min-w-0 shrink items-center gap-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-track)_16%,transparent)] px-1.5 text-[11px] leading-4.5 text-(--color-sky)">
+                <span title={t('원격 추적: {upstream}', { upstream: it.upstream })} className="inline-flex h-4.5 max-w-28 min-w-0 shrink items-center gap-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-track)_16%,transparent)] px-1.5 text-[11px] leading-4.5 text-(--color-sky) isle:bg-transparent isle:px-0.5 isle:text-gray">
                   <CloudIcon size={11} />
                   {/* 원격 이름이 같으면 '추적' 한 마디, 다르면 원격 이름. 심플 화면과 좁은 목록(280px 아래)은 '추적' 글자를 빼고 구름만 (툴팁에 원격 이름). 이름이 먼저 보이게 칩이 줄어듦 */}
                   {it.upstream.slice(it.upstream.indexOf('/') + 1) !== it.name ? <span className="truncate">{it.upstream}</span> : !simple && <span className="truncate @max-[280px]/rail:hidden">{t('추적')}</span>}
                 </span>
               ) : !gone && (
-                <span title={t('원격 branch를 추적하지 않는 로컬 전용 branch')} className="inline-flex h-4.5 flex-none items-center rounded-full border border-dashed border-line px-1.5 text-gray"><LaptopIcon size={12} /></span>
+                <span title={t('원격 branch를 추적하지 않는 로컬 전용 branch')} className="inline-flex h-4.5 flex-none items-center rounded-full border border-dashed border-line px-1.5 text-gray isle:border-0 isle:px-0.5"><LaptopIcon size={12} /></span>
               )}
             </Item>
           );
@@ -310,7 +310,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
     const open = parts.filter((p) => shown.includes(p.id));
     return (
       // 좁은 창(slim): 구역 고르기는 위에 한 줄(아이콘과 개수만), 목록은 그 아래에 팝오버 너비대로 쌓음. 옆으로 늘어놓으면 branch 이름이 두어 글자만 보임
-      <div ref={rootRef} style={{ maxWidth: room || undefined }} className="relative flex min-h-0 flex-none slim:min-w-64 slim:flex-[0_1_auto] slim:flex-col">
+      <div ref={rootRef} style={{ maxWidth: room || undefined }} className="ga-rail relative flex min-h-0 flex-none slim:min-w-64 slim:flex-[0_1_auto] slim:flex-col">
         <nav aria-label={t('branch 지도')} className="flex w-46 flex-none flex-col gap-0.5 border-r border-line bg-canvas px-2 pt-3.5 pb-3 slim:w-auto slim:flex-row slim:flex-wrap slim:border-r-0 slim:border-b slim:py-2">
           <div className="px-2 pb-2 text-small font-semibold text-gray slim:hidden">{t('branch 지도')}</div>
           <div className="mb-1.5 slim:order-first slim:mb-0.5 slim:basis-full">{find}</div>
@@ -347,10 +347,10 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
   }
 
   return (
-    <div style={{ width }} className="@container/rail relative flex min-h-0 flex-none mid:max-w-[max(30vw,10rem)]">
-    <aside ref={asideRef} className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden border-r border-line bg-surface px-2.5 pt-3.5 pb-5">
-      <div className="px-2 pb-2 text-small font-semibold text-gray">{t('branch 지도')}</div>
-      <div className="mb-2.5">{find}</div>
+    <div style={{ width }} className="ga-rail @container/rail relative flex min-h-0 flex-none mid:max-w-[max(30vw,10rem)] isle:z-4">
+    <aside ref={asideRef} className="ga-plate min-w-0 flex-1 overflow-y-auto overflow-x-hidden border-r border-line bg-surface px-2.5 pt-3.5 pb-5 isle:px-2 isle:pt-2.75">
+      <div className="px-2 pb-2 text-small font-semibold text-gray isle:text-[12.5px] isle:font-bold isle:text-ink">{t('branch 지도')}</div>
+      <div className="mb-2.5 isle:mx-1 isle:mb-2">{find}</div>
       {parts.map((p, i) => <Section key={p.id} id={p.id} title={p.title} count={p.count} icon={p.icon} first={i === 0} force={!!needle}>{p.list}</Section>)}
     </aside>
       {handle}

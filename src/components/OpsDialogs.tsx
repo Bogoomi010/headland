@@ -20,7 +20,7 @@ const isConflict = (err: string) => /^CONFLICT \(|Automatic merge failed/m.test(
 export function PullDialog({ upstream, ahead, behind, onPull, onClose }: { upstream: string; ahead: number; behind: number; onPull: (how: 'merge' | 'rebase') => void; onClose: () => void }) {
   const [how, setHow] = useState<'merge' | 'rebase'>(() => (lsGet('ga.pull.how') === 'rebase' ? 'rebase' : 'merge'));
   return (
-    <Dialog title="pull" sub={upstream} onClose={onClose} onSubmit={() => { lsSet('ga.pull.how', how); onPull(how); }} submitLabel={`git pull ${how === 'rebase' ? '--rebase' : '--no-rebase'}`}>
+    <Dialog title="pull" pic="pull" sub={upstream} onClose={onClose} onSubmit={() => { lsSet('ga.pull.how', how); onPull(how); }} submitLabel={`git pull ${how === 'rebase' ? '--rebase' : '--no-rebase'}`}>
       <div className="text-caption text-ink">{t('로컬과 원격이 갈라졌습니다 (내 commit {ahead}개, 원격 commit {behind}개). 합치는 방법을 고르세요.', { ahead, behind })}</div>
       <Choice on={how === 'merge'} title="merge" onPick={() => setHow('merge')}>
         <div className="text-small text-gray">{t('원격 commit을 내 branch에 합칩니다. merge commit이 하나 생깁니다.')}</div>
@@ -96,7 +96,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
     await done('');
   };
   return (
-    <Dialog title={t('merge')} width={560} onClose={onClose} onSubmit={conflict ? undefined : submit} submitLabel={t('merge')} busy={busy}>
+    <Dialog title={t('merge')} pic="merge" width={560} onClose={onClose} onSubmit={conflict ? undefined : submit} submitLabel={t('merge')} busy={busy}>
       {/* 방향을 눈으로 보이게: 왼쪽(가져올 브랜치) → 오른쪽(받는 브랜치 = 현재 브랜치, 바꿀 수 없음) */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
         <label className="text-small text-gray">{t('가져올 branch')}
@@ -154,7 +154,7 @@ export function TagDialog({ startHash, locals, remote, exec, onClose }: { startH
     if (ok) onClose();
   };
   return (
-    <Dialog title={t('tag')} onClose={onClose} onSubmit={submit} submitLabel={t('tag 만들기')} busy={busy}>
+    <Dialog title={t('tag')} pic="tag" onClose={onClose} onSubmit={submit} submitLabel={t('tag 만들기')} busy={busy}>
       <label className="text-small text-gray">{t('tag 이름')}
         <input autoFocus value={name} spellCheck={false} placeholder="v1.2.0" onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`} />
       </label>

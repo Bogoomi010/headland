@@ -277,13 +277,14 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
     <>
     <Sheet
       title={t('변경사항')}
+      pic="changes"
       onClose={onClose}
       left={sel && <DiffPanel file={sel.file} staged={sel.staged} data={diff} preview={preview} onClose={() => setSel(null)}
         onPick={noPick(rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e, sel.staged) ? undefined : (picked, total, drop) => onLines(sel.file, sel.staged, picked, total, drop)} />}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div ref={zonesRef} className={`flex-1 overflow-y-auto px-5 pb-4 ${dragging ? 'cursor-grabbing' : ''}`}>
-          <div className="sticky top-0 z-2 -mx-5 mb-3 flex flex-wrap items-center gap-2 border-b border-line bg-surface px-5 py-2.5">
+          <div className="sticky top-0 z-2 -mx-5 mb-3 flex isle:mb-2.5 flex-wrap items-center gap-2 border-b border-line bg-surface px-5 py-2.5">
             <span className="text-small font-semibold whitespace-nowrap text-gray">{t('⇅ 정렬 기준')}</span>
             <Segmented
               label={t('정렬 기준')}

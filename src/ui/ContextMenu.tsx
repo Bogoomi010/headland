@@ -58,9 +58,10 @@ export default function ContextMenu({ x, y, items, onClose }: { x: number; y: nu
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   useLayoutEffect(() => {
-    const r = ref.current?.getBoundingClientRect();
+    const r = ref.current; // offset 크기: 나타나는 효과(fx-pop)의 줄어든 크기가 아니라 다 펼친 크기
     if (!r) return;
-    setPos({ x: Math.max(4, Math.min(x, window.innerWidth - r.width - 4)), y: Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) });
+    const [gx, gy] = document.documentElement.hasAttribute('data-isle') ? [14, 10] : [4, 4]; // 창 가장자리와의 간격 (섬 모드는 판들의 끝에 맞춤)
+    setPos({ x: Math.max(4, Math.min(x, window.innerWidth - r.offsetWidth - gx)), y: Math.max(4, Math.min(y, window.innerHeight - r.offsetHeight - gy)) });
   }, [x, y]);
   useEffect(() => {
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };

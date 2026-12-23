@@ -43,7 +43,7 @@ const CHUNK = 3000;
 const Msg = ({ text }: { text: string }) => <div className="px-5 py-12 text-center text-caption leading-normal text-gray font-sans">{text}</div>;
 
 const Hunk = ({ r, className = '', action }: { r: DRow; className?: string; action?: ReactNode }) => (
-  <div className={`flex min-h-5 items-center border-y border-line bg-canvas px-3 whitespace-pre text-silver ${className}`}>
+  <div className={`flex min-h-5 items-center border-y border-line bg-canvas px-3 whitespace-pre text-silver ${action ? 'isle:py-1' : ''} ${className}`}>
     {action}<span>{r.s}</span>{r.x && <span className="ml-2 text-gray">{r.x}</span>}
   </div>
 );
@@ -174,11 +174,11 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
     for (let k = h + 1; k < rows!.length && rows![k].t !== 'hunk'; k++) if (changed(k)) idx.push(k);
     return (
       <>
-        <button type="button" onClick={() => onPick!(idx, rows!.length)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-ink transition-colors hover:bg-brand-subtle">
+        <button type="button" data-btn="" data-size="xs" onClick={() => onPick!(idx, rows!.length)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-ink transition-colors hover:bg-brand-subtle">
           {staged ? t('unstage hunk') : t('stage hunk')}
         </button>
         {!staged && (
-          <button type="button" onClick={() => onPick!(idx, rows!.length, true)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-danger transition-colors hover:bg-danger-subtle">
+          <button type="button" data-btn="danger" data-size="xs" onClick={() => onPick!(idx, rows!.length, true)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-danger transition-colors hover:bg-danger-subtle">
             {t('hunk 폐기')}
           </button>
         )}
@@ -193,8 +193,8 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
     <section
       ref={box}
       data-code={look}
-      style={modal ? undefined : { width: `min(${width}px, calc(100vw - var(--sheet-w, 560px) - 48px))` }}
-      className={`ga-code ${modal ? 'relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface' : 'relative flex h-full min-w-70 flex-none animate-slide flex-col border-l border-line bg-surface mid:absolute mid:inset-0 mid:z-10 mid:w-auto! mid:min-w-0 mid:[&>[role=separator]]:hidden'}`}
+      style={modal ? undefined : { width: `min(${width}px, calc(100vw - var(--sheet-w, 560px) - 48px))`, ['--want' as string]: `${width}px` }}
+      className={`ga-code ${modal ? 'ga-plate relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface' : 'ga-plate relative flex h-full min-w-70 flex-none animate-slide flex-col border-l border-line bg-surface isle:overflow-hidden mid:absolute mid:inset-0 mid:z-10 mid:w-auto! mid:min-w-0 mid:[&>[role=separator]]:hidden'}`}
     >
       {!modal && handle}
       <div className={`flex items-center gap-2.5 border-b border-line px-4 ${modal ? 'py-2.5' : 'py-3.5'}`}>
@@ -226,7 +226,7 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
           </Button>
         )}
         <Button size="xs" title={look === 'dark' ? t('코드 화면을 밝게') : t('코드 화면을 어둡게')} onClick={flipLook}>{look === 'dark' ? '☀' : '☾'}</Button>
-        <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
+        <Button data-x="" size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
       </div>
       {preview?.kind === 'html' && (
         <div role="tablist" className="flex gap-1 border-b border-line px-3 pt-1.5">
@@ -238,7 +238,7 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
           ))}
         </div>
       )}
-      <div className={`flex-1 font-mono text-small leading-5 ${showPreview ? 'min-h-0 overflow-hidden' : 'overflow-auto'}`}>
+      <div className={`flex-1 font-mono text-small leading-5 isle:bg-(--fld) ${showPreview ? 'min-h-0 overflow-hidden' : 'overflow-auto'}`}>
         {showPreview && preview && <Preview file={file} kind={preview.kind} srcs={preview.srcs} onError={preview.onError} />}
         {!showPreview && data?.kind === 'msg' && <Msg text={data.text} />}
         {!showPreview && data?.kind === 'lines' && shown && (view === 'split'

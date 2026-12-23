@@ -117,7 +117,7 @@ def cargo():
 
 
 def plane():
-    """머리가 -x: 돌린 뒤 왼쪽 아래(보는 사람 쪽)를 향함. 비행기는 늘 오른쪽 위에서 들어옴"""
+    """우편 비행기. 머리가 -x, 원점은 몸통 가운데. 방향과 기울기마다 plane.py 가 구움"""
     m = Mesh(); m.prism(ring(.2, 8), -.9, .7, 'white', top=.7); m.prism(ring(.14, 8), .7, 1.0, 'coral', top=.2)
     m.t = [[(-y, x, z) for x, y, z in t] for t in m.t]                 # 세운 몸통을 눕힘
     m.box(-.3, .25, -.04, .03, -1.1, 1.1, 'coral'); m.box(.55, .85, 0, .05, -.45, .45, 'coral'); m.box(.6, .9, 0, .45, -.03, .03, 'coral'); m.box(-.5, -.25, .08, .2, -.15, .15, 'sky')
@@ -145,7 +145,7 @@ def crate(col, cap=None):
     return m
 
 
-MESH = {'light': lighthouse, 'boat': sailboat, 'cargo': cargo, 'plane': plane, 'canopy': canopy, 'crate': lambda: crate('crate', 'wood'), 'box': lambda: crate('tint'),
+MESH = {'light': lighthouse, 'boat': sailboat, 'cargo': cargo, 'canopy': canopy, 'crate': lambda: crate('crate', 'wood'), 'box': lambda: crate('tint'),
         'flag_head': lambda: flag('yellow'), 'flag_tag': lambda: flag('sky')}
 
 

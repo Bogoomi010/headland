@@ -59,7 +59,7 @@ function NewBranch({ branch, remotes, startHash, startRef = '', startName = '', 
     if (ok) onClose();
   };
   return (
-    <Dialog title={t('branch')} onClose={onClose} onSubmit={submit} submitLabel={t('branch 만들기')} busy={busy}>
+    <Dialog title={t('branch')} pic="branch" onClose={onClose} onSubmit={submit} submitLabel={t('branch 만들기')} busy={busy}>
       {tabs}
       <div className="text-small text-gray">{t('현재 branch:')} <span className="text-ink">{branch || t('(분리된 HEAD)')}</span></div>
       <label className="text-small text-gray">{t('새 branch')}
@@ -121,7 +121,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
   };
 
   return (
-    <Dialog title={t('branch')} width={520} onClose={onClose} onSubmit={submit} submitLabel={`${t('branch 삭제')}${sel.size ? ` (${sel.size})` : ''}`} danger busy={busy}>
+    <Dialog title={t('branch')} pic="branch" width={520} onClose={onClose} onSubmit={submit} submitLabel={`${t('branch 삭제')}${sel.size ? ` (${sel.size})` : ''}`} danger busy={busy}>
       {tabs}
       {gone.length > 0 && (
         <div className="flex items-center gap-2 text-small text-gray">

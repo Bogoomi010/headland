@@ -35,7 +35,7 @@ export default function PushDialog({ local, upstream, ahead, remoteBranches, rem
   };
 
   return (
-    <Dialog title="push" sub={`${local}${upstream ? `, ${t('commit {n}개', { n: ahead })}` : ''}`} onClose={onCancel} onSubmit={submit} submitLabel={dest ? t('{dest} 로 push', { dest }) : 'push'}>
+    <Dialog title="push" pic="push" sub={`${local}${upstream ? `, ${t('commit {n}개', { n: ahead })}` : ''}`} onClose={onCancel} onSubmit={submit} submitLabel={dest ? t('{dest} 로 push', { dest }) : 'push'}>
       <Choice on={kind === 'pick'} title={t('원격 branch 선택')} onPick={() => choose('pick')} err={err}>
         <select value={picked} onChange={(e) => { setPicked(e.target.value); setErr(''); }} onFocus={() => choose('pick')} className={`${fieldCls} mt-1.5`}>
           <option value="">{t('원격 branch 선택…')}</option>

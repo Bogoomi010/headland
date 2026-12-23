@@ -25,6 +25,8 @@ export default function Button({ variant = 'secondary', size = 'sm', className =
   return (
     <button
       type={type}
+      data-btn={variant}
+      data-size={size}
       {...rest}
       className={`inline-flex items-center justify-center gap-1 whitespace-nowrap font-medium transition-[color,background-color,border-color,filter] enabled:active:brightness-85 disabled:cursor-default disabled:opacity-40 ${VARIANT[variant]} ${SIZE[size]} ${className}`}
     />

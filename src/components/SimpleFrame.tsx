@@ -8,18 +8,19 @@ import { parseStashSubject, type Stash } from '../lib/stash';
 import { useMenu } from '../ui/ContextMenu';
 import { BranchIcon, ChangesIcon, ChevronIcon, ClockIcon, DotsIcon, FetchIcon, FolderIcon, ListIcon, RefreshIcon, StashIcon } from '../ui/icons';
 import Roll from '../ui/Roll';
+import Pic from '../ui/Pic';
 import { t } from '../i18n';
 import type { Mark } from './GraphView';
 import type { CurBranch } from './TopBar';
 
 type Net = 'fetch' | 'pull' | 'push' | null;
 // 버튼 모양은 같고 색만 다름: 보통(테두리), 주 동작(보라 채움: pull, push), 아이콘만(테두리 없음)
-const SHAPE = 'flex h-8 flex-none items-center gap-1.5 rounded-chip border text-caption whitespace-nowrap transition-colors disabled:cursor-default disabled:opacity-40';
-const BTN = `${SHAPE} border-line bg-surface px-2.5 text-ink enabled:hover:border-silver`;
-const PRIMARY = `${SHAPE} border-transparent bg-brand px-2.5 font-medium text-white enabled:hover:bg-brand-dark`;
-const GHOST = `${SHAPE} border-transparent px-2 text-ink enabled:hover:bg-fill`;
+const SHAPE = 'relative flex h-8 flex-none items-center gap-1.5 rounded-chip border text-caption whitespace-nowrap transition-colors disabled:cursor-default disabled:opacity-40';
+const BTN = `ga-key ${SHAPE} isle:h-9.5 isle:gap-1.75 isle:px-3 border-line bg-surface px-2.5 text-ink enabled:hover:border-silver`;
+const PRIMARY = `ga-key ${SHAPE} isle:h-9.5 isle:gap-1.75 isle:px-3 border-transparent bg-brand px-2.5 font-medium text-white enabled:hover:bg-brand-dark`;
+const GHOST = `ga-key ${SHAPE} isle:h-9.5 isle:px-2.75 border-transparent px-2 text-ink enabled:hover:bg-fill`;
 const SMALL = 'flex-none rounded-chip border border-line px-2 py-0.5 text-small transition-colors hover:border-silver'; // 글자색은 쓰는 곳에서
-const BAR = <i aria-hidden className="mx-1 h-5.5 w-px flex-none bg-line" />;
+const BAR = <i aria-hidden className="mx-1 h-5.5 w-px flex-none bg-line isle:hidden" />;
 // 위, 아래 띠가 좁을 때 버튼 글자를 숨김 (아이콘만 남음)
 const HIDE_TOP = '@max-[640px]/top:hidden';
 const HIDE_BOT = '@max-[640px]/bot:hidden';
@@ -107,7 +108,7 @@ export function SimpleTop(p: TopProps) {
   const openPath = () => { if (path.trim()) pick(() => { p.onOpen(path); setPath(''); }); };
   return (
     // 좁으면(@max-[640px]/top) 저장소 이름, branch 이름, 범위 글자를 숨기고 아이콘만 남김 (이름은 툴팁)
-    <header className="@container/top relative flex h-12 min-w-0 items-center gap-2 px-3">
+    <header className="@container/top relative flex h-12 isle:pointer-events-none isle:[&>*:not(:empty)]:pointer-events-auto min-w-0 items-center gap-2 px-3 isle:z-5 isle:items-start isle:gap-2.25 isle:px-3.5 isle:pt-1.25 isle:has-[[role=menu]]:z-21">
       {p.net && <div aria-hidden className="fx-progress" />}
       <div ref={repo.box} className="relative flex min-w-0 flex-[0_1_auto]">
         <button type="button" aria-haspopup="true" aria-expanded={repo.on} title={curTab?.path ?? t('저장소 열기')} onClick={() => repo.setOn((v) => !v)} className={`${BTN} max-w-64 min-w-0 font-semibold`}>
@@ -133,7 +134,7 @@ export function SimpleTop(p: TopProps) {
                 <button type="button" onClick={() => pick(p.onStart)} className={`${BTN} flex-1! justify-center`}>+ {t('clone')}</button>
               </div>
               <div className="mt-2 flex gap-1.5">
-                <input value={path} spellCheck={false} placeholder={t('경로 직접 입력')} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') openPath(); }} className="h-8 min-w-0 flex-1 rounded-chip border border-line bg-surface px-2.5 font-mono text-small text-ink outline-none placeholder:font-sans placeholder:text-silver focus:border-brand" />
+                <input value={path} spellCheck={false} placeholder={t('경로 직접 입력')} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') openPath(); }} className="h-8 min-w-0 flex-1 rounded-chip border border-line bg-surface px-2.5 isle:h-9.5 font-mono text-small text-ink outline-none placeholder:font-sans placeholder:text-silver focus:border-brand" />
                 <button type="button" onClick={openPath} className={BTN}>{t('열기')}</button>
               </div>
             </div>
@@ -156,7 +157,7 @@ export function SimpleTop(p: TopProps) {
           {BAR}
           {!p.watching && <button type="button" title={t('실시간 감시가 꺼져 있어 직접 새로고침합니다')} onClick={p.onReload} className={BTN}><RefreshIcon size={15} /><span className={HIDE_TOP}>{t('새로고침')}</span></button>}
           <button type="button" title="git fetch --prune" disabled={!!p.net} aria-busy={p.net === 'fetch'} onClick={p.onFetch} className={BTN}>
-            {p.net === 'fetch' ? <span className="fx-spin text-brand" /> : <FetchIcon size={15} />}<span className={HIDE_TOP}>fetch</span>
+            <Pic of="fetch" />{p.net === 'fetch' ? <span className="fx-spin text-brand isle:hidden!" /> : <FetchIcon size={15} className="isle:hidden" />}<span className={HIDE_TOP}>fetch</span>
           </button>
           <button type="button" aria-label={t('더 보기')} title={t('더 보기')} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); p.onMore({ clientX: r.left, clientY: r.bottom + 6 }); }} className={GHOST}><DotsIcon /></button>
         </>
@@ -187,16 +188,16 @@ export function SimpleBottom(p: BottomProps) {
   return (
     // 좁으면(@max-[640px]/bot) 버튼 글자를 숨기고 아이콘과 개수만 남김 (이름은 툴팁)
     // relative z-20 bg-canvas: 변경 창(z-10)이 이 줄 뒤에서 올라오게
-    <footer className="@container/bot relative z-20 flex min-w-0 items-center gap-2 bg-canvas px-3 py-3">
-      <button type="button" data-act="changes" title={t('변경사항: stage, diff, commit')} onClick={p.onChanges} className={BTN}><ChangesIcon size={15} /><span className={HIDE_BOT}>{t('변경')}</span>{p.changeN > 0 && <Roll n={p.changeN} />}</button>
+    <footer className={`@container/bot relative z-20 flex isle:pointer-events-none isle:[&>*:not([data-status-line])]:pointer-events-auto min-w-0 items-center gap-2 bg-canvas px-3 py-3 isle:gap-2.25 isle:bg-transparent isle:px-3.5 ${p.down ? 'isle:pt-2.25 isle:pb-2.25' : 'isle:pt-2 isle:pb-4'}`}>
+      <button type="button" data-act="changes" title={t('변경사항: stage, diff, commit')} onClick={p.onChanges} className={BTN}><Pic of="changes" /><ChangesIcon size={15} className="isle:hidden" /><span className={HIDE_BOT}>{t('변경')}</span>{p.changeN > 0 && <Roll n={p.changeN} />}</button>
       <button type="button" data-act="pull" disabled={!!p.net || !p.track?.upstream} aria-busy={p.net === 'pull'} title={p.track?.upstream ? `git pull (${p.track.upstream})` : t('추적 중인 원격 branch가 없습니다')} onClick={p.onPull} className={PRIMARY}>
-        {p.net === 'pull' ? <span className="fx-spin" /> : <span className="flex"><Glyph mark="i" /></span>}<span className={HIDE_BOT}>pull</span>{!!p.track?.behind && <Roll n={p.track.behind} />}
+        <Pic of="pull" />{p.net === 'pull' ? <span className="fx-spin isle:hidden!" /> : <span className="flex isle:hidden"><Glyph mark="i" /></span>}<span className={HIDE_BOT}>pull</span>{!!p.track?.behind && <span className="ga-count"><Roll n={p.track.behind} /></span>}
       </button>
-      <button type="button" data-act="push" disabled={!!p.net || !p.track} aria-busy={p.net === 'push'} title={!p.track ? t('branch에 있을 때만 push 할 수 있습니다') : p.track.upstream ? `git push (${p.track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={p.onPush} className={PRIMARY}>
-        {p.net === 'push' ? <span className="fx-spin" /> : <span className="flex"><Glyph mark="u" /></span>}<span className={HIDE_BOT}>push</span>{!!p.track?.ahead && <Roll n={p.track.ahead} />}
+      <button type="button" data-act="push" disabled={!!p.net || !p.track} aria-busy={p.net === 'push'} title={!p.track ? t('branch에 있을 때만 push 할 수 있습니다') : p.track.upstream ? `git push (${p.track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={p.onPush} className={`ga-go ${PRIMARY}`}>
+        <Pic of="push" />{p.net === 'push' ? <span className="fx-spin isle:hidden!" /> : <span className="flex isle:hidden"><Glyph mark="u" /></span>}<span className={HIDE_BOT}>push</span>{!!p.track?.ahead && <span className="ga-count"><Roll n={p.track.ahead} /></span>}
       </button>
-      <span data-status-line className="min-w-0 flex-1 truncate px-1 text-small text-gray">{p.status}</span>
-      <button type="button" data-act="stash" title="git stash push --include-untracked" onClick={p.onStash} className={BTN}><StashIcon size={15} /><span className={HIDE_BOT}>{t('stash')}</span></button>
+      <span data-status-line className="min-w-0 flex-1 truncate px-1 text-small text-gray isle:overflow-visible">{p.status && <span className="ga-pill isle:inline-block isle:max-w-full isle:truncate isle:px-3 isle:py-1 isle:align-middle">{p.status}</span>}</span>
+      <button type="button" data-act="stash" title="git stash push --include-untracked" onClick={p.onStash} className={BTN}><Pic of="stash" /><StashIcon size={15} className="isle:hidden" /><span className={HIDE_BOT}>{t('stash')}</span></button>
       <div ref={st.box} className="relative flex flex-none">
         <button type="button" data-act="stash-list" aria-haspopup="true" aria-expanded={st.on} title={t('stash 목록')} onClick={() => st.setOn((v) => !v)} className={BTN}><ListIcon size={15} /><span className={HIDE_BOT}>{t('stash 목록')}</span>{p.stashes.length > 0 && <Roll n={p.stashes.length} />}</button>
         {st.on && (
@@ -211,8 +212,8 @@ export function SimpleBottom(p: BottomProps) {
                     <span className="min-w-0 flex-1 truncate text-caption" title={s.subject}>{message || t('(메시지 없음)')}</span>
                     <span className="flex-none text-small text-silver">{relTime(s.time)}</span>
                     {/* 적용: 작업 폴더에만 되살림 (stash 는 목록에 남고, 원격으로 나가는 것은 없음). 제거: 목록에서 지움 */}
-                    <button type="button" title={`git stash apply ${s.ref}`} className={`${SMALL} text-ink`} onClick={() => { st.setOn(false); p.onStashOp('apply', s); }}>{t('적용')}</button>
-                    <button type="button" title={`git stash drop ${s.ref}`} className={`${SMALL} text-danger`} onClick={() => { st.setOn(false); p.onStashOp('drop', s); }}>{t('제거')}</button>
+                    <button type="button" data-btn="" data-size="xs" title={`git stash apply ${s.ref}`} className={`${SMALL} text-ink`} onClick={() => { st.setOn(false); p.onStashOp('apply', s); }}>{t('적용')}</button>
+                    <button type="button" data-btn="danger" data-size="xs" title={`git stash drop ${s.ref}`} className={`${SMALL} text-danger`} onClick={() => { st.setOn(false); p.onStashOp('drop', s); }}>{t('제거')}</button>
                   </div>
                 );
               })}

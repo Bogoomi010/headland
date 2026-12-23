@@ -10,7 +10,7 @@ type Props = { op: Exclude<Op, ''>; conflicts: number; busy: boolean; onChanges:
 
 export default function OpBanner({ op, conflicts, busy, onChanges, onRun }: Props) {
   return (
-    <div role="status" data-op={op} className={`flex flex-none flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-2 text-caption text-ink ${conflicts ? 'bg-danger-subtle' : 'bg-success-subtle'}`}>
+    <div role="status" data-op={op} className={`flex flex-none flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-2 text-caption text-ink ga-plate isle:relative isle:z-4 isle:mb-3 ${conflicts ? 'bg-danger-subtle' : 'bg-success-subtle'}`}>
       <span className="min-w-0 flex-[1_1_14rem]">
         <b className="mr-2 whitespace-nowrap">{t('{op} 진행 중', { op })}</b>
         <span className="text-gray">{conflicts ? t('충돌 파일 {n}개를 해결한 뒤 stage하세요.', { n: conflicts }) : t('충돌이 남아 있지 않습니다. 계속을 누르면 이어서 진행합니다.')}</span>

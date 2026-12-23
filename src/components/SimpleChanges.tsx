@@ -8,6 +8,7 @@ import type { Git } from '../lib/git';
 import { cachedArgs, noPick, unstageArgs, type Changes, type Entry } from '../lib/changes';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
+import Pic from '../ui/Pic';
 import ContextMenu, { type MenuItem } from '../ui/ContextMenu';
 import PathLabel from '../ui/PathLabel';
 import StatusIcon from '../ui/StatusIcon';
@@ -16,6 +17,7 @@ import { useDragWidth } from '../ui/useDragWidth';
 import AmendCheck from '../ui/AmendCheck';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
 import { t } from '../i18n';
+import { calm } from '../lib/uiMode';
 import { statusLabel } from './ChangesSheet';
 import { DiffModal, diffData, keepDiff, textData, type DiffData } from './DiffPanel';
 
@@ -74,7 +76,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
     const fl = flip.current;
     if (!fl) return;
     flip.current = null;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (calm()) return;
     for (const { ghost, from, key } of fl) {
       const to = boxRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
       if (!to) continue;
@@ -198,16 +200,16 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
   return (
     <>
       {/* 제목 표시줄(--ga-sheet-top) 아래부터 아래 버튼 줄(--ga-bottom) 위까지 덮음. 버튼 줄(pull, push, stash)은 그대로 보이고 눌림. 닫기는 ✕ 와 Esc */}
-      <section ref={boxRef} role="dialog" aria-modal="true" aria-label={t('변경사항')} className={`fixed inset-x-0 top-(--ga-sheet-top) bottom-(--ga-bottom) z-10 flex flex-col bg-surface ${leaving ? 'fx-sheet-down' : 'fx-sheet-up'}`}
+      <section ref={boxRef} role="dialog" aria-modal="true" aria-label={t('변경사항')} className={`fixed inset-x-0 top-(--ga-sheet-top) bottom-(--ga-bottom) z-10 flex flex-col bg-surface ga-plate isle:inset-x-3.5 isle:mt-[max(0px,40px-var(--ga-sheet-top))] isle:mb-1 isle:overflow-hidden ${leaving ? 'fx-sheet-down' : 'fx-sheet-up'}`}
         onAnimationEnd={(e) => { if (e.target === e.currentTarget && e.animationName === 'fx-sheet-down') onGone(); }}>
         <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-2.5">
-          <h2 className="m-0 text-body font-semibold">{t('변경')} {fileN}</h2>
+          <h2 className="m-0 flex items-center gap-2 text-body font-semibold"><Pic of="changes" />{t('변경')} {fileN}</h2>
           <span className="flex-1" />
-          <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
+          <Button data-x="" size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
         {/* 왼쪽 Unstaged, 오른쪽 Staged. 카드가 칸 높이를 다 채워 빈 곳에 놓아도 옮겨지고, 줄이 많으면 카드 안에서 스크롤 */}
         {/* 좁고 높은 창(slim-tall)은 위 Unstaged, 아래 Staged 로 쌓음: 나란히 두면 카드가 180px 라 파일 이름이 안 보임 */}
-        <div className={`flex min-h-0 flex-1 gap-1.5 bg-canvas p-2.5 slim-tall:flex-col ${dragging ? 'cursor-grabbing' : ''}`}>
+        <div className={`flex min-h-0 flex-1 gap-1.5 bg-canvas p-2.5 isle:bg-transparent slim-tall:flex-col ${dragging ? 'cursor-grabbing' : ''}`}>
           {!rows.length ? <div className="flex-1 px-2 py-6 text-center text-small text-gray">{t('변경된 파일이 없습니다.')}</div> : (
             <>
               {card(false)}

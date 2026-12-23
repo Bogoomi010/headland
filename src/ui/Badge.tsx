@@ -14,5 +14,5 @@ const VARIANT: Record<BadgeVariant, string> = {
 type Props = HTMLAttributes<HTMLSpanElement> & { variant?: BadgeVariant };
 
 export default function Badge({ variant = 'neutral', className = '', ...rest }: Props) {
-  return <span {...rest} className={`inline-block flex-none whitespace-nowrap px-2 py-px text-micro font-medium ${VARIANT[variant]} ${className}`} />;
+  return <span data-badge={variant} {...rest} className={`inline-block flex-none whitespace-nowrap px-2 py-px text-micro font-medium ${VARIANT[variant]} ${className}`} />;
 }

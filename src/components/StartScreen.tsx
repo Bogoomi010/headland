@@ -65,7 +65,7 @@ export default function StartScreen({ recent, report, onOpen, onRemoveRecent, wi
   };
 
   return (
-    <div className={win ? 'min-h-0 flex-1 overflow-y-auto' : 'flex min-h-0 items-start justify-center overflow-y-auto bg-canvas px-4 py-10'}>
+    <div className={win ? 'min-h-0 flex-1 overflow-y-auto' : 'flex min-h-0 items-start justify-center overflow-y-auto bg-canvas px-4 py-10 isle:bg-transparent'}>
       <div className={win ? 'p-5' : 'w-full max-w-140 rounded-card border border-line bg-surface p-6 shadow-subtle'}>
         {!win && <h2 className="m-0 font-display text-title">{t('저장소 열기')}</h2>}
         <div className={`flex gap-2 ${win ? '' : 'mt-4'}`}>

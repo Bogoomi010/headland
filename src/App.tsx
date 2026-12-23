@@ -12,6 +12,7 @@ import { parseStashList, type Stash } from './lib/stash';
 import { useCommitSearch } from './lib/useCommitSearch';
 import TitleBar from './components/TitleBar';
 import appIcon from '../src-tauri/icons/source/gitassist.svg?url';
+import Pic from './ui/Pic';
 import { centerView, subscribeUi, type DockSide } from './lib/uiMode';
 import AuthorMenu from './components/AuthorMenu';
 import { authorOf, inView, loadView, sameAuthor, saveView, useRepoAuthors, type Author } from './lib/authors';
@@ -516,7 +517,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   type NetKind = 'fetch' | 'pull' | 'push';
   const [net, setNet] = useState<{ kind: NetKind; text: string } | null>(null);
   const netBusy = useRef(false);
-  const [toast, setToast] = useState<{ text: string; n: number } | null>(null); // 완료 알림만 (실패는 오류 모달)
+  const [answers, setAnswers] = useState(0); // 성공한 fetch, pull 의 수 (섬 지도에서 origin 이 답하는 불빛)
+  const [toast, setToast] = useState<{ text: string; n: number; kind: 'fetch' | 'pull' | 'push' } | null>(null); // 완료 알림만 (실패는 오류 모달)
   useEffect(() => {
     if (!toast) return;
     const id = window.setTimeout(() => setToast(null), 2200);
@@ -536,7 +538,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const res = await exec(args, ok);
     netBusy.current = false;
     setNet(null);
-    if (res) setToast({ text: ok, n: Date.now() });
+    if (res) setToast({ text: ok, n: Date.now(), kind });
+    if (res && kind === 'fetch') setAnswers((n) => n + 1);
     return res;
   };
   // 자동 fetch: 설정 메뉴에서 켜고 끔 (분, 0 = 끔, 기본 끔). 열려 있는 저장소에 실행하고, 끝나면 파일 감시가 화면을 갱신
@@ -997,9 +1000,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const kept = r.ok && (await stashTop()) !== before;
     netBusy.current = false;
     setNet(null);
+    if (r.ok) setAnswers((n) => n + 1);
     if (!r.ok) setStatus(t('{cmd} 실패: {err}', { cmd: 'git pull', err: r.err }), true);
     else if (kept) setStatus(keptMsg(), true);
-    else { setStatus(t('pull 완료')); setToast({ text: t('pull 완료'), n: Date.now() }); }
+    else { setStatus(t('pull 완료')); setToast({ text: t('pull 완료'), n: Date.now(), kind: 'pull' }); }
     await refresh(r.ok ? undefined : { auto: true });
   };
   // 충돌로 멈출 수 있는 명령(merge, revert, cherry-pick): 실패하면 원문을 보여 주고, 충돌이면 취소(--abort)할지 물음
@@ -1261,10 +1265,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           branches={<div className="flex min-h-0 flex-1">{branchRail}</div>}
         />
   );
+  const line = center === 'island' && (net || toast || doing) ? '' : status; // 섬 모드: 같은 말을 하는 토스트가 떠 있는 동안 상태 알약은 비움
   const simpleBottom = (
         <SimpleBottom
           changeN={changeN}
-          onChanges={() => (sheet === 'changes' ? setLeaving(true) : openSheet('changes'))}
+          onChanges={() => (sheet === 'changes' && !leaving ? setLeaving(true) : openSheet('changes'))}
           onStash={stashSimple}
           stashes={stashes}
           onStashOp={stashOp}
@@ -1273,7 +1278,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onPull={doPull}
           onPush={() => curTrack && openPush(branch)}
           net={net?.kind ?? null}
-          status={status}
+          status={line}
           down={bar}
         />
   );
@@ -1284,19 +1289,19 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     <div
       // --ga-top, --ga-right, --ga-bottom: 커밋 상세의 변경 내용 패널이 덮을 영역 (위 테두리 아래, 상세 패널 왼쪽, 아래 테두리 위)
       // 가로 띠는 제목 표시줄이 없고 조작 줄(56px) 하나가 맨 위에 있음: 시트도 그 아래부터 덮음 (--ga-sheet-top)
-      style={{ ...(bar ? { '--ga-top': barH, '--ga-sheet-top': barH, '--ga-right': '413px', '--ga-bottom': '0px' } : simple ? { '--ga-top': '84px', '--ga-right': '413px', '--ga-bottom': '56px' } : { '--ga-right': `${side.width}px` }), ...dockVars } as CSSProperties}
-      className={`grid h-screen min-w-0 grid-cols-[minmax(0,1fr)] ${bar ? (barTwo ? 'grid-rows-[104px_1fr]' : 'grid-rows-[56px_1fr]') : simple ? 'grid-rows-[36px_48px_1fr_auto]' : 'grid-rows-[36px_auto_1fr_auto]'} ${dock ? 'fx-dock-in' : ''}`}
+      style={{ ...(bar ? { '--ga-top': barH, '--ga-sheet-top': barH, '--ga-right': '413px', '--ga-bottom': '0px' } : simple ? { '--ga-top': '84px', '--ga-right': '413px', '--ga-bottom': center === 'island' ? '62px' : '56px' } : { '--ga-right': `${side.width}px` }), ...dockVars } as CSSProperties}
+      className={`grid h-screen min-w-0 grid-cols-[minmax(0,1fr)] isle:overflow-clip ${bar ? (barTwo ? 'grid-rows-[104px_1fr]' : 'grid-rows-[56px_1fr]') : simple ? 'grid-rows-[36px_48px_1fr_auto] isle:grid-rows-[36px_56px_1fr_auto]' : 'grid-rows-[36px_auto_1fr_auto]'} ${dock ? 'fx-dock-in' : ''}`}
     >
       {bar && (
         // 가로 띠: 왼쪽 손잡이를 끌어 옮기면 탐색기 창에서 떨어짐
         // 두 줄일 때: 윗줄은 손잡이와 위 조작, 아랫줄은 아래 조작과 닫기
-        <div className={`min-w-0 bg-canvas ${barTwo ? 'grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] grid-rows-[48px_56px]' : 'flex items-center'}`}>
+        <div className={`min-w-0 bg-canvas isle:bg-transparent ${barTwo ? 'grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] grid-rows-[48px_56px]' : 'flex items-center'}`}>
           <div data-tauri-drag-region title="Bonsai" className="grid h-full w-10 flex-none place-items-center">
             <img src={appIcon} alt="" width={16} height={16} draggable={false} className="pointer-events-none" />
           </div>
           <div className={barTwo ? 'col-span-2 min-w-0' : 'min-w-0 flex-1'}>{simpleTop}</div>
           {repo && <div className={barTwo ? 'col-span-2 min-w-0' : 'min-w-0 flex-1'}>{simpleBottom}</div>}
-          <button type="button" title={t('닫기')} aria-label={t('닫기')} onClick={() => { getCurrentWindow().close().catch(() => {}); }} className="col-start-3 grid h-full w-10 flex-none place-items-center text-gray transition-colors hover:bg-danger hover:text-white">✕</button>
+          <button type="button" title={t('닫기')} aria-label={t('닫기')} onClick={() => { getCurrentWindow().close().catch(() => {}); }} className="col-start-3 grid h-full w-10 flex-none place-items-center text-gray transition-colors hover:bg-danger hover:text-white isle:text-(--on-sky)">✕</button>
         </div>
       )}
       {!bar && <TitleBar authorMenu={<AuthorMenu view={view} repo={repo || null} repoAuthor={repoAuthor ?? null} authors={authors} repos={repoPaths} onView={switchAuthor} onChange={authorsChanged} />} autoMin={autoMin} onAutoMin={setAutoMin} onSshKeys={() => setSshDlg('')} />}
@@ -1335,7 +1340,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       {/* --ga-side, --ga-under: 상세 패널이 히스토리를 덮는 너비(심플 화면)와 높이(좁은 창). 히스토리의 선택 알림과 스크롤 여백이 그만큼 비켜섬 */}
       <div
         style={!selected ? undefined : under ? ({ ['--ga-under' as string]: UNDER_H } as CSSProperties) : simple ? ({ ['--ga-side' as string]: sideW } as CSSProperties) : undefined}
-        className={!repo ? 'hidden' : simple ? `mx-3 flex min-h-0 overflow-hidden rounded-chip border border-line bg-surface ${bar ? 'mb-3' : ''}` : 'flex min-h-0'}
+        className={!repo ? 'hidden' : simple ? `mx-3 flex min-h-0 overflow-hidden rounded-chip border border-line bg-surface isle:mx-3.5 isle:mb-1.5 isle:overflow-visible isle:border-0 isle:bg-transparent ${bar ? 'mb-3' : ''}` : 'flex min-h-0 isle:gap-4 isle:px-3.5 isle:pb-4.5 mid:isle:gap-3'}
       >
         {!simple && branchRail}
         {/* 가운데 보기가 지도면 히스토리와 상세 패널 자리를 지도가 씀. 멈춘 작업의 띠는 지도 위에 그대로 */}
@@ -1344,8 +1349,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           {opBanner}
           <div className="flex min-h-0 flex-1">
             {/* 저장소가 열리고 첫 읽기(branch, HEAD, ref)가 끝난 뒤에만: 시작 화면이나 실행 직후의 빈 저장소로 git 을 부르지 않게 */}
-            {repo && !loaded && <main className="flex min-w-0 flex-1 items-center justify-center gap-2 bg-canvas text-caption text-gray"><span className="fx-spin text-brand" />{t('불러오는 중…')}</main>}
-            {repo && loaded && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} />}
+            {repo && !loaded && <main className="flex min-w-0 flex-1 items-center justify-center text-caption text-gray"><span className="ga-pill flex items-center gap-2 isle:px-3.5 isle:py-1.5"><span className="fx-spin text-brand" />{t('불러오는 중…')}</span></main>}
+            {repo && loaded && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} answer={answers} />}
           </div>
         </div>
         ) : (
@@ -1410,17 +1415,18 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         </div>
         )}
       </div>
-      {bar ? null : simple && repo ? simpleBottom : status && (
-        <footer className="truncate px-4 py-1.25 text-small text-gray">{status}</footer>
+      {bar ? null : simple && repo ? simpleBottom : line && (
+        <footer className="ga-pill truncate px-4 py-1.25 text-small text-gray isle:fixed isle:right-3.5 isle:bottom-4.5 isle:z-5 isle:max-w-[60vw] isle:px-3">{line}</footer>
       )}
       {doing && !net && (
-        <div role="status" className="fx-toast fixed right-4 bottom-9 z-20 flex max-w-96 items-center gap-2 rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">
+        <div role="status" className="fx-toast fixed right-4 bottom-9 z-20 flex max-w-96 items-center gap-2 isle:right-auto isle:bottom-[calc(var(--ga-bottom)+60px)] isle:left-1/2 isle:-translate-x-1/2 isle:font-semibold rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">
           <span className="fx-spin text-brand" /><span className="truncate">{doing}</span>
         </div>
       )}
       {(net || (toast && !doing)) && (
-        <div key={net ? 'net' : toast!.n} role="status" className="fx-toast fixed right-4 bottom-9 z-20 flex max-w-96 items-center gap-2 rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">
-          {net ? <span className="fx-spin text-brand" /> : <span className="font-bold text-success">✓</span>}
+        <div key={net ? 'net' : toast!.n} role="status" className="fx-toast fixed right-4 bottom-9 z-20 flex max-w-96 items-center gap-2 isle:right-auto isle:bottom-[calc(var(--ga-bottom)+60px)] isle:left-1/2 isle:-translate-x-1/2 isle:font-semibold rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">
+          <Pic of={(net ?? toast!).kind} className={`isle:-my-1 isle:-ml-1 isle:size-7 ${net ? 'is-busy' : ''}`} />
+          {net ? <span className="fx-spin text-brand isle:hidden!" /> : <span className="font-bold text-success isle:hidden">✓</span>}
           <span className="truncate">{(net ?? toast!).text}</span>
           {/* 서버가 답하지 않아 멈춰 있을 때 앱을 끄지 않고 그만두게 함 */}
           {net && <button type="button" onClick={() => { netStop.current = true; invoke('net_cancel', { clone: false }).catch(() => {}); }} className="flex-none rounded-btn px-1.5 py-0.5 text-small text-gray transition-colors hover:bg-fill hover:text-ink">{t('취소')}</button>}

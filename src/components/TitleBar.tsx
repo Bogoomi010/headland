@@ -8,7 +8,7 @@ import { ChevronIcon, DownloadIcon, ImageIcon, PinIcon, ResetIcon } from '../ui/
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
-import { centerView, isSimple, restOn, setCenterView, setRest, setSimple, subscribeUi } from '../lib/uiMode';
+import { calm, centerView, isSimple, restOn, setCenterView, setMotion, setRest, setSimple, subscribeUi } from '../lib/uiMode';
 import { getDim, hasBackground, setBackground, setDim } from '../lib/background';
 import { message, open as pickFile } from '@tauri-apps/plugin-dialog';
 import { LANGS, getLang, setLang, t, tx } from '../i18n';
@@ -21,6 +21,7 @@ function CtrlBtn({ title, onClick, danger, children }: { title: string; onClick:
       type="button"
       title={title}
       aria-label={title}
+      data-danger={danger ? '' : undefined}
       onClick={onClick}
       className={`grid h-9 w-10 flex-none place-items-center text-ink transition-colors ${danger ? 'hover:bg-danger hover:text-white' : 'hover:bg-fill'}`}
     >
@@ -99,6 +100,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
   const simple = useSyncExternalStore(subscribeUi, isSimple);
   const center = useSyncExternalStore(subscribeUi, centerView);
   const rest = useSyncExternalStore(subscribeUi, restOn);
+  const still = useSyncExternalStore(subscribeUi, calm);
   // 배경: 이미지 파일(PNG, JPEG, GIF, WebP)을 골라 저장하거나('' 이면 없앰), 실패하면 메뉴 안에 이유를 보여 줌
   const [bg, setBg] = useState(hasBackground);
   const [bgErr, setBgErr] = useState('');
@@ -116,7 +118,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
   };
 
   return (
-    <div data-tauri-drag-region className="flex h-9 min-w-0 select-none items-center border-b border-line bg-surface pl-3">
+    <div data-tauri-drag-region data-title-bar="" className="flex h-9 min-w-0 select-none items-center border-b border-line bg-surface pl-3 isle:relative isle:z-10 isle:border-0 isle:bg-transparent isle:pl-3.5 isle:has-[[aria-expanded=true]]:z-21">
       <img src={appIcon} alt="" width={16} height={16} draggable={false} data-tauri-drag-region className="pointer-events-none mr-2 flex-none" />
       <span data-tauri-drag-region className="font-display text-[12.5px] font-semibold">Bonsai</span>
       <span data-tauri-drag-region className="flex-1 self-stretch" />
@@ -160,7 +162,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
         </button>
         {open && (
           <div className="absolute top-full right-0 z-20 max-h-[calc(100vh-3rem)] w-65 overflow-y-auto rounded-card border border-line bg-surface p-3.5 shadow-subtle slim:fixed slim:top-9 slim:right-3 slim:max-w-[calc(100vw-1.5rem)]">
-            <div className="mb-2.5 text-small text-gray">{t('설정')}</div>
+            <div className="mb-2.5 text-small text-gray isle:text-[15px] isle:font-bold isle:text-ink">{t('설정')}</div>
             <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="text-body font-medium">{t('다크 모드')}</div>
@@ -182,6 +184,13 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
                 <div className="text-small text-gray">{t('히스토리 대신 branch를 섬으로 그린 지도를 가운데에')}</div>
               </div>
               <Switch label={t('섬 지도')} checked={center === 'island'} onChange={(v) => setCenterView(v ? 'island' : 'history')} />
+            </div>
+            <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
+              <div>
+                <div className="text-body font-medium">{t('움직임')}</div>
+                <div className="text-small text-gray">{t('끄면 여닫는 효과와 섬 지도의 움직임을 모두 멈춤')}</div>
+              </div>
+              <Switch label={t('움직임')} checked={!still} onChange={setMotion} />
             </div>
             <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
               <div>
@@ -209,15 +218,15 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
                 <div className="text-body font-medium">{t('SSH 키')}</div>
                 <div className="text-small text-gray">{t('이 PC 의 공개 키를 서버에 등록')}</div>
               </div>
-              <button type="button" onClick={() => { setOpen(false); onSshKeys(); }} className="flex h-7 flex-none items-center rounded-btn border border-line px-2.5 text-caption text-ink transition-colors hover:bg-fill">{t('열기')}</button>
+              <button type="button" onClick={() => { setOpen(false); onSshKeys(); }} className="ga-key flex h-7 flex-none items-center rounded-btn border border-line px-2.5 text-caption text-ink transition-colors hover:bg-fill">{t('열기')}</button>
             </div>
             {/* 배경: 이미지 파일을 골라 히스토리 뒤에 깔기 (두 화면 공통). 초기화 아이콘은 배경이 있을 때만 */}
             <div className="mt-3.5 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-body font-medium">{t('배경')}</div>
                 <span className="flex gap-1.5">
-                  <button type="button" onClick={pickBg} className="flex h-7 items-center gap-1.5 rounded-btn border border-line px-2.5 text-caption text-ink transition-colors hover:bg-fill"><ImageIcon size={15} className="text-gray" />{t('이미지')}</button>
-                  {bg && <button type="button" title={t('배경 초기화')} aria-label={t('배경 초기화')} onClick={() => changeBg('')} className="grid size-7 place-items-center rounded-btn border border-line text-gray transition-colors hover:bg-fill hover:text-ink"><ResetIcon size={15} /></button>}
+                  <button type="button" onClick={pickBg} className="ga-key flex h-7 items-center gap-1.5 rounded-btn border border-line px-2.5 text-caption text-ink transition-colors hover:bg-fill"><ImageIcon size={15} className="text-gray" />{t('이미지')}</button>
+                  {bg && <button type="button" title={t('배경 초기화')} aria-label={t('배경 초기화')} onClick={() => changeBg('')} className="ga-key grid size-7 place-items-center rounded-btn border border-line text-gray transition-colors hover:bg-fill hover:text-ink"><ResetIcon size={15} /></button>}
                 </span>
               </div>
               {bg && (
@@ -246,7 +255,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
                   aria-expanded={langOpen}
                   title={t('언어 변경')}
                   onClick={() => setLangOpen((v) => !v)}
-                  className={`flex items-center gap-1.5 rounded-btn border border-line px-2.5 py-1 text-caption text-ink transition-colors hover:bg-fill ${langOpen ? 'bg-fill' : ''}`}
+                  className={`ga-key flex items-center gap-1.5 rounded-btn border border-line px-2.5 py-1 text-caption text-ink transition-colors hover:bg-fill ${langOpen ? 'bg-fill' : ''}`}
                 >
                   {LANGS.find((l) => l.key === lang)!.label}
                   <ChevronIcon size={11} className={`text-gray transition-transform ${langOpen ? '-rotate-90' : 'rotate-90'}`} />

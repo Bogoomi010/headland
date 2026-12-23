@@ -1,11 +1,13 @@
 // 가운데 모달 창 공용 틀: 바깥 클릭, Esc, 오른쪽 위 ✕ 로 닫기, Enter 제출. 확인/취소 버튼은 footer 로
 import { useEffect, useState, type ReactNode } from 'react';
 import Button from './Button';
+import Pic, { type PicName } from './Pic';
 import { t } from '../i18n';
 import { deniedHost } from '../sshkey';
 
 type Props = {
   title: string;
+  pic?: PicName; // 섬 모드의 제목 앞 그림
   sub?: ReactNode; // 제목 옆 회색 보조 문구
   width?: number;
   onClose: () => void;
@@ -18,7 +20,7 @@ type Props = {
   children: ReactNode;
 };
 
-export default function Dialog({ title, sub, width = 460, onClose, onSubmit, submitLabel, danger, busy, noCancel, extra, children }: Props) {
+export default function Dialog({ title, pic, sub, width = 460, onClose, onSubmit, submitLabel, danger, busy, noCancel, extra, children }: Props) {
   useEffect(() => {
     // 창 안에서 연 우클릭 메뉴가 떠 있으면 Esc 는 메뉴만 닫음
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role="menu"]')) { e.stopPropagation(); onClose(); } };
@@ -33,17 +35,17 @@ export default function Dialog({ title, sub, width = 460, onClose, onSubmit, sub
         aria-label={title}
         onSubmit={(e) => { e.preventDefault(); if (!busy) onSubmit?.(); }}
         style={{ width: `min(${width}px, 100%)` }}
-        className="flex max-h-full flex-col gap-2 rounded-card border border-line bg-surface p-5 shadow-subtle"
+        className="flex max-h-full flex-col gap-2 rounded-card border border-line bg-surface p-5 shadow-subtle isle:p-4"
       >
         <div className="mb-1.5 flex flex-none items-start gap-2">
           <h2 className="m-0 min-w-0 flex-1 font-display text-title font-semibold">
-            {title}{sub && <span className="ml-2 text-caption font-normal text-gray">{sub}</span>}
+            {pic && <Pic of={pic} className="float-left mr-2" />}{title}{sub && <span className="ml-2 text-caption font-normal text-gray">{sub}</span>}
           </h2>
-          <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
+          <Button data-x="" size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
         {/* 창이 낮으면(심플 화면 515px) 가운데만 줄어들거나 스크롤: 제목과 버튼 줄은 늘 보임 */}
         <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1">{children}</div>
-        <div className="mt-2 flex flex-none items-center justify-end gap-2">
+        <div className="mt-2 flex flex-none items-center justify-end gap-2 isle:gap-2.5 isle:pb-1">
           {extra && <div className="mr-auto">{extra}</div>}
           {!noCancel && <Button onClick={onClose}>{onSubmit ? t('취소') : t('닫기')}</Button>}
           {onSubmit && (

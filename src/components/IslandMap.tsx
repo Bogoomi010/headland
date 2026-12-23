@@ -24,12 +24,13 @@ import {
   apart, carry, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, tileRange, SKIES, FPS, SEA_LAYERS, cellKey, hullSpans, laySeaNames, pieces, portAt, qAt, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
-import { awake as awakeNow, subscribeUi } from '../lib/uiMode';
+import { awake as awakeNow, calm as still, paintIsle, subscribeUi } from '../lib/uiMode';
 import Badge from '../ui/Badge';
-import { Boats, Lighthouse, MOOR, SEA_LOOP, SeaBack, SeaClouds, SeaDefs, Splashes, Trips, fog, gloss, sand, shore, useSeaClock, useSeaMirror, type Splash } from './IslandSea';
+import { Boats, Lighthouse, MOOR, Reply, SEA_LOOP, SeaBack, SeaClouds, SeaDefs, Splashes, Trips, fog, gloss, lateBy, sand, shore, useSeaClock, useSeaMirror, type Splash } from './IslandSea';
 import { PX, PlanetDefs, town } from './IslandPlanet';
 import { TownLife } from './TownLife';
 import { SeaLife } from './SeaLife';
+import { postTo } from '../life';
 import { TILT, village, type Thing } from '../planet';
 
 const S = 11; // 육각 칸 반지름
@@ -299,14 +300,16 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { 
   const base = 'color-mix(in srgb, var(--c) 16%, var(--color-canvas))';
   const cliff = `color-mix(in srgb, ${base} 82%, #000)`, d = bare ? '' : outline(cells);
   const pts = sea && !hide ? cells.map(xy) : null;
+  // 장면에 맞춰 늦게 솟는 칸은 그 둘레의 땅도 그때 나타남
+  const late = sea && sea.late?.size && !hide ? isl.commits.flatMap((h, k) => { const ms = sea.late!.get(h); return ms === undefined ? [] : [{ k, ms }]; }) : [], lateK = new Set(late.map((x) => x.k));
   return (
     <>
-      {d && sea && sand(d, i)}
+      {d && sea && (late.length ? sand(outline(cells.filter((_, k) => !lateK.has(k))), i, { d: outline(late.map((x) => cells[x.k])), ms: Math.min(...late.map((x) => x.ms)) }) : sand(d, i))}
       {d && !sea && <path d={d} transform={`translate(0 ${S * 0.3})`} fill={cliff} stroke={cliff} strokeWidth={S * 0.5} strokeLinejoin="round" />}
       {d && !sea && <path d={d} data-i={i} fill={base} stroke={base} strokeWidth={S * 0.5} strokeLinejoin="round" />}
       {isl.commits.map((h, k) => {
         if (hide?.has(h)) return null;
-        const [x, y] = xy(cells[k]), n = fresh?.get(h), f = fly?.get(h), solid = !out || out.has(h);
+        const [x, y] = xy(cells[k]), n = fresh?.get(h), f = sea && sea.late?.has(h) ? undefined : fly?.get(h), solid = !out || out.has(h);
         const pct = tone(k, isl.commits.length);
         const col = `color-mix(in srgb, var(--c) ${pct}%, ${LAND})`;
         const cls = ['fx-tile', f ? 'fx-fly' : n !== undefined && 'fx-land', !solid && busy === 'push' && 'fx-tide'].filter(Boolean).join(' ');
@@ -439,13 +442,13 @@ function Legend({ data, shape, forks, merges, sea }: { data: Data; shape: Shape;
   if (data.same.size) items.push([<path d="M1 8H15" stroke="var(--color-warn)" strokeWidth="1.6" strokeDasharray="3 2.4" />, t('같은 변경')]);
   if (!items.length) return null;
   return (
-    <div className="pointer-events-none absolute bottom-2 left-3 flex flex-wrap gap-x-3 gap-y-0.5 rounded-btn bg-canvas/85 px-2 py-1 text-micro text-gray">
+    <div className="@container pointer-events-none absolute inset-x-0 bottom-0"><div className="ga-pill flex w-fit flex-wrap gap-x-3.5 gap-y-0.5 px-3 py-1.25 text-[11.5px] leading-4 text-ink @max-[15rem]:hidden">
       {items.map(([icon, label]) => (
-        <span key={label} className="flex items-center gap-1">
+        <span key={label} className="flex items-center gap-1 whitespace-nowrap">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">{icon}</svg>{label}
         </span>
       ))}
-    </div>
+    </div></div>
   );
 }
 
@@ -587,8 +590,10 @@ function Files({ git, hash }: { git: Git; hash: string }) {
   const root = useRef<HTMLDivElement>(null);
   const fit = () => {
     const m = root.current?.closest('main')?.getBoundingClientRect(), a = root.current?.closest('aside')?.getBoundingClientRect();
-    // --sheet-w: 코드 변경 패널이 쓸 수 없는 폭 (이 패널과 지도 왼쪽의 노멀 화면 목록). 패널 너비가 지도 영역을 넘어 목록을 덮지 않게
-    if (m && a) setBox({ top: m.top, bottom: innerHeight - m.bottom, left: m.left, right: innerWidth - a.left, ['--sheet-w' as string]: `${innerWidth - a.left + m.left}px` });
+    // 이 패널과 같은 높이로, 왼쪽에 간격(12px)을 두고 나란히.
+    // branch 패널과는 겹치지 않게 나란히(--beside), 그 자리가 모자라면 통째로 덮음(--whole). isle.css 가 고름
+    const l = root.current?.closest('main')?.querySelector('aside'), whole = m && a ? a.left - 12 - m.left : 0, beside = whole - (l && l !== root.current?.closest('aside') && l.parentElement!.offsetWidth ? l.parentElement!.offsetWidth + 12 : 0);
+    if (m && a) setBox({ top: a.top, bottom: innerHeight - a.bottom, left: m.left, right: innerWidth - a.left + 12, ['--whole' as string]: `${whole}px`, ['--beside' as string]: `${beside}px` });
   };
   const open = (file: string) => {
     if (cur === file) return setCur(null);
@@ -639,8 +644,8 @@ function Files({ git, hash }: { git: Git; hash: string }) {
         );
       })}
       {cur && box && (
-        // data-diff-side: 떠 있는 동안 지도의 화살표 이동을 멈춤. 어두운 곳을 누르면 닫힘
-        <div data-diff-side style={box} className="fixed z-10 flex animate-fade justify-end bg-black/35" onClick={(e) => { if (e.target === e.currentTarget) setCur(null); }}>
+        // data-diff-side: 떠 있는 동안 지도의 화살표 이동을 멈춤. 패널 밖의 지도 자리를 누르면 닫힘
+        <div data-diff-side style={box} className="fixed z-10 flex justify-end" onClick={(e) => { if (e.target === e.currentTarget) setCur(null); }}>
           <DiffPanel file={cur} staged={false} data={diff} tag={{ text: hash.slice(0, 7), variant: 'neutral' }} onClose={() => setCur(null)} />
         </div>
       )}
@@ -650,11 +655,12 @@ function Files({ git, hash }: { git: Git; hash: string }) {
 
 // 밀려 나오는 패널: 지도 쪽 가장자리를 끌어 너비 조절 (useDragWidth). 열려 있을 때만 손잡이가 있고, 바깥이 손잡이의 걸친 3px 까지는 자르지 않음 (overflow-clip-margin).
 // 끄는 동안은 너비 전환을 꺼 손을 바로 따라옴
-function Drawer({ open, side, children }: { open: boolean; side: 'left' | 'right'; children: ReactNode }) {
-  const { width, handle, dragging } = useDragWidth(`ga.map.drawer.${side}`, DRAWER, 220, () => Math.round(window.innerWidth * 0.4), side === 'left' ? 'right' : 'left');
+// max: 좁은 창에서 두 패널이 창 밖으로 밀리지 않게 하는 한도 (저장한 너비는 그대로)
+function Drawer({ open, side, max, children }: { open: boolean; side: 'left' | 'right'; max: number; children: ReactNode }) {
+  const { width: want, handle, dragging } = useDragWidth(`ga.map.drawer.${side}`, DRAWER, 220, () => Math.round(window.innerWidth * 0.4), side === 'left' ? 'right' : 'left'), width = Math.min(want, max);
   return (
-    <div style={{ width: open ? width : 0, overflowClipMargin: open ? 3 : undefined }} className={`relative flex-none overflow-clip ${dragging ? '' : 'transition-[width] duration-200'} motion-reduce:transition-none`}>
-      <aside style={{ width }} className={`absolute inset-y-0 flex flex-col bg-surface select-none ${side === 'left' ? 'right-0 border-r' : 'left-0 border-l'} border-line`}>{children}{open && handle}</aside>
+    <div style={{ width: open ? width : 0, overflowClipMargin: open ? 5 : undefined }} className={`relative z-4 flex-none overflow-clip ${open ? (side === 'left' ? 'mr-3' : 'ml-3') : ''} ${dragging ? '' : 'transition-[width] duration-200'} motion-reduce:transition-none`}>
+      <aside style={{ width }} className={`absolute inset-y-0 flex select-none ${side === 'left' ? 'right-0' : 'left-0'}`}><div className="ga-plate flex min-w-0 flex-1 flex-col overflow-hidden bg-surface">{children}</div>{open && handle}</aside>
     </div>
   );
 }
@@ -663,7 +669,7 @@ const Head = ({ kind, title, mono, onClose }: { kind: string; title: string; mon
   <div className="relative flex-none border-b border-line py-2.5 pr-10 pl-3.5">
     <div className="text-micro text-silver">{kind}</div>
     <div className={`text-body font-semibold break-all text-ink ${mono ? 'font-mono' : ''}`}>{title}</div>
-    <button type="button" aria-label={t('닫기')} onClick={onClose} className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-btn text-gray transition-colors hover:bg-fill hover:text-ink">×</button>
+    <button type="button" data-btn="" data-x="" aria-label={t('닫기')} onClick={onClose} className="absolute top-2 right-2">✕</button>
   </div>
 );
 // 지도 설정 (지도 오른쪽 위 단추로 여닫는 판, 앱 전체에 한 벌로 기억. 값은 islands 의 Look)
@@ -710,10 +716,10 @@ function Tune({ look, set }: { look: Look; set: (v: Partial<Look>) => void }) {
     <div className="flex items-center justify-between gap-3 px-3 py-1.5"><span className="text-caption text-ink">{label}</span><Switch label={label} checked={look[k] !== flip} onChange={(v) => set({ [k]: v !== flip })} /></div>
   );
   return (
-    <div data-map-tune="" className={`pointer-events-none absolute top-2 right-3 z-10 flex flex-col items-end gap-1.5 select-none ${open ? 'bottom-2' : ''}`}>
+    <div data-map-tune="" className={`pointer-events-none absolute -top-10.5 right-0 z-10 flex flex-col items-end gap-1.5 select-none ${open ? 'bottom-2' : ''}`}>
       <button type="button" title={t('지도 설정')} aria-label={t('지도 설정')} aria-expanded={open} onClick={() => setOpen((v) => !v)}
-        className={`pointer-events-auto grid size-7 flex-none place-items-center rounded-btn border border-line bg-surface shadow-subtle transition-colors hover:bg-fill hover:text-ink ${open ? 'text-brand-dark' : 'text-gray'}`}>
-        <SettingsIcon size={15} />
+        className="ga-key pointer-events-auto grid size-9 flex-none place-items-center">
+        <SettingsIcon size={17} />
       </button>
       {open && (
         <div className="fx-fade pointer-events-auto min-h-0 w-56 overflow-y-auto rounded-card border border-line bg-surface py-0.5 shadow-subtle">
@@ -733,8 +739,9 @@ function Tune({ look, set }: { look: Look; set: (v: Partial<Look>) => void }) {
           {look.sea && (
             <Section title={t('카툰 바다')}>
               {pick(t('하늘'), SKIES, look.sky, (sky) => set({ sky }), (s) => ({ day: t('낮'), sunset: t('노을'), night: t('밤') })[s])}
-              <span className="block px-3 pt-1.5 text-caption text-ink">{t('움직임 FPS')}</span>
-              {pick(t('움직임 FPS'), FPS, look.fps, (fps) => set({ fps }), (s) => (s ? String(s) : t('최대')))}
+              {/* 앱 설정에서 움직임을 끄면 고를 것이 없음 */}
+              {!still() && <span className="block px-3 pt-1.5 text-caption text-ink">{t('움직임 FPS')}</span>}
+              {!still() && pick(t('움직임 FPS'), FPS, look.fps, (fps) => set({ fps }), (s) => (s < 0 ? t('끔') : s ? String(s) : t('최대')))}
               {SEA_LAYERS.map((k) => (
                 <div key={k} className="flex items-center justify-between gap-3 px-3 py-1.5"><span className="text-caption text-ink">{layerName[k]()}</span>
                   <Switch label={layerName[k]()} checked={!look.off.includes(k)} onChange={(v) => set({ off: v ? look.off.filter((x) => x !== k) : [...look.off, k] })} /></div>
@@ -753,7 +760,6 @@ const Stats = ({ items }: { items: [string, ReactNode][] }) => (
 );
 
 const ease = (k: number) => 1 - Math.pow(1 - k, 3);
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 type Area = { l: number; t: number; w: number; h: number; ww: number; wh: number }; // svg 의 화면 자리와 크기, 그때의 창 크기
 
 /**
@@ -1005,7 +1011,9 @@ function useZoom(box: Box | null) {
   const cur = view ?? base, seen = seenOf(cur, size);
   const px = size && size[0] > 0 && size[1] > 0 ? seen[2] / size[0] : cur[2] / bw;
   const cursor = panning ? 'cursor-grabbing [&_*]:cursor-grabbing' : '';
-  return { view: seen, viewBox: cur.join(' '), px, ref, onWheel, panDown, panMove, panUp, panCancel, noMiddle, fitAll, reveal, frame, nudge, cursor };
+  // full: 창 전체를 지도 좌표로 (바다가 창 전체에 보이므로, 화면 밖에서 오고 가는 것과 그릴지 정하는 범위). 판에 가려지지 않는 범위는 view
+  const a = area.current, full: Box = a ? [seen[0] - a.l * px, seen[1] - a.t * px, a.ww * px, a.wh * px] : seen;
+  return { view: seen, full, viewBox: cur.join(' '), px, ref, onWheel, panDown, panMove, panUp, panCancel, noMiddle, fitAll, reveal, frame, nudge, cursor };
 }
 
 /** 지도가 키를 받을지: 앱의 창, 메뉴, 변경 내용이 떠 있거나 입력 칸에 있으면 그쪽에 맡김 (히스토리의 화살표 이동과 같은 조건) */
@@ -1028,10 +1036,18 @@ type Props = {
   ctl: { current: MapCtl | null }; // 앱이 지도를 움직이는 손잡이 (지도가 채움)
   find: string; // 브랜치 지도에서 찾는 글자 (소문자): 이름에 이 글자가 없는 섬은 흐리게
   busy: 'fetch' | 'pull' | 'push' | null; // 진행 중인 원격 작업
+  answer: number; // 성공한 fetch, pull 의 수 (origin 의 답)
 };
 
 // 지도 화면: 자료 읽기, 고르기와 끌어 놓기 상태, 왼쪽 기록 줄, 가운데 지도, 오른쪽 commit 세부
-export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBranchDrop, onSwitch, ctl, find, busy }: Props) {
+export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBranchDrop, onSwitch, ctl, find, busy, answer }: Props) {
+  // 지도와 양쪽 패널이 나눠 쓰는 너비 (drawerMax)
+  const [room, setRoom] = useState(9999), roomRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const ro = new ResizeObserver(() => setRoom(node.clientWidth));
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, []);
   const [data, setData] = useState<Data | null>(null);
   const [sel, setSel] = useState<string | null>(null); // 왼쪽 패널: 고른 섬(branch 이름)
   const [pick, setPick] = useState<string | null>(null); // 오른쪽 패널: 고른 commit
@@ -1076,13 +1092,22 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   useEffect(() => () => cancelAnimationFrame(edge.current.raf), []);
   const [drop, setDrop] = useState<{ i: number; x: number; y: number; ox: number; oy: number; s: number; ok: boolean } | null>(null); // 놓은 섬 사본의 마지막 움직임
   // 창이 숨으면(최소화) 현재 테두리와 바다 움직임이 멈춤 (보이지 않는 동안 화면을 계속 다시 칠하지 않게). 포커스를 잃어도 창이 보이면 계속 돎 (설정 "절전 모드"를 켜면 멈춤)
-  const awake = useSyncExternalStore(subscribeUi, awakeNow);
+  const awake = useSyncExternalStore(subscribeUi, awakeNow), noMotion = useSyncExternalStore(subscribeUi, still);
   const [look, setLook] = useState(lookOf); // 지도 설정 (Tune)
   TY = look.sea ? TILT : 1;
-  const seaFx = useRef<{ gen: number; list: Splash[]; late: Map<string, number> }>({ gen: -1, list: [], late: new Map() }); // 카툰 바다의 한 번짜리 장면 (자료를 읽은 회차마다)
-  const tune = useCallback((v: Partial<Look>) => setLook((o) => { const n = { ...o, ...v }; lsSet('ga.map.look', lookText(n)); return n; }), []);
-  // 카툰 바다의 움직임 시계: 창이 가려진 동안, 움직임 줄이기면 멈춤
-  useSeaClock(box, look.fps, look.sea && awake && !still());
+  const seaFx = useRef<{ gen: number; list: Splash[]; late: Map<string, number>; mail: Set<string> }>({ gen: -1, list: [], late: new Map(), mail: new Set() }); // 카툰 바다의 한 번짜리 장면 (자료를 읽은 회차마다)
+  const tune = useCallback((v: Partial<Look>) => setLook((o) => { const n = { ...o, ...v }; lsSet('ga.map.look', lookText(n)); paintIsle(); return n; }), []);
+  // 원격 작업: net = 마지막 작업과 끝난 때 (자료는 끝난 뒤에 읽힘), ask = 등대가 origin 에 묻기 시작한 때 (금방 끝나도 한 번은 깜빡이고, 끝나면 0)
+  const net = useRef({ kind: busy, end: 0 }), [ask, setAsk] = useState(0);
+  useEffect(() => {
+    if (busy) net.current = { kind: busy, end: Infinity }; else net.current.end = performance.now();
+    if (busy === 'fetch' || busy === 'pull') { setAsk(performance.now()); return; }
+    const id = window.setTimeout(() => setAsk(0), 1200);
+    return () => clearTimeout(id);
+  }, [busy]);
+  // 카툰 바다의 움직임 시계: 창이 가려진 동안, 움직임을 끄면(앱 설정이나 지도의 FPS "끔") 멈춤
+  const calmSea = noMotion || look.fps < 0, mute = useRef(-1);
+  useSeaClock(box, look.fps, look.sea && awake && !calmSea);
   useSeaMirror(box, look.sea);
   const has = (l: SeaLayer) => look.sea && !look.off.includes(l); // 켜 둔 카툰 층
 
@@ -1211,12 +1236,12 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   }, [pick, sel]);
 
   const townWas = useRef<{ data: Data; head: string | null; list: Thing[][] } | null>(null); // 마지막으로 센 마을 (자료나 HEAD 가 바뀔 때만 다시)
-  const bar = (body: ReactNode) => <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-small text-gray select-none">{body}</div>;
+  const bar = (body: ReactNode) => <div className="flex min-h-10.5 flex-none pr-12 select-none">{body && <div className="ga-pill relative z-4 flex min-h-7.5 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 self-start px-3 text-[12.5px] text-gray">{body}</div>}</div>;
   if (!data || !shape) {
     return (
-      <main className="flex min-w-0 flex-1 flex-col bg-canvas">
+      <main className="flex min-w-0 flex-1 flex-col">
         {bar(null)}
-        <div className="flex flex-1 items-center justify-center gap-2 text-caption text-gray"><span className="fx-spin text-brand" />{t('불러오는 중…')}</div>
+        <div className="flex flex-1 items-center justify-center text-caption text-gray"><span className="ga-pill flex items-center gap-2 px-3.5 py-1.5"><span className="fx-spin text-brand" />{t('불러오는 중…')}</span></div>
       </main>
     );
   }
@@ -1267,14 +1292,16 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const rise = (i: number) => (data.intro && performance.now() - glideAt.current.t < Math.min(i * 60, 700) + 600 ? { 'data-rise': i, style: { animationDelay: `${Math.min(i * 60, 700)}ms` } } : null);
   const spot = (pick && where.get(pick)) || null;
   const picked = spot && commits.get(pick!);
+  // 좁은 창: 두 패널이 함께 열리면 나눠 쓰고(지도 자리 48px 은 남김), 나눌 자리도 없으면 commit 패널만 보임 (닫으면 branch 패널이 돌아옴)
+  const solo = !!island && !!picked && room < 460, drawerMax = Math.floor(island && picked && !solo ? (room - 72) / 2 : room - 12);
   // 현재 branch: 자기 섬이 있으면 curI. 섬 없이 남의 칸에 깃발로만 있거나 HEAD 가 분리돼 있으면 그 칸(here)에 이름표를 따로 닮.
   // here = HEAD 가 서 있는 칸 ("여기"). 현재 branch 나 HEAD commit 이 지도에 없으면 null (표시 없음)
   const curI = islands.findIndex((x) => x.local && x.name === branch);
   const wasI = was ? islands.findIndex((x) => x.local && x.name === was.name) : -1;
   // 현재 branch 섬의 테두리: 진한 보라, 바탕 땅에서 canvas 틈만큼 떨어뜨림. blink 면 보라 선 하나만 깜빡임 (겹친 두 선을 묶어 깜빡이면 묶음을 따로 칠할 층이 생길 수 있음)
   // 카툰 바다: 외곽선 바깥의 금테 하나 (blink 면 은은하게 빛남)
-  const curLine = (i: number, blink = false) => look.sea ? (
-    <path d={shape.land[i].hex} stroke="#ffd23f" strokeWidth={S * 0.95 + cu(12)} {...(blink ? { 'data-m': 'glow' } : {})} />
+  const curLine = (i: number, blink = false, d = shape.land[i].hex) => look.sea ? (
+    <path d={d} stroke="#ffd23f" strokeWidth={S * 0.95 + cu(12)} {...(blink ? { 'data-m': 'glow' } : {})} />
   ) : (
     <>
       <path d={shape.land[i].hex} stroke="var(--color-brand-dark)" strokeWidth={S * 0.5 + cu(15)} className={blink ? 'fx-blink' : undefined} />
@@ -1485,7 +1512,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
 
   // 카툰 바다의 배: 최근 merge 의 돛단배, 방금 생긴 merge 의 화물선 (지도를 처음 그릴 때 이미 있던 merge 는 빼고). merge 선을 끄거나 움직임 줄이기면 없음
   // ponytail: 돛단배는 merge commit 날짜로 최근 4개, 화물선은 한 번에 2척까지
-  const sail = look.sea && look.merges && !still();
+  const sail = look.sea && look.merges && !calmSea;
   // 배는 몸통이 섬 칸에 걸치지 않는 구간(shape.hullOf)에서만 보임. 그런 구간이 없는 선(바다 구간이 몸통보다 짧은 선)에는 띄우지 않음
   const boatOf = (m: Shape['merges'][number], key: string, r: number) => ({ key, d: arc(m.a, m.b), sea: shape.hullOf(m.q, r), color: colorOf(islands[m.fi]), back: m.b[0] < m.a[0], len: Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]) });
   const afloat = (m: Shape['merges'][number], r: number) => { const L = qLen(m.q); return m.sea.some((s) => (s[3] - s[2]) * L > r * 2) && !!shape.hullOf(m.q, r); };
@@ -1494,25 +1521,43 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     if (afloat(m, SAIL)) recent.push(m);
     if (recent.length >= 4) break;
   }
+  // 원격에서 온 새 칸 (fetch, 자동 fetch: 아직 원격에만 있는 새 commit. pull: 현재 섬에 들어온 칸, 원격 섬에서 옮겨 오는 칸도): 섬마다 우편 비행기 한 대가 와서 상자를 떨어뜨리고, 상자가 놓일 때 그 섬의 새 칸들이 솟음.
+  // 섬의 새 칸이 화면에 하나도 없으면 비행기 없이 바로 솟음. 새 commit 이 없으면 아무것도 오지 않음 (등대에 origin 이 답할 뿐)
+  // ponytail: 한 번에 섬 3개까지, 나머지 섬의 칸은 바로 솟음
+  const mail: Splash[] = [], mailLate = new Map<string, number>();
+  if (seaFx.current.gen !== data.gen && (has('trips') || has('splash')) && !calmSea && !data.intro) {
+    const pull = net.current.kind === 'pull' && performance.now() - net.current.end < 10000, by = new Map<number, string[]>();
+    const mine = pull && here ? [...data.fresh.keys()].filter((h) => data.where.get(h)?.[0] === here[0]) : [];
+    for (const h of pull ? (mine.some((x) => data.out?.has(x)) ? mine : []) : [...data.novel].filter((x) => data.where.has(x) && !data.near.has(x))) { const i = data.where.get(h)![0]; by.set(i, [...(by.get(i) ?? []), h]); }
+    const v = zoom.view, posOf = (h: string) => { const w = data.where.get(h)!; return xy(cells[w[0]][w[1]]); };
+    for (const hs of by.values()) {
+      const to = hs.sort((a, b) => data.where.get(b)![1] - data.where.get(a)![1]).find((h) => { const [x, y] = posOf(h); return x > v[0] && y > v[1] && x < v[0] + v[2] && y < v[1] + v[3]; });
+      if (!to || mail.length >= 3) continue;
+      const [x, y] = posOf(to), post = has('trips') ? postTo(x, y, zoom.full, px, PX * look.tile) : undefined, at = 1300 + (post?.over ?? mail.length * 250);
+      mail.push({ key: `${data.gen}:${to}`, kind: 'fetch', x, y, at, post });
+      hs.forEach((h, j) => mailLate.set(h, at + Math.min(600, j * 40)));
+    }
+  }
+  const brought = seaFx.current.gen !== data.gen ? new Set(mailLate.keys()) : seaFx.current.mail; // 비행기가 가져온 칸: merge 화물선, 물방울 장면은 따로 띄우지 않음
   const boats = recent.map((m) => boatOf(m, m.from + m.to, SAIL));
-  const ships = sail && !data.intro ? shape.merges.filter((m) => data.novel.has(m.to) && afloat(m, SHIP)).slice(0, 2).map((m) => ({ ...boatOf(m, `${data.gen}:${m.to}`, SHIP), ports: [shape.portOf(m, false)[2], shape.portOf(m, true)[2]] })) : [];
-  // 한 번짜리 장면 (움직임 시안): 자료를 새로 읽은 회차에 처음 생긴 칸마다. 원격 섬이면 낙하산 상자, merge commit 이면 컨테이너와 색종이(화물선이 건너면 닿은 뒤에),
+  if (calmSea || !look.sea) mute.current = data.gen; // 움직임을 끄거나 단순한 지도로 바꾸면 이번 회차의 장면은 끝난 것으로 봄 (다시 켤 때 처음부터 돌지 않게)
+  const ships = sail && !data.intro && mute.current !== data.gen ? shape.merges.filter((m) => data.novel.has(m.to) && !brought.has(m.to) && afloat(m, SHIP)).slice(0, 2).map((m) => ({ ...boatOf(m, `${data.gen}:${m.to}`, SHIP), ports: [shape.portOf(m, false)[2], shape.portOf(m, true)[2]] })) : [];
+  // 한 번짜리 장면 (움직임 시안): 자료를 새로 읽은 회차에 처음 생긴 칸마다. 원격에서 온 칸은 위의 우편, merge commit 이면 컨테이너와 색종이(화물선이 건너면 닿은 뒤에),
   // 그 밖은 물결과 물방울. 그 칸은 장면에 맞춰 늦게 솟고 등대는 그 뒤에 건너뜀. 날아오는 칸, 처음 그림, 움직임 줄이기는 빼고
   // ponytail: 한 번에 장면 3개까지 (낙하산 상자도). 나머지 새 칸은 지금의 솟아오름
   if (seaFx.current.gen !== data.gen) {
-    const list: Splash[] = [], late = new Map<string, number>();
-    if (has('splash') && !still() && !data.intro) for (const h of data.novel) {
+    const list = mail, late = mailLate;
+    if (has('splash') && !calmSea && !data.intro) for (const h of data.novel) {
       const w = data.where.get(h);
       if (list.length >= 3) break;
-      if (!w || data.fly.has(h)) continue;
+      if (!w || data.fly.has(h) || late.has(h) || !data.near.has(h)) continue;
       const [x, y] = xy(cells[w[0]][w[1]]), key = `${data.gen}:${h}`, m = shape.merges.find((q) => q.to === h);
-      const s: Splash = !islands[w[0]].local ? { key, kind: 'fetch', x, y, at: 1300 + list.length * 250 }
-        : m ? { key, kind: 'merge', x, y, color: colorOf(islands[m.fi]), ...(has('trips') && ships.some((q) => q.key === key) ? { at: MOOR.rise, from: shape.portOf(m, true), sail: shape.portOf(m, false), back: m.b[0] < m.a[0] } : { at: 700, from: [x - S * 2, y - S * 4] }) }
+      const s: Splash = m ? { key, kind: 'merge', x, y, color: colorOf(islands[m.fi]), ...(has('trips') && ships.some((q) => q.key === key) ? { at: MOOR.rise, from: shape.portOf(m, true), sail: shape.portOf(m, false), back: m.b[0] < m.a[0] } : { at: 700, from: [x - S * 2, y - S * 4] }) }
         : { key, kind: 'commit', x, y, at: 300 };
       list.push(s);
       late.set(h, s.at);
     }
-    seaFx.current = { gen: data.gen, list, late };
+    seaFx.current = { gen: data.gen, list, late, mail: brought };
   }
   // 바다 생물이 피할 점들 (나올 때 한 번만 셈): 돛단배의 뱃길(칸 반지름마다 한 점), 해역 이름, 그려진 이름표 (화면 px 크기라 배율마다 다름)
   const lifeKeep = () => [
@@ -1523,8 +1568,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       return Array.from({ length: (nx + 1) * (ny + 1) }, (_, k) => [x + (w * (k % (nx + 1))) / nx, y + (h * Math.floor(k / (nx + 1))) / ny]);
     }),
   ];
+  const lateMine = look.sea && curI >= 0 ? islands[curI].commits.map((h) => seaFx.current.late.get(h)) : [], lateMs = Math.min(...lateMine.map((x) => x ?? Infinity));
+  const lateRim = lateMs < Infinity ? { ms: lateMs, d: outline(cells[curI].filter((_, k) => lateMine[k] === undefined)) } : null;
   const headLate = here ? seaFx.current.late.get(islands[here[0]].commits[here[1]]) : undefined;
-  const hop = { t0: performance.now(), late: !awake || still() ? -1 : headLate === undefined ? 0 : headLate + 500 }; // 등대와 그 불빛이 새 HEAD 칸으로 건너기: 이번 그리기의 시각과 그때부터 시작까지 (ms). 둘이 같은 값을 써야 어긋나지 않음
+  const hop = { t0: performance.now(), late: !awake || calmSea ? -1 : headLate === undefined ? 0 : headLate + 500 }; // 등대와 그 불빛이 새 HEAD 칸으로 건너기: 이번 그리기의 시각과 그때부터 시작까지 (ms). 둘이 같은 값을 써야 어긋나지 않음
   // merge 선 (카툰 바다면 섬 아래의 뱃길)
   const mergeInner = (
     <g stroke={look.sea ? 'var(--sea-foam)' : 'var(--color-ink)'} strokeWidth={mergeW} className="fx-fade" style={data.intro ? LATE : undefined}>
@@ -1540,9 +1587,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       })}
     </g>
   );
+  const seaAr = Math.round((zoom.full[2] / zoom.full[3] || 1) * 4) / 4; // 창 비율 (물결을 두는 범위)
   // 섬 아래의 바다 (카툰 바다의 물결, 얕은 바다와 물거품, 현재 branch 테두리). 카툰 바다면 지도 svg 아래의 따로 합성되는 svg(over) 셋에 (움직이는 층이
   // 멈춘 층을 함께 다시 칠하지 않게), 끄면 지도 svg 안에. 배, 비행기, 한 번짜리 장면, 구름은 지도 svg 위의 svg 하나에
-  const wave = (still: boolean) => has('waves') && <SeaBack box={shape.box} pts={shape.pts} ar={Math.round((zoom.view[2] / zoom.view[3] || 1) * 4) / 4} out={ZOOM_OUT} still={still} />;
+  const wave = (still: boolean) => has('waves') && <SeaBack box={shape.box} pts={shape.pts} ar={seaAr} out={ZOOM_OUT * 1.6} still={still} />;
   const calm = wave(true), waves = wave(false);
   const shallow = <Shallows shape={shape} data={data} sea={look.sea} foam={has('foam')} />;
   const rims = (
@@ -1551,7 +1599,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       {curI >= 0 && (
         <g key={islands[curI].name + glideOf(data, curI).key} ref={sync} data-current-outline={islands[curI].name} pointerEvents="none" fill="none" strokeLinejoin="round"
           className={glideOf(data, curI).cls || 'fx-fade'} style={{ ...glideOf(data, curI).vars, ...(data.intro ? LATE : null) }}>
-          {curLine(curI, awake)}
+          {/* 새 칸이 늦게 솟으면 테두리도 그때 새 모양으로 (그 전에는 옛 둘레) */}
+          {lateRim ? <>{curLine(curI, awake, lateRim.d)}<g key={data.gen} className="fx-fade" style={lateBy(lateRim.ms)}>{curLine(curI, awake)}</g></> : curLine(curI, awake)}
         </g>
       )}
       {/* checkout 으로 떠난 섬의 테두리: 잠깐 남아 사라짐 */}
@@ -1565,7 +1614,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   );
   const mergeLines = look.sea ? <g fill="none" strokeLinecap="round" pointerEvents="none">{mergeInner}</g> : mergeInner;
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-canvas">
+    <main className="flex min-w-0 flex-1 flex-col">
       {bar(<>
         <button type="button" data-current-branch={curName} disabled={!here} onClick={goHere} title={here ? undefined : t('지도에 없음')}
           className="flex min-w-0 items-center gap-1.5 rounded-btn text-ink enabled:cursor-pointer enabled:hover:text-brand-dark disabled:text-silver">
@@ -1581,8 +1630,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         {data.limited && <span className="text-silver">{t('최근 commit {n}개 기준', { n: MAX })}</span>}
       </>)}
 
-      <div className="flex min-h-0 flex-1">
-        <Drawer open={!!island} side="left">
+      <div ref={roomRef} className="relative flex min-h-0 flex-1">
+        <Drawer open={!!island && !solo} side="left" max={drawerMax}>
           {island && (
             <>
               <Head kind="branch" title={island.name} onClose={() => setSel(null)} />
@@ -1601,12 +1650,14 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         </Drawer>
 
         {/* svg 는 따로 합성되는 층(will-change): 옮기고 키우는 동안 transform 만 바뀜. 범위 밖도 그려(overflow-visible) 옮길 때 가장자리가 비지 않고, 지도 칸이 자름 */}
-        <div ref={box} data-sea={look.sea ? look.sky : undefined} className="relative min-w-0 flex-1 overflow-hidden p-3" onContextMenu={onContext}>
+        <div ref={box} data-sea={look.sea ? look.sky : undefined} className="relative z-0 min-w-0 flex-1 p-3" onContextMenu={onContext}>
           {look.sea && islands.length > 0 && [seas, calm, waves, shallow, rims].map((x, j) => (j > 0 || shape.seas.length > 0) && <div key={j} className="pointer-events-none absolute inset-3">{over(x)}</div>)}
           {islands.length ? (
             <svg ref={zoom.ref} viewBox={zoom.viewBox} onWheel={(e) => { showCard(null); zoom.onWheel(e); }} className={`block size-full origin-top-left overflow-visible select-none will-change-transform ${look.sea ? 'relative ' : ''}${drag ? 'cursor-grabbing [&_*]:cursor-grabbing' : zoom.cursor}`} preserveAspectRatio="xMidYMid meet"
               onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onLostPointerCapture={zoom.panUp} onPointerLeave={onLeave}
               onClick={onClick} onDoubleClick={onDouble} {...zoom.noMiddle}>
+              {/* 판과 판 사이로 보이는 바다도 지도: 창 전체보다 넓게 깐 빈 칸이 휠, 옮기기, 우클릭을 받음 */}
+              <rect x={zoom.full[0] - zoom.full[2]} y={zoom.full[1] - zoom.full[3]} width={zoom.full[2] * 3} height={zoom.full[3] * 3} fill="none" pointerEvents="all" />
               {look.sea && <SeaDefs />}
               {has('decor') && <PlanetDefs />}
               {!look.sea && under}
@@ -1626,11 +1677,15 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 </g>
               </>}
               <Outline shape={shape} api={lit} width={rim + cu(3.4)} />
-              {data.gone.map((g) => (
-                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl) }} opacity={g.far ? 0.45 : 1}>
-                  {land(g.isl, -1, g.cells, g.out, { hide: data.kept, bare: g.bare, tile: look.tile, sea: look.sea && { far: false, shine: false, loop: false } })}
+              {data.gone.map((g) => {
+                // pull: 비행기가 상자로 옮겨 올 칸은 상자가 놓일 때까지 원격 섬에 남아 있다가 함께 가라앉음
+                const moved = look.sea ? g.isl.commits.filter((h) => seaFx.current.late.has(h)) : [], ms = Math.min(...moved.map((h) => seaFx.current.late.get(h)!));
+                return (
+                <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl), animationDelay: moved.length ? `${ms}ms` : undefined }} opacity={g.far ? 0.45 : 1}>
+                  {land(g.isl, -1, g.cells, g.out, { hide: moved.length ? new Set([...data.kept].filter((h) => !moved.includes(h))) : data.kept, bare: g.bare && !moved.length, tile: look.tile, sea: look.sea && { far: false, shine: false, loop: false } })}
                 </g>
-              ))}
+                );
+              })}
               {/* 고른 섬(검정)과 끌어다 놓을 섬(보라)의 둘레 띠: 바탕 땅보다 조금 넓게 먼저 그림 */}
               {islands.map((_, i) => (i === aim || i === selI) && (
                 <g key={i + glideOf(data, i).key} ref={sync} data-drop-target={i === aim ? islands[i].name : undefined} className={glideOf(data, i).cls || (rise(i) ? 'fx-isle' : 'fx-fade')} style={glideOf(data, i).vars} {...rise(i)}
@@ -1673,8 +1728,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                   const [x, y] = xy(cells[f.island][f.index]);
                   // 카툰 바다: 칸에 꽂힌 노란 깃발
                   if (look.sea) return (
-                    <g key={f.name + f.local} transform={`translate(${x} ${y})`}>
-                      <g className="fx-pin" style={data.intro ? { animationDelay: `${Math.min(f.island * 60, 700) + 400}ms` } : undefined}>
+                    <g key={f.name + f.local + islands[f.island].commits[f.index]} transform={`translate(${x} ${y})`}>
+                      <g className="fx-pin" style={{ animationDelay: data.intro ? `${Math.min(f.island * 60, 700) + 400}ms` : `${seaFx.current.late.get(islands[f.island].commits[f.index]) ?? 0}ms` }}>
                         <use href="#sea-flag" transform={`translate(${-S * 0.15} 0) scale(${PX * look.tile})`} />
                       </g>
                     </g>
@@ -1703,8 +1758,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                   </g>
                 )}
               </g>
-              {/* 이름표는 아래쪽 범례 줄(약 24px)에는 놓지 않음 (범례에 가려지지 않게) */}
-              {look.names && <Labels data={data} shape={shape} px={px} view={[zoom.view[0], zoom.view[1], zoom.view[2], zoom.view[3] - u(24)]} cur={curI} sel={selI} spot={spotTag} onHover={(i) => lit.current?.(drag ? -1 : i)} find={find} was={labelWas} sea={look.sea} />}
+              {/* 이름표는 아래쪽 범례 줄(약 34px)에는 놓지 않음 (범례에 가려지지 않게) */}
+              {look.names && <Labels data={data} shape={shape} px={px} view={[zoom.view[0], zoom.view[1], zoom.view[2], zoom.view[3] - u(34)]} cur={curI} sel={selI} spot={spotTag} onHover={(i) => lit.current?.(drag ? -1 : i)} find={find} was={labelWas} sea={look.sea} />}
               {drop && cells[drop.i] && (
                 <g pointerEvents="none" className={drop.ok ? 'fx-sink' : 'fx-return'}
                   style={{ ['--x' as string]: `${drop.x}px`, ['--y' as string]: `${drop.y}px`, ['--s' as string]: drop.s, ['--nx' as string]: `${-drop.ox}px`, ['--ny' as string]: `${-drop.oy}px` }}
@@ -1723,31 +1778,32 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 </g>
               )}
             </svg>
-          ) : <div className="flex size-full items-center justify-center text-caption text-gray">{t('지도에 표시할 branch가 없습니다')}</div>}
+          ) : <div className="flex size-full items-center justify-center text-caption text-gray"><span className="ga-pill px-3.5 py-1.5">{t('지도에 표시할 branch가 없습니다')}</span></div>}
           {look.sea && islands.length > 0 && (
             <div className="pointer-events-none absolute inset-3">
               {over(<>
-                {hereXY && has('beam') && <g className="fx-fade" style={data.intro ? LATE : undefined}><Lighthouse beam x={hereXY[0]} y={hereXY[1]} f={look.tile} {...hop} /></g>}
-                {has('decor') && <TownLife towns={towns} at={(i, k) => xy(cells[i][k])} f={look.tile} fps={look.fps} view={zoom.view} px={px} smoke={!still()} wrap={(i, kids) => {
+                {hereXY && has('beam') && <g className="fx-fade" style={data.intro ? LATE : undefined}><Lighthouse beam x={hereXY[0]} y={hereXY[1]} f={look.tile} ask={calmSea ? 0 : ask} {...hop} /></g>}
+                {has('decor') && <TownLife towns={towns} at={(i, k) => xy(cells[i][k])} f={look.tile} fps={look.fps} view={zoom.full} px={px} smoke={!calmSea} wrap={(i, kids) => {
                   // 처음 열 때는 그 섬과 같은 시각에, 섬의 가운데를 기준으로 떠오름 (날개 없는 풍차가 보이지 않게)
-                  const g = glideOf(data, i), ps = data.intro ? cells[i].map(xy) : [], mid = (j: number) => (Math.min(...ps.map((p) => p[j])) + Math.max(...ps.map((p) => p[j]))) / 2;
-                  const up = data.intro ? { animationDelay: `${Math.min(i * 60, 700)}ms`, transformBox: 'view-box' as const, transformOrigin: `${mid(0)}px ${mid(1)}px` } : null;
-                  return <g key={islands[i].name + islands[i].local + g.key} ref={sync} className={g.cls || (data.intro ? 'fx-isle' : undefined)} style={{ ...g.vars, ...up }}><g className="fx-op" opacity={fadeOf(data, i, drag ? drag.i : null, find)}>{kids}</g></g>;
+                  const g = glideOf(data, i), rising = data.intro && (glideAt.current.gen !== data.gen || !!rise(i)), ps = rising ? cells[i].map(xy) : [], mid = (j: number) => (Math.min(...ps.map((p) => p[j])) + Math.max(...ps.map((p) => p[j]))) / 2;
+                  const up = rising ? { animationDelay: `${Math.min(i * 60, 700)}ms`, transformBox: 'view-box' as const, transformOrigin: `${mid(0)}px ${mid(1)}px` } : null;
+                  return <g key={islands[i].name + islands[i].local + g.key} ref={sync} className={g.cls || (rising ? 'fx-isle' : undefined)} style={{ ...g.vars, ...up }}><g className="fx-op" opacity={fadeOf(data, i, drag ? drag.i : null, find)}>{kids}</g></g>;
                 }} />}
-                <SeaLife on={has('decor') && awake && !still()} busy={!!busy} view={zoom.view} px={zoom.px} cells={shape.pts} lanes={lifeKeep} />
+                <SeaLife on={has('decor') && awake && !calmSea} busy={!!busy} view={zoom.view} px={zoom.px} cells={shape.pts} lanes={lifeKeep} />
                 {sail && has('boats') && <Boats list={boats} f={1} />}
-                {has('trips') && !still() && <Trips busy={busy} ships={ships} view={zoom.view} home={hereXY} sea={shape.seaOf} f={1} />}
-                {has('splash') && !still() && <Splashes list={seaFx.current.list} f={look.tile} />}
+                {has('trips') && !calmSea && <Trips busy={busy} ships={ships} view={zoom.full} home={hereXY} sea={shape.seaOf} f={1} />}
+                {has('beam') && !calmSea && <Reply answer={answer} view={zoom.full} />}
+                {(has('splash') || has('trips')) && !calmSea && <Splashes list={mute.current === data.gen ? [] : seaFx.current.list} f={look.tile} />}
               </>)}
             </div>
           )}
-          {look.sea && islands.length > 0 && has('clouds') && <SeaClouds w={Math.round(zoom.view[2] / zoom.px) + 24} h={Math.round(zoom.view[3] / zoom.px) + 24} />}
+          {look.sea && islands.length > 0 && has('clouds') && <div className="pointer-events-none absolute inset-3">{over(<SeaClouds box={shape.box} o={Math.min(0.8, Math.max(0.25, Math.round((1.35 - S / zoom.px / 44) * 20) / 20))} />)}</div>}
           <Legend data={data} shape={shape} forks={look.forks} merges={look.merges} sea={look.sea} />
-          <Tune look={look} set={tune} />
           <Card data={data} api={card} />
         </div>
+        <Tune look={look} set={tune} />
 
-        <Drawer open={!!picked} side="right">
+        <Drawer open={!!picked} side="right" max={drawerMax}>
           {picked && spot && (
             <>
               <Head kind="commit" title={picked.hash.slice(0, 8)} mono onClose={() => setPick(null)} />

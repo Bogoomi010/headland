@@ -151,12 +151,12 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
                 </label>
               )}
               <div className="flex justify-end gap-1.5">
-                <button type="button" onClick={() => { setForm(null); setErr(''); }} className="flex h-7 items-center rounded-btn border border-line px-2.5 text-caption text-ink transition-colors hover:bg-fill">{t('취소')}</button>
-                <button type="submit" disabled={busy} className="flex h-7 items-center rounded-btn bg-brand px-2.5 text-caption font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50">{form.old ? t('저장') : t('추가')}</button>
+                <button type="button" onClick={() => { setForm(null); setErr(''); }} className="ga-key flex h-7 items-center rounded-btn border border-line px-2.5 text-caption text-ink transition-colors hover:bg-fill">{t('취소')}</button>
+                <button type="submit" disabled={busy} className="ga-key ga-go flex h-7 items-center rounded-btn bg-brand px-2.5 text-caption font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50">{form.old ? t('저장') : t('추가')}</button>
               </div>
             </form>
           ) : (
-            <button type="button" onClick={() => openForm()} className="mt-1 flex items-center gap-2.5 rounded-btn border-t border-line px-2 py-2 text-left text-body text-ink hover:bg-fill">
+            <button type="button" onClick={() => openForm()} className="mt-1 flex items-center gap-2.5 rounded-btn border-t border-line px-2 py-2 text-left text-body text-ink hover:bg-fill isle:border-t-0">
               <span className="grid size-5 flex-none place-items-center rounded-full border border-line text-gray">+</span>{t('작성자 추가')}
             </button>
           )}

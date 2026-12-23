@@ -1,4 +1,5 @@
 // 카툰 바다에 가끔 지나가는 것(크라켄, 고래, 돌고래 떼, 갈매기, 물고기 그림자 떼, 바다거북, 병): 무엇이 언제 어디에 나올지만 정함. git 상태와는 무관한 분위기. 그리기는 components/SeaLife.tsx
+import { TILT } from './planet.ts';
 export type Kind = 'kraken' | 'whale' | 'dolphin' | 'gull' | 'fish' | 'turtle' | 'bottle';
 export type Spot = { x: number; y: number; flip: boolean; sec: number; far: number; k: number }; // far = 갈매기가 가운데에서 날아가는 거리 (그림 px), k = 키운 배율
 // 몸이 지나는 자리를 덮는 원들 [x, y, 반지름] (그림 px, 나오는 자리가 0, 0)
@@ -57,4 +58,20 @@ export function place(kind: Kind, view: number[], cells: { x: number; y: number 
     if (near > room) { best = spot; room = near; }
   }
   return best;
+}
+
+export const ORIGIN = -30; // origin 쪽 (도, 바닥에서 본 각도, y 아래로): 비행기가 오고 등대가 비추는 쪽 = 오른쪽 위
+// 우편 비행기의 길 (바닥 좌표, 0, 0 = 상자를 떨어뜨릴 칸): d 만큼 곧게 와서 칸을 지나 past 만큼 더 가고, 왼쪽으로 반지름 r 의 반 바퀴를 돌아 온 쪽으로 나감. [x, y, 돈 비율]
+export const flyAt = (k: number, [d, r, past]: number[]) => {
+  const ux = -Math.cos((ORIGIN * Math.PI) / 180), uy = -Math.sin((ORIGIN * Math.PI) / 180), vx = uy, vy = -ux, turn = Math.PI * r, s = k * (2 * (d + past) + turn), a = d + past;
+  if (s < a) return [ux * (s - d), uy * (s - d), 0];
+  const w = Math.min(Math.PI, (s - a) / r), on = past + r * Math.sin(w) - Math.max(0, s - a - turn), side = r * (1 - Math.cos(w));
+  return [ux * on + vx * side, uy * on + vy * side, w / Math.PI];
+};
+export type Post = { k: number; d: number; r: number; past: number; h: number; over: number; ms: number };
+/** 칸 (x, y) 에 상자를 떨어뜨리러 오는 비행기: 보이는 범위(view) 밖에서 와서 over ms 에 그 위를 지나고 ms 에 다시 밖으로. px = 화면 1px 의 지도 길이, scale = 그림 1px 의 지도 길이. k = 그림 배율 (멀리서도 36px 로는 보이게) */
+export function postTo(x: number, y: number, view: number[], px: number, scale: number): Post {
+  const k = Math.max(scale, (36 * px) / 170), r = 260 * k, m = 220 * k, past = 0.3 * r, c = Math.cos((ORIGIN * Math.PI) / 180), s = -Math.sin((ORIGIN * Math.PI) / 180) * TILT;
+  const d = Math.max(m, Math.min((view[0] + view[2] + m - x) / c, (y + 2 * r * TILT - view[1] + m) / s)), v = Math.max(view[2] * 0.34, d / 2.2) / 1000;
+  return { k, d, r, past, h: 270 * k, over: d / v, ms: (2 * (d + past) + Math.PI * r) / v };
 }

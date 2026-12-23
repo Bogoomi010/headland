@@ -1,0 +1,246 @@
+/*
+ * 섬 모드 (설정 "섬 지도"를 켠 동안, uiMode 의 paintIsle 이 <html data-isle data-sky> 를 붙임): 바다가 창 전체를 채우고 메뉴는 그 위에 뜬 종이 판.
+ * 끄면 이 파일의 규칙은 하나도 걸리지 않음. 배치는 각 부품의 isle: 변형으로, 여기에는 색 토큰과 공용 모양만.
+ * 노랑(--sun)은 "지금 여기"와 "주된 실행"에만 씀
+ */
+:root[data-isle],
+:root[data-isle] .ga-code[data-code="light"] {
+  --ol: #27456b; /* 판과 버튼의 외곽선, 아래 단단한 그림자 */
+  --sun: #ffd23f;
+  --on-sun: #27456b;
+  --fld: #ffffff; /* 입력 칸, 코드 바탕 */
+  --chip: #f5ead2;
+  --color-brand: #1b7fa8;
+  --color-brand-dark: #166c90;
+  --color-brand-subtle: #fff0b8;
+  --color-ink: #27456b;
+  --color-gray: #56698a;
+  --color-silver: #6f7f99;
+  --color-line: #e8dbbd;
+  --color-surface: #fffaf0;
+  --color-canvas: #f8efdb;
+  --color-fill: rgba(190, 142, 44, 0.15);
+  --color-success: #1d7f4b;
+  --color-success-ink: #17633b;
+  --color-success-subtle: #d8efdc;
+  --color-neutral-subtle: #f5ead2;
+  --color-neutral-ink: #27456b;
+  --color-warn: #7a4b00;
+  --color-warn-subtle: #ffe9b0;
+  --color-danger: #c93a2b;
+  --color-danger-subtle: #fbdcd5;
+  --color-track: #1b7fa8;
+  --color-add-bg: #e2f5e6;
+  --color-del-bg: #fde8e4;
+}
+:root[data-isle][data-theme="dark"],
+:root[data-isle] .ga-code[data-code="dark"] {
+  --ol: #0a1830;
+  --sun: #ffd23f;
+  --on-sun: #27456b;
+  --fld: #152c50;
+  --chip: #2a4b7c;
+  --color-brand: #6fd3ea;
+  --color-brand-dark: #8fdff2;
+  --color-brand-subtle: #46527a;
+  --color-ink: #eaf4ff;
+  --color-gray: #a9c1de;
+  --color-silver: #8ba7ca;
+  --color-line: #34568a;
+  --color-surface: #1d3862;
+  --color-canvas: #193157;
+  --color-fill: rgba(125, 170, 225, 0.2);
+  --color-success: #7fe0a8;
+  --color-success-ink: #7fe0a8;
+  --color-success-subtle: #1f5a55;
+  --color-neutral-subtle: #2a4b7c;
+  --color-neutral-ink: #eaf4ff;
+  --color-warn: #ffc766;
+  --color-warn-subtle: #4d5570;
+  --color-danger: #ff9a8c;
+  --color-danger-subtle: #54304a;
+  --color-track: #6fd3ea;
+  --color-add-bg: #1c4a45;
+  --color-del-bg: #54304a;
+}
+:root[data-isle] {
+  --radius-btn: 10px;
+  --radius-card: 15px;
+  --radius-chip: 9px;
+  --radius-badge: 7px;
+  --veil: rgba(15, 35, 71, 0.38);
+  --on-sky: #27456b; /* 바다 위에 바로 놓인 글자 (제목 줄): 앱 테마가 아니라 하늘을 따름 */
+  --on-sky-fill: rgba(255, 255, 255, 0.38);
+  --sky-top: color-mix(in srgb, var(--sea1) 92%, var(--sea2));
+}
+:root[data-isle][data-theme="dark"] { --veil: rgba(4, 10, 24, 0.55); }
+:root[data-isle][data-sky="sunset"] { --on-sky: #3a2c58; }
+:root[data-isle][data-sky="night"] { --on-sky: #eaf4ff; --on-sky-fill: rgba(255, 255, 255, 0.16); }
+:root[data-isle][data-sky="plain"] { --on-sky: var(--color-ink); --on-sky-fill: var(--color-fill); --sky-top: var(--color-canvas); }
+
+:root[data-isle]:not(.ghost-win) body { background: linear-gradient(160deg, var(--sea1), var(--sea2)) fixed; }
+:root[data-isle][data-sky="plain"]:not(.ghost-win) body { background: var(--color-canvas); }
+
+:root[data-isle] {
+  /* ---------- 판: 메뉴, 대화상자, 카드는 규칙 하나로, 나머지는 ga-plate(판)와 ga-pill(알약, 작은 판) ---------- */
+  .shadow-subtle.rounded-card.border, .ga-plate {
+    border: 2.5px solid var(--ol);
+    border-radius: 15px;
+    box-shadow: 0 4px 0 var(--ol);
+  }
+  .ga-pill {
+    border: 2px solid var(--ol);
+    border-radius: 12px;
+    box-shadow: 0 3px 0 var(--ol);
+    background: var(--color-surface);
+  }
+  /* 창 안의 카드(변경 목록의 두 칸, stash)는 판 위의 칸이라 옅은 선만 */
+  [role="dialog"] .shadow-subtle.rounded-card.border:not([role="menu"]) {
+    border-width: 1.5px;
+    border-color: var(--color-line);
+    border-radius: 12px;
+    box-shadow: none;
+    background: var(--fld);
+  }
+  [role="dialog"] .shadow-subtle.rounded-card.border-brand:not([role="menu"]) { border-color: var(--color-brand); }
+  [role="dialog"] h2 { font-size: 16px; font-weight: 700; line-height: 30px; }
+  .bg-black\/35, .bg-black\/45 { background: var(--veil); }
+  .shadow-micro { box-shadow: none; }
+
+  /* ---------- 버튼: 외곽선과 단단한 그림자, 누르면 그림자만큼 내려앉음 ---------- */
+  .ga-key, [data-btn] {
+    border: 2px solid var(--ol);
+    border-radius: 11px;
+    box-shadow: 0 3px 0 var(--ol);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-weight: 700;
+    transition: translate 60ms, box-shadow 60ms, background-color 120ms;
+  }
+  .ga-key { border-radius: 12px; font-weight: 600; }
+  :is(.ga-key, [data-btn]):hover:not(:disabled) { background: color-mix(in srgb, var(--chip) 85%, var(--color-surface)); }
+  :is(.ga-key, [data-btn]):active:not(:disabled) { translate: 0 3px; box-shadow: 0 0 0 var(--ol); filter: none; }
+  /* 못 누르는 버튼: 바다가 비치지 않게 판은 그대로 두고 글자, 그림, 외곽선만 옅게. 원격 작업 중인 버튼(aria-busy)은 옅게 하지 않음 */
+  :is(.ga-key, [data-btn]):disabled { opacity: 1; }
+  :is(.ga-key, [data-btn]):disabled:not([aria-busy="true"]) { --ol: color-mix(in srgb, var(--color-ink) 42%, var(--color-surface)); color: var(--ol); cursor: default; }
+  :is(.ga-key, [data-btn]):disabled:not([aria-busy="true"]) > .ga-pic { opacity: 0.4; }
+  :is(.ga-key, [data-btn]):disabled:not([aria-busy="true"]) > .ga-count { opacity: 0.6; }
+  [data-btn="danger"] { color: var(--color-danger); }
+  [data-btn="subtle"] { color: var(--color-brand-dark); }
+  [data-btn][data-size="xs"] { border-width: 1.5px; border-radius: 8px; box-shadow: 0 2px 0 var(--ol); font-weight: 600; }
+  [data-btn][data-size="xs"]:active:not(:disabled) { translate: 0 2px; }
+  :is(.ga-go, [data-btn="primary"]), :is(.ga-go, [data-btn="primary"]):hover:not(:disabled) { background: var(--sun); color: var(--on-sun); }
+  :is(.ga-go, [data-btn="primary"]):disabled:not([aria-busy="true"]) { background: color-mix(in srgb, var(--sun) 42%, var(--color-surface)); }
+  :is(.ga-go, [data-btn="primary"]):hover:not(:disabled) { background: color-mix(in srgb, var(--sun) 88%, #fff); }
+  [data-btn].\!bg-danger.bg-brand { --color-danger: #c93a2b; color: #fff; }
+  [data-btn].\!bg-danger.bg-brand:disabled:not([aria-busy="true"]) { --color-danger: color-mix(in srgb, #c93a2b 38%, var(--color-surface)); color: color-mix(in srgb, #fff 60%, var(--color-danger)); }
+  /* 섬의 commit 파일을 연 코드 변경 패널: branch 패널 옆에 들어가면 고른 너비대로, 모자라면 branch 패널을 통째로 덮음 (일부만 비집고 나오지 않게) */
+  [data-diff-side] > section { min-width: 0; width: max(min(var(--want), var(--beside)), clamp(0px, (var(--want) - var(--beside)) * 9999, var(--whole))) !important; }
+  /* 닫기 ✕: 판 위에 바로 놓임 */
+  [data-btn][data-x] { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; box-shadow: none; background: none; font-size: 13px; }
+  [data-btn][data-x]:hover { background: var(--color-fill); }
+  [data-btn][data-x]:active { translate: none; }
+
+  /* 채움색(지금 여기, 배지, 고른 칸)은 노랑 */
+  .bg-brand:not(.ga-key, .\!bg-danger, [role="switch"]), .bg-brand:not(.ga-key, .\!bg-danger, [role="switch"]):hover { background: var(--sun); color: var(--on-sun); }
+  [data-badge="brand"] { background: var(--sun); color: var(--on-sun); font-weight: 700; }
+
+  /* ---------- 고르는 부품 ---------- */
+  [role="switch"] { width: 38px; height: 22px; border: 2px solid var(--ol); background: var(--color-line); }
+  [role="switch"][aria-checked="true"] { background: #58c04a; }
+  [role="switch"] > span { top: 0; left: 0; width: 18px; height: 18px; border: 2px solid var(--ol); box-shadow: none; }
+  input[type="checkbox"], input[type="radio"] {
+    appearance: none;
+    flex: none;
+    width: 17px;
+    height: 17px;
+    border: 2px solid var(--color-gray);
+    border-radius: 5px;
+    background: var(--fld) center / 11px 11px no-repeat;
+    cursor: pointer;
+  }
+  input[type="radio"] { border-radius: 50%; }
+  input:is([type="checkbox"], [type="radio"]):checked, input[type="checkbox"]:indeterminate { border-color: var(--ol); background-color: var(--sun); }
+  input[type="checkbox"]:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 11' fill='none' stroke='%2327456b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.8 5.8 4.4 8.3 9.2 2.9'/%3E%3C/svg%3E"); }
+  input[type="checkbox"]:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 11' stroke='%2327456b' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M2.4 5.5h6.2'/%3E%3C/svg%3E"); }
+  input[type="radio"]:checked { background-image: radial-gradient(#27456b 0 3px, transparent 3.6px); }
+  input:is([type="checkbox"], [type="radio"]):disabled { opacity: 0.45; cursor: default; }
+  input[type="range"] { appearance: none; height: 18px; background: none; }
+  input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--color-line); }
+  input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6px; border: 2px solid var(--ol); border-radius: 50%; background: var(--sun); }
+  :is(input, textarea, select).border { border-width: 1.5px; border-radius: 10px; background-color: var(--fld); }
+  textarea.border { border-radius: 11px; }
+  /* 분할 선택: 고른 칸이 노랑 */
+  [data-seg], [role="radiogroup"] { gap: 0; padding: 0; overflow: hidden; border: 2px solid var(--ol); border-radius: 11px; background: var(--fld); }
+  [data-seg] > span { inset-block: 0; border-radius: 0; background: var(--sun); }
+  [data-seg] > button, [role="radiogroup"] > [role="radio"] { border-radius: 0; font-weight: 600; color: var(--color-ink); }
+  [data-seg] > [data-on], [data-seg] > [data-on] span { color: var(--on-sun); }
+  [role="radiogroup"] > [aria-checked="true"] { background: var(--sun); color: var(--on-sun); box-shadow: none; }
+
+  /* ---------- 메뉴와 목록 ---------- */
+  [role="menu"] [role="menuitem"]:hover:not(:disabled) { background: var(--sun); }
+  [role="menu"] [role="menuitem"]:hover:not(:disabled), [role="menu"] [role="menuitem"]:hover:not(:disabled) * { color: var(--on-sun); }
+  [role="menu"] .bg-brand-subtle, li[aria-selected="true"] { border-color: transparent; background: var(--sun); }
+  [role="menu"] .bg-brand-subtle, [role="menu"] .bg-brand-subtle *, li[aria-selected="true"] { color: var(--on-sun); }
+  [role="menu"] .bg-brand-subtle .bg-brand { background: #fffaf0; }
+  /* branch 지도: 현재 branch 줄이 노랑, 그 줄의 배지는 종이색 */
+  [data-current="true"] { background: var(--sun); color: var(--on-sun); font-weight: 700; }
+  [data-current="true"]::before { content: none; }
+  [data-current="true"] .fx-flash { background: #fff; }
+  /* 줄 전체가 노랑이라 점은 숨 쉬지 않고 테만 두름 */
+  [data-current="true"] > .fx-dot-breathe { animation: none; box-shadow: 0 0 0 1.5px #27456b; }
+  [data-current="true"] span:not(.sr-only) { color: var(--on-sun); }
+  .ga-rail [data-badge] { background: var(--chip); color: var(--color-ink); font-weight: 700; }
+  .ga-rail [data-badge].\!text-brand { --color-brand: var(--color-ink); }
+  [data-current="true"] [data-badge], [data-current="true"] [data-badge].\!text-brand { --color-brand: #27456b; background: #fffaf0; color: #27456b; }
+
+  /* ---------- 도구 그림 ---------- */
+  .ga-pic { display: block; flex: none; width: 34px; height: 34px; background: url("./assets/isle/pics.webp") 0 0 / 800% 100% no-repeat; }
+  .ga-pic[data-pic="pull"] { background-position-x: 14.2857%; }
+  .ga-pic[data-pic="push"] { background-position-x: 28.5714%; }
+  .ga-pic[data-pic="changes"] { background-position-x: 42.8571%; }
+  .ga-pic[data-pic="stash"] { background-position-x: 57.1429%; }
+  .ga-pic[data-pic="branch"] { background-position-x: 71.4286%; }
+  .ga-pic[data-pic="merge"] { background-position-x: 85.7143%; }
+  .ga-pic[data-pic="tag"] { background-position-x: 100%; }
+  .ga-key > .ga-pic { width: 26px; height: 26px; margin: 0 -2px 0 -4px; }
+  h2 > .ga-pic { width: 30px; height: 30px; }
+  /* 원격 작업 중: 도는 표시 대신 그 그림이 은은히 빛남 */
+  [aria-busy="true"] .ga-pic, .ga-pic.is-busy { animation: isle-lamp 1.6s ease-in-out infinite; }
+  .fx-progress { display: none; }
+
+  /* 도구의 개수 배지: 그림과 버튼 모서리에 얹힘 */
+  .ga-count { position: absolute; min-width: 17px; padding: 0 4px; border: 2px solid #27456b; border-radius: 9px; background: var(--sun); color: #27456b; font-size: 10px; font-weight: 700; line-height: 13px; text-align: center; }
+  .ga-key > .ga-count { top: -8px; right: -6px; min-width: 19px; font-size: 11px; line-height: 15px; }
+
+  /* ---------- 제목 줄: 바다 위에 바로 ---------- */
+  /* 뒤로 지나가는 물결과 섬이 글자에 겹치지 않게 하늘빛으로 옅게 덮음 */
+  [data-title-bar] { background: linear-gradient(var(--sky-top) 30%, color-mix(in srgb, var(--sky-top) 80%, transparent) 70%, transparent); }
+  [data-title-bar] > :is(span, button), [data-title-bar] > div > button { color: var(--on-sky); }
+  [data-title-bar] > button, [data-title-bar] > div > button { position: relative; isolation: isolate; background: none; }
+  [data-title-bar] > button::before, [data-title-bar] > div > button::before { content: ''; position: absolute; inset: 4px 3px; z-index: -1; border-radius: 9px; transition: background-color 120ms; }
+  [data-title-bar] > button:hover::before, [data-title-bar] > div > button:hover::before, [data-title-bar] [aria-expanded="true"]::before, [data-title-bar] > [aria-pressed="true"]::before { background: var(--on-sky-fill); }
+  [data-title-bar] > [data-danger]:hover { color: #fff; }
+  [data-title-bar] > [data-danger]:hover::before { background: #c93a2b; }
+
+  /* ---------- 움직임 ---------- */
+  .fx-pill-glow { animation-name: isle-glow; }
+  /* 심플 화면의 변경 창: 아래 버튼이 떠 있는 알약이라 그 뒤에서 올라오지 않고 제자리에서 나타남 */
+  .fx-sheet-up { animation: isle-in 160ms ease-out; }
+  .fx-sheet-down { --sheet-to: 6px; --sheet-op: 0; animation-duration: 120ms; }
+  .animate-slide { animation: isle-in 160ms ease-out; }
+}
+@keyframes isle-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes isle-lamp { 50% { filter: drop-shadow(0 0 5px #ffb400) brightness(1.18); } }
+@keyframes isle-glow {
+  0%, 100% { box-shadow: 0 3px 0 var(--ol), 0 0 0 0 transparent; }
+  35% { box-shadow: 0 3px 0 var(--ol), 0 0 0 6px color-mix(in srgb, var(--sun) 70%, transparent); }
+}
+:root[data-isle].calm {
+  .ga-pic { animation: none; }
+  [aria-busy="true"] .ga-pic, .ga-pic.is-busy { filter: drop-shadow(0 0 5px #ffb400); }
+  .fx-sheet-up, .animate-slide, .fx-pill-glow { animation-duration: 0s; }
+  .fx-sheet-down { animation-duration: 1ms; }
+  .ga-key, [data-btn] { transition: none; }
+}
+:root[data-isle].still-motion .ga-pic { animation-play-state: paused; }

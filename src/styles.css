@@ -1,8 +1,11 @@
 @import "tailwindcss";
 @import "./theme.css";
+@import "./isle.css";
 
 /* 창 너비에 따른 변형. slim: 탐색기 옆에 붙은 패널(420px)과 그 언저리. slim-tall: 그중 세로로 쌓을 만큼 높은 창. mid: 노멀 화면의 세 칸이 나란히 서기 벅찬 너비 */
 /* 같은 숫자를 App.tsx 의 useMedia 도 씀 */
+/* isle: 섬 모드 (isle.css). 바다 위에 뜬 판의 배치 */
+@custom-variant isle (:root[data-isle] &);
 @custom-variant slim { @media (max-width: 520px) { @slot; } }
 @custom-variant slim-tall { @media (max-width: 520px) and (min-height: 480px) { @slot; } }
 @custom-variant mid { @media (max-width: 900px) { @slot; } }
@@ -119,7 +122,8 @@
 @keyframes fx-sheet-up { from { transform: translateY(100%); } }
 .fx-sheet-up { animation: fx-sheet-up 260ms cubic-bezier(0.3, 0.9, 0.4, 1); }
 /* 닫을 때 다시 내려감. 끝나야 닫히므로(animationend) 동작 줄이기에서도 끄지 않고 1ms 로 줄임 */
-@keyframes fx-sheet-down { to { transform: translateY(100%); } }
+/* --sheet-to, --sheet-op: 섬 모드는 제자리에서 흐려짐 (isle.css) */
+@keyframes fx-sheet-down { to { transform: translateY(var(--sheet-to, 100%)); opacity: var(--sheet-op, 1); } }
 .fx-sheet-down { animation: fx-sheet-down 200ms ease-in forwards; }
 
 /* 팝업 메뉴(우클릭, 저장소, branch, stash 목록): 살짝 작게 시작해 커지며 나타남. 커지는 기준점은 쓰는 곳에서 origin-* 로 */
@@ -196,14 +200,15 @@
 @keyframes fx-out { to { opacity: 0; } }
 .fx-out { animation: fx-out 360ms ease-out forwards; }
 
-/* 섬 지도의 카툰 바다 (IslandSea): 지도 칸(data-sea = 하늘) 안에서만 쓰는 색. 앱 테마와 상관없이 낮, 노을, 밤 세 벌.
+.ga-pic { display: none; } /* 도구 그림은 섬 모드에서만 (isle.css) */
+
+/* 섬 지도의 카툰 바다 (IslandSea): 섬 모드의 창(data-sky = 하늘)과 지도 칸(data-sea)이 쓰는 색. 앱 테마와 상관없이 낮, 노을, 밤 세 벌.
    움직임은 IslandSea 의 시계(useSeaClock)가 돌림. 해역(IslandMap 의 Seas): --sea-deep = 큰 해역(바탕보다 짙게 겹침), --sea-cove = 작은 해역(밝게 겹침), --sea-name = 해역 이름 */
-[data-sea] { --sea1: #86dcec; --sea2: #4bb9df; --sea-shallow: #b9f0f3; --sea-foam: #f1feff; --sea-sand: #ffe7ab; --sea-ink: #27456b; --sea-shade: #1f6a94; --sea-beam: 0.4;
-  --sea-deep: #1f6a94; --sea-cove: #e9f8ff; --sea-name: #2c6f95;
-  background: linear-gradient(160deg, var(--sea1), var(--sea2)); }
-[data-sea="sunset"] { --sea1: #ffb89c; --sea2: #7d79c4; --sea-shallow: #ffd6bd; --sea-foam: #fff3ea; --sea-sand: #ffdca0; --sea-ink: #3a2c58; --sea-shade: #4a3f86; --sea-beam: 0.3;
+[data-sea], [data-sky] { --sea1: #86dcec; --sea2: #4bb9df; --sea-shallow: #b9f0f3; --sea-foam: #f1feff; --sea-sand: #ffe7ab; --sea-ink: #27456b; --sea-shade: #1f6a94; --sea-beam: 0.4;
+  --sea-deep: #1f6a94; --sea-cove: #e9f8ff; --sea-name: #2c6f95; }
+[data-sea="sunset"], [data-sky="sunset"] { --sea1: #ffb89c; --sea2: #7d79c4; --sea-shallow: #ffd6bd; --sea-foam: #fff3ea; --sea-sand: #ffdca0; --sea-ink: #3a2c58; --sea-shade: #4a3f86; --sea-beam: 0.3;
   --sea-deep: #4a3f86; --sea-cove: #fff0e6; --sea-name: #4a3a72; }
-[data-sea="night"] { --sea1: #25508a; --sea2: #0f2347; --sea-shallow: #3d78ab; --sea-foam: #a6d5ee; --sea-sand: #d9c897; --sea-ink: #0b1730; --sea-shade: #050c1c; --sea-beam: 0.5;
+[data-sea="night"], [data-sky="night"] { --sea1: #25508a; --sea2: #0f2347; --sea-shallow: #3d78ab; --sea-foam: #a6d5ee; --sea-sand: #d9c897; --sea-ink: #0b1730; --sea-shade: #050c1c; --sea-beam: 0.5;
   --sea-deep: #050c1c; --sea-cove: #6fa5cf; --sea-name: #a6d5ee; --sea-glow: #5ff5e0; }
 
 /* 숫자 넘김(ui/Roll.tsx): 옛 숫자는 위로 빠지고 새 숫자는 아래에서 올라옴 */
@@ -257,14 +262,15 @@ html.ghost-win, html.ghost-win body { background: transparent; }
 @keyframes fx-dock-in { from { opacity: 0; transform: translate(var(--dock-dx, 0), var(--dock-dy, 0)); } }
 .fx-dock-in { animation: fx-dock-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) 240ms both; }
 
-/* 동작 줄이기: 모션은 모두 끄고 정적 강조(링, 막대, 배경 틴트)만 남김 */
-@media (prefers-reduced-motion: reduce) {
+/* 움직임 끔 (설정 "움직임", 고른 적이 없으면 Windows 설정. uiMode 의 calm): 모션은 모두 끄고 정적 강조(링, 막대, 배경 틴트)만 남김.
+   한 번짜리 효과는 animation: none 이 아니라 길이 0 으로: none 이면 움직임을 다시 켤 때 이미 끝난 효과가 처음부터 다시 돎 */
+.calm {
+  .animate-fade, .animate-slide { animation: none; }
+  .transition-transform, [class*="transition-["] { transition: none; }
   .fx-spin { animation: none; border-right-color: currentColor; opacity: 0.6; }
   .fx-progress::after { animation: none; left: 0; width: 100%; opacity: 0.6; }
-  .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up, .fx-dock-in, .fx-land, .fx-tide, .fx-blink, .fx-isle, .fx-fade, .fx-ping, .fx-glide, .fx-fly, .fx-draw, .fx-lit, .fx-late { animation: none; }
-  .fx-here { animation: none; opacity: 0; }
-  .fx-gone, .fx-out, .fx-unpin { display: none; }
-  .fx-pin { animation: none; }
+  .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up, .fx-dock-in, .fx-land, .fx-tide, .fx-blink, .fx-isle, .fx-fade, .fx-ping, .fx-glide, .fx-fly, .fx-draw, .fx-lit, .fx-late, .fx-pin { animation-duration: 0s; animation-delay: 0s !important; }
+  .fx-here, .fx-gone, .fx-out, .fx-unpin { animation-duration: 0s; animation-delay: 0s !important; }
   .fx-move, .fx-tile, .fx-op, .fx-path { transition: none; }
   .fx-return, .fx-sink { animation-duration: 1ms; }
   .fx-dock { display: none; }

@@ -8,7 +8,7 @@ export const ART = meta.art as Record<string, number[]>; // 이름 → [너비, 
 const PNG = import.meta.glob<string>('../assets/planet/*.png', { eager: true, query: '?url', import: 'default' });
 const url = (k: string) => PNG[`../assets/planet/${k}.png`];
 export const PX = (S * Math.sqrt(3)) / 2 / meta.ppu; // 그림 1px 의 지도 좌표 (구울 때 모델 1 단위 = 칸 너비의 반 = ppu px)
-const SEA = new Set(['light', 'boat', 'cargo', 'plane', 'canopy', 'crate', 'box', 'flag_head', 'flag_tag', 'cloud_big', 'cloud_small']); // 바다 물건: 카툰 바다의 SeaDefs 가 정의
+const SEA = new Set(['light', 'boat', 'cargo', 'canopy', 'crate', 'box', 'flag_head', 'flag_tag', 'cloud_big', 'cloud_small']); // 바다 물건: 카툰 바다의 SeaDefs 가 정의
 
 // 그림 정의: 섬마다 같은 그림을 다시 읽지 않게 한 번만 두고 <use> 로 찍음 (마을 그림만)
 export function PlanetDefs() {

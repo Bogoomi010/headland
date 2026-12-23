@@ -22,7 +22,7 @@ export default function Segmented<T extends string>({ items, value, onChange, la
     return () => ro.disconnect();
   }, [value]);
   return (
-    <div ref={box} role="group" aria-label={label} className="relative inline-flex gap-0.5 rounded-btn bg-fill p-0.5">
+    <div ref={box} role="group" data-seg="" aria-label={label} className="relative inline-flex gap-0.5 rounded-btn bg-fill p-0.5">
       {th && <span aria-hidden style={th} className="absolute inset-y-0.5 rounded-[calc(var(--radius-btn)-2px)] bg-surface shadow-micro transition-[left,width] duration-200 ease-out motion-reduce:transition-none" />}
       {items.map((it) => {
         const on = it.key === value;

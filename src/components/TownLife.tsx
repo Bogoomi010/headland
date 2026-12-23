@@ -5,13 +5,13 @@ import { smoky, type Thing } from '../planet';
 import type { Box, Look } from '../islands';
 import { PX } from './IslandPlanet';
 import meta from '../assets/planet/art.json';
-import mill6 from '../assets/life/mill6.png';
 import mill12 from '../assets/life/mill12.png';
 import mill24 from '../assets/life/mill24.png';
+import mill48 from '../assets/life/mill48.png';
 
 const S = 11; // IslandMap 의 칸 반지름과 같게
 const [W, H, OX, OY] = meta.mill;
-const FRAMES: Record<Look['fps'], [number, string]> = { 15: [6, mill6], 30: [12, mill12], 60: [24, mill24], 0: [24, mill24] };
+const FRAMES: Record<Look['fps'], [number, string]> = { [-1]: [12, mill12], 15: [12, mill12], 30: [24, mill24], 60: [48, mill48], 0: [48, mill48] };
 const CHIMNEY: Record<string, [number, number]> = { home_a: [-18, -72], home_b: [-11, -101], blacksmith: [10, -70] }; // 굴뚝 끝 (원점에서, 그림 px)
 const PUFF = 9; // 연기 한 덩이의 반지름 (그림 px)
 const SMOKE = 16; // 한 번에 보이는 굴뚝 연기의 한도 (덩이 셋씩, 프레임마다 옮김)

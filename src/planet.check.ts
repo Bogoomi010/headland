@@ -10,7 +10,7 @@ const who = (k: number) => (k % 7 === 3 ? 'Sam Lee' : k % 11 === 5 ? 'Jo Park' :
 const isle = (n: number, skip: string[] = []) => village(Array.from({ length: n }, (_, k) => 'c' + k), Array.from({ length: n }, (_, k) => who(k)), spiral.slice(0, n), new Set(skip));
 const { art, mill } = JSON.parse(readFileSync(new URL('./assets/planet/art.json', import.meta.url), 'utf8'));
 // 풍차 날개: 이어 붙인 그림의 크기가 장 크기 x 장 수 (PNG 머리의 너비, 높이). 연기는 집과 대장간에서만, 첫 집은 늘
-for (const n of [6, 12, 24]) { const b = readFileSync(new URL(`./assets/life/mill${n}.png`, import.meta.url)); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [mill[0] * n, mill[1]]); }
+for (const n of [12, 24, 48]) { const b = readFileSync(new URL(`./assets/life/mill${n}.png`, import.meta.url)); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [mill[0] * n, mill[1]]); }
 assert.ok(smoky(0, 'home_a_blue') && smoky(9, 'blacksmith') && !smoky(0, 'tent') && !smoky(0, 'well'));
 
 for (let n = 1; n <= 700; n++) {

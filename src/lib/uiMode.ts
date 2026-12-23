@@ -2,6 +2,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { lsGet, lsSet } from './git';
+import { lookFrom } from '../islands';
 
 let simple = true; // 고른 적이 없으면 심플
 /** 탐색기 창의 어느 쪽에 붙어 있는지 ('' 이면 붙어 있지 않음). 좌우는 세로 패널, 위아래는 가로 띠 */
@@ -23,9 +24,16 @@ export type CenterView = 'history' | 'island';
 let center: CenterView = lsGet('ga.center') === 'island' ? 'island' : 'history';
 try { localStorage.removeItem('ga.map.mode'); } catch { /* 저장소를 못 쓰는 환경 */ }
 export const centerView = () => center;
+/** 섬 모드: 섬 지도를 켠 동안 <html data-isle> (isle.css 의 종이 판). data-sky = 창 바탕의 하늘 (지도 설정의 하늘, 단순한 지도면 plain). 켜고 끌 때와 지도 설정을 바꿀 때 부름 */
+export function paintIsle() {
+  const d = document.documentElement.dataset, look = lookFrom(lsGet('ga.map.look'));
+  if (center === 'island') { d.isle = ''; d.sky = look.sea ? look.sky : 'plain'; } else { delete d.isle; delete d.sky; }
+}
+paintIsle();
 export function setCenterView(v: CenterView) {
   center = v;
   lsSet('ga.center', v);
+  paintIsle();
   subs.forEach((f) => f());
 }
 
@@ -51,6 +59,24 @@ export function setRest(v: boolean) {
   lsSet('ga.motion.rest', v ? '1' : '0');
   subs.forEach((f) => f());
   syncAwake();
+}
+
+/**
+ * 설정 "움직임" (ga.motion). calm(): 화면의 움직임을 모두 끔 (여닫는 효과, 미끄러짐, 섬 지도의 바다). 고른 적이 없으면 Windows 의 "애니메이션 효과" 설정을 따르고, 고르면 고른 대로.
+ * 끈 동안은 <html> 의 calm 클래스로 CSS 의 움직임도 끔 (styles.css)
+ */
+let motion = lsGet('ga.motion');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+export const calm = () => (motion ? motion === 'off' : reduced.matches);
+/** 스크롤해 보여 주는 움직임 (움직임을 끄면 바로) */
+export const glide = (): ScrollBehavior => (calm() ? 'auto' : 'smooth');
+const syncCalm = () => { document.documentElement.classList.toggle('calm', calm()); subs.forEach((f) => f()); };
+reduced.addEventListener('change', syncCalm);
+syncCalm();
+export function setMotion(on: boolean) {
+  motion = on ? 'on' : 'off';
+  lsSet('ga.motion', motion);
+  syncCalm();
 }
 
 /** 앱을 그리기 전에 한 번 */
