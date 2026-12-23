@@ -25,6 +25,9 @@ const cases: [string, string][] = [
   ['error: gpg failed to sign the data:\ngpg: signing failed: No secret key\n\nfatal: failed to write commit object', '서명에 실패했습니다'],
   ['error: Load key "C:/k": No such file or directory?\n\nfatal: failed to write commit object', '서명에 실패했습니다'],
   ["error: invalid path 'a:b.txt'\nfatal: unable to checkout working tree\nwarning: Clone succeeded, but checkout failed.", 'Windows 에서 쓸 수 없는 이름'],
+  ['error: could not write index\na.txt: needs merge', '충돌을 아직 해결하지 않은 파일'],
+  ['a.txt: needs merge\nerror: cannot rebase: You have unstaged changes.\nerror: Please commit or stash them.', '충돌을 아직 해결하지 않은 파일'],
+  ["error: Committing is not possible because you have unmerged files.\nhint: Fix them up in the work tree, and then use 'git add/rm <file>'", '충돌을 아직 해결하지 않은 파일'],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {

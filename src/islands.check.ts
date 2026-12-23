@@ -131,13 +131,18 @@ assert.deepEqual(led.islands.map((x) => [x.name, x.parent, x.fork, x.commits.len
   const kept = mainOf(caseR, hist, null, 'release/2.0', 'main');
   assert.deepEqual(kept, { first: ['main'], keep: 'main' });
   assert.deepEqual(tiles(caseR, kept.first), [['main', 41], ['release/2.0', 5]]);
-  assert.deepEqual(mainOf(caseR, hist, null, 'release/2.0', 'gone').keep, 'release/2.0'); // 둘 다 추적하면 현재 branch
+  assert.deepEqual(mainOf(caseR, hist, null, 'release/2.0', 'gone').keep, 'main');
+  const caseD = R('refs/heads/dev\tm41\t\torigin/dev', 'refs/heads/release/2.0\tr5\t\torigin/release/2.0');
+  assert.deepEqual(mainOf(caseD, hist, null, 'release/2.0', 'gone').keep, 'release/2.0'); // 둘 다 추적하면 현재 branch
+  // 원격이 없는 저장소를 작업 branch 에서 처음 열어도 main 이 제 기록을 가진 섬이 됨
+  const local = R('refs/heads/main\tm30\t\t', 'refs/heads/x\tr5\t\t');
+  assert.deepEqual(tiles(local, mainOf(local, hist, null, 'x', null).first), [['main', 30], ['x', 5]]);
   assert.deepEqual(mainOf(R('refs/heads/main\tm41\t\torigin/main', 'refs/heads/release/2.0\tr5\t\t'), hist, null, 'release/2.0', null).keep, 'main');
   // 원격 기본 branch 가 있으면 그것이 먼저 (기억하지 않음)
   assert.deepEqual(mainOf(caseR, hist, 'origin/main', 'release/2.0', null), { first: ['main', 'origin/main'], keep: null });
   // HEAD 분리: 추적하는 branch 가 있으면 그것, 없으면 아무것도 고르지 않음
-  assert.deepEqual(mainOf(caseR, hist, null, '', null).keep, 'main');
-  assert.deepEqual(mainOf(R('refs/heads/main\tm41\t\t'), hist, null, '', null), { first: [], keep: null });
+  assert.deepEqual(mainOf(caseD, hist, null, '', null).keep, 'dev');
+  assert.deepEqual(mainOf(R('refs/heads/dev\tm41\t\t'), hist, null, '', null), { first: [], keep: null });
   // 3) 함정: m5 에 멈춘 old 는 main 의 처음 기록을 차지하지 않고 main 섬의 깃발. old 만 추적해도 본섬으로 고르지 않음
   const trap = R('refs/heads/main\tm41\t\torigin/main', 'refs/heads/old\tm5\t\torigin/old');
   assert.deepEqual(tiles(trap), [['main', 41]]);

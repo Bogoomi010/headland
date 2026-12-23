@@ -23,8 +23,9 @@ import { statusLabel } from './ChangesSheet';
 import { DiffModal, conflictData, diffData, keepDiff, newFileData, type DiffData } from './DiffPanel';
 
 type Row = CheckRow;
+// 이름순. 충돌 파일은 맨 위 (먼저 풀어야 할 것이라)
 const toRows = (staged: boolean, es: Entry[]): Row[] =>
-  [...es].sort((a, b) => a.file.localeCompare(b.file)).map((e) => ({ key: rowKey(staged, e.file), staged, e }));
+  [...es].sort((a, b) => Number(b.code === 'U') - Number(a.code === 'U') || a.file.localeCompare(b.file)).map((e) => ({ key: rowKey(staged, e.file), staged, e }));
 
 type Props = {
   repo: string;
