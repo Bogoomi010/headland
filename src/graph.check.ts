@@ -91,13 +91,12 @@ assert.deepEqual([...reachable(dia, 'A')].sort(), ['A', 'R']);
 assert.deepEqual([...reachable(dia, 'M')].sort(), ['A', 'B', 'M', 'R']);
 assert.deepEqual([...descendants(dia, 'B')].sort(), ['B', 'M']);
 assert.deepEqual([...descendants(dia, 'R')].sort(), ['A', 'B', 'M', 'R']);
-// 레인 간격: 자리가 넉넉하면 18, 레인이 많으면 목록 너비의 40% 안에 들어오게(4 아래는 소수로), 1 아래로는 안 내려감, 너비를 모르면 18
+// 레인 간격: 자리가 넉넉하면 18, 레인이 많으면 목록 너비의 40% 안에 들어오게(4 아래는 소수로), 너비를 모르면 18
 assert.equal(laneGap(1920, 5, 14), 18);
 assert.equal(laneGap(960, 18, 14), 18);
 assert.equal(laneGap(396, 18, 14), 7);
 assert.ok(14 * 2 + 18 * laneGap(396, 18, 14) <= 396 * 0.4);
-assert.ok(14 * 2 + 200 * laneGap(1100, 200, 14) <= 1100 * 0.4 + 0.001);
-assert.equal(laneGap(396, 200, 14), 1);
+for (const [w, n] of [[1100, 200], [396, 200], [396, 900]]) assert.ok(laneGap(w, n, 14) > 0 && 14 * 2 + n * laneGap(w, n, 14) <= w * 0.4 + 0.001);
 assert.equal(laneGap(0, 18, 14), 18);
 assert.deepEqual([238, 400, 600, 1500].map(pillMax), [1, 2, 3, 4]);
 console.log('graph.check OK');

@@ -171,10 +171,10 @@ export function descendants(commits: Commit[], fromHash: string): Set<string> {
 // ---------- branch 가 많을 때의 히스토리 줄 ----------
 
 /** 레인 간격(px): 평소 18. 레인이 많아 레인 칸이 목록 너비의 40% 를 넘으면 그 안에 들어오게 좁힘 (4 아래는 소수로). pad 는 레인 칸의 좌우 여백 */
-// ponytail: 1px 아래로는 안 좁힘 (1000px 목록에서 레인 370개쯤부터 레인 칸이 40% 를 넘음). 거기까지 쓰게 되면 레인 칸만 옆으로 스크롤하게 바꿀 것
+// ponytail: 레인이 수백 개면 선이 겹쳐 띠처럼 보임 (점은 줄마다 하나라 보임). 하나씩 가려 봐야 하면 레인 칸만 옆으로 스크롤하게 바꿀 것
 export const laneGap = (listW: number, lanes: number, pad: number) => {
   const gap = (listW * 0.4 - pad * 2) / Math.max(1, lanes);
-  return listW > 0 ? Math.max(1, Math.min(18, gap < 4 ? gap : Math.floor(gap))) : 18;
+  return listW > 0 ? Math.max(0, Math.min(18, gap < 4 ? gap : Math.floor(gap))) : 18;
 };
 
 /** 줄에 알약으로 보일 ref 개수: 글 칸(목록 너비에서 레인 칸을 뺀 것)이 좁을수록 적게. 넘는 것은 +N 으로 묶음 (전부는 말풍선과 상세 패널에) */
