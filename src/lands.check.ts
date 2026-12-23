@@ -45,6 +45,10 @@ const all = spots(60);
 assert.deepEqual(all[0], [0, 0]);
 assert.equal(new Set(all.map(String)).size, 60);
 for (let n = 1; n < 60; n++) assert.deepEqual(spots(n), all.slice(0, n), `${n}`);
+// 좁고 긴 창: 옆보다 위아래로 길게
+const tall = spots(12, true), span = (j: 0 | 1) => Math.max(...tall.map((c) => c[j])) - Math.min(...tall.map((c) => c[j]));
+assert.deepEqual(tall[0], [0, 0]);
+assert.ok(new Set(tall.map(String)).size === 12 && span(1) >= span(0) * 2, `${span(0)} ${span(1)}`);
 
 // 변경량의 기준: 원격의 기본 branch, 없으면 main, master, 없으면 원래 폴더의 branch
 const refs = (...l: string[][]) => l.map((x) => x.join('\t')).join('\n'), first = { branch: 'work', head: 'c0' };

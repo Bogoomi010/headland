@@ -21,11 +21,11 @@ export function isle(seed: string): { ground: Cell[]; trees: Cell[] } {
   return { ground: [...land.values()], trees };
 }
 
-/** 섬 n 개의 자리: 첫 섬(원래 폴더)이 가운데, 나머지는 가까운 자리부터 (창이 가로로 넓어 옆을 먼저). 섬이 늘어도 앞의 섬은 제자리. 단위는 섬 간격 */
-export function spots(n: number): [number, number][] {
-  const k = Math.ceil(Math.sqrt(n)) + 1, all: [number, number][] = [];
+/** 섬 n 개의 자리: 첫 섬(원래 폴더)이 가운데, 나머지는 가까운 자리부터 (창이 가로로 넓으면 옆을, 좁고 길면(tall) 위아래를 먼저). 섬이 늘어도 앞의 섬은 제자리. 단위는 섬 간격 */
+export function spots(n: number, tall = false): [number, number][] {
+  const k = Math.ceil(Math.sqrt(n) * (tall ? 1.5 : 1)) + 1, all: [number, number][] = [];
   for (let r = -k; r <= k; r++) for (let q = -k; q <= k; q++) all.push([q + (r % 2 ? 0.5 : 0), r]);
-  const far = ([x, y]: [number, number]) => Math.hypot(x / 1.3, y);
+  const far = ([x, y]: [number, number]) => Math.hypot(tall ? x * 2 : x / 1.3, y);
   return all.sort((a, b) => far(a) - far(b) || b[0] - a[0] || b[1] - a[1]).slice(0, n);
 }
 

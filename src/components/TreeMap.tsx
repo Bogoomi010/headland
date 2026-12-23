@@ -1,7 +1,7 @@
 // worktree 화면 (섬 지도의 한 단계 위, worktree 가 둘 이상일 때): worktree 하나가 테마 섬 하나, 가운데에 큰 건물 하나 (갈라진 뒤 바뀐 줄이 많을수록 큼).
 // 섬을 누르면 그 worktree 의 섬 지도(IslandMap)로 들어감. 우클릭이나 이름판의 색 단추로 테마를 고름.
 // 섬의 모양과 자리는 lands.ts, 테마와 건물 크기는 themes.ts
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { disc, baseOf, isle, spots } from '../lands';
 import { REF_ARGS, ringsOf, type Box, type Cell } from '../islands';
 import { lsGet, lsSet, type Git } from '../lib/git';
@@ -54,10 +54,13 @@ function useLines(git: Git, bases: string[], heads: string[]) {
   return (head: string) => { const got = bases.flatMap((b) => (b === head ? [0] : lineMemo.get(`${b}...${head}`) ?? [])); return got.length ? Math.min(...got) : 0; };
 }
 
-const cut = (s: string, w: number, size: number, weight: number) => {
+// 너비 w 를 넘으면 줄임. 폴더 이름은 가운데를 (app-login, app-search 처럼 앞이 같은 이름이 많음), 상태는 끝을
+const cut = (s: string, w: number, size: number, weight: number, mid = false) => {
   if (textWidth(s, size, weight) <= w) return s;
-  while (s && textWidth(s + '…', size, weight) > w) s = s.slice(0, -1);
-  return s + '…';
+  const at = (n: number) => (mid ? `${s.slice(0, n >> 2)}…${s.slice(s.length - n + (n >> 2))}` : s.slice(0, n) + '…');
+  let n = s.length - 1;
+  while (n > 0 && textWidth(at(n), size, weight) > w) n--;
+  return at(n);
 };
 
 export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stamp: string; trees: Tree[]; onEnter: (path: string) => void }) {
@@ -89,27 +92,32 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
   const base = useMemo(() => baseOf(raw, trees[0]), [raw, trees]);
   const linesAt = useLines(git, raw ? base.tips : [], trees.map((w) => w.head));
 
-  // 자리와 모양은 worktree 목록이 바뀔 때만
+  // 자리와 모양은 worktree 목록이나 지도 칸의 가로세로 비가 바뀔 때만. 칸이 지도보다 가로로 넓으면 남는 폭만큼 섬을 옆으로 벌림 (높이에 맞춰 작아진 지도에서 이름판이 잘리지 않게)
+  const [shape, setShape] = useState(() => (innerWidth - 52) / Math.max(1, innerHeight - 226)); // 지도 칸의 비. 처음은 위아래 단추 줄을 뺀 어림값, 그린 뒤에는 잰 값
   const map = useMemo(() => {
-    const paths: string[] = JSON.parse(pathKey), at = spots(paths.length).map(([x, y]) => [x * W, y * H]);
+    const paths: string[] = JSON.parse(pathKey), cells = spots(paths.length, shape < 1), across = cells.map((c) => c[0]), down = cells.map((c) => c[1]);
+    const high = (Math.max(...down) - Math.min(...down)) * H + ROOF + S * 9, wide = Math.min(2.4, Math.max(1, (shape * high) / ((Math.max(...across) - Math.min(...across) + 0.9) * W)));
+    const at = cells.map(([x, y]) => [x * W * wide, y * H]);
     const lands = paths.map((path, i) => { const { ground, trees: wood } = isle(path); return { path, x: at[i][0], y: at[i][1], d: outline(ground), wood, pts: ground.map(xy).map(([x, y]) => ({ x: x + at[i][0], y: y + at[i][1] })) }; });
-    const xs = lands.map((l) => l.x), ys = lands.map((l) => l.y), x0 = Math.min(...xs) - W * 0.45, y0 = Math.min(...ys) - ROOF - S * 3;
-    return { lands, pts: lands.flatMap((l) => l.pts), view: [x0, y0, Math.max(...xs) + W * 0.45 - x0, Math.max(...ys) + S * 6 - y0] as Box };
-  }, [pathKey]);
+    const xs = lands.map((l) => l.x), ys = lands.map((l) => l.y), x0 = Math.min(...xs) - W * wide * 0.45, y0 = Math.min(...ys) - ROOF - S * 3;
+    return { lands, wide, pts: lands.flatMap((l) => l.pts), view: [x0, y0, Math.max(...xs) + W * wide * 0.45 - x0, Math.max(...ys) + S * 6 - y0] as Box };
+  }, [pathKey, shape]);
   const zoom = useZoom(map.view), px = zoom.px;
   const over = (kids: ReactNode) => <svg data-sea-over="" viewBox={zoom.viewBox} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 size-full origin-top-left overflow-visible will-change-transform">{kids}</svg>;
+  const seen4 = Math.round((zoom.view[2] / zoom.view[3] || 1) * 4) / 4;
+  useLayoutEffect(() => setShape(seen4), [seen4]);
   const ar = Math.round((zoom.full[2] / zoom.full[3] || 1) * 4) / 4, wave = (only: boolean) => has('waves') && <SeaBack box={map.view} pts={map.pts} ar={ar} out={ZOOM_OUT * 1.6} still={only} />;
   const image = (key: string, art: string, x: number, y: number, f = 1) => { const [w, h, ox, oy] = ART[art], k = PX * f; return <image key={key} href={url(art)} x={x - ox * k} y={y - oy * k} width={w * k} height={h * k} />; };
 
   // 이름판: 폴더 이름, branch, 상태. 섬 사이가 좁게 보이면(많거나 축소) 이름과 남은 작업만. 글자는 화면 px, 너비는 섬 간격 안으로
-  const room = W / px - 12, tight = H / px < 175;
+  const room = (W * map.wide) / px - 12, tight = H / px < 175;
   const sign = (w: Tree, T: (typeof THEMES)[Theme], top: number) => {
-    const state = w.wait ? '' : treeState(w), name = w.name + (w.cur ? ` (${t('현재')})` : '');
+    const max = Math.min(room, 280) - 36, state = w.wait ? '' : treeState(w), full = w.name + (w.cur ? ` (${t('현재')})` : ''), name = textWidth(full, LABEL, 700) > max ? w.name : full; // 좁으면 '현재'는 노란 테두리로만
     const rows = [[name, LABEL, 700], ...(tight ? [state] : [w.branch || 'detached HEAD', state || (w.wait ? '' : t('변경 없음'))]).filter(Boolean).map((s) => [s, LABEL - 2, 500])] as [string, number, number][];
-    const max = Math.min(room, 280) - 36, lines = rows.map(([s, z, b]) => [cut(s, max, z, b), z, b] as const), sw = Math.max(...lines.map(([s, z, b]) => textWidth(s, z, b))) + 36, sh = 9 + lines.length * 13;
+    const lines = rows.map(([s, z, b], j) => [cut(s, max, z, b, !j), z, b] as const), sw = Math.max(...lines.map(([s, z, b]) => textWidth(s, z, b))) + 36, sh = 9 + lines.length * 13;
     return (
       <g transform={`translate(0 ${top.toFixed(1)}) scale(${px}) translate(${(-sw / 2).toFixed(1)} ${-sh - 4})`}>
-        <rect width={sw} height={sh} rx={8} fill={w.conflicts ? '#c92a43' : '#27456b'} stroke="#fffdf4" strokeWidth={2} />
+        <rect width={sw} height={sh} rx={8} fill={w.conflicts ? '#c92a43' : '#27456b'} stroke={w.cur ? '#ffd23f' : '#fffdf4'} strokeWidth={2} />
         {lines.map(([s, z, b], j) => <text key={j} x={9} y={14.5 + j * 13} fontSize={z} fontWeight={b} fill="#fff">{s}</text>)}
         <g role="button" tabIndex={0} aria-label={t('테마 고르기')} onClick={(e) => { e.stopPropagation(); askTheme(w.path); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); askTheme(w.path); } }}>
           <title>{t('테마 고르기')}</title>
@@ -145,6 +153,7 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
                 <g key={l.path} transform={`translate(${l.x} ${l.y})`} data-tree={l.path} data-land={theme} data-tier={tier} role="button" tabIndex={0} className="cursor-pointer"
                   aria-label={[w.name, w.branch || 'detached HEAD', treeState(w)].filter(Boolean).join(', ')}
                   onClick={() => onEnter(w.path)} onKeyDown={(e) => { if (e.key === 'Enter') onEnter(w.path); }} onContextMenu={(e) => { e.preventDefault(); askTheme(w.path); }}>
+                  <title>{[w.path, w.branch || 'detached HEAD', treeState(w)].filter(Boolean).join('\n')}</title>
                   {blob(T.c2, CLIFF, 0.52)}{blob(T.c1, CLIFF * 0.55, 0.52)}{blob(T.rim, S * 0.11, 0.52)}{blob(T.g, 0, 0.07)}
                   <path d={PLAZA} fill={T.rim} stroke={T.rim} strokeWidth={S * 0.15} strokeLinejoin="round" />
                   {things.sort((a, b) => a[0] - b[0]).map((x) => x[1])}
