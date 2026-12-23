@@ -1558,7 +1558,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onPick={(hash) => { setBlame(null); closeSheet(); showCommit(hash); }} />
       )}
       {repo && conflictFile && (
-        <ConflictModal key={conflictFile} repo={repo} file={conflictFile} onClose={() => setConflictFile(null)}
+        <ConflictModal rebase={op === 'rebase'} key={conflictFile} repo={repo} file={conflictFile} onClose={() => setConflictFile(null)}
           onError={(m) => setStatus(t('{what} 실패: {err}', { what: t('충돌 해결'), err: m }), true)}
           onDone={() => { const f = conflictFile; setConflictFile(null); exec(['add', '--', f], t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) })); }} />
       )}
