@@ -19,7 +19,7 @@ import AmendCheck from '../ui/AmendCheck';
 import { useSlow } from '../ui/useSlow';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
 import { t, tc, tx } from '../i18n';
-import DiffPanel, { diffData, keepDiff, newFileData, type DiffData } from './DiffPanel';
+import DiffPanel, { conflictData, diffData, keepDiff, newFileData, type DiffData } from './DiffPanel';
 import { previewKind, type Src } from './Preview';
 
 type Sel = { file: string; staged: boolean };
@@ -200,10 +200,11 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
       let data: DiffData | null = null;
       if (untracked) {
         data = await newFileData(repo, key, file);
+      } else if (!staged && entry?.code === 'U') {
+        data = await conflictData(git, key, entry);
       } else {
-        // 충돌 파일은 내 쪽(HEAD) 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임
-        const out = await git(staged ? cachedArgs(entry, file) : entry?.code === 'U' ? ['diff', '--ours', '--', file] : ['diff', '--', file]);
-        if (out !== null) data = diffData(key, out, !staged && entry?.code !== 'U');
+        const out = await git(staged ? cachedArgs(entry, file) : ['diff', '--', file]);
+        if (out !== null) data = diffData(key, out, !staged);
       }
       if (live && data) { const d = data; setDiff((old) => keepDiff(old, d)); }
     })();

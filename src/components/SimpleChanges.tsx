@@ -20,7 +20,7 @@ import { useSlow } from '../ui/useSlow';
 import { t } from '../i18n';
 import { calm } from '../lib/uiMode';
 import { statusLabel } from './ChangesSheet';
-import { DiffModal, diffData, keepDiff, newFileData, type DiffData } from './DiffPanel';
+import { DiffModal, conflictData, diffData, keepDiff, newFileData, type DiffData } from './DiffPanel';
 
 type Row = CheckRow;
 const toRows = (staged: boolean, es: Entry[]): Row[] =>
@@ -118,10 +118,11 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
       let data: DiffData | null = null;
       if (cur.e.untracked) {
         data = await newFileData(repo, key, file);
+      } else if (!side && cur.e.code === 'U') {
+        data = await conflictData(git, key, cur.e);
       } else {
-        // 충돌 파일은 내 쪽(HEAD) 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임
-        const out = await git(side ? cachedArgs(cur.e, file) : cur.e.code === 'U' ? ['diff', '--ours', '--', file] : ['diff', '--', file]);
-        if (out !== null) data = diffData(key, out, !side && cur.e.code !== 'U');
+        const out = await git(side ? cachedArgs(cur.e, file) : ['diff', '--', file]);
+        if (out !== null) data = diffData(key, out, !side);
       }
       if (live && data) { const d = data; setDiff((old) => keepDiff(old, d)); }
     })();

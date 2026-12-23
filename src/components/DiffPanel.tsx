@@ -5,8 +5,8 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import Preview, { type PreviewKind, type Src } from './Preview';
-import { inlineMarks, parseDiff, TOO_BIG, toSplit, UTF16, type DRow, type InlineMark } from '../lib/changes';
-import { lsGet, lsSet } from '../lib/git';
+import { inlineMarks, parseDiff, TOO_BIG, toSplit, UTF16, type DRow, type Entry, type InlineMark } from '../lib/changes';
+import { lsGet, lsSet, type Git } from '../lib/git';
 import { getTheme, type Theme } from '../lib/theme';
 import Badge, { type BadgeVariant } from '../ui/Badge';
 import Button from '../ui/Button';
@@ -52,6 +52,17 @@ export function diffData(key: string, out: string, work = false): DiffData {
       : work ? t('줄바꿈 문자(CRLF, LF)처럼 commit에 남지 않는 차이만 있습니다. stage하면 목록에서 사라집니다.') : t('표시할 변경 내용이 없습니다.') };
   }
   return { key, kind: 'lines', rows: p.rows, note: '', whole: out.startsWith(UTF16), add: p.rows.filter((r) => r.t === 'add').length, del: p.rows.filter((r) => r.t === 'del').length };
+}
+// 충돌 파일은 HEAD 쪽 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임.
+// 견줄 것이 없으면(출력에 diff 가 없음) 그 까닭을 알림: 한쪽에 없는 파일이거나, 바이너리(UTF-16)라 git 이 충돌 표시를 넣지 못하고 HEAD 쪽 내용을 그대로 둔 파일
+export async function conflictData(git: Git, key: string, { file, xy = '' }: Entry): Promise<DiffData | null> {
+  const out = await git(['diff', '--ours', '--', file]);
+  if (out === null) return null;
+  if (out === TOO_BIG || out.includes('diff --git')) return diffData(key, out);
+  if (/DU|UA/.test(xy)) return { key, kind: 'msg', text: t('HEAD 쪽에는 없는 파일입니다 (지웠거나 이름을 바꿈). 작업 폴더에는 반대쪽 내용이 있습니다.') };
+  if (/UD|AU/.test(xy)) return { key, kind: 'msg', text: t('반대쪽에는 없는 파일입니다 (지웠거나 이름을 바꿈). 작업 폴더에는 HEAD 쪽 내용이 있습니다.') };
+  const d = diffData(key, (await git(['diff', '-R', '--theirs', '--', file])) ?? '');
+  return d.kind === 'lines' ? { ...d, note: t('작업 폴더에는 HEAD 쪽 내용이 그대로 있습니다. 위에 보이는 것은 반대쪽을 고르면 바뀌는 줄입니다.') } : d;
 }
 
 type View = 'unified' | 'split';
