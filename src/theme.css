@@ -41,9 +41,10 @@
   --ink-l1: 0.5;
 
   /* 글꼴: 오프라인 데스크톱 앱이라 원격 폰트를 불러오지 않는다 */
-  --font-sans: "IBM Plex Sans KR", "IBM Plex Sans", "Malgun Gothic", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-display: "IBM Plex Sans KR", "IBM Plex Sans", "Malgun Gothic", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-mono: "Cascadia Mono", Consolas, "Malgun Gothic", monospace; /* Mono: 변경 내용의 !==, => 를 한 글자로 이어 그리지 않음. 맑은 고딕: 없으면 한글이 굴림체로 나옴 */
+  /* --ga-font: 화면 언어마다 맨 앞에 둘 글꼴 (styles.css) */
+  --font-sans: "IBM Plex Sans KR", "IBM Plex Sans", var(--ga-font, "Malgun Gothic"), "Malgun Gothic", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: "IBM Plex Sans KR", "IBM Plex Sans", var(--ga-font, "Malgun Gothic"), "Malgun Gothic", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, var(--ga-font, "Malgun Gothic"), "Malgun Gothic", monospace; /* Mono: 변경 내용의 !==, => 를 한 글자로 이어 그리지 않음. 맑은 고딕: 없으면 한글이 굴림체로 나옴 */
 
   /* 반경: 버튼은 알약 금지. 작은 버튼(높이 20px)도 모서리만 살짝 둥글게 보이도록 6px */
   --radius-btn: 6px;

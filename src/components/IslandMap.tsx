@@ -162,7 +162,7 @@ const short = (s: string) => (s.length > 24 ? s.slice(0, 23) + '…' : s);
 const widths = new Map<string, number>();
 let pen: CanvasRenderingContext2D | null | undefined;
 const textWidth = (s: string, size = LABEL, weight = 600) => {
-  const k = `${weight} ${size} ${s}`;
+  const k = `${document.documentElement.lang} ${weight} ${size} ${s}`; // 언어마다 글꼴이 다름
   let w = widths.get(k);
   if (w === undefined) {
     pen ??= document.createElement('canvas').getContext('2d');
