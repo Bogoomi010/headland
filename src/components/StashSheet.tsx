@@ -7,6 +7,7 @@ import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import { LaptopIcon } from '../ui/icons';
 import PathLabel from '../ui/PathLabel';
+import { arrowRows } from '../ui/arrowRows';
 import Sheet from '../ui/Sheet';
 import { useMenu } from '../ui/ContextMenu';
 import { t } from '../i18n';
@@ -165,6 +166,10 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
             return (
               <section key={s.hash} className={`overflow-hidden rounded-card border bg-surface shadow-subtle transition-colors ${on ? 'border-brand' : 'border-line'}`}>
                 <div
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={on}
+                  onKeyDown={(e) => { if (e.key === 'Enter') setSelHash(on ? null : s.hash); }}
                   onClick={() => setSelHash(on ? null : s.hash)}
                   onContextMenu={(ev) => openMenu(ev, [{ label: t('적용'), disabled: busy, onClick: () => confirmRun(['stash', 'apply', s.ref]) }, { label: t('제거'), danger: true, disabled: busy, onClick: () => drop(s) }])}
                   className={`flex cursor-pointer items-center gap-2 px-3 py-2.5 transition-colors ${on ? 'bg-brand-subtle' : 'hover:bg-fill'}`}
@@ -190,10 +195,13 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
                         onClick={() => drop(s)}
                       >{t('제거')}</Button>
                     </div>
-                    <div className="px-1.5 pb-2">
+                    <div onKeyDown={arrowRows} className="px-1.5 pb-2">
                       {ready && files.list.map((f) => (
                         <div
                           key={(f.untracked ? '?' : '') + f.file}
+                          data-row
+                          role="button"
+                          tabIndex={0}
                           onClick={() => setFile(file === f.file ? null : f.file)}
                           className={`flex cursor-pointer items-center gap-2 rounded-chip px-2 py-1 transition-colors ${file === f.file ? 'bg-brand-subtle shadow-[inset_2px_0_0_var(--color-brand)]' : 'hover:bg-fill'}`}
                         >

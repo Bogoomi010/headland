@@ -4,6 +4,7 @@ import { fmtDate, lines, type Git, type Report } from '../lib/git';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
+import { arrowRows } from '../ui/arrowRows';
 import RefPill from '../ui/RefPill';
 import DiffPanel, { DiffModal, diffData, type DiffData } from './DiffPanel';
 import { t } from '../i18n';
@@ -109,12 +110,13 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
       </div>
       <Relation label={t('부모')} hashes={c.parents} loaded={loaded} onSelect={(h) => onSelect(h, true)} />
       <Relation label={t('자식')} hashes={children} loaded={loaded} onSelect={(h) => onSelect(h, true)} />
-      <div>
+      <div onKeyDown={arrowRows}>
         {files && <div className="mt-4 mb-1.5 text-micro font-semibold tracking-wide text-silver">{t('변경 파일 {n}개', { n: files.length })}</div>}
         {files?.map((f) => (
           <button
             key={f.file}
             type="button"
+            data-row
             onClick={() => openFile(f.file)}
             onContextMenu={(e) => { e.preventDefault(); onFileMenu(e, f.file); }}
             className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur === f.file ? 'bg-fill' : ''}`}

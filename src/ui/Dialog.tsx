@@ -104,6 +104,8 @@ export function PromptDialog({ title, label, initial = '', validate, submitLabel
 function gitErrorHint(msg: string): string {
   if (/would be overwritten by (merge|checkout)|Please commit your changes or stash them/i.test(msg))
     return t('작업 중인 변경이 겹쳐서 멈췄습니다. 그 파일들을 commit하거나 stash(또는 폐기)한 뒤 다시 하세요.');
+  if (/would be overwritten by (cherry-pick|revert)/i.test(msg))
+    return t('stage한 변경이 있으면 cherry-pick이나 revert를 할 수 없습니다. commit하거나 unstage(또는 stash)한 뒤 다시 하세요.');
   if (/cannot rebase: |Your index contains uncommitted changes/i.test(msg))
     return t('commit하지 않은 변경이 있으면 rebase할 수 없습니다. commit하거나 stash(또는 폐기)한 뒤 다시 하세요.');
   if (/untracked working tree files would be (overwritten|removed)/i.test(msg))

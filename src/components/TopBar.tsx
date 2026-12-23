@@ -82,44 +82,46 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
         <ChevronIcon size={12} className={`text-gray transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />
       </button>
       {open && (
-        <div role="menu" className="fx-pop origin-top-left absolute top-full left-0 z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface p-1.5 shadow-subtle">
-          {tabs.map((tab) => {
-            const on = samePath(tab.path, active);
-            return (
-              <div
-                key={tab.path}
-                role="menuitem"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) pick(() => { if (!on) onTab(tab.path); }); }}
-                title={tab.path}
-                onClick={() => pick(() => { if (!on) onTab(tab.path); })}
-                onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
-                onAuxClick={(e) => { if (e.button === 1) pick(() => onClose(tab.path)); }}
-                className={`group flex cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 transition-colors ${on ? 'bg-brand-subtle' : 'hover:bg-fill'}`}
-              >
-                <span className="w-3.5 flex-none text-center text-small text-brand">{on && '✓'}</span>
-                <span className="min-w-0 flex-1">
-                  <span className={`block truncate text-caption font-medium ${on ? 'text-brand' : 'text-ink'}`}>{tab.name}</span>
-                  {/* 넘치면 앞을 줄임(dir=rtl): 이름이 같은 저장소는 경로의 끝쪽에서 갈림 */}
-                  <span dir="rtl" className="block truncate text-left text-small text-silver"><bdi dir="ltr">{tab.path}</bdi></span>
-                </span>
-                <button
-                  type="button"
-                  aria-label={t('{name} 닫기', { name: tab.name })}
-                  onClick={(e) => { e.stopPropagation(); pick(() => onClose(tab.path)); }}
-                  className="flex size-5 flex-none items-center justify-center rounded-chip text-silver opacity-0 transition-[opacity,color] group-hover:opacity-100 hover:bg-fill hover:text-ink focus-visible:opacity-100"
+        <div role="menu" className="fx-pop origin-top-left absolute top-full left-0 z-20 mt-1.5 flex max-h-[calc(100vh-6.5rem)] w-80 max-w-[calc(100vw-2rem)] flex-col rounded-card border border-line bg-surface p-1.5 shadow-subtle">
+          <div className="min-h-0 overflow-y-auto">
+            {tabs.map((tab) => {
+              const on = samePath(tab.path, active);
+              return (
+                <div
+                  key={tab.path}
+                  role="menuitem"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) pick(() => { if (!on) onTab(tab.path); }); }}
+                  title={tab.path}
+                  onClick={() => pick(() => { if (!on) onTab(tab.path); })}
+                  onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
+                  onAuxClick={(e) => { if (e.button === 1) pick(() => onClose(tab.path)); }}
+                  className={`group flex cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 transition-colors ${on ? 'bg-brand-subtle' : 'hover:bg-fill'}`}
                 >
-                  ×
-                </button>
-              </div>
-            );
-          })}
-          {tabs.length > 0 && <div className="mx-1 my-1.5 h-px bg-line" />}
+                  <span className="w-3.5 flex-none text-center text-small text-brand">{on && '✓'}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block truncate text-caption font-medium ${on ? 'text-brand' : 'text-ink'}`}>{tab.name}</span>
+                    {/* 넘치면 앞을 줄임(dir=rtl): 이름이 같은 저장소는 경로의 끝쪽에서 갈림 */}
+                    <span dir="rtl" className="block truncate text-left text-small text-silver"><bdi dir="ltr">{tab.path}</bdi></span>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t('{name} 닫기', { name: tab.name })}
+                    onClick={(e) => { e.stopPropagation(); pick(() => onClose(tab.path)); }}
+                    className="flex size-5 flex-none items-center justify-center rounded-chip text-silver opacity-0 transition-[opacity,color] group-hover:opacity-100 hover:bg-fill hover:text-ink focus-visible:opacity-100"
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          {tabs.length > 0 && <div className="mx-1 my-1.5 h-px flex-none bg-line" />}
           <button
             type="button"
             role="menuitem"
             onClick={() => pick(onAdd)}
-            className="flex w-full items-center gap-2 rounded-chip px-2 py-1.5 text-left text-caption font-medium text-brand transition-colors hover:bg-fill"
+            className="flex w-full flex-none items-center gap-2 rounded-chip px-2 py-1.5 text-left text-caption font-medium text-brand transition-colors hover:bg-fill"
           >
             <span className="w-3.5 flex-none text-center">+</span>
             {t('저장소 열기, clone')}
@@ -142,11 +144,11 @@ function Tool({ icon, pic, label, title, onClick, disabled, busy, count = 0 }: {
       aria-busy={busy}
       disabled={disabled && !busy}
       onClick={busy ? undefined : onClick}
-      className="relative flex min-w-13 flex-none flex-col items-center justify-center gap-1 rounded-btn px-1.5 py-1.5 @max-[65rem]/top:min-w-9 @max-[42rem]/top:min-w-8! @max-[42rem]/top:px-1! text-ink transition-colors enabled:hover:bg-fill enabled:active:bg-neutral-subtle disabled:cursor-default disabled:opacity-35 isle:min-w-12.25 @max-[65rem]/top:isle:min-w-10.5 @max-[65rem]/top:isle:px-1 @max-[50rem]/top:isle:min-w-9.5! @max-[50rem]/top:isle:px-0.5! isle:gap-0.5 isle:rounded-[10px] isle:py-0.5 isle:font-semibold isle:enabled:active:translate-y-0.5 isle:disabled:opacity-100 isle:disabled:*:not-[b]:opacity-42"
+      className="relative flex min-w-13 flex-none flex-col items-center justify-center gap-1 rounded-btn px-1.5 py-1.5 @max-[74rem]/top:min-w-9 @max-[42rem]/top:min-w-8! @max-[42rem]/top:px-1! text-ink transition-colors enabled:hover:bg-fill enabled:active:bg-neutral-subtle disabled:cursor-default disabled:opacity-35 isle:min-w-12.25 @max-[74rem]/top:isle:min-w-10.5 @max-[74rem]/top:isle:px-1 @max-[50rem]/top:isle:min-w-9.5! @max-[50rem]/top:isle:px-0.5! isle:gap-0.5 isle:rounded-[10px] isle:py-0.5 isle:font-semibold isle:enabled:active:translate-y-0.5 isle:disabled:opacity-100 isle:disabled:*:not-[b]:opacity-42"
     >
       {pic && <Pic of={pic} />}
-      {busy ? <span className={`fx-spin text-brand ${pic ? 'isle:hidden!' : ''}`} style={{ width: 18, height: 18 }} /> : <span className={`text-brand isle:text-ink ${pic ? 'isle:hidden' : 'isle:mt-1.5 isle:mb-1.25 @max-[65rem]/top:isle:my-1.75'}`}>{icon}</span>}
-      <span className={`text-[11px] leading-3.5 whitespace-nowrap isle:text-[11.5px] @max-[65rem]/top:hidden ${busy ? 'text-brand' : ''}`}>{busy ? t('{label} 중', { label }) : label}</span>
+      {busy ? <span className={`fx-spin text-brand ${pic ? 'isle:hidden!' : ''}`} style={{ width: 18, height: 18 }} /> : <span className={`text-brand isle:text-ink ${pic ? 'isle:hidden' : 'isle:mt-1.5 isle:mb-1.25 @max-[74rem]/top:isle:my-1.75'}`}>{icon}</span>}
+      <span className={`text-[11px] leading-3.5 whitespace-nowrap isle:text-[11.5px] @max-[74rem]/top:hidden ${busy ? 'text-brand' : ''}`}>{busy ? t('{label} 중', { label }) : label}</span>
       {count > 0 && (
         <b className="ga-count absolute top-0.5 right-1 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] leading-4 font-semibold text-white isle:-top-px">{count > 999 ? '999+' : <Roll n={count} />}</b>
       )}
@@ -155,9 +157,9 @@ function Tool({ icon, pic, label, title, onClick, disabled, busy, count = 0 }: {
 }
 
 export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, track, onPush, onPull, onSheet, onAction, net }: Props) {
-  const bar = <i aria-hidden className="mx-1 h-9 w-px flex-none bg-line isle:mx-1.25 @max-[65rem]/top:isle:mx-0.75 isle:h-10 isle:w-0.5 isle:rounded-full @max-[65rem]/top:mx-0.5 @max-[65rem]/top:h-5" />;
+  const bar = <i aria-hidden className="mx-1 h-9 w-px flex-none bg-line isle:mx-1.25 @max-[74rem]/top:isle:mx-0.75 isle:h-10 isle:w-0.5 isle:rounded-full @max-[74rem]/top:mx-0.5 @max-[74rem]/top:h-5" />;
   return (
-    // 창이 좁아지면(@container/top): 65rem 아래는 버튼 이름을 빼고 아이콘만(이름은 툴팁), 44rem 아래는 현재 branch 알약도 뺌(branch 지도에 보임)
+    // 창이 좁아지면(@container/top): 74rem 아래는 버튼 이름을 빼고 아이콘만(이름은 툴팁), 44rem 아래는 현재 branch 알약도 뺌(branch 지도에 보임)
     // 그래도 모자라면 저장소 버튼이 먼저 줄고, 마지막에는 버튼들이 두 줄로 접힘: 어느 너비에서도 모든 버튼이 눌림
     <header className="@container/top relative flex min-h-16 isle:pointer-events-none isle:[&>*:not(:empty)]:pointer-events-auto min-w-0 items-stretch gap-3.5 border-b border-line bg-surface px-4 mid:gap-1.5 mid:px-3 isle:z-5 isle:gap-2 isle:border-0 isle:bg-transparent isle:px-3.5 isle:pt-1 isle:pb-3.5 isle:has-[[role=menu]]:z-21">
       {net && <div aria-hidden className="fx-progress" />}

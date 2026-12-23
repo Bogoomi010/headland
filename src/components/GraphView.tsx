@@ -71,7 +71,7 @@ const shownRefs = (refs: string[], remotes: Set<string>, cur = '') => {
   return refs.filter((n) => n !== 'HEAD' && !n.endsWith('/HEAD')).sort((a, b) => rank(a) - rank(b));
 };
 // 범위 버튼의 글자: 자리가 모자라면 아이콘만. 영어와 일본어는 글자가 길어 심플 화면의 기본 창에서도 검색 버튼과 겹치므로 더 일찍 숨김
-const WORDS = '@max-[640px]/top:hidden [html:not(:lang(ko),:lang(zh))_&]:@max-[600px]/sbar:hidden';
+const WORDS = '@max-[640px]/top:hidden [html:lang(ja)_&]:@max-[720px]/top:hidden [html:not(:lang(ko),:lang(zh))_&]:@max-[600px]/sbar:hidden';
 // 말풍선(줄에 마우스를 올려 두면 뜸)을 줄 위에 띄울 때 필요한 높이. 이보다 위쪽 여백이 좁은 맨 위쪽 줄에서는 아래에 띄움
 const TIP_ROOM = 116;
 type Tip = { i: number; below: boolean; left: number; width: number };
@@ -319,7 +319,7 @@ export default function GraphView(p: Props) {
   }, [sOpen]);
   const hint = search.mode === 'text' ? t('commit 검색 — 메시지, 작성자, 해시') : search.mode === 'file' ? t('파일 경로 — 예: src/App.tsx') : t('코드 — 이 글자를 넣거나 뺀 commit');
   const head = (
-      <div ref={sbarRef} className={simple ? '@container/sbar relative flex min-w-0 flex-1 items-center gap-2' : '@container/top flex items-center gap-x-3 overflow-hidden px-4 py-2.5'}>
+      <div ref={sbarRef} className={simple ? '@container/sbar relative flex min-w-0 flex-1 items-center gap-2' : '@container/top flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-4 py-2.5'}>
         {/* 범위 선택: 심플 화면에서는 위 띠의 branch 버튼 바로 오른쪽에 놓임 */}
         <Segmented
           small
@@ -331,7 +331,8 @@ export default function GraphView(p: Props) {
             { key: 'cur', title: t('현재 branch'), label: <span className="flex items-center gap-1"><OneBranchIcon size={13} /><span className={WORDS}>{t('현재 branch')}</span></span> },
           ]}
         />
-        {!simple && <span className="whitespace-nowrap text-gray @max-[640px]/top:hidden">{p.count ? t('commit {n}개', { n: p.count }) : ''}</span>}
+        {/* 검색 중에 좁으면 전체 개수보다 일치 개수를 보임 */}
+        {!simple && <span className={`whitespace-nowrap text-gray ${search.active ? '@max-[900px]/top:hidden' : '@max-[640px]/top:hidden'}`}>{p.count ? t('commit {n}개', { n: p.hasMore ? `${p.count}+` : p.count }) : ''}</span>}
         {simple && (
           <span className="ml-auto hidden @max-[520px]/sbar:inline-flex">
             <Button
@@ -349,18 +350,18 @@ export default function GraphView(p: Props) {
         <div
           className={`flex min-w-0 items-center justify-end gap-2 ${simple ? `flex-1 ${sOpen
             ? '@max-[520px]/sbar:absolute @max-[520px]/sbar:top-full @max-[520px]/sbar:right-0 @max-[520px]/sbar:z-20 @max-[520px]/sbar:mt-2 @max-[520px]/sbar:w-max @max-[520px]/sbar:max-w-[calc(100vw-24px)] @max-[520px]/sbar:flex-wrap @max-[520px]/sbar:justify-start @max-[520px]/sbar:rounded-card @max-[520px]/sbar:border @max-[520px]/sbar:border-line @max-[520px]/sbar:bg-surface @max-[520px]/sbar:p-2.5 @max-[520px]/sbar:shadow-subtle'
-            : '@max-[520px]/sbar:hidden'}` : 'flex-1'}`}
+            : '@max-[520px]/sbar:hidden'}` : 'flex-1 @max-[480px]/top:basis-full'}`}
         >
           {search.active && !search.busy && (
-            // 심플 화면의 위 띠는 한 줄이라 "(불러온 n개 중)"은 툴팁으로만, 그래도 좁으면 말줄임
-            <span className="min-w-0 truncate text-small" title={simple && p.hasMore ? t('(불러온 {n}개 중)', { n: p.count }) : undefined}>
-              <span className={search.matches.size ? 'text-ink' : 'text-gray'}>{search.matches.size ? t('{n}개 일치', { n: search.matches.size }) : t('일치 없음')}</span>
-              {!simple && p.hasMore && <span className="text-gray">{' ' + t('(불러온 {n}개 중)', { n: p.count })}</span>}
+            // 심플 화면의 위 띠는 한 줄이라 "(불러온 n개 중)"은 툴팁으로만. 좁으면 그 글만 말줄임
+            <span className={`flex gap-1 overflow-hidden text-small whitespace-nowrap ${!simple && p.hasMore ? 'min-w-0' : 'flex-none'}`} title={simple && p.hasMore ? t('(불러온 {n}개 중)', { n: p.count }) : undefined}>
+              <span className={`flex-none ${search.matches.size ? 'text-ink' : 'text-gray'}`}>{search.matches.size ? t('{n}개 일치', { n: search.matches.size }) : t('일치 없음')}</span>
+              {!simple && p.hasMore && <span className="min-w-0 truncate text-gray">{t('(불러온 {n}개 중)', { n: p.count })}</span>}
             </span>
           )}
           <Button size="xs" className={simple ? '' : '@max-[400px]/top:hidden'} title={t('이전 일치 (Shift+Enter)')} disabled={!search.order.length} onClick={() => search.onStep(-1)}>▲</Button>
           <Button size="xs" className={simple ? '' : '@max-[400px]/top:hidden'} title={t('다음 일치 (Enter)')} disabled={!search.order.length} onClick={() => search.onStep(1)}>▼</Button>
-          <div className={`relative flex min-w-24 flex-[1_1_10rem] items-center ${simple ? 'max-w-44 @max-[520px]/sbar:order-first @max-[520px]/sbar:w-72 @max-[520px]/sbar:max-w-none @max-[520px]/sbar:flex-none' : 'max-w-85 @max-[400px]/top:min-w-14'}`}>
+          <div className={`relative flex min-w-24 flex-[1_99_10rem] items-center ${simple ? 'max-w-44 @max-[520px]/sbar:order-first @max-[520px]/sbar:w-72 @max-[520px]/sbar:max-w-none @max-[520px]/sbar:flex-none' : 'max-w-85 @max-[400px]/top:min-w-14'}`}>
             <SearchIcon size={13} className="pointer-events-none absolute left-2.5 text-silver" />
             <input
               ref={searchRef}

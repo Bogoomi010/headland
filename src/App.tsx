@@ -519,7 +519,16 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   }, [commits, focusHash]);
   const search = useCommitSearch({ commits, rows, git, limit, allBranches, selected: selectedHash, select });
   useEffect(() => { if (fileLog && !search.q) { setFileLog(false); setToast(null); } }, [fileLog, search.q]);
+  // 파일 기록이 끝나면(검색어를 지우면) 검색 대상을 보기 전의 것으로 되돌림
+  const modeWas = useRef<typeof search.mode | null>(null);
+  useEffect(() => {
+    if (search.q || !modeWas.current) return;
+    if (search.mode === 'file') search.onMode(modeWas.current);
+    modeWas.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 검색어가 비는 순간에만
+  }, [search.q]);
   const showFileLog = (file: string) => {
+    modeWas.current ??= search.mode;
     if (center === 'island') { setFileLog(true); setStatus(t('파일 기록입니다. Esc 를 누르면 섬 지도로 돌아갑니다.')); }
     search.onMode('file');
     search.onQ(file);
@@ -672,7 +681,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 멈춘 작업(merge, rebase, cherry-pick, revert)이 있는 동안 막는 동작. 다른 merge 를 시작하면 git 이 거부하며 내는 문장에 conflict 가 들어 있어
   // 취소를 권하게 되고(받아들이면 먼저 하던 merge 의 해결 내용이 사라짐), reset 과 stash 는 멈춘 작업을 말없이 없앰
   const stopped = op || (squash && changes?.conflicts.length ? 'merge --squash' : '');
-  const stoppedMsg = stopped && t('{op} 진행 중에는 할 수 없습니다. 먼저 화면 위쪽 띠에서 계속하거나 취소하세요.', { op: stopped });
+  const stoppedMsg = op ? t('{op} 진행 중에는 할 수 없습니다. 먼저 화면 위쪽 띠에서 계속하거나 취소하세요.', { op }) : stopped && t('{op} 진행 중에는 할 수 없습니다. 먼저 충돌을 해결하거나 화면 위쪽 띠에서 취소하세요.', { op: stopped });
   const opBlocks = () => {
     if (stoppedMsg) setStatus(stoppedMsg, true);
     return !!stopped;

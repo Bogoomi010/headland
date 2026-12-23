@@ -61,7 +61,7 @@ function RepoRow({ name, path, kind, onPick, onX, xLabel }: { name: string; path
       </span>
       <span className="min-w-0 flex-1">
         <b className="block truncate text-caption">{name}</b>
-        <span className="block truncate font-mono text-small text-silver">{path}</span>
+        <span dir="rtl" className="block truncate text-left font-mono text-small text-silver"><bdi dir="ltr">{path}</bdi></span>
       </span>
       {cur && <span className="flex-none rounded-badge bg-brand px-2 text-[11px] leading-5 font-semibold text-white">{t('현재')}</span>}
       <button type="button" aria-label={xLabel} title={xLabel} onClick={(e) => { e.stopPropagation(); onX?.(); }} className="grid size-6 flex-none place-items-center rounded-chip text-silver transition-colors hover:bg-fill hover:text-ink">×</button>
