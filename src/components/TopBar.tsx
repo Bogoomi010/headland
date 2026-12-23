@@ -178,7 +178,7 @@ export default function TopBar({ tabs, active, cur,branchTick, branchFrom, chang
           <Tool pic="branch" icon={<BranchIcon />} label={t('branch')} title={t('새 branch, branch 삭제')} onClick={() => onAction('branch')} />
           <Tool pic="merge" icon={<MergeIcon />} label={t('merge')} disabled={!cur} title={t('다른 branch를 현재 branch로 merge')} onClick={() => onAction('merge')} />
           <Tool pic="tag" icon={<TagLargeIcon />} label={t('tag')} title={t('tag 만들기')} onClick={() => onAction('tag')} />
-          <Tool icon={<ReflogIcon />} label="reflog" title={t('HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)')} onClick={() => onAction('reflog')} />
+          <Tool icon={<ReflogIcon />} label={t('reflog')} title={t('HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)')} onClick={() => onAction('reflog')} />
           <Tool icon={<DiscardIcon />} label={t('폐기')} disabled={!changeN} title={t('작업 중인 변경 되돌리기')} onClick={() => onAction('discard')} />
           {bar}
           <Tool icon={<IgnoreIcon />} label={t('무시 목록')} title={t('.gitignore 편집')} onClick={() => onAction('ignore')} />

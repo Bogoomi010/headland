@@ -116,6 +116,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
     append(head ? [`# ${head}`, ...fresh] : fresh);
   };
   const addTyped = () => {
+    if (off) return;
     const p = add.trim();
     if (!p) return setErr(t('추가할 경로나 패턴을 입력하세요'));
     addMany([p]);
@@ -188,7 +189,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
       </div>
       {rel === MINE && <div className="text-small text-gray">{t('이 파일은 commit되지 않아 내 PC 에만 적용됩니다.')}</div>}
       <div className="flex flex-wrap gap-2">
-        <input autoFocus value={add} disabled={off} spellCheck={false} placeholder={t('경로나 패턴 (예: build/, *.log)')} onChange={(e) => { setAdd(e.target.value); setErr(''); }}
+        <input autoFocus value={add} readOnly={off} spellCheck={false} placeholder={t('경로나 패턴 (예: build/, *.log)')} onChange={(e) => { setAdd(e.target.value); setErr(''); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTyped(); } }} className={`${fieldCls} min-w-64 flex-1 font-mono`} />
         <Button disabled={off} onClick={addTyped}>{t('추가')}</Button>
         <Button disabled={off} onClick={() => pick(false)}><FileIcon />{t('파일 고르기')}</Button>

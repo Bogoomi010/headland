@@ -311,7 +311,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
     return (
       // 좁은 창(slim): 구역 고르기는 위에 한 줄(아이콘과 개수만), 목록은 그 아래에 팝오버 너비대로 쌓음. 옆으로 늘어놓으면 branch 이름이 두어 글자만 보임
       <div ref={rootRef} style={{ maxWidth: room || undefined }} className="ga-rail relative flex min-h-0 flex-none slim:min-w-64 slim:flex-[0_1_auto] slim:flex-col">
-        <nav aria-label={t('branch 지도')} className="flex w-46 flex-none flex-col gap-0.5 border-r border-line bg-canvas px-2 pt-3.5 pb-3 slim:w-auto slim:flex-row slim:flex-wrap slim:border-r-0 slim:border-b slim:py-2">
+        <nav aria-label={t('branch 지도')} className="flex w-max max-w-56 min-w-46 flex-none flex-col gap-0.5 border-r border-line bg-canvas px-2 pt-3.5 pb-3 slim:w-auto slim:max-w-none slim:min-w-0 slim:flex-row slim:flex-wrap slim:border-r-0 slim:border-b slim:py-2">
           <div className="px-2 pb-2 text-small font-semibold text-gray slim:hidden">{t('branch 지도')}</div>
           <div className="mb-1.5 slim:order-first slim:mb-0.5 slim:basis-full">{find}</div>
           {parts.map((p) => {

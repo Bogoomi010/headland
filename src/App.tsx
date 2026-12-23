@@ -1261,7 +1261,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     { label: t('새 branch, branch 삭제'), onClick: () => onAction('branch') },
     { label: t('merge'), disabled: !cur, onClick: () => onAction('merge') },
     { label: t('tag'), onClick: () => onAction('tag') },
-    { label: 'reflog', onClick: () => onAction('reflog') },
+    { label: t('reflog'), onClick: () => onAction('reflog') },
     { label: t('변경 폐기'), danger: true, disabled: !changeN, onClick: () => onAction('discard') },
     { sep: true },
     { label: t('무시 목록'), onClick: () => onAction('ignore') },

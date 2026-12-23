@@ -28,7 +28,7 @@ export default function ReflogDialog({ git, loaded, onBranch, onShow, onCopy, on
   const cur = list?.[sel];
   return (
     <Dialog
-      title="reflog"
+      title={t('reflog')}
       sub={t('HEAD 가 거쳐 온 기록')}
       width={680}
       onClose={onClose}

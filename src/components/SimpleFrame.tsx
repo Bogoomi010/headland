@@ -153,7 +153,7 @@ export function SimpleTop(p: TopProps) {
           {BAR}
           {!p.watching && <button type="button" title={t('실시간 감시가 꺼져 있어 직접 새로고침합니다')} onClick={p.onReload} className={BTN}><RefreshIcon size={15} /><span className={HIDE_TOP}>{t('새로고침')}</span></button>}
           <button type="button" title="git fetch --prune" disabled={!!p.net} aria-busy={p.net === 'fetch'} onClick={p.onFetch} className={BTN}>
-            <Pic of="fetch" />{p.net === 'fetch' ? <span className="fx-spin text-brand isle:hidden!" /> : <FetchIcon size={15} className="isle:hidden" />}<span className={HIDE_TOP}>fetch</span>
+            <Pic of="fetch" />{p.net === 'fetch' ? <span className="fx-spin text-brand isle:hidden!" /> : <FetchIcon size={15} className="isle:hidden" />}<span className={HIDE_TOP}>{t('fetch')}</span>
           </button>
           <button type="button" aria-label={t('더 보기')} title={t('더 보기')} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); p.onMore({ clientX: r.left, clientY: r.bottom + 6 }); }} className={GHOST}><DotsIcon /></button>
         </>
@@ -187,10 +187,10 @@ export function SimpleBottom(p: BottomProps) {
     <footer className={`@container/bot relative z-20 flex isle:pointer-events-none isle:[&>*:not([data-status-line])]:pointer-events-auto min-w-0 items-center gap-2 bg-canvas px-3 py-3 isle:gap-2.25 isle:bg-transparent isle:px-3.5 ${p.down ? 'isle:pt-2.25 isle:pb-2.25' : 'isle:pt-2 isle:pb-4'}`}>
       <button type="button" data-act="changes" title={t('변경사항: stage, diff, commit')} onClick={p.onChanges} className={BTN}><Pic of="changes" /><ChangesIcon size={15} className="isle:hidden" /><span className={HIDE_BOT}>{t('변경')}</span>{p.changeN > 0 && <Roll n={p.changeN} />}</button>
       <button type="button" data-act="pull" disabled={!!p.net || !p.track?.upstream} aria-busy={p.net === 'pull'} title={p.track?.upstream ? `git pull (${p.track.upstream})` : t('추적 중인 원격 branch가 없습니다')} onClick={p.onPull} className={PRIMARY}>
-        <Pic of="pull" />{p.net === 'pull' ? <span className="fx-spin isle:hidden!" /> : <span className="flex isle:hidden"><Glyph mark="i" /></span>}<span className={HIDE_BOT}>pull</span>{!!p.track?.behind && <span className="ga-count"><Roll n={p.track.behind} /></span>}
+        <Pic of="pull" />{p.net === 'pull' ? <span className="fx-spin isle:hidden!" /> : <span className="flex isle:hidden"><Glyph mark="i" /></span>}<span className={HIDE_BOT}>{t('pull')}</span>{!!p.track?.behind && <span className="ga-count"><Roll n={p.track.behind} /></span>}
       </button>
       <button type="button" data-act="push" disabled={!!p.net || !p.track} aria-busy={p.net === 'push'} title={!p.track ? t('branch에 있을 때만 push 할 수 있습니다') : p.track.upstream ? `git push (${p.track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={p.onPush} className={`ga-go ${PRIMARY}`}>
-        <Pic of="push" />{p.net === 'push' ? <span className="fx-spin isle:hidden!" /> : <span className="flex isle:hidden"><Glyph mark="u" /></span>}<span className={HIDE_BOT}>push</span>{!!p.track?.ahead && <span className="ga-count"><Roll n={p.track.ahead} /></span>}
+        <Pic of="push" />{p.net === 'push' ? <span className="fx-spin isle:hidden!" /> : <span className="flex isle:hidden"><Glyph mark="u" /></span>}<span className={HIDE_BOT}>{t('push')}</span>{!!p.track?.ahead && <span className="ga-count"><Roll n={p.track.ahead} /></span>}
       </button>
       <span data-status-line className="min-w-0 flex-1 truncate px-1 text-small text-gray isle:overflow-visible">{p.status && <span className="ga-pill isle:inline-block isle:max-w-full isle:truncate isle:px-3 isle:py-1 isle:align-middle">{p.status}</span>}</span>
       <button type="button" data-act="stash" title="git stash push --include-untracked" onClick={p.onStash} className={BTN}><Pic of="stash" /><StashIcon size={15} className="isle:hidden" /><span className={HIDE_BOT}>{t('stash')}</span></button>

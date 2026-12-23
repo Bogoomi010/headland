@@ -446,7 +446,7 @@ function Legend({ data, shape, forks, merges, sea }: { data: Data; shape: Shape;
     {sea && <g fill="#fff" stroke="var(--color-gray)" strokeWidth="0.6"><circle cx="6" cy="8.5" r="3" /><circle cx="10" cy="7.5" r="3.4" /></g>}
   </>, t('원격에만 있는 commit')]);
   if (forks && data.islands.length > 1) items.push([<path d="M1 8H15" stroke={sea ? '#4bb9df' : 'var(--color-silver)'} strokeWidth="2.2" strokeDasharray="1 3.4" strokeLinecap="round" />, t('갈라진 곳')]);
-  if (merges && shape.merges.length) items.push([sea ? <use href="#sea-boat" transform="translate(8.7 12.5) scale(0.085)" style={{ color: 'var(--color-brand)' }} /> : <path d="M1 8H15" stroke="var(--color-ink)" strokeWidth="1.6" strokeLinecap="round" />, 'merge']);
+  if (merges && shape.merges.length) items.push([sea ? <use href="#sea-boat" transform="translate(8.7 12.5) scale(0.085)" style={{ color: 'var(--color-brand)' }} /> : <path d="M1 8H15" stroke="var(--color-ink)" strokeWidth="1.6" strokeLinecap="round" />, t('merge')]);
   if (data.same.size) items.push([<path d="M1 8H15" stroke="var(--color-warn)" strokeWidth="1.6" strokeDasharray="3 2.4" />, t('같은 변경')]);
   if (!items.length) return null;
   return (
