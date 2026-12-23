@@ -1,8 +1,9 @@
 // 가운데 모달 창 공용 틀: 바깥 클릭, Esc, 오른쪽 위 ✕ 로 닫기, Enter 제출. 확인/취소 버튼은 footer 로
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Button from './Button';
 import Pic, { type PicName } from './Pic';
 import { t } from '../i18n';
+import type { Report } from '../lib/git';
 import { gitErrorHint } from '../lib/gitHint';
 import { deniedHost } from '../sshkey';
 import { useEsc, useTrap } from './useEsc';
@@ -99,6 +100,15 @@ export function PromptDialog({ title, label, initial = '', validate, submitLabel
       {err && <div className="text-small text-danger">{err}</div>}
     </Dialog>
   );
+}
+
+// 창의 오류 칸. 실행 중에 창을 닫았으면 적을 칸이 없으므로 report(앱의 오류 창)로 냄. on.current = 창이 아직 떠 있는지
+export function useErr(cmd: string, report: Report) {
+  const [err, set] = useState('');
+  const on = useRef(true);
+  useEffect(() => { on.current = true; return () => { on.current = false; }; }, []);
+  const setErr = (s: string) => { if (on.current) set(s); else if (s) report(`${t('git {cmd} 실패', { cmd })}: ${s}`, true); };
+  return { err, setErr, on };
 }
 
 // 창 안에 적는 git 오류: 할 일 안내 + 원문

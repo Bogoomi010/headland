@@ -359,6 +359,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       setMsg((cur) => { if (prev) drafts.current.set(prev, cur === fill ? '' : cur); return drafts.current.get(root) ?? ''; });
       // 앞 저장소의 목록을 비움: 새 저장소를 읽는 동안 남아 있으면 이름은 새 저장소인데 앞 저장소의 commit 과 파일에 작업하게 됨
       setCommits([]); setChanges(null); setStashes([]); setTags([]); setBranch(''); setHead(null); setOp(''); setRail({ local: [], remote: [], worktrees: [], names: [] });
+      setStatus(''); // 앞 저장소의 결과 글도
     }
     if (!samePath(prev, root)) { mapWant.current = null; if (treePaths.current.some((p) => samePath(p, root))) setTop(false, root); } // 같은 저장소의 다른 worktree 를 골라 열면 바로 그 섬 지도로
     live.current.repo = root;
@@ -620,7 +621,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
 
   const cur = useMemo<CurBranch | null>(() => {
     if (!loaded) return null;
-    return { name: branch || t('(분리된 HEAD)'), color: branch ? colorOf(branch) : 'var(--color-silver)' };
+    return { name: branch || 'detached HEAD', color: branch ? colorOf(branch) : 'var(--color-silver)' };
   }, [loaded, branch, colorOf]);
 
   // ---------- 동작 ----------
@@ -1649,10 +1650,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <PushDialog key={pushFor} local={pushFor} upstream={pushTrack.upstream} ahead={pushTrack.track.ahead} remoteBranches={rail.remote} remotes={rail.names} tags={tags} onCancel={closePush} onPush={doPush} />
       )}
       {repo && dlg?.k === 'branch' && (
-        <BranchDialog tab={dlg.tab} repo={repo} branch={branch} locals={rail.local} remotes={rail.remote} startHash={dlg.at ?? selectedHash ?? ''} startRef={dlg.from} startName={dlg.name} exec={exec} done={done} leaveOk={orphanOk} onClose={closeDlg} />
+        <BranchDialog tab={dlg.tab} repo={repo} branch={branch} locals={rail.local} remotes={rail.remote} startHash={dlg.at ?? selectedHash ?? ''} startRef={dlg.from} startName={dlg.name} exec={exec} done={done} report={setStatus} leaveOk={orphanOk} onClose={closeDlg} />
       )}
       {repo && dlg?.k === 'merge' && (
-        <MergeDialog repo={repo} branch={branch} locals={rail.local.map((l) => l.name)} remotes={rail.remote} tags={tags} initial={dlg.src} exec={exec} done={done} kept={() => setStatus(keptMsg(), true)} onClose={closeDlg} />
+        <MergeDialog repo={repo} branch={branch} locals={rail.local.map((l) => l.name)} remotes={rail.remote} tags={tags} initial={dlg.src} exec={exec} done={done} report={setStatus} kept={() => setStatus(keptMsg(), true)} onClose={closeDlg} />
       )}
       {repo && dlg?.k === 'tag' && <TagDialog startHash={dlg.at ?? selectedHash ?? ''} locals={rail.local.map((l) => l.name)} tags={tags} remote={rail.names[0] ?? ''} exec={exec} onClose={closeDlg} />}
       {repo && dlg?.k === 'discard' && <DiscardDialog entries={discardEntries} onDiscard={discardRun} onClose={closeDlg} />}
@@ -1679,7 +1680,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       {repo && dlg?.k === 'ignore' && <IgnoreDialog repo={repo} exec={exec} done={done} onClose={closeDlg} />}
       {repo && dlg?.k === 'settings' && <RepoSettingsDialog repo={repo} exec={exec} known={[...authors.byRepo.values()]} onAuthor={reloadAuthors} onClose={closeDlg} />}
       {repo && dlg?.k === 'worktree' && (
-        <WorktreeDialog repo={repo} branch={dlg.branch} onClose={closeDlg} onDone={(p) => { closeDlg(); setTop(false, p); openRepo(p).then(() => setStatus(t('worktree 만듦: {path}', { path: p }))); }} />
+        <WorktreeDialog repo={repo} branch={dlg.branch} report={setStatus} onClose={closeDlg} onDone={(p, on) => { if (!on) return void done(t('worktree 만듦: {path}', { path: p })); closeDlg(); setTop(false, p); openRepo(p).then(() => setStatus(t('worktree 만듦: {path}', { path: p }))); }} />
       )}
       {repo && dlg?.k === 'rename' && (
         <PromptDialog

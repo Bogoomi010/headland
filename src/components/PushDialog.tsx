@@ -30,11 +30,13 @@ export default function PushDialog({ local, upstream, ahead, remoteBranches, rem
     </select>
   );
 
+  // 이미 있는 원격 branch: 새로 만드는 것이 아님
+  const there = remoteBranches.includes(`${remote}/${local}`);
   const choose = (k: Kind) => { setKind(k); setErr(''); };
   const dest = kind === 'pick' ? picked : kind === 'same' ? `${remote}/${local}` : name.trim() && `${remote}/${name.trim()}`;
   const submit = () => {
     if (kind === 'pick' && !picked) return setErr(t('보낼 원격 branch를 고르세요'));
-    if (kind === 'other') { const e = branchNameError(name); if (e) return setErr(t(e)); }
+    if (kind === 'other') { const e = branchNameError(name, remoteBranches.filter((b) => b.startsWith(`${remote}/`)).map((b) => splitRemote(b).branch)); if (e) return setErr(t(e)); }
     const target: PushTarget = kind === 'pick' ? { kind, remoteBranch: picked } : kind === 'same' ? { kind } : { kind, name };
     onPush(pushArgs(local, target, remote, tags));
   };
@@ -48,9 +50,9 @@ export default function PushDialog({ local, upstream, ahead, remoteBranches, rem
         </select>
         {!upstream && <div className="mt-1 text-small text-gray">{t('추적 중인 원격 branch가 없습니다')}</div>}
       </Choice>
-      <Choice on={kind === 'same'} title={t('같은 이름으로 새로 만들기')} onPick={() => choose('same')} err={err}>
+      {!(there && remotes.length < 2 && upstream === `${remote}/${local}`) && <Choice on={kind === 'same'} title={there ? t('같은 이름의 원격 branch') : t('같은 이름으로 새로 만들기')} onPick={() => choose('same')} err={err}>
         {at ? <div className="mt-1.5 flex items-center gap-1.5 text-small text-gray">{at}<span className="min-w-0 truncate">/ {local}</span></div> : <div className="mt-0.5 truncate text-small text-gray">{remote}/{local}</div>}
-      </Choice>
+      </Choice>}
       <Choice on={kind === 'other'} title={t('다른 이름으로 새로 만들기')} onPick={() => choose('other')} err={err}>
         <div className="mt-1.5 flex items-center gap-1.5">
           {at}<span className="text-small text-gray">{at ? '/' : `${remote}/`}</span>

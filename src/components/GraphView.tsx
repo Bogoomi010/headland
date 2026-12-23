@@ -89,7 +89,7 @@ const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint,
       {flash > 0 && <span key={flash} data-row-flash className="fx-flash" style={tint ? { background: `color-mix(in srgb, ${tint} 28%, transparent)` } : undefined} />}
       <span className="flex max-w-[46%] flex-[0_1_auto] gap-1.25 overflow-hidden">
         {hasHead && !c.refs.includes(o.branch) && (
-          <span className="flex-none rounded-full bg-neutral-subtle px-2 text-small leading-[18px] whitespace-nowrap text-warn">{t('HEAD (분리됨)')}</span>
+          <span className="flex-none rounded-full bg-neutral-subtle px-2 text-small leading-[18px] whitespace-nowrap text-warn">detached HEAD</span>
         )}
         {refs.map((n) => <RefPill key={n} name={n} colorOf={o.colorOf} remotes={o.remotes} current={hasHead && n === o.branch} />)}
         {more.length > 0 && <span title={more.map((n) => n.replace(/^tag: /, '')).join(', ')} className="flex-none rounded-full bg-neutral-subtle px-1.5 text-small leading-[18px] text-gray">+{more.length}</span>}

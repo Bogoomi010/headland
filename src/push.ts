@@ -19,14 +19,14 @@ export function pushArgs(local: string, t: PushTarget, remote: string, tags: str
   return ['push', '-u', remote, `${head(local)}:${head(dst)}`];
 }
 
-// git check-ref-format 의 주요 규칙. 빈 문자열 = 통과
+// git check-ref-format 의 주요 규칙과 Windows 파일 이름 규칙(git 은 이름을 파일로 둠). 빈 문자열 = 통과
 // taken: 이미 있는 이름들. git 은 이름을 폴더와 파일로 두어 a 와 a/b 를 함께 둘 수 없고, Windows 에서는 대소문자만 다른 이름도 겹침
 export function branchNameError(v: string, taken: string[] = []): string {
   const s = v.trim(), low = s.toLowerCase();
   // 아래 문장들은 한국어 키: 화면에 낼 때 호출부가 t() 로 번역 (node 검사에서 쓰려고 i18n 을 import 하지 않음)
   if (!s) return 'branch 이름을 입력하세요'; // i18n-ok
-  if (/[\s~^:?*[\\]/.test(s)) return 'branch 이름에 빈칸이나 ~ ^ : ? * [ \\ 는 쓸 수 없습니다'; // i18n-ok
-  if (/\.\.|@\{|^[-+/.]|[/.]$|\/\/|\.lock(\/|$)|\/\.|^(@|HEAD)$/.test(s)) return 'branch 이름에 쓸 수 없는 형식입니다'; // i18n-ok
+  if (/[\s~^:?*[\\"<>|]/.test(s)) return 'branch 이름에 빈칸이나 ~ ^ : ? * [ \\ " < > | 는 쓸 수 없습니다'; // i18n-ok
+  if (/\.\.|@\{|^[-+/.]|[/.]$|\/\/|\.lock(\/|$)|\/\.|\.\/|^(@|HEAD)$/.test(s) || /(^|\/)(con|prn|aux|nul|com\d|lpt\d)([./]|$)/i.test(s)) return 'branch 이름에 쓸 수 없는 형식입니다'; // i18n-ok
   if (taken.some((n) => n.toLowerCase() === low)) return '같은 이름의 branch가 이미 있습니다'; // i18n-ok
   if (taken.some((n) => n.toLowerCase().startsWith(low + '/') || low.startsWith(n.toLowerCase() + '/'))) return "이미 있는 branch와 이름이 겹칩니다 ('a' 와 'a/b' 는 함께 둘 수 없음)"; // i18n-ok
   return '';

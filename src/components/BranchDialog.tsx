@@ -1,9 +1,9 @@
 // 브랜치 창 (SourceTree식 두 탭): 새 브랜치(기준 커밋, 바로 체크아웃) / 브랜치 삭제(로컬, 원격 다중 선택, 강제 삭제)
 import { useState, type ReactNode } from 'react';
 import type { RailItem } from './BranchRail';
-import { askOk, tryGit } from '../lib/git';
+import { askOk, tryGit, type Report } from '../lib/git';
 import { branchNameError, fitCase, splitRemote } from '../push';
-import Dialog, { Choice, ErrText, fieldCls } from '../ui/Dialog';
+import Dialog, { Choice, ErrText, fieldCls, useErr } from '../ui/Dialog';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import { t } from '../i18n';
@@ -22,6 +22,7 @@ type Props = {
   startName?: string; // 새 branch 이름 칸의 처음 값 (원격 branch 더블클릭: 원격 branch 이름)
   exec: Exec;
   done: Done;
+  report: Report;
   leaveOk?: (to: string) => Promise<boolean>; // 분리된 HEAD 에서 다른 곳으로 전환할 때: 어느 branch 에도 없는 commit 을 떠나도 되는지
   onClose: () => void;
 };
@@ -61,7 +62,7 @@ function NewBranch({ branch, locals, remotes, startHash, startRef = '', startNam
   return (
     <Dialog title={t('branch')} pic="branch" onClose={onClose} onSubmit={submit} submitLabel={t('branch 만들기')} busy={busy}>
       {tabs}
-      <div className="text-small text-gray">{t('현재 branch:')} <span className="text-ink">{branch || t('(분리된 HEAD)')}</span></div>
+      <div className="text-small text-gray">{t('현재 branch:')} <span className="text-ink">{branch || 'detached HEAD'}</span></div>
       <label className="text-small text-gray">{t('새 branch')}
         <input autoFocus value={name} spellCheck={false} placeholder={t('feature/새-branch')} onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`} />
       </label>
@@ -78,11 +79,11 @@ function NewBranch({ branch, locals, remotes, startHash, startRef = '', startNam
   );
 }
 
-function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, tabs }: Props & { tabs: ReactNode }) {
+function DeleteBranches({ repo, branch, locals, remotes, exec, done, report, onClose, tabs }: Props & { tabs: ReactNode }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  const { err, setErr } = useErr('branch', report);
   const rows = [...locals.map((l) => ({ name: l.name, remote: false, gone: l.track.gone })), ...remotes.map((r) => ({ name: r, remote: true, gone: false }))];
   // 추적하던 원격 branch 가 서버에서 지워진 로컬 branch (fetch --prune 뒤에 드러남): 정리 후보라 한 번에 고르게 함
   const gone = rows.filter((r) => r.gone && r.name !== branch).map((r) => r.name);

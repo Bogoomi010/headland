@@ -92,7 +92,6 @@ export default {
     '자식': 'Child',
     '변경 파일 {n}개': '{n} changed files',
     // GraphView
-    'HEAD (분리됨)': 'HEAD (detached)',
     '범위': 'Scope',
     '모든 branch': 'All branches',
     '현재 branch': 'Current branch',
@@ -211,7 +210,6 @@ export default {
     '부모': '親',
     '자식': '子',
     '변경 파일 {n}개': '変更ファイル {n} 件',
-    'HEAD (분리됨)': 'HEAD (切り離し)',
     '범위': '範囲',
     '모든 branch': 'すべての branch',
     '현재 branch': '現在の branch',
@@ -330,7 +328,6 @@ export default {
     '부모': '父级',
     '자식': '子级',
     '변경 파일 {n}개': '{n} 个更改的文件',
-    'HEAD (분리됨)': 'HEAD（分离）',
     '범위': '范围',
     '모든 branch': '所有 branch',
     '현재 branch': '当前 branch',

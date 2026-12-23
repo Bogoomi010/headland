@@ -3,10 +3,10 @@ import { useEffect, useState } from 'react';
 import type { Exec, Done } from './BranchDialog';
 import { goneOnDiscard, type Entry } from '../lib/changes';
 import { open } from '@tauri-apps/plugin-dialog';
-import { askOk, lines, lsGet, lsSet, tryGit } from '../lib/git';
+import { askOk, lines, lsGet, lsSet, tryGit, type Report } from '../lib/git';
 import { parentDir, repoName } from '../lib/repos';
 import { branchNameError, fitCase } from '../push';
-import Dialog, { Choice, ErrText, fieldCls } from '../ui/Dialog';
+import Dialog, { Choice, ErrText, fieldCls, useErr } from '../ui/Dialog';
 import { useEsc } from '../ui/useEsc';
 import Button from '../ui/Button';
 import { t } from '../i18n';
@@ -36,11 +36,11 @@ export function PullDialog({ upstream, ahead, behind, onPull, onClose }: { upstr
 
 // ---------- 새 worktree ----------
 // branch 하나를 다른 폴더에 따로 checkout 해 둠 (git worktree add <폴더> <branch>). 기본 자리는 지금 저장소 폴더 옆
-export function WorktreeDialog({ repo, branch, onDone, onClose }: { repo: string; branch: string; onDone: (path: string) => void; onClose: () => void }) {
+export function WorktreeDialog({ repo, branch, onDone, report, onClose }: { repo: string; branch: string; onDone: (path: string, on: boolean) => void; report: Report; onClose: () => void }) {
   const [parent, setParent] = useState(() => parentDir(repo));
   const [name, setName] = useState(() => `${repoName(repo)}-${branch.replace(/[\\/]/g, '-')}`);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  const { err, setErr, on } = useErr('worktree', report);
   const dest = parent.trim() && name.trim() ? `${parent.trim().replace(/[\\/]+$/, '')}\\${name.trim()}` : '';
   const browse = async () => {
     try { const p = await open({ directory: true, multiple: false, title: t('저장 위치 선택') }); if (typeof p === 'string') { setParent(p); setErr(''); } }
@@ -51,7 +51,7 @@ export function WorktreeDialog({ repo, branch, onDone, onClose }: { repo: string
     setBusy(true);
     const r = await tryGit(repo, ['worktree', 'add', dest, branch]);
     setBusy(false);
-    if (r.ok) onDone(dest); else setErr(r.err);
+    if (r.ok) onDone(dest, on.current); else setErr(r.err);
   };
   return (
     <Dialog title={t('새 worktree')} sub={branch} onClose={onClose} onSubmit={submit} submitLabel={t('worktree 만들기')} busy={busy}>
@@ -72,14 +72,14 @@ export function WorktreeDialog({ repo, branch, onDone, onClose }: { repo: string
 }
 
 // ---------- 병합 ----------
-export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '', done, kept, exec, onClose }: {
-  repo: string; branch: string; locals: string[]; remotes: string[]; tags: string[]; initial?: string; done: Done; exec: Exec; onClose: () => void;
+export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '', done, kept, report, exec, onClose }: {
+  repo: string; branch: string; locals: string[]; remotes: string[]; tags: string[]; initial?: string; done: Done; report: Report; exec: Exec; onClose: () => void;
   kept: () => void; // merge 는 끝났는데 git 이 잠시 넣어 둔 변경(merge.autoStash)을 꺼내다 충돌해 stash 에 남았음을 알림
 }) {
   const [src, setSrc] = useState(initial);
   const [noFF, setNoFF] = useState(false);
   const [squash, setSquash] = useState(false); // commit 하나로 합쳐 가져오기: merge commit 없이 변경만 stage (--no-ff 와 함께 쓸 수 없음)
-  const [err, setErr] = useState('');
+  const { err, setErr, on } = useErr('merge', report);
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
@@ -92,7 +92,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
     const r = await tryGit(repo, ['merge', ...(squash ? ['--squash', '--ff'] : noFF ? ['--no-ff'] : []), ref]);
     setBusy(false);
     if (r.ok && (await top()) !== before) { await done(''); kept(); onClose(); return; }
-    if (r.ok && /^Already up to date/m.test(r.out)) { setErr(t('이미 들어 있어 merge할 commit이 없습니다.')); return; }
+    if (r.ok && /^Already up to date/m.test(r.out)) { const m = t('이미 들어 있어 merge할 commit이 없습니다.'); if (on.current) setErr(m); else await done(m); return; }
     if (r.ok) { await done(squash ? t('{src} 의 변경을 stage했습니다. 변경에서 확인한 뒤 commit하세요.', { src }) : t('{src} → {branch} merge 완료', { src, branch })); onClose(); return; }
     setErr(r.err);
     setConflict(isConflict(r.err));
@@ -111,7 +111,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
         </label>
         <span aria-hidden className="pb-1.5 text-title text-brand">→</span>
         <div className="text-small text-gray">{t('받는 branch (현재 branch)')}
-          <div title={branch} className="mt-1 truncate rounded-btn border border-line bg-fill px-2.5 py-1.5 text-caption font-semibold text-ink">{branch || t('(분리된 HEAD)')}</div>
+          <div title={branch} className="mt-1 truncate rounded-btn border border-line bg-fill px-2.5 py-1.5 text-caption font-semibold text-ink">{branch || 'detached HEAD'}</div>
         </div>
       </div>
       {src && branch && <div className="text-small text-gray">{t('{src} 의 commit이 {branch} 에 들어옵니다. {src} 는 바뀌지 않습니다.', { src, branch })}</div>}
