@@ -241,7 +241,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
                 <span title={t('원격 추적: {upstream}', { upstream: it.upstream })} className={`inline-flex h-4.5 max-w-28 min-w-0 shrink items-center gap-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-track)_16%,transparent)] px-1.5 text-[11px] leading-4.5 text-(--color-sky) isle:bg-transparent isle:px-0.5 isle:text-gray ${ahead && behind ? '@max-[280px]/rail:hidden' : ahead || behind ? '@max-[180px]/rail:hidden' : ''}`}>
                   <CloudIcon size={11} />
                   {/* 원격 이름이 같으면 '추적' 한 마디, 다르면 원격 이름. 심플 화면과 좁은 목록(280px 아래)은 '추적' 글자를 빼고 구름만 (툴팁에 원격 이름). 이름이 먼저 보이게 칩이 줄어듦 */}
-                  {it.upstream.slice(it.upstream.indexOf('/') + 1) !== it.name ? <span className="truncate">{it.upstream}</span> : !simple && <span className="truncate @max-[280px]/rail:hidden">{t('추적')}</span>}
+                  {it.upstream.slice(it.upstream.indexOf('/') + 1) !== it.name ? <span className={`truncate ${current || ahead || behind ? '@max-[280px]/rail:hidden' : '@max-[200px]/rail:hidden'}`}>{it.upstream}</span> : !simple && <span className="truncate @max-[280px]/rail:hidden">{t('추적')}</span>}
                 </span>
               ) : !gone && (
                 <span title={t('원격 branch를 추적하지 않는 로컬 전용 branch')} className="inline-flex h-4.5 flex-none items-center rounded-full border border-dashed border-line px-1.5 text-gray isle:border-0 isle:px-0.5"><LaptopIcon size={12} /></span>

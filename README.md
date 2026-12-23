@@ -57,7 +57,7 @@
   - 키보드: commit 을 고른 상태에서 ↑, ↓ 로 위아래 줄로 선택 이동, PageUp 과 PageDown 은 10줄씩, Home 과 End 는 불러온 범위의 처음과 끝으로 (입력 칸 안이거나 창, 메뉴가 떠 있으면 무시)
   - 삭제된 브랜치 이름 복원: `Merge branch 'X'` 커밋 제목 기준
   - 모든 브랜치 / 현재 브랜치 전환, 400개씩 더 불러오기
-  - 커밋 줄 우클릭 메뉴(두 화면 공통): 그 커밋의 로컬 branch checkout(다섯 개를 넘으면 하위 메뉴로 묶음), 이 commit을 checkout(HEAD 분리, `switch --detach`), 현재 branch로 merge, 현재 branch를 이 commit 위로 rebase, 여기에 tag, 여기에서 새 branch, 현재 branch를 이 commit으로 reset(soft 또는 mixed, hard 는 없음), revert(`--no-edit`), cherry-pick, SHA 복사. 모두 명령을 보여 주는 확인 창 뒤 실행하고, merge, revert, cherry-pick 이 충돌로 멈추면 띠(아래)에서 이어 감. merge commit 에는 revert 와 cherry-pick 비활성(어느 부모 기준인지 정하는 `-m` 이 필요해 늘 실패). cherry-pick 할 변경이 이미 현재 branch 에 들어 있으면 충돌로 다루지 않고 멈춘 cherry-pick 을 정리한 뒤 알림
+  - 커밋 줄 우클릭 메뉴(두 화면 공통): 그 커밋의 로컬 branch checkout(다섯 개를 넘으면 하위 메뉴로 묶음), 이 commit을 checkout(HEAD 분리, `switch --detach`), 현재 branch로 merge, 현재 branch를 이 commit 위로 rebase, 여기에 tag, 여기에서 새 branch, 현재 branch를 이 commit으로 reset(soft 또는 mixed, hard 는 없음), revert(`--no-edit`, merge commit 은 `-m 1` 로 들어온 변경을 모두), cherry-pick, SHA 복사. 모두 명령을 보여 주는 확인 창 뒤 실행하고, merge, revert, cherry-pick 이 충돌로 멈추면 띠(아래)에서 이어 감. merge commit 에는 revert 와 cherry-pick 비활성(어느 부모 기준인지 정하는 `-m` 이 필요해 늘 실패). cherry-pick 할 변경이 이미 현재 branch 에 들어 있으면 충돌로 다루지 않고 멈춘 cherry-pick 을 정리한 뒤 알림
   - 멈춘 작업 띠(두 화면 공통, `OpBanner`): merge, rebase, cherry-pick, revert 가 충돌로 멈춰 있으면 히스토리 위에 띠가 뜸 (앱 밖 터미널에서 멈춘 것도 같음). 버튼은 변경 보기, 계속(`--continue`), 건너뛰기(`--skip`, merge 에는 없음), 취소(`--abort`). 충돌 파일이 남아 있으면 빨강 바탕에 계속이 잠기고, 모두 stage 되면 초록 바탕으로 바뀜. 건너뛰기와 취소는 명령을 보여 주는 확인 창 뒤 실행. `merge --squash` 가 충돌로 멈췄을 때는 git 에 멈춘 작업이 남지 않아 취소(`reset --merge`)만 있음. 띠가 떠 있는 동안 checkout, pull, merge, rebase, cherry-pick, revert, stash 는 막고 까닭을 알림. 변경 창 안에도 같은 띠가 나와(변경 보기 버튼만 없음), 충돌을 해결한 자리에서 바로 이어 감
     - 판정: Rust `repo_state` 가 git 폴더의 표시 파일(`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `rebase-merge`, `rebase-apply`)을 봄. 충돌 파일 수는 `git status` 의 unmerged 짝(`UU`, `AA`, `DU` 등)
     - 계속은 편집기를 띄우지 않고 준비된 메시지를 그대로 씀 (모든 git 호출에 `GIT_EDITOR=true`)
@@ -106,7 +106,7 @@
   - 로컬, 원격, 태그 세 구역, 접힘 상태 저장, 현재 브랜치가 든 폴더는 자동 펼침
   - 점 색: 그 브랜치 머리 커밋이 그려진 레인 색 (불러온 로그에 없으면 회색)
   - 로컬: 원격 대비 push↑, pull↓ 수, 원격 삭제됨 표시, 현재 브랜치 배지 (지도 너비가 240px, ↑ 와 ↓ 가 다 있으면 280px 아래로 좁아지면 배지는 숨고 줄 배경색만 남음. 이름은 몇 글자는 늘 보이고, 모자라면 추적 칩이 줄어듦)
-  - 원격 추적 표시: 추적 중 = 하늘색 ☁ 칩(같은 이름이면 "추적", 다르면 원격 이름. 목록이 280px 아래로 좁으면 "추적" 글자는 빼고 구름만), 추적 없음 = 점선 칩 안에 노트북 아이콘 (글자 없음, 툴팁에 설명)
+  - 원격 추적 표시: 추적 중 = 하늘색 ☁ 칩(같은 이름이면 "추적", 다르면 원격 이름. 목록이 280px 아래로 좁으면 글자는 빼고 구름만. 현재 branch 도 아니고 ↑, ↓ 도 없는 줄의 원격 이름은 200px 까지 보임), 추적 없음 = 점선 칩 안에 노트북 아이콘 (글자 없음, 툴팁에 설명)
   - 변경이 겹칠 때의 전환: branch, tag, commit 으로 전환(`git switch`)이 작업 중인 변경과 겹쳐 거부되면, 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음(`git stash push -u` → `git switch` → `git stash pop`). 꺼내다 충돌하면 충돌 파일이 변경에 나오고 넣어 둔 변경은 stash 목록에 그대로 남음. 전환이 다시 실패하면 넣은 변경을 바로 되돌려 놓음
   - HEAD 가 분리된 채 만든 commit: 어느 branch, tag, 원격 branch 에도 속하지 않는 commit 이 HEAD 에 있을 때 다른 곳으로 전환(branch, tag, commit checkout)하려 하면, 전환하면 그 commit 은 reflog 에서만 찾을 수 있다고 먼저 물음(`git log -1 HEAD --not --branches --tags --remotes`. git 은 경고만 찍고 전환함). branch 창에서 다른 commit 을 기준으로 새 branch 를 만들며 전환할 때도 같음. 옮겨 갈 곳에서 지금 commit 에 닿으면 묻지 않음
   - worktree: 다른 worktree 에서 checkout 중인 로컬 branch 에는 `worktree` 배지(마우스를 올리면 그 폴더 경로. `for-each-ref` 의 `%(worktreepath)`). 그런 branch 는 git 이 checkout 을 거부하므로 우클릭 메뉴의 checkout 은 꺼지고 "worktree 열기 (경로)" 가 맨 위에 나와 그 폴더를 저장소로 엶. 그 branch 를 더블클릭하면 그 worktree 를 열지 물음
@@ -141,7 +141,7 @@
   - 갈라진 branch 의 pull: 로컬과 원격에 서로 없는 commit 이 있으면(push 할 것과 pull 할 것이 모두 있음) 확인 창 대신 방법을 고르는 창(`PullDialog`)이 뜸. merge(`git pull --no-rebase`) 또는 rebase(`git pull --rebase`), 고른 값은 다음 기본값(`ga.pull.how`). git 은 방법이 정해져 있지 않으면 갈라진 pull 을 거부하므로 설정 없이도 되게 함. 충돌로 멈추면 히스토리 위의 멈춘 작업 띠에서 이어 감
   - 작업 중인 변경이 있을 때의 pull: 작업 중인 변경 때문에 pull 이 거부되면(겹치는 파일을 고쳤거나, rebase 방식인데 commit 하지 않은 변경이 있음) 변경을 잠시 stash 에 넣고 pull 한 뒤 다시 꺼낼지 물음(`git pull --autostash`, 넣고 꺼내는 일은 git 이 함). 꺼내다 충돌하면 충돌 파일이 변경에 나오고 넣어 둔 변경은 stash 목록에 그대로 남으며 그 사실을 알림(git 은 이때도 성공으로 끝나므로 stash 목록의 머리가 바뀌었는지로 앎. pull 이 충돌로 멈춘 경우에는 git 이 꺼내기를 뒤이은 commit 이나 "계속" 때로 미루므로 그때도 같은 확인을 함). 추적하지 않는 파일이 겹쳐 거부된 pull 은 이 방법으로 풀리지 않아 묻지 않음
   - 등록된 원격이 없는 저장소에서 fetch, push 를 누르면 실행하지 않고 원격이 없다고 알림(fetch 는 아무것도 하지 않고 성공으로 끝나고, push 는 없는 `origin` 으로 가려다 실패하므로)
-  - push 창: 원격 브랜치 선택(추적 중이면 기본 선택, 없으면 빈값) / 같은 이름으로 새로 만들기(추적 중인 원격 branch 가 없으면 처음부터 골라져 있음) / 다른 이름으로 새로 만들기(이름 검사). 새로 만들 원격은 추적 중인 원격, 없으면 등록된 첫 원격(`git remote`. 이름이 `origin` 이 아니어도 됨). tag 와 이름이 같은 branch 는 `refs/heads/` 로 적어 보냄(이름만으로는 git 이 어느 쪽인지 정하지 못해 거부)
+  - push 창: 원격 브랜치 선택(추적 중이면 기본 선택, 없으면 빈값) / 같은 이름으로 새로 만들기(추적 중인 원격 branch 가 없으면 처음부터 골라져 있음) / 다른 이름으로 새로 만들기(이름 검사). 새로 만들 원격은 추적 중인 원격, 없으면 `origin`, 그것도 없으면 등록된 첫 원격(`git remote`)이고, 원격이 둘 이상이면 창에서 고름. tag 와 이름이 같은 branch 는 `refs/heads/` 로 적어 보냄(이름만으로는 git 이 어느 쪽인지 정하지 못해 거부)
   - 새로 만들면 추적 연결(`-u`), 기존 원격 브랜치를 고르면 추적은 그대로
 - 스태시: 목록, 파일, diff, 적용(`stash apply`, 작업 폴더에만 되살리고 목록에는 남음), 제거(`stash drop`), 새 스태시(추적 안 된 파일 포함 선택). pop 버튼은 없음 적용, 제거 전에 그 번호(`stash@{n}`)가 목록에 그려진 stash 와 같은지 확인하고(다른 곳에서 stash 를 넣고 빼 번호가 밀린 경우), 다르면 목록을 다시 불러오고 멈춤. 파일 메뉴의 stash 는 고른 파일만 담음: git 의 `stash push -- <파일>` 은 stage 해 둔 다른 파일까지 담으므로, 고른 파일의 stage 상태만 얹은 임시 index 로 stash 함(`stash_paths`). 이름을 바꿔 stage 한 파일은 옛 이름도 함께 담음.
 - 상단 바 (SourceTree 툴바 기준, 높이 64px): 큰 아이콘 위에 이름, 개수는 오른쪽 위 배지, 원격 작업 중에는 아이콘 자리에 스피너와 "fetch 중"

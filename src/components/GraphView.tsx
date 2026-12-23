@@ -74,7 +74,7 @@ const shownRefs = (refs: string[], remotes: Set<string>, cur = '') => {
 const WORDS = '@max-[640px]/top:hidden [html:lang(ja)_&]:@max-[720px]/top:hidden [html:not(:lang(ko),:lang(zh))_&]:@max-[600px]/sbar:hidden';
 // 말풍선(줄에 마우스를 올려 두면 뜸)을 줄 위에 띄울 때 필요한 높이. 이보다 위쪽 여백이 좁은 맨 위쪽 줄에서는 아래에 띄움
 const TIP_ROOM = 116;
-type Tip = { i: number; below: boolean; left: number; width: number };
+type Tip = { i: number; hash: string; below: boolean; left: number; width: number };
 
 const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint, soft, o }: { row: Row; i: number; W: number; sel: boolean; hit: boolean; dim: boolean; flash: number; tint?: string; soft?: boolean; o: Opts }) {
   const c = row.commit;
@@ -302,11 +302,11 @@ export default function GraphView(p: Props) {
     tipTimer.current = window.setTimeout(() => {
       const subj = el.querySelector<HTMLElement>('[data-subj]'), box = scrollRef.current;
       if (!subj || !box || subj.scrollWidth <= subj.clientWidth) return;
-      setTip({ i, below: i * ROW_H - box.scrollTop < TIP_ROOM, left: box.scrollLeft + 10, width: Math.min(box.clientWidth - 20, 440) });
+      setTip({ i, hash: rows[i]?.commit.hash ?? '', below: i * ROW_H - box.scrollTop < TIP_ROOM, left: box.scrollLeft + 10, width: Math.min(box.clientWidth - 20, 440) });
     }, 300);
   };
   useEffect(() => () => window.clearTimeout(tipTimer.current), []);
-  const tipRow = tip ? rows[tip.i] : undefined;
+  const tipRow = tip && rows[tip.i]?.commit.hash === tip.hash ? rows[tip.i] : undefined; // 그사이 목록이 바뀌었으면(저장소 전환, 새 commit) 숨김
   const tipRefs = tipRow ? shownRefs(tipRow.commit.refs, p.remotes, tipRow.commit.refs.includes('HEAD') ? p.branch : '') : [];
   // 심플 화면의 위 띠가 좁으면(520px 아래) 검색 묶음을 아이콘 하나로 접고, 누르면 아래로 펼침. 넓을 때는 sOpen 이 켜져 있어도 그대로 한 줄
   const [sOpen, setSOpen] = useState(false);

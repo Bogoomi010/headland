@@ -184,7 +184,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // worktree 목록. 실패(오래된 git 등)는 조용히 빈 목록
     const wt = await tryGit(here, ['worktree', 'list', '--porcelain']);
     const worktrees = (wt.ok ? parseWorktrees(wt.out) : []).map((w) => ({ ...w, cur: samePath(w.path, here) }));
-    const names = lines(await git(['remote'], true));
+    // git remote 는 이름순: 고르지 않았을 때 쓰는 원격이 origin 이 되게 맨 앞에 놓음
+    const names = lines(await git(['remote'], true)).sort((a, b) => Number(b === 'origin') - Number(a === 'origin'));
     if (live.current.repo !== here) return;
     setRail({ local, remote, worktrees, names });
   }, [git]);
@@ -1156,7 +1157,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('soft: 변경을 stage한 채로 남김'), onClick: () => reset('soft') },
         { label: t('mixed: 변경을 작업 폴더에 남김'), onClick: () => reset('mixed') },
       ] },
-      { label: t('이 commit을 revert…'), disabled: merged, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 의 변경을 되돌리는 새 commit을 만들까요?', { hash: h }), `git revert --no-edit ${h}`)) runOrStop('revert', ['--no-edit', hash]); } },
+      { label: t('이 commit을 revert…'), onClick: async () => {
+        if (opBlocks()) return;
+        // merge commit 은 첫 부모(받은 branch) 쪽을 남김: 들어온 변경만 되돌아감. 불러온 히스토리 밖의 commit 은 부모 수를 물어봄
+        const n = c?.parents.length ?? ((await git(['show', '-s', '--format=%P', hash])) ?? '').trim().split(' ').length;
+        const args = [...(n > 1 ? ['-m', '1'] : []), '--no-edit'];
+        if (await ask(t('commit {hash} 의 변경을 되돌리는 새 commit을 만들까요?', { hash: h }) + (n > 1 ? `\n\n${t('merge로 들어온 변경을 모두 되돌립니다. 되돌린 뒤에는 같은 branch를 다시 merge해도 그 변경이 돌아오지 않습니다. 다시 넣으려면 새로 생긴 revert commit을 revert하세요.')}` : ''), `git revert ${args.join(' ')} ${h}`)) runOrStop('revert', [...args, hash]);
+      } },
       { label: t('이 commit을 cherry-pick'), disabled: here || !branch || merged, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h }), `git cherry-pick ${h}`)) runOrStop('cherry-pick', [hash]); } },
       { sep: true },
       // 목록은 새 것이 위: 아래쪽(옛) commit 을 이전, 위쪽 commit 을 이후로 놓음

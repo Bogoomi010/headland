@@ -22,8 +22,13 @@ export default function PushDialog({ local, upstream, ahead, remoteBranches, rem
   const [picked, setPicked] = useState(upstream);
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
-  // 새로 만들 원격: 추적 중인 원격 → 첫 원격 브랜치의 원격 → 등록된 첫 원격(아직 아무것도 받아 온 적 없는 저장소) → origin
-  const remote = splitRemote(upstream || remoteBranches[0] || '/').remote || remotes[0] || 'origin';
+  // 새로 만들 원격: 추적 중인 원격 → 등록된 첫 원격(origin 이 있으면 origin). 원격이 둘 이상이면 창에서 고름
+  const [remote, setRemote] = useState(splitRemote(upstream || '/').remote || remotes[0] || 'origin');
+  const at = remotes.length > 1 && (
+    <select value={remote} onChange={(e) => { setRemote(e.target.value); setErr(''); }} aria-label={t('원격')} className={`${fieldCls} w-auto! max-w-40 min-w-0`}>
+      {remotes.map((r) => <option key={r} value={r}>{r}</option>)}
+    </select>
+  );
 
   const choose = (k: Kind) => { setKind(k); setErr(''); };
   const dest = kind === 'pick' ? picked : kind === 'same' ? `${remote}/${local}` : name.trim() && `${remote}/${name.trim()}`;
@@ -44,11 +49,11 @@ export default function PushDialog({ local, upstream, ahead, remoteBranches, rem
         {!upstream && <div className="mt-1 text-small text-gray">{t('추적 중인 원격 branch가 없습니다')}</div>}
       </Choice>
       <Choice on={kind === 'same'} title={t('같은 이름으로 새로 만들기')} onPick={() => choose('same')} err={err}>
-        <div className="mt-0.5 truncate text-small text-gray">{remote}/{local}</div>
+        {at ? <div className="mt-1.5 flex items-center gap-1.5 text-small text-gray">{at}<span className="min-w-0 truncate">/ {local}</span></div> : <div className="mt-0.5 truncate text-small text-gray">{remote}/{local}</div>}
       </Choice>
       <Choice on={kind === 'other'} title={t('다른 이름으로 새로 만들기')} onPick={() => choose('other')} err={err}>
         <div className="mt-1.5 flex items-center gap-1.5">
-          <span className="text-small text-gray">{remote}/</span>
+          {at}<span className="text-small text-gray">{at ? '/' : `${remote}/`}</span>
           <input value={name} spellCheck={false} placeholder={t('feature/새-branch')} onChange={(e) => { setName(e.target.value); setErr(''); }} aria-label={t('다른 이름으로 새로 만들기')} className={`${fieldCls} flex-1`} />
         </div>
       </Choice>
