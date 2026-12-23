@@ -203,7 +203,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
       } else {
         // 충돌 파일은 내 쪽(HEAD) 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임
         const out = await git(staged ? cachedArgs(entry, file) : entry?.code === 'U' ? ['diff', '--ours', '--', file] : ['diff', '--', file]);
-        if (out !== null) data = diffData(key, out);
+        if (out !== null) data = diffData(key, out, !staged && entry?.code !== 'U');
       }
       if (live && data) { const d = data; setDiff((old) => keepDiff(old, d)); }
     })();

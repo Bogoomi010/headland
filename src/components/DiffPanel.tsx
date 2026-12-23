@@ -39,7 +39,8 @@ export function textData(key: string, text: string): DiffData {
 export const newFileData = (repo: string, key: string, file: string): Promise<DiffData> => file.endsWith('/')
   ? Promise.resolve({ key, kind: 'msg', text: t('새 폴더입니다. 안의 파일은 올린 뒤 확인할 수 있습니다.') })
   : invoke<string>('read_repo_file', { repo, rel: file }).then((s) => textData(key, s), (e) => ({ key, kind: 'msg', text: tx(String(e)) }));
-export function diffData(key: string, out: string): DiffData {
+// work: 아직 stage 하지 않은 수정됨 파일. 목록에 있는데 diff 가 비면 줄바꿈처럼 git 이 commit 할 때 맞추는 차이뿐임
+export function diffData(key: string, out: string, work = false): DiffData {
   if (out === TOO_BIG) return tooBig(key);
   const p = parseDiff(out);
   if (p.binary) return { key, kind: 'msg', text: t('바이너리 파일입니다') };
@@ -47,7 +48,8 @@ export function diffData(key: string, out: string): DiffData {
     const mode = /^old mode (\d+)\r?\nnew mode (\d+)/m.exec(out), name = /^rename from (.+?)\r?\nrename to/m.exec(out);
     return { key, kind: 'msg', text: name ? t('내용은 그대로이고 이름만 바뀌었습니다. 옛 이름: {name}', { name: name[1] })
       : mode ? t('내용은 그대로이고 파일 권한만 바뀌었습니다 ({a} → {b}).', { a: mode[1], b: mode[2] })
-      : /^(new|deleted) file mode/m.test(out) ? t('빈 파일입니다.') : t('표시할 변경 내용이 없습니다.') };
+      : /^(new|deleted) file mode/m.test(out) ? t('빈 파일입니다.')
+      : work ? t('줄바꿈 문자(CRLF, LF)처럼 commit에 남지 않는 차이만 있습니다. stage하면 목록에서 사라집니다.') : t('표시할 변경 내용이 없습니다.') };
   }
   return { key, kind: 'lines', rows: p.rows, note: '', add: p.rows.filter((r) => r.t === 'add').length, del: p.rows.filter((r) => r.t === 'del').length };
 }

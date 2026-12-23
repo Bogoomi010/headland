@@ -3,6 +3,8 @@
 export function gitErrorHint(msg: string, t: (ko: string) => string): string {
   if (/^program not found$/im.test(msg)) return t('이 PC 에서 git 을 찾지 못했습니다. Git for Windows(git-scm.com)를 설치한 뒤 앱을 껐다가 다시 켜세요.');
   if (/cannot change to .*No such file/i.test(msg)) return t('저장소 폴더를 찾을 수 없습니다. 폴더를 옮기거나 지웠는지, 드라이브나 네트워크 폴더의 연결이 끊겼는지 확인하세요.');
+  // LFS 서버의 오류는 인증, 연결 문구를 함께 담고 있어 먼저 둠
+  if (/smudge filter lfs failed|Error downloading object/i.test(msg)) return t('Git LFS로 보관한 큰 파일을 서버에서 받지 못했습니다. 네트워크와 그 저장소에 대한 권한을 확인한 뒤 다시 하세요.');
   if (/Please tell me who you are|empty ident name|no (name|email) was given/i.test(msg))
     return t('commit 작성자의 이름과 이메일이 정해져 있지 않습니다. 화면 오른쪽 위의 작성자 단추를 눌러 작성자를 추가한 뒤 다시 하세요.');
   if (/would be overwritten by (merge|checkout)|Please commit your changes or stash them/i.test(msg))

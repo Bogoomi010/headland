@@ -21,6 +21,7 @@ const cases: [string, string][] = [
   ["fatal: Authentication failed for 'https://git.example.com/a/b.git/'", '인증에 실패했습니다'],
   ['error: unable to create file a.txt: Permission denied', '다른 프로그램이 파일을 쓰고 있어'],
   ["fatal: a branch named 'x' already exists", '같은 이름이 이미 있습니다'],
+  ["Error downloading object: big.psd (4d7a214): Smudge error: batch response: Authentication required\nerror: external filter 'git-lfs filter-process' failed\nfatal: big.psd: smudge filter lfs failed", 'Git LFS'],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {
