@@ -149,7 +149,7 @@ export default {
     '붙을 자리 미리 보기': 'Dock preview',
     '가로 띠': 'Horizontal bar',
     '{op} 진행 중': '{op} in progress',
-    '충돌 파일 {n}개를 해결한 뒤 stage하세요. 파일 우클릭 메뉴에 충돌 해결이 있습니다.': 'Resolve {n} conflicted file(s), then stage them. Right-click a file for Resolve conflicts.',
+    '충돌 파일 {n}개를 해결한 뒤 stage하세요. 파일 우클릭 메뉴에 충돌 해결이 있습니다.': 'Resolve and stage {n} conflicted files. Right-click a file for Resolve conflicts.',
     '충돌이 남아 있지 않습니다. 계속을 누르면 이어서 진행합니다.': 'No conflicts left. Press Continue to carry on.',
     '변경 보기': 'View changes',
     '계속': 'Continue',
@@ -204,7 +204,7 @@ export default {
     'rebase가 멈춰 있는 동안에는 commit 버튼 대신 화면 위쪽 띠의 계속을 누르세요. 여기서 commit하면 옮기던 commit의 작성자와 메시지가 바뀝니다.': 'While a rebase is stopped, press Continue on the banner at the top instead of the commit button. Committing here would change the author and message of the commit being moved.',
     '해결한 결과가 현재 내용과 같아 새 commit 없이 마쳤습니다.': 'The resolved result is the same as the current content, so it finished without a new commit.',
     '이 commit의 변경은 이미 되돌려져 있어 되돌릴 것이 없습니다.': "This commit's changes are already undone, so there is nothing to revert.",
-    '충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.': '{n} conflicted file(s) could not be discarded (conflicts on files that are not in the last commit). Choose a side under Resolve conflict in the file menu, or cancel the stopped operation.',
+    '충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.': '{n} conflicted files could not be discarded (conflicts on files that are not in the last commit). Choose a side under Resolve conflict in the file menu, or cancel the stopped operation.',
     'branch checkout': 'Checkout branch',
   },
   ja: {

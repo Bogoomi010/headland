@@ -193,7 +193,7 @@ export default {
     '개수와 경로 시험은 저장한 내용 기준입니다.': 'Counts and the path test use the saved content.',
     '로컬과 원격이 갈라졌습니다. pull 을 다시 누르면 merge 와 rebase 중에서 고를 수 있습니다.': 'Your branch and the remote have diverged. Press pull again to choose between merge and rebase.',
     '충돌이 생겼습니다. 변경에서 충돌 파일을 해결하세요. merge 나 rebase 가 멈춘 것이면 화면 위쪽 띠에서 계속하거나 취소할 수 있습니다.': 'There are conflicts. Resolve the conflicted files in Changes. If a merge or rebase stopped, you can continue or cancel it from the banner at the top.',
-    '로컬과 원격이 갈라졌습니다 (내 commit {ahead}개, 원격 commit {behind}개). 합치는 방법을 고르세요.': 'Your branch and the remote have diverged ({ahead} commit(s) of yours, {behind} on the remote). Choose how to combine them.',
+    '로컬과 원격이 갈라졌습니다 (내 commit {ahead}개, 원격 commit {behind}개). 합치는 방법을 고르세요.': 'Your branch and the remote have diverged ({ahead} commits of yours, {behind} on the remote). Choose how to combine them.',
     '원격 commit을 내 branch에 합칩니다. merge commit이 하나 생깁니다.': 'Merges the remote commits into your branch. One merge commit is created.',
     '내 commit을 원격 commit 뒤로 옮깁니다. 히스토리가 한 줄로 남고 내 commit의 해시가 바뀝니다.': 'Moves your commits after the remote commits. History stays a single line and your commits get new hashes.',
     'HEAD 가 거쳐 온 기록': 'Where HEAD has been',

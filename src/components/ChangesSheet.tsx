@@ -72,7 +72,7 @@ function buildZone(staged: boolean, entries: Entry[], stats: StatMap, s: SortSta
   };
   const groups = staged
     ? [group('', entries)]
-    : [group(t('수정됨'), entries.filter((e) => !e.untracked)), group(t('새 파일'), entries.filter((e) => e.untracked))];
+    : [group(t('충돌'), entries.filter((e) => e.code === 'U')), group(t('수정됨'), entries.filter((e) => !e.untracked && e.code !== 'U')), group(t('새 파일'), entries.filter((e) => e.untracked))];
   return { staged, entries, stats, groups: groups.filter((g): g is Group => !!g) };
 }
 
