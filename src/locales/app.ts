@@ -4,6 +4,8 @@ import type { LocalePart } from '../i18n';
 export default {
   en: {
     // 히스토리 줄 우클릭 메뉴
+    '화면을 그리다 오류가 나서 멈췄습니다. 저장소의 파일은 그대로입니다.': 'The screen stopped because of a drawing error. The files in your repository are untouched.',
+    '화면 다시 열기': 'Reopen the screen',
     '{cmd} 완료': '{cmd} done',
     'submodule 안의 변경은 여기서 폐기할 수 없습니다. 그 폴더를 저장소로 열어 폐기하세요.': 'Changes inside a submodule cannot be discarded here. Open that folder as a repository and discard them there.',
     '파일 기록입니다. Esc 를 누르면 섬 지도로 돌아갑니다.': 'File history. Press Esc to return to the island map.',
@@ -207,6 +209,8 @@ export default {
   },
   ja: {
     // 히스토리 줄 우클릭 메뉴
+    '화면을 그리다 오류가 나서 멈췄습니다. 저장소의 파일은 그대로입니다.': '画面の描画中にエラーが発生して停止しました。リポジトリのファイルはそのままです。',
+    '화면 다시 열기': '画面を開き直す',
     '{cmd} 완료': '{cmd} 完了',
     'submodule 안의 변경은 여기서 폐기할 수 없습니다. 그 폴더를 저장소로 열어 폐기하세요.': 'submodule 内の変更はここでは破棄できません。そのフォルダーをリポジトリとして開いて破棄してください。',
     '파일 기록입니다. Esc 를 누르면 섬 지도로 돌아갑니다.': 'ファイルの履歴です。Esc で島地図に戻ります。',
@@ -410,6 +414,8 @@ export default {
   },
   zh: {
     // 히스토리 줄 우클릭 메뉴
+    '화면을 그리다 오류가 나서 멈췄습니다. 저장소의 파일은 그대로입니다.': '绘制界面时出错，已停止。仓库中的文件没有变化。',
+    '화면 다시 열기': '重新打开界面',
     '{cmd} 완료': '{cmd} 完成',
     'submodule 안의 변경은 여기서 폐기할 수 없습니다. 그 폴더를 저장소로 열어 폐기하세요.': '无法在此丢弃 submodule 内的更改。请将该文件夹作为仓库打开后再丢弃。',
     '파일 기록입니다. Esc 를 누르면 섬 지도로 돌아갑니다.': '文件历史。按 Esc 返回岛屿地图。',

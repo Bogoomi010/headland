@@ -3,15 +3,16 @@
 // 왼쪽 가장자리를 끌어 너비 조절 (ga.diff.width)
 // 부분 stage(onPick 을 받았을 때): 구간 머리의 버튼은 그 구간 전체, 통합 보기에서는 줄 번호 쪽을 눌러 고른 줄만
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import Preview, { type PreviewKind, type Src } from './Preview';
-import { inlineMarks, parseDiff, toSplit, type DRow, type InlineMark } from '../lib/changes';
+import { inlineMarks, parseDiff, TOO_BIG, toSplit, type DRow, type InlineMark } from '../lib/changes';
 import { lsGet, lsSet } from '../lib/git';
 import { getTheme, type Theme } from '../lib/theme';
 import Badge, { type BadgeVariant } from '../ui/Badge';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
 import { useDragWidth } from '../ui/useDragWidth';
-import { t } from '../i18n';
+import { t, tx } from '../i18n';
 import Overlay from '../ui/Overlay';
 
 export type DiffData =
@@ -23,15 +24,23 @@ export type DiffData =
 // ponytail: JSON 으로 견줌. 수만 줄짜리 변경을 열어 둔 채 새로고침이 잦아 느려지면 원본 출력을 함께 두고 그것을 견줄 것
 export const keepDiff = (old: DiffData | null, now: DiffData): DiffData => (old && JSON.stringify(old) === JSON.stringify(now) ? old : now);
 
+const tooBig = (key: string): DiffData => ({ key, kind: 'msg', text: t('내용이 너무 커서 표시하지 않습니다 (20MB 넘음).') });
+
 // 변경 내용 만들기 (변경사항 시트, 스태시 시트 공용). 새 파일은 전체를 추가 줄로
 export function textData(key: string, text: string): DiffData {
+  if (text === TOO_BIG) return tooBig(key);
   if (text.includes('\0')) return { key, kind: 'msg', text: t('바이너리 파일입니다') };
   const ls = text.split('\n');
   if (ls[ls.length - 1] === '') ls.pop();
   if (!ls.length) return { key, kind: 'msg', text: t('빈 파일입니다.') };
   return { key, kind: 'lines', add: ls.length, del: 0, note: ls.length > 3000 ? t('앞 3000줄만 표시') : '', rows: ls.slice(0, 3000).map((s, i) => ({ t: 'add', n: i + 1, s })) };
 }
+// 추적하지 않는 새 파일을 디스크에서 읽음 (두 화면의 변경 창 공용). 못 읽으면 그 이유를 그대로: 너무 큼, 다른 프로그램이 잠금 등
+export const newFileData = (repo: string, key: string, file: string): Promise<DiffData> => file.endsWith('/')
+  ? Promise.resolve({ key, kind: 'msg', text: t('새 폴더입니다. 안의 파일은 올린 뒤 확인할 수 있습니다.') })
+  : invoke<string>('read_repo_file', { repo, rel: file }).then((s) => textData(key, s), (e) => ({ key, kind: 'msg', text: tx(String(e)) }));
 export function diffData(key: string, out: string): DiffData {
+  if (out === TOO_BIG) return tooBig(key);
   const p = parseDiff(out);
   if (p.binary) return { key, kind: 'msg', text: t('바이너리 파일입니다') };
   if (!p.rows.length) {
@@ -110,7 +119,7 @@ const Split = memo(function Split({ rows, note, hunkBtn }: { rows: DRow[]; note:
   };
   return (
     <div>
-      <div className="grid grid-cols-[3rem_minmax(0,1fr)_3rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_3.25rem_minmax(0,1fr)]">
         {sr.map((x, i) => x.kind === 'full'
           ? (x.row.t === 'hunk' ? <Hunk key={i} r={x.row} className="col-span-4" action={hunkBtn?.(rows.indexOf(x.row))} /> : <div key={i} className="col-span-4 min-h-5 px-3 whitespace-pre text-silver">{x.row.s}</div>)
           : <Fragment key={i}>{side(x.l, true)}{side(x.r, false)}</Fragment>)}

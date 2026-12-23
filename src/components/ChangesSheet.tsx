@@ -19,7 +19,7 @@ import AmendCheck from '../ui/AmendCheck';
 import { useSlow } from '../ui/useSlow';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
 import { t, tc, tx } from '../i18n';
-import DiffPanel, { diffData, keepDiff, textData, type DiffData } from './DiffPanel';
+import DiffPanel, { diffData, keepDiff, newFileData, type DiffData } from './DiffPanel';
 import { previewKind, type Src } from './Preview';
 
 type Sel = { file: string; staged: boolean };
@@ -199,11 +199,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
       const untracked = !staged && !!entry?.untracked;
       let data: DiffData | null = null;
       if (untracked) {
-        let text: string | null = null;
-        if (!file.endsWith('/')) { try { text = await invoke<string>('read_repo_file', { repo, rel: file }); } catch { text = null; } }
-        data = text === null
-          ? { key, kind: 'msg', text: file.endsWith('/') ? t('새 폴더입니다. 안의 파일은 올린 뒤 확인할 수 있습니다.') : t('내용을 표시할 수 없습니다. 바이너리이거나 UTF-8이 아닌 파일입니다.') }
-          : textData(key, text);
+        data = await newFileData(repo, key, file);
       } else {
         // 충돌 파일은 내 쪽(HEAD) 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임
         const out = await git(staged ? cachedArgs(entry, file) : entry?.code === 'U' ? ['diff', '--ours', '--', file] : ['diff', '--', file]);

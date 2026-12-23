@@ -628,6 +628,40 @@ fn finish(mut cmd: Command) -> Result<String, String> {
     done(cmd.output().map_err(|e| format!("git 실행 실패: {e}"))?)
 }
 
+/// 두 통로를 함께 읽음 (stderr 는 따로 스레드에서: 한쪽 통로가 차서 서로 기다리지 않게). stdout 이 max 를 채우면 git 을 끝냄
+fn read_out(child: &mut std::process::Child, max: u64) -> (Vec<u8>, Vec<u8>) {
+    let (so, mut se) = (child.stdout.take(), child.stderr.take());
+    let errs = std::thread::spawn(move || {
+        let mut b = Vec::new();
+        if let Some(s) = se.as_mut() {
+            let _ = s.read_to_end(&mut b);
+        }
+        b
+    });
+    let mut out = Vec::new();
+    if let Some(s) = so {
+        let _ = s.take(max).read_to_end(&mut out);
+    }
+    if out.len() as u64 == max {
+        let _ = child.kill();
+    }
+    (out, errs.join().unwrap_or_default())
+}
+
+/// diff, show, blame 의 출력 한도. 수백 MB 를 넘기면 화면이 메모리를 다 쓰고 죽으므로 내용 대신 TOO_BIG 을 넘김 (화면이 이 표시를 보고 안내)
+const DIFF_MAX: u64 = 20 * 1024 * 1024;
+const TOO_BIG: &str = "\u{1}too-big";
+fn finish_max(mut cmd: Command, max: u64) -> Result<String, String> {
+    let run = |e: std::io::Error| format!("git 실행 실패: {e}");
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
+    let (stdout, stderr) = read_out(&mut child, max + 1);
+    let status = child.wait().map_err(run)?;
+    if stdout.len() as u64 > max {
+        return Ok(TOO_BIG.into());
+    }
+    done(std::process::Output { status, stdout, stderr })
+}
+
 /// 지금 도는 네트워크 명령의 git 프로세스 번호와, 취소했는지. 자리 0 = 저장소 명령(fetch, pull, push), 자리 1 = clone (창이 달라 함께 돌 수 있음).
 // ponytail: 같은 자리의 명령이 겹치면(자동 fetch 와, 창을 연 채 도는 원격 branch 삭제) 나중에 시작한 쪽만 취소됨. 필요해지면 호출마다 번호를 줄 것
 static NET: Mutex<[(Option<u32>, bool); 2]> = Mutex::new([(None, false); 2]);
@@ -640,21 +674,9 @@ fn finish_net(mut cmd: Command, slot: usize) -> Result<String, String> {
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
     let id = child.id();
     NET.lock().unwrap()[slot] = (Some(id), false);
-    // 출력은 손으로 읽음(stderr 는 따로 스레드에서: 한쪽 통로가 차서 서로 기다리지 않게). wait_with_output 은 프로세스 핸들을 놓아 버려서,
+    // 출력은 손으로 읽음. wait_with_output 은 프로세스 핸들을 놓아 버려서,
     // 자리를 비우기 전에 번호가 다른 프로세스에 다시 쓰이면 늦은 취소가 엉뚱한 프로세스를 끝낼 수 있음
-    let (mut so, mut se) = (child.stdout.take(), child.stderr.take());
-    let errs = std::thread::spawn(move || {
-        let mut b = Vec::new();
-        if let Some(s) = se.as_mut() {
-            let _ = s.read_to_end(&mut b);
-        }
-        b
-    });
-    let mut stdout = Vec::new();
-    if let Some(s) = so.as_mut() {
-        let _ = s.read_to_end(&mut stdout);
-    }
-    let stderr = errs.join().unwrap_or_default();
+    let (stdout, stderr) = read_out(&mut child, u64::MAX);
     let status = child.wait();
     // 자기 번호일 때만 비움 (그사이 같은 자리에 다른 명령이 들어왔으면 그 명령의 것)
     let canceled = {
@@ -764,8 +786,9 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     if matches!(args[0].as_str(), "fetch" | "pull" | "push") {
         return finish_net(git_in(repo, args), 0);
     }
+    let end = |cmd| if matches!(args[0].as_str(), "diff" | "show" | "blame") { finish_max(cmd, DIFF_MAX) } else { finish(cmd) };
     let Some(dd) = args.iter().position(|a| a == "--") else {
-        return finish(git_in(repo, args));
+        return end(git_in(repo, args));
     };
     if args[0] == "stash" {
         return stash_paths(repo, &args[..dd], &args[dd + 1..]);
@@ -780,7 +803,7 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
         cmd
     };
     if args.iter().map(|a| a.len() + 3).sum::<usize>() <= 20000 {
-        return finish(git(&mut args.iter()));
+        return end(git(&mut args.iter()));
     }
     let (head, paths) = (&args[..dd], &args[dd + 1..]);
     match head[0].as_str() {
@@ -825,7 +848,7 @@ async fn read_repo_file(repo: String, rel: String) -> Result<String, String> {
     .await
 }
 
-/// 파일별 줄 수 (바이너리/읽기 실패/거부된 경로는 None).
+/// 파일별 줄 수 (바이너리/읽기 실패/거부된 경로는 None, 너무 커서 세지 않은 글 파일은 0: 화면이 줄 수를 적지 않음).
 #[tauri::command]
 async fn line_counts(repo: String, files: Vec<String>) -> Result<Vec<Option<u32>>, String> {
     blocking(move || {
@@ -833,10 +856,14 @@ async fn line_counts(repo: String, files: Vec<String>) -> Result<Vec<Option<u32>
             .iter()
             .map(|rel| {
                 let p = repo_file(&repo, rel).ok()?;
-                preview_size_ok(std::fs::metadata(&p).ok()?.len()).ok()?; // 아주 큰 파일은 세지 않음
-                let b = std::fs::read(p).ok()?;
+                let big = preview_size_ok(std::fs::metadata(&p).ok()?.len()).is_err();
+                let mut b = Vec::new();
+                std::fs::File::open(p).ok()?.take(if big { 8000 } else { u64::MAX }).read_to_end(&mut b).ok()?;
                 if b[..b.len().min(8000)].contains(&0) {
                     return None;
+                }
+                if big {
+                    return Some(0);
                 }
                 let n = b.iter().filter(|&&c| c == b'\n').count() as u32;
                 Some(if b.last().is_some_and(|&c| c != b'\n') { n + 1 } else { n })
@@ -1960,6 +1987,24 @@ mod tests {
         let p: Vec<String> = ["aa", "bb", "cccccccccccc", "d"].map(String::from).to_vec();
         assert_eq!(by_length(&p, 10).iter().map(|c| c.len()).collect::<Vec<_>>(), [2, 1, 1]);
         assert_eq!(by_length(&p, 1000).len(), 1);
+    }
+
+    #[test]
+    fn huge_diff_is_cut_off() {
+        let dir = std::env::temp_dir().join(format!("ga_max_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        for a in [vec!["init", "-q"], vec!["config", "core.autocrlf", "false"]] { finish(git_in(&d, a)).unwrap(); }
+        std::fs::write(dir.join("a.txt"), "x\n".repeat(200_000)).unwrap();
+        finish(git_in(&d, ["add", "a.txt"])).unwrap();
+        let diff = || git_in(&d, ["diff", "--cached"]);
+        let full = finish(diff()).unwrap();
+        assert_eq!(finish_max(diff(), 100_000).unwrap(), TOO_BIG); // 통로(64KB)보다 많이 남아 있어도 기다리지 않고 끝남
+        assert_eq!(finish_max(diff(), full.len() as u64 - 1).unwrap(), TOO_BIG);
+        assert_eq!(finish_max(diff(), full.len() as u64).unwrap(), full);
+        assert!(finish_max(git_in(&d, ["show", "nope"]), 100).unwrap_err().contains("nope"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

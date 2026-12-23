@@ -6,6 +6,8 @@ export type Entry = { file: string; code: string; untracked: boolean; xy?: strin
 // stage 된 삭제(index 에 파일이 없어 일부만 되살릴 수 없음)
 export const noPick = (e: Entry | undefined, staged: boolean) => !e || e.untracked || /[?U]/.test(e.code) || (staged && (!!e.from || e.code === 'D'));
 // stage 된 변경을 볼 때의 git diff 인자: 이름 변경은 옛 경로도 함께 주어야 새 파일 전체가 아니라 바뀐 줄만 나옴
+// diff, show, blame 의 출력이 20MB 를 넘으면 Rust 가 내용 대신 넘기는 표시 (lib.rs 의 TOO_BIG)
+export const TOO_BIG = '\x01too-big';
 export const cachedArgs = (e: Entry | undefined, file: string) => (e?.from ? ['diff', '--cached', '-M', '--', file, e.from] : ['diff', '--cached', '--', file]);
 export type Stat = { add: number; del: number } | 'bin';
 export type StatMap = Map<string, Stat>;

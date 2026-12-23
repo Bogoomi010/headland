@@ -3,7 +3,6 @@
 // 체크박스에서 누른 채 위아래로 끌면 지나간 줄을 한꺼번에 체크 또는 해제. 코드 뷰에서는 고른 줄이나 hunk 만 stage, unstage
 // 줄을 다른 카드로 끌어 놓으면 stage 또는 unstage (체크한 줄을 끌면 그 카드에서 체크한 것 전부). 더블클릭하면 코드 뷰가 창 전체 모달로 열림
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import type { Git } from '../lib/git';
 import { cachedArgs, noPick, unstageArgs, type Changes, type Entry } from '../lib/changes';
 import Badge from '../ui/Badge';
@@ -21,7 +20,7 @@ import { useSlow } from '../ui/useSlow';
 import { t } from '../i18n';
 import { calm } from '../lib/uiMode';
 import { statusLabel } from './ChangesSheet';
-import { DiffModal, diffData, keepDiff, textData, type DiffData } from './DiffPanel';
+import { DiffModal, diffData, keepDiff, newFileData, type DiffData } from './DiffPanel';
 
 type Row = CheckRow;
 const toRows = (staged: boolean, es: Entry[]): Row[] =>
@@ -118,9 +117,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
     (async () => {
       let data: DiffData | null = null;
       if (cur.e.untracked) {
-        let text: string | null = null;
-        try { text = await invoke<string>('read_repo_file', { repo, rel: file }); } catch { text = null; }
-        data = text === null ? { key, kind: 'msg', text: t('내용을 표시할 수 없습니다. 바이너리이거나 UTF-8이 아닌 파일입니다.') } : textData(key, text);
+        data = await newFileData(repo, key, file);
       } else {
         // 충돌 파일은 내 쪽(HEAD) 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임
         const out = await git(side ? cachedArgs(cur.e, file) : cur.e.code === 'U' ? ['diff', '--ours', '--', file] : ['diff', '--', file]);
