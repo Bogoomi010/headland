@@ -1,7 +1,8 @@
 // worktree 화면 (섬 지도의 한 단계 위, worktree 가 둘 이상일 때): worktree 하나가 테마 섬 하나, 가운데에 큰 건물 하나 (갈라진 뒤 바뀐 줄이 많을수록 큼).
 // 섬을 누르면 그 worktree 의 섬 지도(IslandMap)로 들어감. 우클릭이나 이름판의 색 단추로 테마를 고름.
 // 섬의 모양과 자리는 lands.ts, 테마와 건물 크기는 themes.ts
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { disc, baseOf, isle, spots } from '../lands';
 import { REF_ARGS, ringsOf, type Box, type Cell } from '../islands';
 import { lsGet, lsSet, type Git } from '../lib/git';
@@ -69,6 +70,7 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
   const [look] = useState(lookOf), calm = noMotion || look.fps < 0, has = (l: (typeof look.off)[number]) => look.sea && !look.off.includes(l); // 하늘, 움직임은 섬 지도의 지도 설정을 따름
   useSeaClock(box, look.fps, look.sea && awake && !calm);
   useSeaMirror(box, look.sea);
+  const [lid, setLid] = useState<HTMLDivElement | null>(null);
 
   const pathKey = JSON.stringify(trees.map((w) => w.path)), [themeN, setThemeN] = useState(0), [themeFor, setThemeFor] = useState<string | null>(null);
   const themes = useMemo(() => {
@@ -119,7 +121,7 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
       <g transform={`translate(0 ${top.toFixed(1)}) scale(${px}) translate(${(-sw / 2).toFixed(1)} ${-sh - 4})`}>
         <rect width={sw} height={sh} rx={8} fill={w.conflicts ? '#c92a43' : '#27456b'} stroke={w.cur ? '#ffd23f' : '#fffdf4'} strokeWidth={2} />
         {lines.map(([s, z, b], j) => <text key={j} x={9} y={14.5 + j * 13} fontSize={z} fontWeight={b} fill="#fff">{s}</text>)}
-        <g role="button" tabIndex={0} aria-label={t('테마 고르기')} onClick={(e) => { e.stopPropagation(); askTheme(w.path); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); askTheme(w.path); } }}>
+        <g role="button" tabIndex={0} aria-label={t('{name} 테마', { name: w.name })} onClick={(e) => { e.stopPropagation(); askTheme(w.path); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); askTheme(w.path); } }}>
           <title>{t('테마 고르기')}</title>
           <rect x={sw - 26} width={26} height={sh} fill="none" pointerEvents="all" />
           <circle cx={sw - 14} cy={sh / 2} r={6.5} fill={T.g} stroke={T.rim} strokeWidth={2} />
@@ -127,6 +129,18 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
       </g>
     );
   };
+
+  // 아래쪽 섬이 위쪽 섬을 덮게 위에서부터
+  const shown = map.lands.flatMap((l) => {
+    const w = trees.find((x) => x.path === l.path), theme = w && themes.get(w.path);
+    if (!w || !theme) return [];
+    const tier = w.branch && w.branch === base.name ? 6 : tierOf(linesAt(w.head)), art = artOf(theme, String(tier) as Slot), f = scaleOf(theme, tier) * BIG; // 기본 branch 는 갈라진 것이 없는 원래 땅: 가장 큰 건물
+    return [{ l, w, theme, T: THEMES[theme], tier, art, f }];
+  }).sort((a, b) => a.l.y - b.l.y);
+  const door = (w: Tree) => ({ className: 'cursor-pointer', onClick: () => onEnter(w.path), onContextMenu: (e: MouseEvent) => { e.preventDefault(); askTheme(w.path); } });
+  const tip = (w: Tree) => <title>{[w.path, w.branch || 'detached HEAD', treeState(w)].filter(Boolean).join('\n')}</title>;
+  // 이름판은 구름에 가리지 않게 그 위의 층(lid)에. portal 이라 휠, 옮기기 이벤트는 지도 svg 로 올라감
+  const signs = shown.map(({ l, w, T, art, f }) => <g key={l.path} transform={`translate(${l.x} ${l.y})`} {...door(w)}>{tip(w)}{sign(w, T, Math.min(-ART[art][3] * PX * f, -S * 3))}</g>);
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pt-10.5">
@@ -142,27 +156,24 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
             onPointerDown={zoom.panDown} onPointerMove={zoom.panMove} onPointerUp={zoom.panUp} onLostPointerCapture={zoom.panUp} {...zoom.noMiddle}>
             <rect x={zoom.full[0] - zoom.full[2]} y={zoom.full[1] - zoom.full[3]} width={zoom.full[2] * 3} height={zoom.full[3] * 3} fill="none" pointerEvents="all" />
             {look.sea && <SeaDefs />}
-            {/* 아래쪽 섬이 위쪽 섬을 덮게 위에서부터 */}
-            {map.lands.map((l) => ({ l, w: trees.find((x) => x.path === l.path) })).sort((a, b) => a.l.y - b.l.y).map(({ l, w }) => {
-              const theme = w && themes.get(w.path);
-              if (!w || !theme) return null;
-              const T = THEMES[theme], tier = w.branch && w.branch === base.name ? 6 : tierOf(linesAt(w.head)), art = artOf(theme, String(tier) as Slot), f = scaleOf(theme, tier) * BIG; // 기본 branch 는 갈라진 것이 없는 원래 땅: 가장 큰 건물
+            {shown.map(({ l, w, theme, T, tier, art, f }) => {
               const blob = (fill: string, dy: number, sw: number) => <path d={l.d} transform={dy ? `translate(0 ${dy.toFixed(1)})` : undefined} fill={fill} stroke={fill} strokeWidth={S * sw} strokeLinejoin="round" />;
               const things: [number, ReactNode][] = [[0.1, image('work', art, 0, 0, f)], ...l.wood.map((c, j): [number, ReactNode] => { const [x, y] = xy(c); return [y, image(`t${j}`, artOf(theme, j % 2 ? 'tb' : 'ta'), x, y)]; })];
               return (
-                <g key={l.path} transform={`translate(${l.x} ${l.y})`} data-tree={l.path} data-land={theme} data-tier={tier} role="button" tabIndex={0} className="cursor-pointer"
+                <g key={l.path} transform={`translate(${l.x} ${l.y})`} data-tree={l.path} data-land={theme} data-tier={tier} role="button" tabIndex={0} {...door(w)}
                   aria-label={[w.name, w.branch || 'detached HEAD', treeState(w)].filter(Boolean).join(', ')}
-                  onClick={() => onEnter(w.path)} onKeyDown={(e) => { if (e.key === 'Enter') onEnter(w.path); }} onContextMenu={(e) => { e.preventDefault(); askTheme(w.path); }}>
-                  <title>{[w.path, w.branch || 'detached HEAD', treeState(w)].filter(Boolean).join('\n')}</title>
+                  onKeyDown={(e) => { if (e.key === 'Enter') onEnter(w.path); }}>
+                  {tip(w)}
                   {blob(T.c2, CLIFF, 0.52)}{blob(T.c1, CLIFF * 0.55, 0.52)}{blob(T.rim, S * 0.11, 0.52)}{blob(T.g, 0, 0.07)}
                   <path d={PLAZA} fill={T.rim} stroke={T.rim} strokeWidth={S * 0.15} strokeLinejoin="round" />
                   {things.sort((a, b) => a[0] - b[0]).map((x) => x[1])}
-                  {sign(w, T, Math.min(-ART[art][3] * PX * f, -S * 3))}
                 </g>
               );
             })}
+            {look.sea ? lid && createPortal(over(<g pointerEvents="auto">{signs}</g>), lid) : signs}
           </svg>
           {has('clouds') && <div className="pointer-events-none absolute inset-3">{over(<SeaClouds box={map.view} o={0.5} />)}</div>}
+          {look.sea && <div ref={setLid} className="pointer-events-none absolute inset-3 select-none" />}
         </div>
         {picking && (
           <div ref={panel} className="fx-fade absolute top-0 right-0 bottom-2 z-10 flex flex-col items-end">
