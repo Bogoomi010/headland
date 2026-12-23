@@ -6,6 +6,7 @@ export default {
     '변경 {n}개': '{n} changes',
     '충돌 {n}개': '{n} conflicts',
     '{op} 중': '{op} in progress',
+    '상태를 읽지 못함': 'could not read its status',
     '변경이 없습니다': 'No changes',
     // 히스토리 줄 우클릭 메뉴
     '화면을 그리다 오류가 나서 멈췄습니다. 저장소의 파일은 그대로입니다.': 'The screen stopped because of a drawing error. The files in your repository are untouched.',
@@ -198,6 +199,7 @@ export default {
     'worktree 제거함': 'Worktree removed',
     'worktree 열기': 'Open worktree',
     '없는 worktree 기록 정리 (git worktree prune)': 'Clean up records of missing worktrees (git worktree prune)',
+    '폴더가 없어진 worktree 의 기록을 정리할까요?\n폴더를 지운 것이 아니라 옮겼다면 정리하지 말고, 옮긴 폴더를 이 앱에서 여세요. 정리하면 그 폴더에서 stage한 내용과 branch에 없는 commit을 잃습니다.': 'Clean up the records of worktrees whose folders are missing?\nIf you moved a folder rather than deleting it, do not clean up. Open the moved folder in this app instead. Cleaning up loses what you staged there and any commits that are not on a branch.',
     'worktree 기록 정리함': 'Worktree records cleaned up',
     'worktree 제거…': 'Remove worktree…',
     'worktree 만듦: {path}': 'Worktree created: {path}',
@@ -220,6 +222,7 @@ export default {
     '변경 {n}개': '変更 {n} 件',
     '충돌 {n}개': '競合 {n} 件',
     '{op} 중': '{op} 中',
+    '상태를 읽지 못함': '状態を読み取れません',
     '변경이 없습니다': '変更はありません',
     // 히스토리 줄 우클릭 메뉴
     '화면을 그리다 오류가 나서 멈췄습니다. 저장소의 파일은 그대로입니다.': '画面の描画中にエラーが発生して停止しました。リポジトリのファイルはそのままです。',
@@ -412,6 +415,7 @@ export default {
     'worktree 제거함': 'worktree を削除しました',
     'worktree 열기': 'worktree を開く',
     '없는 worktree 기록 정리 (git worktree prune)': '存在しない worktree の記録を整理 (git worktree prune)',
+    '폴더가 없어진 worktree 의 기록을 정리할까요?\n폴더를 지운 것이 아니라 옮겼다면 정리하지 말고, 옮긴 폴더를 이 앱에서 여세요. 정리하면 그 폴더에서 stage한 내용과 branch에 없는 commit을 잃습니다.': 'フォルダーがなくなった worktree の記録を整理しますか？\nフォルダーを削除したのではなく移動した場合は、整理せずに、移動先のフォルダーをこのアプリで開いてください。整理すると、そのフォルダーで stage した内容と、branch にない commit は失われます。',
     'worktree 기록 정리함': 'worktree の記録を整理しました',
     'worktree 제거…': 'worktree を削除…',
     'worktree 만듦: {path}': 'worktree を作成しました: {path}',
@@ -434,6 +438,7 @@ export default {
     '변경 {n}개': '{n} 个更改',
     '충돌 {n}개': '{n} 个冲突',
     '{op} 중': '{op} 进行中',
+    '상태를 읽지 못함': '无法读取状态',
     '변경이 없습니다': '没有更改',
     // 히스토리 줄 우클릭 메뉴
     '화면을 그리다 오류가 나서 멈췄습니다. 저장소의 파일은 그대로입니다.': '绘制界面时出错，已停止。仓库中的文件没有变化。',
@@ -626,6 +631,7 @@ export default {
     'worktree 제거함': '已移除 worktree',
     'worktree 열기': '打开 worktree',
     '없는 worktree 기록 정리 (git worktree prune)': '清理不存在的 worktree 记录 (git worktree prune)',
+    '폴더가 없어진 worktree 의 기록을 정리할까요?\n폴더를 지운 것이 아니라 옮겼다면 정리하지 말고, 옮긴 폴더를 이 앱에서 여세요. 정리하면 그 폴더에서 stage한 내용과 branch에 없는 commit을 잃습니다.': '要清理文件夹已不存在的 worktree 的记录吗？\n如果文件夹不是被删除而是被移动了，请不要清理，而是在本应用中打开移动后的文件夹。清理后，在该文件夹中 stage 的内容以及不在任何 branch 上的 commit 将会丢失。',
     'worktree 기록 정리함': '已清理 worktree 记录',
     'worktree 제거…': '移除 worktree…',
     'worktree 만듦: {path}': '已创建 worktree: {path}',

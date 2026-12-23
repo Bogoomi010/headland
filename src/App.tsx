@@ -9,7 +9,7 @@ import { parseLog, layout, reachable, descendants, type Commit } from './graph';
 import { runGit, tryGit, lines, laneVar, lsGet, lsSet, askOk, asking, type Git } from './lib/git';
 import { makeTurns } from './lib/turns';
 import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, type RepoTab } from './lib/repos';
-import { parseStatus, parseNumstat, parseWorktrees, ignoreEsc, extName, goneOnDiscard, unstageArgs, withFrom, type Changes, type Entry } from './lib/changes';
+import { parseStatus, parseNumstat, parseWorktrees, treeName, ignoreEsc, extName, goneOnDiscard, unstageArgs, withFrom, type Changes, type Entry } from './lib/changes';
 import { parseStashList, type Stash } from './lib/stash';
 import { useCommitSearch } from './lib/useCommitSearch';
 import TitleBar from './components/TitleBar';
@@ -32,7 +32,7 @@ import SimpleChanges from './components/SimpleChanges';
 import BranchDialog from './components/BranchDialog';
 import TreeMap from './components/TreeMap';
 import TreeSheet from './components/TreeSheet';
-import { useOtherTrees, treeName, treeState, uniqueFiles, type Tree } from './lib/trees';
+import { useOtherTrees, treeState, uniqueFiles, type Tree } from './lib/trees';
 import { MergeDialog, TagDialog, DiscardDialog, PullDialog, WorktreeDialog } from './components/OpsDialogs';
 import IgnoreDialog from './components/IgnoreDialog';
 import { RepoSettingsDialog } from './components/RepoSettings';
@@ -195,8 +195,14 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const rraw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(objectname)', 'refs/remotes']);
     const remote = lines(rraw).map((l) => l.split('\t')[0]).filter((x) => !x.endsWith('/HEAD'));
     // worktree 목록. 실패(오래된 git 등)는 조용히 빈 목록
-    const wt = await tryGit(here, ['worktree', 'list', '--porcelain']);
-    const worktrees = (wt.ok ? parseWorktrees(wt.out) : []).map((w) => ({ ...w, cur: samePath(w.path, here) }));
+    const trees = async () => {
+      const wt = await tryGit(here, ['worktree', 'list', '--porcelain']);
+      // rebase 중이면 HEAD 가 분리돼 이름이 없음: rebase 하던 branch 로
+      return Promise.all((wt.ok ? parseWorktrees(wt.out) : []).map(async (w) => ({ ...w, branch: w.branch || (w.prunable ? '' : await invoke<string>('rebase_head', { repo: w.path }).catch(() => '')), cur: samePath(w.path, here) })));
+    };
+    let worktrees = await trees();
+    // 폴더를 옮긴 worktree 를 연 것: 목록에는 옛 자리가 없는 폴더로 남아 있음. 그대로 두면 기록 정리(prune)가 이 폴더의 stage 와 HEAD 까지 지움 (git 도 하루 지난 기록은 스스로 이렇게 고침)
+    if (worktrees.some((w) => w.prunable) && !worktrees.some((w) => w.cur) && (await tryGit(here, ['worktree', 'repair'])).ok) worktrees = await trees();
     // git remote 는 이름순: 고르지 않았을 때 쓰는 원격이 origin 이 되게 맨 앞에 놓음
     const names = lines(await git(['remote'], true)).sort((a, b) => Number(b === 'origin') - Number(a === 'origin'));
     if (live.current.repo !== here || !newest()) return;
@@ -311,7 +317,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 경로 검증 → 탭 추가/활성화 → 새로고침. 성공 여부 반환
   const [top, setTop] = useState(true); // 섬 지도 대신 worktree 화면을 봄 (worktree 가 둘 이상일 때만 뜻이 있음)
   const topNow = useRef(false), treePaths = useRef<string[]>([]); // 지금 worktree 화면이 떠 있는지, 이 저장소의 worktree 폴더들
-  const openTurn = useRef(0);
+  const openTurn = useRef(0), openDone = useRef(0); // 여는 순번, 화면을 차지한 것 중 가장 나중 순번
   const openRepo = useCallback(async (path: string): Promise<boolean> => {
     const input = path.trim().replace(/^"(.*)"$/, '$1'); // 탐색기의 "경로로 복사"는 따옴표를 붙임
     if (!input) return false;
@@ -329,7 +335,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       tab = { path: root, name: repoName(root) };
       setTabs([...live.current.tabs, tab]);
     }
-    if (turn !== openTurn.current) return true; // 느린 폴더를 여는 사이에 다른 저장소를 열었음: 탭만 더하고 화면은 나중 것 그대로
+    if (turn < openDone.current) return true; // 느린 폴더를 여는 사이에 다른 저장소를 열었음: 탭만 더하고 화면은 나중 것 그대로
+    openDone.current = turn;
     // commit 메시지 초안은 저장소마다 따로: 다른 저장소로 넘어가면 쓰던 글을 그 저장소 몫으로 두고, 돌아오면 되살림 (안 그러면 A 에서 쓰던 메시지가 B 의 commit 에 들어감)
     const prev = live.current.repo;
     if (!samePath(prev, root)) {
@@ -526,13 +533,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const changeN = useMemo(() => (changes ? new Set([...changes.staged, ...changes.unstaged].map((e) => e.file)).size : 0), [changes]);
   // worktree 가 둘 이상이면 작업이 남은 worktree 마다 (지금 폴더 포함) 화면 종류와 상관없이 보임
   const others = useOtherTrees(rail.worktrees);
-  const many = rail.worktrees.length > 1;
+  const many = rail.worktrees.length > 1 && rail.worktrees.some((w) => w.cur);
   // worktree 화면(TreeMap)은 할 일이 없는 worktree 도 섬으로 그림 (allTrees). git 이 알려 준 목록이 먼저고, status 는 읽는 대로 채움
-  const allTrees = useMemo<Tree[]>(() => (!many ? [] : rail.worktrees.filter((w) => !w.prunable && w.head).map((w) => {
-    const mine: Tree | null = w.cur && changes ? { path: w.path, branch, head: headHash ?? '', op, files: uniqueFiles([...changes.staged, ...changes.unstaged]), conflicts: changes.conflicts.length, cur: true } : null;
-    const x: Tree = mine ?? others.find((o) => o.path === w.path) ?? { path: w.path, branch: w.branch, head: w.head, op: '', files: [], conflicts: 0, cur: w.cur, wait: true };
+  const allTrees = useMemo<Tree[]>(() => (!many ? [] : rail.worktrees.filter((w) => !w.prunable && w.head).map((w, _, all) => {
+    const mine = w.cur && changes ? { path: w.path, branch: branch || w.branch, head: headHash ?? '', op, files: uniqueFiles([...changes.staged, ...changes.unstaged]), conflicts: changes.conflicts.length, cur: true } : null;
+    const x = mine ?? others.find((o) => o.path === w.path) ?? { path: w.path, branch: w.branch, head: w.head, op: '', files: [], conflicts: 0, cur: w.cur, wait: true };
     const track = rail.local.find((i) => i.name === x.branch)?.track;
-    return { ...x, ahead: track?.ahead, behind: track?.behind };
+    return { ...x, name: treeName(w.path, all.map((o) => o.path)), ahead: track?.ahead, behind: track?.behind };
   })), [many, rail, changes, branch, headHash, op, others]);
   topNow.current = top && center === 'island' && loaded && allTrees.length > 1;
   treePaths.current = rail.worktrees.map((w) => w.path);
@@ -542,7 +549,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 커밋 안 한 변경을 그 HEAD 위의 가짜 커밋 한 줄로 그림 (레인 배치는 layout 이 그대로 처리). HEAD 가 불러온 범위 밖이면 부모 없는 줄
   const viewCommits = useMemo<Commit[]>(() => {
     const row = (hash: string, head: string | null, subject: string): Commit => ({ hash, parents: head && commits.some((c) => c.hash === head) ? [head] : [], refs: [], subject, author: '', time: Date.now() / 1000 });
-    const rows = many ? trees.map((w) => row(w.cur ? WORK : `${WORK}:${w.path}`, w.head, `worktree ${treeName(w.path)}: ${treeState(w)}`))
+    const rows = many ? trees.map((w) => row(w.cur ? WORK : `${WORK}:${w.path}`, w.head, `worktree ${w.name}: ${treeState(w)}`))
       : simple && changeN ? [row(WORK, headHash, t('commit 안 한 변경 {n}개', { n: changeN }))] : [];
     return rows.length ? [...rows, ...commits] : commits;
   }, [many, trees, simple, changeN, headHash, commits]);
@@ -1039,7 +1046,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('탐색기에서 보기'), disabled: w.prunable, onClick: () => { invoke('open_folder', { path: name }).catch((er) => setStatus(String(er), true)); } },
         { label: t('경로 복사'), onClick: () => copy(name, t('경로 복사됨: {path}', { path: name })) },
         { sep: true },
-        ...(w.prunable ? [{ label: t('없는 worktree 기록 정리 (git worktree prune)'), onClick: () => { exec(['worktree', 'prune'], t('worktree 기록 정리함')); } } as MenuItem] : []),
+        ...(w.prunable ? [{ label: t('없는 worktree 기록 정리 (git worktree prune)'), onClick: async () => {
+          const gone = rail.worktrees.filter((x) => x.prunable).map((x) => x.path).join('\n');
+          if (await askOk(`${t('폴더가 없어진 worktree 의 기록을 정리할까요?\n폴더를 지운 것이 아니라 옮겼다면 정리하지 말고, 옮긴 폴더를 이 앱에서 여세요. 정리하면 그 폴더에서 stage한 내용과 branch에 없는 commit을 잃습니다.')}\n\n${gone}\n\ngit worktree prune`)) exec(['worktree', 'prune'], t('worktree 기록 정리함'));
+        } } as MenuItem] : []),
         // 주 worktree 는 git 이 제거를 거부하고, 지금 연 폴더는 여기서 지울 수 없음. 폴더가 없어진 것은 기록 정리로
         { label: t('worktree 제거…'), danger: true, disabled: w.main || w.cur || w.prunable, onClick: drop },
       ];
@@ -1579,7 +1589,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         </div>
         )}
       </div>
-      {treeFor && <TreeSheet key={treeFor} path={treeFor} tree={others.find((w) => w.path === treeFor)} onClose={() => setTreeFor(null)} onOpen={() => { setTreeFor(null); openRepo(treeFor); }} />}
+      {treeFor && <TreeSheet key={treeFor} path={treeFor} tree={allTrees.find((w) => w.path === treeFor)} onClose={() => setTreeFor(null)} onOpen={() => { setTreeFor(null); openRepo(treeFor); }} />}
       {bar ? null : simple && repo ? simpleBottom : line && (
         <footer className={`ga-pill truncate px-4 py-1.25 text-small text-gray isle:fixed isle:max-w-[60vw] isle:px-3 ${sheet ? 'isle:bottom-4.5 isle:left-3.5 isle:z-20' : `isle:right-3.5 isle:z-5 ${center === 'island' ? 'isle:bottom-14' : 'isle:bottom-4.5'}`}`}>{line}</footer>
       )}

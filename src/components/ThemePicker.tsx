@@ -1,5 +1,5 @@
 // worktree 테마 고르기 (worktree 화면 TreeMap): worktree 마다 지금 테마를 보이고, 누르면 21개 그림에서 고름. 이름판의 색 단추나 섬 우클릭으로 엶
-import { treeName } from '../lib/trees';
+import { treeName } from '../lib/changes';
 import { artOf, THEME_KEYS, type Theme } from '../themes';
 import { ChevronIcon } from '../ui/icons';
 import { t } from '../i18n';
@@ -12,26 +12,27 @@ export const themeName: Record<Theme, () => string> = {
 };
 const Pic = ({ k, className }: { k: Theme; className: string }) => <img src={url(artOf(k, '5'))} alt="" draggable={false} className={`object-contain ${className}`} />;
 
-const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' }); // 지도에서 열면 그 worktree 의 그림들이 보이게
+const reveal = (el: HTMLElement | null) => { el?.scrollIntoView({ block: 'nearest' }); el?.previousElementSibling?.scrollIntoView({ block: 'nearest' }); }; // 지도에서 열면 그 worktree 의 이름과 그림들이 보이게
 
 export default function ThemePicker({ themes, open, setOpen, onPick }: { themes: Map<string, Theme>; open: string | null; setOpen: (path: string | null) => void; onPick: (path: string, k: Theme) => void }) {
+  const name = (p: string) => treeName(p, [...themes.keys()]);
   return [...themes].map(([path, now]) => (
     <div key={path}>
       <button type="button" aria-expanded={open === path} onClick={() => setOpen(open === path ? null : path)} title={path} className="flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-fill">
         <Pic k={now} className="size-8 flex-none" />
-        <span className="min-w-0 flex-1"><span className="block truncate text-caption text-ink">{treeName(path)}</span><span className="block truncate text-micro text-gray">{themeName[now]()}</span></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-caption text-ink">{name(path)}</span><span className="block truncate text-micro text-gray">{themeName[now]()}</span></span>
         <ChevronIcon size={10} className={`flex-none text-gray transition-transform ${open === path ? 'rotate-90' : ''}`} />
       </button>
       {open === path && (
-        <div ref={reveal} role="listbox" aria-label={t('{name} 테마', { name: treeName(path) })} className="grid grid-cols-3 gap-1 px-2 pt-1 pb-2">
+        <div ref={reveal} role="listbox" aria-label={t('{name} 테마', { name: name(path) })} className="grid grid-cols-3 gap-1 px-2 pt-1 pb-2">
           {THEME_KEYS.map((k) => {
             const by = [...themes].find(([p, x]) => x === k && p !== path)?.[0];
             return (
-              <button key={k} type="button" role="option" aria-selected={k === now} onClick={() => onPick(path, k)} title={by ? t('{name} 에서 쓰는 중', { name: treeName(by) }) : undefined}
+              <button key={k} type="button" role="option" aria-selected={k === now} onClick={() => onPick(path, k)} title={by ? t('{name} 에서 쓰는 중', { name: name(by) }) : undefined}
                 className={`flex min-w-0 flex-col items-center gap-0.5 rounded-btn border px-0.5 py-1 ${k === now ? 'border-brand bg-brand-subtle' : 'border-transparent hover:bg-fill'}`}>
                 <Pic k={k} className="h-11 w-full" />
                 <span className={`w-full text-center text-micro leading-3 ${k === now ? 'font-semibold text-brand-dark' : 'text-ink'}`}>{themeName[k]()}</span>
-                {by && <span className="w-full truncate text-center text-micro leading-3 text-silver">{treeName(by)}</span>}
+                {by && <span className="w-full truncate text-center text-micro leading-3 text-silver">{name(by)}</span>}
               </button>
             );
           })}

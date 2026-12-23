@@ -183,6 +183,13 @@ export function toSplit(rows: DRow[]): SplitRow[] {
 // git worktree list --porcelain: 빈 줄로 나뉜 묶음마다 worktree 하나. 첫 묶음이 주 worktree (bare 저장소의 그 묶음은 작업 폴더가 없어 뺌)
 // branch '' = HEAD 분리, prunable = 폴더가 없어진 worktree, main = 주 worktree. 경로는 Windows 식(\)으로
 export type Worktree = { path: string; head: string; branch: string; prunable: boolean; main: boolean };
+// 폴더 이름. all(다른 worktree 의 경로들)에 같은 이름이 또 있으면 갈리는 윗폴더부터 (a\app, b\app)
+export const treeName = (path: string, all: string[] = []) => {
+  const parts = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/), end = (p: string, n: number) => parts(p).slice(-n).join('\\');
+  let n = 1;
+  while (n < parts(path).length && all.filter((p) => end(p, n).toLowerCase() === end(path, n).toLowerCase()).length > 1) n++;
+  return end(path, n) || path;
+};
 export function parseWorktrees(raw: string): Worktree[] {
   return raw.split(/\r?\n\r?\n/).flatMap((b, i) => {
     const ls = b.split(/\r?\n/);

@@ -46,12 +46,12 @@ fn validate_remote(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// worktree: 목록(`list --porcelain`), `add <폴더> <branch>`, `remove [--force] <폴더>`, `prune` 만 허용.
+/// worktree: 목록(`list --porcelain`), `add <폴더> <branch>`, `remove [--force] <폴더>`, `prune`, `repair`(옮긴 폴더 다시 잇기) 만 허용.
 fn validate_worktree(args: &[String]) -> Result<(), String> {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     let ok = |s: &str| !s.is_empty() && !s.starts_with('-');
     match a.as_slice() {
-        ["worktree", "list", "--porcelain"] | ["worktree", "prune"] => Ok(()),
+        ["worktree", "list", "--porcelain"] | ["worktree", "prune" | "repair"] => Ok(()),
         ["worktree", "add", path, branch] if ok(path) && ok(branch) => Ok(()),
         ["worktree", "remove", path] | ["worktree", "remove", "--force", path] if ok(path) => Ok(()),
         _ => Err("허용되지 않은 worktree 사용".into()),
@@ -1141,7 +1141,7 @@ fn classify(git_dir: &Path, work_dir: &Path, p: &Path) -> Option<Kind> {
         if matches!(first, "" | "objects" | "logs" | "hooks" | "info" | "fsmonitor--daemon") {
             return None;
         }
-        if p.extension().is_some_and(|e| e == "lock") {
+        if p.extension().is_some_and(|e| e == "lock") || (first == "worktrees" && !other_head(rel)) {
             return None;
         }
         return Some(Kind::Git);
@@ -1153,11 +1153,17 @@ fn classify(git_dir: &Path, work_dir: &Path, p: &Path) -> Option<Kind> {
     Some(Kind::Worktree)
 }
 
-/// linked worktree 가 본 저장소의 git 폴더에서 볼 변경: 함께 쓰는 branch, tag(refs, packed-refs)와 설정뿐.
-/// 본 worktree 의 index, HEAD 나 다른 worktree 의 폴더까지 보면 거기서 일할 때마다 이쪽이 새로 고쳐짐
+/// 다른 worktree 의 git 폴더(worktrees/<이름>/)에서 볼 변경은 HEAD 뿐: 추가, 제거, 전환을 알 수 있음.
+/// index 나 fsmonitor 쿠키까지 보면 거기서 일할 때마다, 이 앱이 거기의 status 를 읽을 때마다 새로 고쳐짐
+fn other_head(rel: &Path) -> bool {
+    rel.starts_with("worktrees") && rel.ends_with("HEAD") && rel.components().count() == 3
+}
+
+/// linked worktree 가 본 저장소의 git 폴더에서 볼 변경: 함께 쓰는 branch, tag(refs, packed-refs)와 설정, 그리고 다른 worktree 들의 HEAD.
+/// 본 worktree 의 index 까지 보면 거기서 일할 때마다 이쪽이 새로 고쳐짐
 fn shared(rel: &Path) -> bool {
     let first = rel.components().next().and_then(|c| c.as_os_str().to_str()).unwrap_or("");
-    matches!(first, "refs" | "packed-refs" | "config") && rel.extension().is_none_or(|e| e != "lock")
+    rel == Path::new("HEAD") || other_head(rel) || matches!(first, "refs" | "packed-refs" | "config") && rel.extension().is_none_or(|e| e != "lock")
 }
 
 /// 저장소 감시기 상태 (한 번에 하나의 저장소만 감시).
@@ -2103,7 +2109,11 @@ mod tests {
         assert_eq!(c("src/a.ts"), Some(Kind::Worktree));
         assert_eq!(c("node_modules/x/y.js"), None);
         assert!(shared(Path::new("refs/heads/x")) && shared(Path::new("packed-refs")) && shared(Path::new("config")));
-        assert!(!shared(Path::new("index")) && !shared(Path::new("HEAD")) && !shared(Path::new("worktrees/a/index")) && !shared(Path::new("refs/heads/x.lock")));
+        assert!(shared(Path::new("HEAD")) && shared(Path::new("worktrees/a/HEAD")));
+        assert!(!shared(Path::new("index")) && !shared(Path::new("logs/HEAD")) && !shared(Path::new("worktrees/a/index")) && !shared(Path::new("worktrees/a/logs/HEAD")) && !shared(Path::new("refs/heads/x.lock")));
+        assert_eq!(c(".git/worktrees/a/HEAD"), Some(Kind::Git));
+        assert_eq!(c(".git/worktrees/a/index"), None);
+        assert_eq!(c(".git/worktrees/a/fsmonitor--daemon/cookies/1-1"), None);
         assert_eq!(c(".git/fsmonitor--daemon/cookies/123-1"), None); // git status 마다 생겼다 지워짐: 변경으로 보면 새로고침이 끝없이 돎
         // submodule 의 상대 gitdir: 작업 폴더 밖으로 정리됨
         assert_eq!(tidy(&Path::new("C:/r/sub").join("../.git/modules/sub")), Path::new("C:/r/.git/modules/sub"));

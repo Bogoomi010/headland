@@ -23,6 +23,7 @@ export function gitErrorHint(msg: string, t: (ko: string) => string): string {
   if (/divergent branches|Need to specify how to reconcile/i.test(msg))
     return t('로컬과 원격이 갈라졌습니다. pull 을 다시 누르면 merge 와 rebase 중에서 고를 수 있습니다.');
   if (/cannot delete branch .* (used by worktree|checked out) at/i.test(msg)) return t('다른 worktree 에서 checkout 중인 branch는 지울 수 없습니다. 그 worktree 를 열어 다른 branch로 전환하거나, branch 목록에서 그 worktree 를 제거한 뒤 다시 하세요.');
+  if (/cannot (remove|move) a locked working tree/i.test(msg)) return t('잠겨 있는 worktree 라서 옮기거나 제거할 수 없습니다. 터미널에서 git worktree unlock <폴더> 로 잠금을 푼 뒤 다시 하세요.');
   if (/already (used by worktree|checked out) at/i.test(msg)) return t('이 branch는 다른 worktree 에서 checkout 중입니다. branch 목록의 우클릭 메뉴에서 그 worktree 를 열 수 있습니다.');
   // 충돌을 한쪽으로만 해결해 남는 변경이 없으면 --continue 가 거부됨: 건너뛰기로 넘어가야 함
   if (/is now empty|No changes - did you forget to use 'git add'/i.test(msg)) return t('충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 화면 위쪽 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.');

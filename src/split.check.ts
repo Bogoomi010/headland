@@ -1,6 +1,6 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
-import { goneOnDiscard, inlineMarks, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit, unstageArgs, noPick, cachedArgs } from './lib/changes.ts';
+import { treeName, goneOnDiscard, inlineMarks, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit, unstageArgs, noPick, cachedArgs } from './lib/changes.ts';
 import { makeTurns } from './lib/turns.ts';
 
 // 충돌 구간: Rust resolve_markers 의 검사와 같은 입력. 충돌 밖의 ======= 는 보통 글자, 원본 구간은 버림
@@ -83,6 +83,11 @@ assert.deepEqual(
     { path: 'C:\\r\\d', head: 'ccc', branch: '', prunable: false, main: false }, { path: 'C:\\r\\gone', head: 'ddd', branch: 'o', prunable: true, main: false }],
 );
 // bare 저장소: 그 묶음은 빠지고, 딸린 worktree 는 주 worktree 가 아님 (제거할 수 있음)
+{ // worktree 이름: 폴더 이름이 겹치면 갈리는 윗폴더부터
+  const all = ['C:\\r\\a\\app', 'C:\\r\\b\\App', 'C:\\r\\web'];
+  assert.deepEqual(all.map((p) => treeName(p, all)), ['a\\app', 'b\\App', 'web']);
+  assert.equal(treeName('C:\\r\\web\\'), 'web');
+}
 assert.deepEqual(parseWorktrees('worktree C:/r/bare.git\nbare\n\nworktree C:/r/w\nHEAD aaa\nbranch refs/heads/main\n\n').map((w) => w.main), [false]);
 // 줄, hunk 고르기를 막는 파일과 stage 된 이름 변경의 diff 인자
 {

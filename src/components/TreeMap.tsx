@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { disc, baseOf, isle, spots } from '../lands';
 import { REF_ARGS, ringsOf, type Box, type Cell } from '../islands';
 import { lsGet, lsSet, type Git } from '../lib/git';
-import { treeName, treeState, type Tree } from '../lib/trees';
+import { treeState, type Tree } from '../lib/trees';
 import { awake as awakeNow, calm as still, subscribeUi } from '../lib/uiMode';
 import { TILT } from '../planet';
 import { artOf, assign, isTheme, linesOf, scaleOf, THEMES, tierOf, type Slot, type Theme } from '../themes';
@@ -104,7 +104,7 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
   // 이름판: 폴더 이름, branch, 상태. 섬 사이가 좁게 보이면(많거나 축소) 이름과 남은 작업만. 글자는 화면 px, 너비는 섬 간격 안으로
   const room = W / px - 12, tight = H / px < 175;
   const sign = (w: Tree, T: (typeof THEMES)[Theme], top: number) => {
-    const state = w.wait ? '' : treeState(w), name = treeName(w.path) + (w.cur ? ` (${t('현재')})` : '');
+    const state = w.wait ? '' : treeState(w), name = w.name + (w.cur ? ` (${t('현재')})` : '');
     const rows = [[name, LABEL, 700], ...(tight ? [state] : [w.branch || 'detached HEAD', state || (w.wait ? '' : t('변경 없음'))]).filter(Boolean).map((s) => [s, LABEL - 2, 500])] as [string, number, number][];
     const max = Math.min(room, 280) - 36, lines = rows.map(([s, z, b]) => [cut(s, max, z, b), z, b] as const), sw = Math.max(...lines.map(([s, z, b]) => textWidth(s, z, b))) + 36, sh = 9 + lines.length * 13;
     return (
@@ -143,7 +143,7 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
               const things: [number, ReactNode][] = [[0.1, image('work', art, 0, 0, f)], ...l.wood.map((c, j): [number, ReactNode] => { const [x, y] = xy(c); return [y, image(`t${j}`, artOf(theme, j % 2 ? 'tb' : 'ta'), x, y)]; })];
               return (
                 <g key={l.path} transform={`translate(${l.x} ${l.y})`} data-tree={l.path} data-land={theme} data-tier={tier} role="button" tabIndex={0} className="cursor-pointer"
-                  aria-label={[treeName(w.path), w.branch || 'detached HEAD', treeState(w)].filter(Boolean).join(', ')}
+                  aria-label={[w.name, w.branch || 'detached HEAD', treeState(w)].filter(Boolean).join(', ')}
                   onClick={() => onEnter(w.path)} onKeyDown={(e) => { if (e.key === 'Enter') onEnter(w.path); }} onContextMenu={(e) => { e.preventDefault(); askTheme(w.path); }}>
                   {blob(T.c2, CLIFF, 0.52)}{blob(T.c1, CLIFF * 0.55, 0.52)}{blob(T.rim, S * 0.11, 0.52)}{blob(T.g, 0, 0.07)}
                   <path d={PLAZA} fill={T.rim} stroke={T.rim} strokeWidth={S * 0.15} strokeLinejoin="round" />
