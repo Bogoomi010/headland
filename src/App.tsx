@@ -236,12 +236,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     prevBranch.current = { repo: r, name: b || (pb.repo === r ? pb.name : '') };
     if (changed) setBfx((x) => ({ ...x, tick: x.tick + 1, from: pb.name }));
     setBranch(b);
-    invoke<Op>('repo_state', { repo: r }).then((o) => { if (live.current.repo === r) setOp(o); }, () => { if (live.current.repo === r) setOp(''); });
+    const opNow = invoke<Op>('repo_state', { repo: r }).catch((): Op => '');
     const tagNames = lines(await git(['tag', '--sort=-v:refname'], auto));
     if (live.current.repo !== r) return;
     setTags(tagNames);
     await loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요
-    const [nStaged, hd] = await Promise.all([loadChangesN(), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog()]);
+    // 멈춘 작업의 띠는 충돌 목록을 읽은 뒤에: 먼저 띄우면 충돌이 남았는데도 잠깐 '남은 충돌이 없다'고 나옴
+    const [nStaged, hd] = await Promise.all([loadChangesN().then(async (n) => { const o = await opNow; if (live.current.repo === r) setOp(o); return n; }), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog()]);
     if (live.current.repo === r && newest()) setHead(hd?.trim() || null);
     // merge --squash 뒤: git 이 준비해 둔 메시지(가져온 commit 들의 목록)를 빈 commit 메시지 칸에 한 번만 채움.
     // stage 된 변경이 있을 때만: squash 를 폐기해도 git 은 .git/SQUASH_MSG 를 남겨 두므로, 그 뒤의 상관없는 commit 에 채워지지 않게

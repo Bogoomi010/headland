@@ -31,6 +31,8 @@ const cases: [string, string][] = [
   ['error: The following untracked working tree files would be overwritten by checkout:\n\ta.txt\nPlease move or remove them before you switch branches.\nAborting', '옮기거나 지운 뒤'],
   ['fatal: Not a valid object name HEAD', 'commit이 하나도 없는 저장소'],
   ['no such ref was fetched: origin/x', '추적하던 원격 branch가 없습니다'],
+  ["error: cannot delete branch 'a' used by worktree at 'C:/r/w'", '지울 수 없습니다'],
+  ["fatal: 'a' is already used by worktree at 'C:/r/w'", '다른 worktree 에서 checkout 중입니다'],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {

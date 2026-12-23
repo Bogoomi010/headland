@@ -21,7 +21,9 @@ export const treeState = (w: Tree) => [
 ].filter(Boolean).join(', ');
 
 export function uniqueFiles(es: Entry[]): Entry[] {
-  return [...new Map(es.map((e) => [e.file, e])).values()].sort((a, b) => a.file.localeCompare(b.file));
+  const m = new Map<string, Entry>();
+  for (const e of es) m.set(e.file, { ...e, from: e.from ?? m.get(e.file)?.from }); // 이름을 바꿔 stage 한 뒤 또 고친 파일도 옛 이름을 앎
+  return [...m.values()].sort((a, b) => a.file.localeCompare(b.file));
 }
 
 async function read(w: Source): Promise<Tree | null> {
@@ -41,13 +43,14 @@ export function useOtherTrees(worktrees: Source[]): Tree[] {
     const list: Source[] = JSON.parse(key);
     let live = true, timer = 0, was = '';
     const tick = async () => {
+      const t0 = Date.now();
       if (!document.hidden) {
         const got: Tree[] = [];
         for (const w of list) { const x = await read(w); if (!live) return; if (x) got.push(x); }
         const now = JSON.stringify(got);
         if (now !== was) { was = now; setTrees(got); }
       }
-      timer = window.setTimeout(tick, EVERY);
+      timer = window.setTimeout(tick, Math.max(EVERY, (Date.now() - t0) * 10)); // 큰 저장소라 status 가 오래 걸리면 그만큼 드물게
     };
     if (list.length) void tick(); else setTrees([]);
     return () => { live = false; window.clearTimeout(timer); };
