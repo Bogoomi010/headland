@@ -10,6 +10,7 @@ import { lsGet, lsSet, type Git } from '../lib/git';
 import { getTheme, type Theme } from '../lib/theme';
 import Badge, { type BadgeVariant } from '../ui/Badge';
 import Button from '../ui/Button';
+import LineText from '../ui/LineText';
 import PathLabel from '../ui/PathLabel';
 import { useDragWidth } from '../ui/useDragWidth';
 import { t, tx } from '../i18n';
@@ -86,9 +87,8 @@ const Hunk = ({ r, className = '', action }: { r: DRow; className?: string; acti
 );
 
 // 줄 글자: 짝지은 줄에서 바뀐 부분만 더 진하게 (lib/changes 의 inlineMarks). 줄 끝만 바뀐 줄은 글자가 같아 보이므로 끝에 CRLF 또는 LF 를 적음
-const lineText = (r: DRow, m?: InlineMark) => (m?.[2] ? <>{r.s}<span title={t('줄 끝만 바뀐 줄 (CRLF, LF)')} className="ml-2 rounded-chip bg-fill px-1 font-sans text-[10px] text-gray select-none">{r.s.endsWith('\r') ? 'CRLF' : 'LF'}</span></>
-  : !m || m[0] === m[1] ? r.s || ' '
-  : <>{r.s.slice(0, m[0])}<span className={r.t === 'add' ? 'bg-add-hl' : 'bg-del-hl'}>{r.s.slice(m[0], m[1])}</span>{r.s.slice(m[1])}</>);
+const lineText = (r: DRow, m?: InlineMark) => (m?.[2] ? <><LineText s={r.s} /><span title={t('줄 끝만 바뀐 줄 (CRLF, LF)')} className="ml-2 rounded-chip bg-fill px-1 font-sans text-[10px] text-gray select-none">{r.s.endsWith('\r') ? 'CRLF' : 'LF'}</span></>
+  : <LineText s={r.s} mark={m && [m[0], m[1]]} hl={r.t === 'add' ? 'bg-add-hl' : 'bg-del-hl'} />);
 
 // 부분 stage 용: 고른 줄(rows 의 번호), 줄 번호 쪽을 눌렀을 때, 구간 머리에 놓을 버튼
 type PickProps = { pick?: Set<number>; onLine?: (i: number, shift: boolean) => void; hunkBtn?: (i: number) => ReactNode };
@@ -133,7 +133,7 @@ const Split = memo(function Split({ rows, hunkBtn }: { rows: DRow[]; hunkBtn?: P
     return (
       <>
         <span className={`min-h-5 pr-2 text-right text-silver select-none ${bg}`}>{num ?? ''}</span>
-        <span className={`min-h-5 pr-3 whitespace-pre-wrap break-all ${bg} ${left ? 'border-r border-line' : ''}`}>{r ? lineText(r, marks.get(r)) : ''}</span>
+        <span className={`min-h-5 pr-3 whitespace-pre-wrap break-all ${bg} ${left ? 'border-r border-line' : ''} ${r?.t === 'note' ? 'text-silver' : ''}`}>{r ? lineText(r, marks.get(r)) : ''}</span>
       </>
     );
   };

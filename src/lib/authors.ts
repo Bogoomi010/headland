@@ -33,7 +33,7 @@ export function useRepoAuthors(paths: string[], tick = 0): RepoAuthors {
     addEventListener('focus', on);
     return () => removeEventListener('focus', on);
   }, []);
-  const sig = paths.map(key).join('\n');
+  const sig = paths.map(key).sort().join('\n'); // 순서만 바뀐 것(저장소를 바꾸면 최근 순서가 바뀜)은 다시 읽지 않음
   useEffect(() => {
     let dead = false;
     Promise.all([invoke<([string, string] | null)[]>('repo_authors', { repos: paths }), invoke<string[]>('global_identity')]).then(([v, g]) => {

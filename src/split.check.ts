@@ -1,6 +1,6 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
-import { treeName, goneOnDiscard, inlineMarks, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit, unstageArgs, noPick, cachedArgs } from './lib/changes.ts';
+import { treeName, goneOnDiscard, inlineMarks, shownPart, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit, unstageArgs, noPick, cachedArgs } from './lib/changes.ts';
 import { makeTurns } from './lib/turns.ts';
 
 // 충돌 구간: Rust resolve_markers 의 검사와 같은 입력. 충돌 밖의 ======= 는 보통 글자, 원본 구간은 버림
@@ -58,7 +58,7 @@ assert.deepEqual(parseReflog(''), []);
 const d = parseDiff(['@@ -1,4 +1,5 @@ fn', ' a', '-b', '-c', '+B', '+C', '+D', ' e', '-f', '\\ No newline at end of file'].join('\n'));
 const s = toSplit(d.rows);
 const pic = s.map((x) => (x.kind === 'full' ? `[${x.row.t}]` : `${x.l?.s ?? '_'}|${x.r?.s ?? '_'}`));
-assert.deepEqual(pic, ['[hunk]', 'a|a', 'b|B', 'c|C', '_|D', 'e|e', 'f|_', '[note]']);
+assert.deepEqual(pic, ['[hunk]', 'a|a', 'b|B', 'c|C', '_|D', 'e|e', 'f|_', '\\ No newline at end of file|_']); // 안내 줄은 줄바꿈이 없는 쪽에
 // 줄 번호: 왼쪽은 옛 번호, 오른쪽은 새 번호
 const bc = s[2]; assert.ok(bc.kind === 'pair' && bc.l?.o === 2 && bc.r?.n === 2);
 // 추가만 / 삭제만
@@ -104,6 +104,18 @@ assert.deepEqual(parseWorktrees('worktree C:/r/bare.git\nbare\n\nworktree C:/r/w
   assert.deepEqual([b(), a(), c()], [true, false, true]);
   const d = turn('x'), e = turn('x');
   assert.deepEqual([d(), e()], [true, true]);
+}
+// 끝에 줄바꿈이 없는 파일의 마지막 줄: 안내 줄이 사이에 끼어도 짝을 지음 (바뀐 부분 표시, 나란히 보기)
+{
+  const N = '\\ No newline at end of file', { rows } = parseDiff(['@@ -1 +1 @@', '-ab', N, '+ac', N].join('\n'));
+  assert.deepEqual([...inlineMarks(rows).values()], [[1, 2], [1, 2]]);
+  assert.deepEqual(toSplit(rows).map((x) => (x.kind === 'pair' ? [x.l?.s, x.r?.s] : x.row.t)), ['hunk', ['ab', 'ac'], [N, N]]);
+}
+// 아주 긴 줄: 바뀐 곳 조금 앞부터 5000자. 짧은 줄은 통째로, 끝에서 바뀌면 끝까지
+assert.deepEqual([shownPart('abc', 2), shownPart('x'.repeat(9000), 30), shownPart('x'.repeat(9000), 3000), shownPart('x'.repeat(9000), 8990)], [[0, 3], [0, 5000], [2960, 7960], [4000, 9000]]);
+{
+  const y = 'a'.repeat(100), w = 'b'.repeat(9000), z = 'c'.repeat(9000), m = [...inlineMarks([{ t: 'del', s: y + w }, { t: 'add', s: y + z }]).values()];
+  assert.deepEqual(m, [[100, 9100], [100, 9100]]); // 절반 넘게 바뀌었어도 긴 줄은 바뀐 곳을 알려 줌
 }
 
 console.log('split ok');

@@ -4,8 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
+import LineText from '../ui/LineText';
 import PathLabel from '../ui/PathLabel';
-import { parseConflicts } from '../lib/changes';
+import { inlineMarks, parseConflicts, type DRow } from '../lib/changes';
 import { t } from '../i18n';
 import Overlay from '../ui/Overlay';
 
@@ -67,21 +68,22 @@ export default function ConflictModal({ repo, file, rebase, onDone, onError, onC
                 const cut = p.lines.length - head.length - tail.length;
                 return (
                   <div key={i} className="text-gray">
-                    {head.map((l, j) => <div key={j} className={row}>{l || ' '}</div>)}
+                    {head.map((l, j) => <div key={j} className={row}><LineText s={l} /></div>)}
                     {cut > 0 && <div className="px-4 py-0.5 font-sans text-silver select-none">{t('⋯ 그대로인 {n}줄', { n: cut })}</div>}
-                    {tail.map((l, j) => <div key={`t${j}`} className={row}>{l || ' '}</div>)}
+                    {tail.map((l, j) => <div key={`t${j}`} className={row}><LineText s={l} /></div>)}
                   </div>
                 );
               }
               const n = ++k;
               const cur = picks[n];
+              const rows = [p.ours.map((s): DRow => ({ t: 'del', s })), p.theirs.map((s): DRow => ({ t: 'add', s }))], marks = inlineMarks(rows.flat()); // 아주 긴 줄은 두 쪽이 다른 곳부터 보임
               const side = (s: 0 | 1, label: string, lines: string[]) => (
                 <div className={cur !== undefined && cur !== 2 && cur !== s ? 'opacity-35' : ''}>
                   <div className={`flex items-center gap-2 px-4 py-1 font-sans ${s ? 'bg-warn-subtle' : 'bg-brand-subtle'}`}>
                     <span className="min-w-0 flex-1 truncate text-ink" title={label}>{label || (s ? t('아래쪽') : t('위쪽'))}</span>
                     <Button size="xs" variant={cur === s ? 'primary' : 'white'} aria-pressed={cur === s} onClick={() => pick(n, s)}>{t('이쪽 사용')}</Button>
                   </div>
-                  {lines.map((l, j) => <div key={j} className={`${row} text-ink ${s ? 'bg-warn-subtle/40' : 'bg-brand-subtle/40'}`}>{l || ' '}</div>)}
+                  {lines.map((l, j) => <div key={j} className={`${row} text-ink ${s ? 'bg-warn-subtle/40' : 'bg-brand-subtle/40'}`}><LineText s={l} mark={[marks.get(rows[s][j])?.[0] ?? 0, 0]} /></div>)}
                   {!lines.length && <div className={`${row} font-sans text-silver ${s ? 'bg-warn-subtle/40' : 'bg-brand-subtle/40'}`}>{t('(내용 없음: 이쪽은 그 줄들을 지움)')}</div>}
                 </div>
               );

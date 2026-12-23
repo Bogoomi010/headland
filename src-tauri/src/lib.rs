@@ -468,7 +468,9 @@ async fn edit_author(repos: Vec<String>, old_name: String, old_email: String, na
 /// 저장소에서 실제로 쓰이는 commit 작성자 [이름, 이메일]: 저장소 값, 없으면 전역 값. 폴더가 없으면 None
 fn effective_author(repo: &str) -> Option<[String; 2]> {
     existing_dir(repo).ok()?;
-    Some(["user.name", "user.email"].map(|k| config_get(repo, &[], k)))
+    // 저장소마다 git 을 한 번만 실행 (저장소를 열 때와 창에 들어올 때 목록의 모든 저장소를 물음). 같은 키가 여럿이면 마지막 값 (--get 과 같음)
+    let out = finish(git_in(repo, ["config", "--get-regexp", r"^user\.(name|email)$"])).unwrap_or_default();
+    Some(["user.name", "user.email"].map(|k| out.lines().filter_map(|l| l.strip_prefix(k)).next_back().unwrap_or("").trim().to_string()))
 }
 
 /// 저장소 여러 개의 작성자를 한 번에 (탭과 최근 목록을 작성자별로 거르는 데 씀). 순서는 받은 순서 그대로

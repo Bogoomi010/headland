@@ -162,7 +162,7 @@ export function parseDiff(text: string): { binary: boolean; rows: DRow[] } {
 }
 
 // 좌우 비교 보기: 지운 줄 묶음과 이어지는 추가 줄 묶음을 같은 높이로 짝지음 (모자란 쪽은 빈칸)
-// 그대로인 줄은 양쪽에 같이, 구간 머리(@@)와 안내 줄은 양쪽을 가로지름
+// 그대로인 줄은 양쪽에 같이, 구간 머리(@@)는 양쪽을 가로지름. 안내 줄(\ No newline…)은 바로 앞 줄이 있는 쪽에 (그 사이에 끼어 짝이 갈라지지 않게)
 export type SplitRow = { kind: 'pair'; l?: DRow; r?: DRow } | { kind: 'full'; row: DRow };
 export function toSplit(rows: DRow[]): SplitRow[] {
   const out: SplitRow[] = [];
@@ -173,7 +173,8 @@ export function toSplit(rows: DRow[]): SplitRow[] {
   };
   for (const r of rows) {
     if (r.t === 'del') { if (adds.length) flush(); dels.push(r); }
-    else if (r.t === 'add') adds.push(r);
+    else if (r.t === 'add' || (r.t === 'note' && adds.length)) adds.push(r);
+    else if (r.t === 'note' && dels.length) dels.push(r);
     else { flush(); out.push(r.t === 'ctx' ? { kind: 'pair', l: r, r } : { kind: 'full', row: r }); }
   }
   flush();
@@ -200,6 +201,7 @@ export function parseWorktrees(raw: string): Worktree[] {
   });
 }
 
+const LONG = 5000; // 이보다 긴 줄은 일부만 그림 (shownPart)
 // 줄 안에서 바뀐 부분 [시작, 끝): 지운 줄 묶음 바로 뒤에 같은 수의 추가 줄 묶음이 오면 차례로 짝지어, 앞뒤의 같은 글자를 뺀 가운데를 돌려줌
 // 같은 글자가 절반에 못 미치면(다른 줄로 바뀐 것) 표시하지 않음. 들여쓰기는 같은 글자로 세지 않음
 // 셋째 값 true: 짝의 차이가 줄 끝(CRLF, LF)뿐인 줄. 화면에서는 두 줄이 똑같아 보이므로 따로 표시하게 알려 줌
@@ -212,8 +214,10 @@ export function inlineMarks(rows: DRow[]): Map<DRow, InlineMark> {
     if (rows[i].t !== 'del') continue;
     let d = i, a: number;
     while (d < rows.length && rows[d].t === 'del') d++;
+    const n = d - i; // 지운 줄 수
+    if (rows[d]?.t === 'note') d++; // 파일 끝에 줄바꿈이 없다는 안내 줄은 건너뜀
     for (a = d; a < rows.length && rows[a].t === 'add';) a++;
-    if (d - i === a - d) for (let k = 0; k < d - i; k++) {
+    if (n === a - d) for (let k = 0; k < n; k++) {
       const x = rows[i + k].s, y = rows[d + k].s;
       if (x !== y && x.replace(/\r$/, '') === y.replace(/\r$/, '')) { m.set(rows[i + k], [0, 0, true]); m.set(rows[d + k], [0, 0, true]); continue; }
       let p = 0, q = 0;
@@ -222,7 +226,8 @@ export function inlineMarks(rows: DRow[]): Map<DRow, InlineMark> {
       while (q < x.length - p && q < y.length - p && x[x.length - 1 - q] === y[y.length - 1 - q]) q++;
       if (q && (lo(x[x.length - q]) || lo(y[y.length - q]))) q--;
       const same = Math.max(0, p - /^\s*/.exec(x)![0].length) + q;
-      if (same * 2 < Math.max(x.trim().length, y.trim().length)) continue;
+      const most = Math.max(x.trim().length, y.trim().length);
+      if (same * 2 < most && most <= LONG) continue; // 아주 긴 줄은 늘 표시: 바뀐 곳 둘레만 보여 주므로 (shownPart)
       m.set(rows[i + k], [p, x.length - q]);
       m.set(rows[d + k], [p, y.length - q]);
     }
@@ -230,6 +235,13 @@ export function inlineMarks(rows: DRow[]): Map<DRow, InlineMark> {
   }
   return m;
 }
+
+// 아주 긴 줄(압축한 JS 등)에서 보여 줄 부분 [시작, 끝): 바뀐 곳(at) 조금 앞부터 LONG 글자. 수십만 글자를 한 줄로 두면 브라우저가 글을 그리지 않아 빈 줄로 보임
+export const shownPart = (s: string, at = 0): [number, number] => {
+  if (s.length <= LONG) return [0, s.length];
+  const from = Math.max(0, Math.min(at - 40, s.length - LONG));
+  return [from, from + LONG];
+};
 
 // .gitignore 패턴: 맨 앞 # 또는 ! 와 글롭 문자(* ? [ ] \)는 문자 그대로가 되게 역슬래시
 export const ignoreEsc = (s: string) => s.replace(/[*?[\]\\]/g, '\\$&').replace(/^[#!]/, '\\$&');

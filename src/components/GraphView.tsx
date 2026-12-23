@@ -481,7 +481,7 @@ export default function GraphView(p: Props) {
       </div>
       {focus && focus.hash === selected && (
         <div className="pointer-events-none absolute right-[calc(var(--ga-side,0px)+1rem)] bottom-[calc(var(--ga-under,0px)+0.875rem)] rounded-card border border-line bg-surface/90 px-3 py-2 text-small text-ink shadow-subtle backdrop-blur-sm">
-          {t('선택: {label}, 조상 {anc}, 자손 {desc}', { label: focus.label, anc: focus.anc, desc: focus.desc })}
+          {t('선택: {label}, 조상 {anc}, 자손 {desc}', { label: focus.label, anc: p.hasMore ? `${focus.anc}+` : focus.anc, desc: focus.desc })}
         </div>
       )}
     </main>

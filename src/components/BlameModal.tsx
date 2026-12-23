@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import ContextMenu from '../ui/ContextMenu';
+import LineText from '../ui/LineText';
 import PathLabel from '../ui/PathLabel';
 import { fmtDate, tryGit } from '../lib/git';
 import { parseBlame, TOO_BIG, type BlameRow } from '../lib/changes';
@@ -88,7 +89,7 @@ export default function BlameModal({ repo, file: firstFile, rev: first, onPick, 
                     )}
                   </button>
                   <span style={{ width: numW }} className="min-w-12 flex-none px-2 text-right text-silver select-none">{r.n}</span>
-                  <span className="pr-4 whitespace-pre text-ink">{r.text}</span>
+                  <span className="pr-4 whitespace-pre text-ink"><LineText s={r.text} /></span>
                 </div>
               );
             }} />

@@ -186,14 +186,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // upstream 은 원격 branch 일 때만 (로컬 branch 를 추적하는 설정은 pull, push 대상이 아님)
     const here = live.current.repo;
     const newest = turn('rail');
-    const raw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(upstream)%09%(upstream:track,nobracket)%09%(worktreepath)%09%(objectname)', 'refs/heads']);
-    const local = lines(raw).map((l) => {
-      const [name, up = '', track = '', worktree = ''] = l.split('\t');
-      const upstream = up.startsWith('refs/remotes/') ? up.slice('refs/remotes/'.length) : '';
-      return { name, upstream, track: parseTrack(upstream ? track : ''), worktree: worktree.replace(/\//g, '\\') };
-    });
-    const rraw = await git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(objectname)', 'refs/remotes']);
-    const remote = lines(rraw).map((l) => l.split('\t')[0]).filter((x) => !x.endsWith('/HEAD'));
+    // 서로 기다리지 않게 한꺼번에 시작하고 아래에서 받음
+    const asked = Promise.all([
+      git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(upstream)%09%(upstream:track,nobracket)%09%(worktreepath)%09%(objectname)', 'refs/heads']),
+      git(['for-each-ref', '--format=%(refname:lstrip=2)%09%(objectname)', 'refs/remotes']),
+      git(['remote'], true),
+    ]);
     // worktree 목록. 실패(오래된 git 등)는 조용히 빈 목록
     const trees = async () => {
       const wt = await tryGit(here, ['worktree', 'list', '--porcelain']);
@@ -215,21 +213,29 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     let worktrees = await trees();
     // 폴더를 옮긴 worktree 를 연 것: 목록에는 옛 자리가 없는 폴더로 남아 있음. 그대로 두면 기록 정리(prune)가 이 폴더의 stage 와 HEAD 까지 지움 (git 도 하루 지난 기록은 스스로 이렇게 고침)
     if (worktrees.length && !worktrees.some((w) => w.cur) && (await invoke<boolean>('repair_moved', { repo: here }).catch(() => false))) worktrees = await trees();
+    const [raw, rraw, rnames] = await asked;
+    const local = lines(raw).map((l) => {
+      const [name, up = '', track = '', worktree = ''] = l.split('\t');
+      const upstream = up.startsWith('refs/remotes/') ? up.slice('refs/remotes/'.length) : '';
+      return { name, upstream, track: parseTrack(upstream ? track : ''), worktree: worktree.replace(/\//g, '\\') };
+    });
     // git remote 는 이름순: 고르지 않았을 때 쓰는 원격이 origin 이 되게 맨 앞에 놓음
-    const names = lines(await git(['remote'], true)).sort((a, b) => Number(b === 'origin') - Number(a === 'origin'));
+    const remote = lines(rraw).map((l) => l.split('\t')[0]).filter((x) => !x.endsWith('/HEAD'));
+    const names = lines(rnames).sort((a, b) => Number(b === 'origin') - Number(a === 'origin'));
     if (live.current.repo !== here || !newest()) return;
     setRemotes(new Set(remote));
     setRefStamp(`${raw}\n${rraw}`);
     setRail({ local, remote, worktrees, names });
   }, [git]);
 
-  const loadLog = useCallback(async () => {
+  // after: 이것이 끝난 뒤에 화면에 넣음 (읽기는 바로 시작)
+  const loadLog = useCallback(async (after?: Promise<unknown>) => {
     const { allBranches: all, limit: n } = live.current;
     const args = ['log', ...(all ? ['--exclude=refs/stash', '--all'] : []), '--topo-order', '-n', String(n), LOG_FMT, ...(all ? [] : ['HEAD'])];
     // 갓 만든 저장소(commit 이 아직 없음)는 git log 가 실패함: 오류 창 없이 빈 히스토리로 둠
     const from = live.current.repo;
     const newest = turn('log');
-    const r = await tryGit(from, args);
+    const [r] = await Promise.all([tryGit(from, args), after]);
     if (live.current.repo !== from || !newest()) return;
     if (!r.ok && !/does not have any commits yet|bad default revision|unknown revision/.test(r.err)) { setStatus(t('git {cmd} 실패', { cmd: 'log' }) + ': ' + r.err, true); return; }
     const cs = parseLog(r.ok ? r.out : '', t('(메시지 없음)'));
@@ -255,12 +261,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (changed) setBfx((x) => ({ ...x, tick: x.tick + 1, from: pb.name }));
     setBranch(b);
     const opNow = invoke<Op>('repo_state', { repo: r }).catch((): Op => '');
-    const tagNames = lines(await git(['tag', '--sort=-v:refname'], auto));
-    if (live.current.repo !== r) return;
-    setTags(tagNames);
-    await loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요
+    const tagsNow = git(['tag', '--sort=-v:refname'], auto).then((v) => { if (live.current.repo === r && newest()) setTags(lines(v)); });
+    const railNow = loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요: 히스토리는 이것이 끝난 뒤에 넣음
     // 멈춘 작업의 띠는 충돌 목록을 읽은 뒤에: 먼저 띄우면 충돌이 남았는데도 잠깐 '남은 충돌이 없다'고 나옴
-    const [nStaged, hd] = await Promise.all([loadChangesN().then(async (n) => { const o = await opNow; if (live.current.repo === r) setOp(o); return n; }), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog()]);
+    const [nStaged, hd] = await Promise.all([loadChangesN().then(async (n) => { const o = await opNow; if (live.current.repo === r) setOp(o); return n; }), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog(railNow), railNow, tagsNow]);
     if (live.current.repo === r && newest()) setHead(hd?.trim() || null);
     // merge --squash 뒤: git 이 준비해 둔 메시지(가져온 commit 들의 목록)를 빈 commit 메시지 칸에 한 번만 채움.
     // stage 된 변경이 있을 때만: squash 를 폐기해도 git 은 .git/SQUASH_MSG 를 남겨 두므로, 그 뒤의 상관없는 commit 에 채워지지 않게

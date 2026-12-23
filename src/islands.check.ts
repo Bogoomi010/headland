@@ -159,6 +159,9 @@ assert.deepEqual(led.islands.map((x) => [x.name, x.parent, x.fork, x.commits.len
   const see = (got: ReturnType<typeof claim>) => [...got.islands.map((x) => `${x.name}:${x.commits.join('')}<${x.parent}.${x.fork}`), ...got.flags.map((f) => `${f.name}@${f.island}`)];
   const run = (branch: string, m: Record<string, string>, ...l: string[]) => see(claimHere(R(...l), H, ['main'], branch, (r) => m[r.name]));
   const xy = ['refs/heads/x\tx2', 'refs/heads/y\ty2'];
+  // 읽는 범위 밖의 오래된 현재 branch (따로 읽어 더한 o1, 부모 o0 은 목록에 없음)도 다리 없는 섬으로 나옴
+  const O = new Map([...parseCommits('o1\x1fo0\x1f0\x1fkim\x1fo1'), ...H]);
+  assert.deepEqual(see(claimHere(R('refs/heads/o\to1', 'refs/remotes/origin/o\to1'), O, ['main'], 'o')).sort(), ['main:m1m2m3<-1.0', 'o:o1<-1.0', 'origin/o@1']);
   assert.deepEqual(run('y', {}, ...xy), ['main:m1m2m3<-1.0', 'x:s1s2s3x1x2<0.2', 'y:y1y2<1.2']); // 기억이 없으면 줄기 길이, 이름 순
   assert.deepEqual(run('x', { x: 'x1', y: 's1' }, ...xy), ['main:m1m2m3<-1.0', 'y:s1s2s3y1y2<0.2', 'x:x1x2<1.2']); // 현재 branch 가 아니라 기억대로
   // checkout -b z (x 와 같은 끝): 깃발이 될 현재 branch 가 먼저 차지하고 x 가 깃발

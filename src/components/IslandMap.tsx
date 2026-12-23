@@ -50,6 +50,7 @@ const MIN_W = S * 50, MIN_H = S * 40; // 지도 전체 범위의 가장 작은 �
 // 섬 색: branch 이름에서만 고른 레인 색. 히스토리의 레인과 상관없어 checkout 해도 바뀌지 않음 (이웃 섬이 같은 색일 수 있음). 지도가 떠 있는 동안 branch 목록의 점도 이 색 (onTints)
 export const colorOf = (isl: { name: string; local: boolean; seed?: string }) => laneVar(Math.abs(hashOf(seedOf(isl))) % 100);
 const MAX = 3000; // ponytail: 모든 branch 를 합쳐 최근 3000 commit 만 읽음. 더 오래된 commit 은 섬에서 빠짐
+const OWN = 200; // 읽는 범위가 찼을 때 따로 읽는 현재 branch 의 commit 수 (본섬에 없는 것 중 최근)
 const ANIM = 400; // ponytail: 한 번에 움직이는 칸 수의 한도. 넘으면 움직임 없이 그림
 // 본섬 기억 (원격 기본 branch 가 없는 저장소): ga.map.main 에 [저장소 경로(소문자), branch] 목록, 최근에 쓴 MAINS 개만.
 // 앱을 다시 켜도, 다른 branch 를 checkout 한 채 켜도 본섬이 그대로
@@ -92,6 +93,7 @@ export type MapRef = { name: string; local: boolean; hash: string }; // 섬(bran
 type Data = {
   commits: Map<string, ICommit>; islands: Island[]; flags: Flag[]; tags: { name: string; island: number; index: number }[]; cells: Cell[][]; owner: Map<string, number>;
   limited: boolean; // 읽는 범위(최근 MAX 개)가 차서 더 오래된 commit 은 읽지 않음
+  own: string[]; // 읽는 범위 밖이지만 현재 branch 의 것이라 따로 읽은 commit
   where: Map<string, [number, number]>; // commit → [섬, 순번]
   out: Set<string> | null; // push 된 commit (원격이 없으면 null)
   near: Set<string>; // 로컬 branch 에서 닿는 commit (나머지 = 원격에만 있는 commit)
@@ -1126,7 +1128,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const seenTY = useRef(1); // 지난번 자리를 잴 때의 지도 세로 배율
   const gen = useRef(0);
   const last = useRef<Data | null>(null); // 지난번 자료 (없어진 섬의 칸)
-  const raw = useRef<{ key: string; v: [string | null, string | null, string | null]; gap: number } | null>(null); // 지난번 읽은 git 출력 (refs, log)과 그때의 저장소, stamp, 섬 간격
+  const raw = useRef<{ key: string; v: [string | null, string | null, string | null, string?]; gap: number } | null>(null); // 지난번 읽은 git 출력 (refs, log, tag, 현재 branch 의 commit)과 그때의 저장소, stamp, 섬 간격
   const tapped = useRef<{ i: number; t: number } | null>(null); // 마지막 첫 click 의 때와 누른 섬 (이름표도, 섬 없는 현재 branch 면 SPOT, 바다면 -1). 옆 패널을 눌렀으면 null
   const clearT = useRef(0); // 바다 click 으로 선택을 지우는 타이머 (double click 이면 취소)
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -1184,16 +1186,24 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
     let off = false;
     // 지도 설정만 바뀜(같은 저장소, 같은 stamp): git 을 다시 읽지 않고 지난번 읽은 것으로 다시 셈. 섬 간격이 바뀐 것이면 섬은 미끄러지지 않고 바로 (슬라이더를 끄는 동안 따라옴)
     const key = `${repo}\n${stamp}`, again = raw.current?.key === key, jump = again && raw.current!.gap !== look.gap;
-    (again ? Promise.resolve(raw.current!.v) : Promise.all([git(REF_ARGS, true), git(['log', ...LOG_ARGS, '-n', String(MAX)], true), git(TAG_ARGS, true)])).then(([refs, log, tagRaw]) => {
+    (again ? Promise.resolve(raw.current!.v) : Promise.all([git(REF_ARGS, true), git(['log', ...LOG_ARGS, '-n', String(MAX)], true), git(TAG_ARGS, true)])).then(async ([refs, log, tagRaw, mine]: NonNullable<typeof raw.current>['v']) => {
       // 다시 읽다가 git 이 실패하면(빈 저장소는 빈 글자) 지난번 지도를 그대로: 모든 섬이 가라앉았다 다시 솟거나 섬 자리 기억이 지워지지 않게
       if (off || ((refs === null || log === null) && last.current)) return;
-      raw.current = { key, v: [refs, log, tagRaw], gap: look.gap };
-      const list = parseRefs(refs ?? ''), commits = parseCommits(log ?? '', t('(메시지 없음)')), read = commits.size;
+      const list = parseRefs(refs ?? ''), top = parseCommits(log ?? '', t('(메시지 없음)')), read = top.size;
       // 지난번 목록의 끝이 잘려 있었으면(읽는 범위가 참) 이번 끝을 지난번 끝(그중 아직 남은 마지막 commit)에 묶음: branch 를 지워 commit 이 빠져도(squash merge 뒤 지우기,
       // fetch --prune) 더 오래된 commit 이 끝으로 들어와 본섬 뿌리가 자라고 이웃 섬들이 자리를 옮기지 않게. 새 commit 이 쌓이면 끝이 다시 밀려남. 앱을 다시 켜면 풀림
-      if (last.current?.limited) stickEnd(commits, last.current.commits);
-      const limited = read >= MAX || commits.size < read; // 이번 목록의 끝이 잘림 (더 오래된 commit 이 있음)
-      const { first, keep } = mainOf(list, commits, defaultRef(refs ?? ''), branch, keptMain(repo));
+      if (last.current?.limited) stickEnd(top, last.current.commits);
+      const limited = read >= MAX || top.size < read; // 이번 목록의 끝이 잘림 (더 오래된 commit 이 있음)
+      const { first, keep } = mainOf(list, top, defaultRef(refs ?? ''), branch, keptMain(repo));
+      // 읽는 범위가 찼으면 현재 branch 의 commit 은 따로 읽어 더함: 오래된 branch 를 checkout 해도 지금 있는 섬은 늘 보이게. 본섬에 다 들어간 branch 면 끝 commit 하나
+      const here = limited && list.find((r) => r.local && r.name === branch)?.tip;
+      if (mine === undefined && here) {
+        const own = (n: number, not: string[]) => git(['log', LOG_ARGS[2], '-n', String(n), here, '--not', ...not, '--'], true);
+        mine = (await own(OWN, list.filter((r) => first.includes(r.name) && r.name !== branch).map((r) => r.tip))) || (top.has(here) ? '' : await own(1, [])) || '';
+        if (off) return;
+      }
+      raw.current = { key, v: [refs, log, tagRaw, mine], gap: look.gap };
+      const extra = [...parseCommits(mine ?? '', t('(메시지 없음)'))].filter(([h]) => !top.has(h)), commits = new Map([...extra, ...top]);
       if (keep) keepMain(repo, keep);
       // 섬의 뿌리 기억: 제 이름, 없으면 이번에 없어진 같은 끝의 섬(이름을 바꿈), 그다음 seedOf + '~' (로컬 짝을 만들거나 지움)
       const rows = seedRows(repo), roots = new Map(rows.flatMap((e) => (typeof e[4] === 'string' ? [[e[0], e[4]] as const] : [])));
@@ -1230,6 +1240,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       if (old) for (const [h, o] of heirs(born.keys(), commits, old.commits)) { const p = before.get(o); if (p) { from.set(h, p); kept.add(o); } }
       // 읽는 범위(최근 MAX 개)의 경계를 넘나든 오래된 commit 은 가라앉거나 솟지 않음 (git 에는 그대로 있음): 밀려난 것(drop)은 kept, 다시 들어온 것(back)은 솟지 않음
       const { drop, back } = old ? edgeMoves(old.commits, commits, old.limited, limited) : { drop: new Set<string>(), back: new Set<string>() };
+      for (const h of old?.own ?? []) if (!commits.has(h)) drop.add(h);
+      for (const [h] of extra) if (old && !old.commits.has(h)) back.add(h);
       for (const h of drop) kept.add(h);
       // 솟아오를 칸: 새 칸, 섬이 바뀐 칸 중 자리도 바뀐 것 (섬과 같이 옮겼거나 branch 이름만 바꾸면 그대로), 방금 push 된 칸 (점선 빈 칸이 채워지며)
       const shift = (h: string) => moved.get(where.get(h)![0]) ?? [0, 0];
@@ -1258,7 +1270,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       }) : [];
       const tags = parseTags(tagRaw ?? '').flatMap((x) => { const w = where.get(x.hash); return w ? [{ name: x.name, island: w[0], index: w[1] }] : []; }); // 지도에 칸이 있는 tag 만
       const near = reached(list, commits, true) ?? new Set<string>(), far = islands.map((x) => !x.local && x.commits.some((h) => !near.has(h)));
-      last.current = { commits, limited, islands, flags, tags, ...map, where, out, near, far, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
+      last.current = { commits, limited, own: extra.map(([h]) => h), islands, flags, tags, ...map, where, out, near, far, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
       for (const [x, o] of ren) setSel((s) => (s === o.name ? x.name : s)); // 고른 섬의 이름을 바꿔도 계속 고름
       setDrag(null); // 끌던 섬의 번호는 앞 자료의 것: 섬이 줄었으면 없는 섬을 그리게 됨
       setData(last.current);
@@ -1714,7 +1726,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         </button>
         <span>{t('branch')} <b className="font-semibold text-ink">{num(islands.length + flags.length)}</b></span>
         <span>{t('commit')} <b className="font-semibold text-ink">{num(commits.size)}</b></span>
-        {data.limited && <span className="text-silver">{t('최근 commit {n}개 기준', { n: MAX })}</span>}
+        {data.limited && <span className="text-silver">{t('최근 commit {n}개 기준', { n: num(MAX) })}</span>}
       </>)}
 
       <div ref={roomRef} className="relative flex min-h-0 flex-1" onClickCapture={onTap} onDoubleClick={onDouble}>
