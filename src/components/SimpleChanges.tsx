@@ -4,7 +4,7 @@
 // 줄을 다른 카드로 끌어 놓으면 stage 또는 unstage (체크한 줄을 끌면 그 카드에서 체크한 것 전부). 더블클릭하면 코드 뷰가 창 전체 모달로 열림
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Git } from '../lib/git';
-import { cachedArgs, noPick, unstageArgs, type Changes, type Entry } from '../lib/changes';
+import { cachedArgs, noPick, workArgs, unstageArgs, type Changes, type Entry } from '../lib/changes';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import Pic from '../ui/Pic';
@@ -122,7 +122,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
       } else if (!side && cur.e.code === 'U') {
         data = await conflictData(git, key, cur.e);
       } else {
-        const out = await git(side ? cachedArgs(cur.e, file) : ['diff', '--', file]);
+        const out = await git(side ? cachedArgs(cur.e, file) : workArgs(file));
         if (out !== null) data = diffData(key, out, !side, (side ? changes?.statS : changes?.statU)?.get(file) === 'bin');
       }
       if (live && data) { const d = data; setDiff((old) => keepDiff(old, d)); }

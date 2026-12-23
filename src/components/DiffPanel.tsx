@@ -44,6 +44,7 @@ export function diffData(key: string, out: string, work = false, bin = false): D
   if (out === TOO_BIG) return tooBig(key);
   const p = parseDiff(out);
   if (p.binary) return { key, kind: 'msg', text: t('바이너리 파일입니다') };
+  if (/^-Subproject commit (\w+)\r?\n\+Subproject commit \1-dirty$/m.test(out)) return { key, kind: 'msg', text: t('submodule 안에 아직 commit하지 않은 변경이 있습니다. 그 폴더를 저장소로 열어 commit한 뒤 여기서 stage하세요.') };
   if (!p.rows.length) {
     const mode = /^old mode (\d+)\r?\nnew mode (\d+)/m.exec(out), name = /^rename from (.+?)\r?\nrename to/m.exec(out);
     return { key, kind: 'msg', text: name ? t('내용은 그대로이고 이름만 바뀌었습니다. 옛 이름: {name}', { name: name[1] })

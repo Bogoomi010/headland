@@ -682,7 +682,17 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 도는 중인 로컬 작업(stage, commit, stash 등)의 수: 0.4초를 넘기면 제목 표시줄 아래에 진행 줄 (파일이 많은 저장소, 느린 hook)
   const [working, setWorking] = useState(0);
   const work = useCallback(async <T,>(p: Promise<T>) => { setWorking((n) => n + 1); try { return await p; } finally { setWorking((n) => n - 1); } }, []);
-  const gitWork = useCallback<Git>((args, quiet) => (['add', 'reset', 'rm'].includes(args[0]) ? work(gitHere(args, quiet)) : gitHere(args, quiet)), [gitHere, work]);
+  // 안쪽만 바뀐 submodule 은 stage 해도 git 이 말없이 그대로 둠: 눌러도 아무 일이 없는 것처럼 보이지 않게 알릴 글 (없으면 '')
+  const unstagedSub = useCallback(async (args: string[]) => {
+    if (args[0] !== 'add') return '';
+    const left = [...((await gitHere(['diff', '--raw', '-z', '--ignore-submodules=none', ...args.slice(args[1] === '--' ? 1 : 2)], true)) ?? '').matchAll(/:160000 [^\0]*\0([^\0]+)/g)].map((m) => m[1]);
+    return left.length ? t('submodule 안의 변경은 그 저장소를 열어 commit하세요: {f}', { f: left.join(', ') }) : '';
+  }, [gitHere]);
+  const gitWork = useCallback<Git>((args, quiet) => (['add', 'reset', 'rm'].includes(args[0]) ? work(gitHere(args, quiet).then(async (out) => {
+    const note = out === null ? '' : await unstagedSub(args);
+    if (note) setStatus(note);
+    return out;
+  })) : gitHere(args, quiet)), [gitHere, work, unstagedSub, setStatus]);
   const running = useRef(new Set<string>()); // 도는 중인 명령: 버튼을 거듭 눌러 같은 명령이 겹치면 둘째는 버림
   const exec = useCallback(async (args: string[], ok: string) => {
     const id = args.join('\0');
@@ -694,9 +704,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (args[0] === 'stash' && /No local changes to save/i.test(out)) { await refresh(); setStatus(t('stash할 변경이 없습니다. submodule 의 변경은 stash에 담기지 않습니다.')); return false; } // git 은 성공으로 끝냄
     // 새로고침이 상태줄을 비우므로 결과 글은 새로고침 뒤에 띄움 (먼저 띄우면 같은 순간에 지워져 보이지 않음)
     await refresh();
-    setStatus(ok);
+    setStatus((await unstagedSub(args)) || ok);
     return true;
-  }, [gitHere, refresh, setStatus, work]);
+  }, [gitHere, refresh, setStatus, work, unstagedSub]);
   const done = useCallback(async (m: string) => { await refresh(); if (m) setStatus(m); }, [refresh, setStatus]);
 
   type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' } | { k: 'reflog' } | { k: 'worktree'; branch: string };

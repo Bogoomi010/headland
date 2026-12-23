@@ -5,10 +5,12 @@ export type Entry = { file: string; code: string; untracked: boolean; xy?: strin
 // 줄, hunk 를 골라 다룰 수 없는 파일: 새 파일과 충돌(파일 전체로만 다룸), stage 된 이름 변경(새 경로만 풀면 옛 경로의 삭제가 stage 에 남음),
 // stage 된 삭제(index 에 파일이 없어 일부만 되살릴 수 없음)
 export const noPick = (e: Entry | undefined, staged: boolean) => !e || e.untracked || /[?U]/.test(e.code) || (staged && (!!e.from || e.code === 'D'));
-// stage 된 변경을 볼 때의 git diff 인자: 이름 변경은 옛 경로도 함께 주어야 새 파일 전체가 아니라 바뀐 줄만 나옴
 // diff, show, blame 의 출력이 20MB 를 넘으면 Rust 가 내용 대신 넘기는 표시 (lib.rs 의 TOO_BIG)
 export const TOO_BIG = '\x01too-big';
+// stage 된 변경을 볼 때의 git diff 인자: 이름 변경은 옛 경로도 함께 주어야 새 파일 전체가 아니라 바뀐 줄만 나옴
 export const cachedArgs = (e: Entry | undefined, file: string) => (e?.from ? ['diff', '--cached', '-M', '--', file, e.from] : ['diff', '--cached', '--', file]);
+// 작업 폴더 쪽: submodule 안의 추적하지 않는 파일까지 봄 (git status 는 변경으로 세는데 git diff 는 기본으로 빼서, 목록에 있는 submodule 의 내용이 비어 나옴)
+export const workArgs = (file: string) => ['diff', '--ignore-submodules=none', '--', file];
 export type Stat = { add: number; del: number } | 'bin';
 export type StatMap = Map<string, Stat>;
 // conflicts: 충돌이 풀리지 않은 파일 (merge, rebase, cherry-pick 이 멈춘 동안)

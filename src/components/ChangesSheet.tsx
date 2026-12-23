@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { invoke } from '@tauri-apps/api/core';
 import { sortFiles, extOf, type SortKey, type SortState } from '../sort';
 import { lsGet, lsSet, type Git } from '../lib/git';
-import { cachedArgs, noPick, unstageArgs, type Changes, type Entry, type Stat, type StatMap } from '../lib/changes';
+import { cachedArgs, noPick, workArgs, unstageArgs, type Changes, type Entry, type Stat, type StatMap } from '../lib/changes';
 import Badge, { type BadgeVariant } from '../ui/Badge';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
@@ -203,7 +203,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
       } else if (!staged && entry?.code === 'U') {
         data = await conflictData(git, key, entry);
       } else {
-        const out = await git(staged ? cachedArgs(entry, file) : ['diff', '--', file]);
+        const out = await git(staged ? cachedArgs(entry, file) : workArgs(file));
         if (out !== null) data = diffData(key, out, !staged, (staged ? changes!.statS : changes!.statU).get(file) === 'bin');
       }
       if (live && data) { const d = data; setDiff((old) => keepDiff(old, d)); }
