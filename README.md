@@ -55,7 +55,8 @@
   - 병합, 분기 곡선, 병합 커밋 빈 원, HEAD 강조
   - 포커스 모드: 선택 커밋의 조상, 자손만 강조, 나머지 흐림
   - 키보드: commit 을 고른 상태에서 ↑, ↓ 로 위아래 줄로 선택 이동, PageUp 과 PageDown 은 10줄씩, Home 과 End 는 불러온 범위의 처음과 끝으로 (입력 칸 안이거나 창, 메뉴가 떠 있으면 무시)
-  - 삭제된 브랜치 이름 복원: `Merge branch 'X'` 커밋 제목 기준
+  - 레인의 선에 마우스를 올리면 그 선의 branch 이름 (`nameAt`). 삭제된 브랜치는 `Merge branch 'X'` 커밋 제목에 남은 이름으로 복원
+  - branch 가 수백 개일 때: 선은 부모 연결 하나를 `<path>` 하나로 묶어 그리고(`links`), 레인 칸이 목록 너비의 40% 를 넘지 않게 간격을 좁힘(`laneGap`. 4px 아래면 선도 가늘게)
   - 모든 브랜치 / 현재 브랜치 전환, 400개씩 더 불러오기
   - 커밋 줄 우클릭 메뉴(두 화면 공통): 그 커밋의 로컬 branch checkout(다섯 개를 넘으면 하위 메뉴로 묶음), 이 commit을 checkout(HEAD 분리, `switch --detach`), 현재 branch로 merge, 현재 branch를 이 commit 위로 rebase, 여기에 tag, 여기에서 새 branch, 현재 branch를 이 commit으로 reset(soft 또는 mixed, hard 는 없음), revert(`--no-edit`, merge commit 은 `-m 1` 로 들어온 변경을 모두), cherry-pick, SHA 복사. 모두 명령을 보여 주는 확인 창 뒤 실행하고, merge, revert, cherry-pick 이 충돌로 멈추면 띠(아래)에서 이어 감. merge commit 에는 cherry-pick 비활성(어느 부모 기준인지 정하는 `-m` 이 필요해 늘 실패). cherry-pick 할 변경이 이미 현재 branch 에 들어 있으면 충돌로 다루지 않고 멈춘 cherry-pick 을 정리한 뒤 알림
   - 멈춘 작업 띠(두 화면 공통, `OpBanner`): merge, rebase, cherry-pick, revert 가 충돌로 멈춰 있으면 히스토리 위에 띠가 뜸 (앱 밖 터미널에서 멈춘 것도 같음). 버튼은 변경 보기, 계속(`--continue`), 건너뛰기(`--skip`, merge 에는 없음), 취소(`--abort`). 충돌 파일이 남아 있으면 빨강 바탕에 계속이 잠기고, 모두 stage 되면 초록 바탕으로 바뀜. 건너뛰기와 취소는 명령을 보여 주는 확인 창 뒤 실행. `merge --squash` 가 충돌로 멈췄을 때는 git 에 멈춘 작업이 남지 않아 취소(`reset --merge`)만 있음. 띠가 떠 있는 동안 checkout, pull, merge, rebase, cherry-pick, revert, stash 는 막고 까닭을 알림. 변경 창 안에도 같은 띠가 나와(변경 보기 버튼만 없음), 충돌을 해결한 자리에서 바로 이어 감

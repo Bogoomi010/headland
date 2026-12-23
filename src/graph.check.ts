@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { parseLog, layout, reachable, descendants, pickOwnerRef, type Commit, laneGap, pillMax } from './graph.ts';
+import { parseLog, layout, reachable, descendants, pickOwnerRef, type Commit, laneGap, links, nameAt, pillMax } from './graph.ts';
 
 const rec = (h: string, p: string, d: string, s: string) => `${h}\x1f${p}\x1f${d}\x1f${s}\x1f김\x1f1700000000\x1e\n`;
 const parsed = parseLog(rec('c3', 'c2', 'HEAD -> develop, tag: v1, origin/develop', '[A]_셋') + rec('c2', 'c1', '', '둘') + rec('c1', '', 'tag: v0', '하나'));
@@ -38,10 +38,26 @@ for (let i = 0; i < l.rows.length - 1; i++) {
   }
 }
 
+// 줄기: 줄마다의 선을 빠짐없이 한 번씩 담고, 부모 연결 하나에 하나만 생김 (갈라지고 합쳐지는 아무 기록에서나)
+let seed = 7;
+const rnd = (n: number) => (seed = (seed * 16807) % 2147483647) % n;
+for (let run = 0; run < 200; run++) {
+  const n = 2 + rnd(40);
+  const cs = Array.from({ length: n }, (_, i) => mk(`k${i}`, i === n - 1 ? [] : [...new Set(Array.from({ length: 1 + (rnd(4) ? 0 : 1 + rnd(2)) }, () => `k${i + 1 + rnd(Math.min(6, n - 1 - i))}`))]));
+  const { rows } = layout(cs), ls = links(rows);
+  assert.equal(ls.length, cs.reduce((s, c) => s + c.parents.length, 0));
+  assert.deepEqual(
+    ls.flatMap((x) => x.lanes.slice(1).map((to, k) => `${x.at + k} ${x.lanes[k]} ${to} ${x.e.color} ${x.e.child}`)).sort(),
+    rows.flatMap((r, i) => r.edges.map((e) => `${i} ${e.fromLane} ${e.toLane} ${e.color} ${e.child}`)).sort(),
+  );
+}
+
 // (c) 병합 커밋 제목 -> 2번째 부모 레인 이름
 const subj = "Merge branch 'hotfix/1.2.3_x' into develop";
 const named = layout([mk('M', ['A', 'B'], subj), mk('B', ['R']), mk('A', ['R']), mk('R', [])]);
 assert.equal(named.laneName.get(1), 'hotfix/1.2.3_x');
+// 선 위의 이름: B 로 내려가는 선은 줄 1 의 위아래 모두 그 branch, 이름을 모르는 선은 빈값
+assert.deepEqual([nameAt(named.rows, 1, false, 1), nameAt(named.rows, 1, true, 1), nameAt(named.rows, 1, true, 0), nameAt(named.rows, 0, false, 0)], ['hotfix/1.2.3_x', 'hotfix/1.2.3_x', '', '']);
 
 // (d) 색: 갈라진 두 브랜치는 서로 다른 색, 레인은 첫 부모 사슬을 따라 색 유지
 assert.notEqual(l.rows[0].color, l.rows[1].color);
@@ -75,12 +91,13 @@ assert.deepEqual([...reachable(dia, 'A')].sort(), ['A', 'R']);
 assert.deepEqual([...reachable(dia, 'M')].sort(), ['A', 'B', 'M', 'R']);
 assert.deepEqual([...descendants(dia, 'B')].sort(), ['B', 'M']);
 assert.deepEqual([...descendants(dia, 'R')].sort(), ['A', 'B', 'M', 'R']);
-// 레인 간격: 자리가 넉넉하면 18, 레인이 많으면 목록 너비의 40% 안에 들어오게, 4 아래로는 안 내려감, 너비를 모르면 18
+// 레인 간격: 자리가 넉넉하면 18, 레인이 많으면 목록 너비의 40% 안에 들어오게(4 아래는 소수로), 1 아래로는 안 내려감, 너비를 모르면 18
 assert.equal(laneGap(1920, 5, 14), 18);
 assert.equal(laneGap(960, 18, 14), 18);
 assert.equal(laneGap(396, 18, 14), 7);
 assert.ok(14 * 2 + 18 * laneGap(396, 18, 14) <= 396 * 0.4);
-assert.equal(laneGap(396, 200, 14), 4);
+assert.ok(14 * 2 + 200 * laneGap(1100, 200, 14) <= 1100 * 0.4 + 0.001);
+assert.equal(laneGap(396, 200, 14), 1);
 assert.equal(laneGap(0, 18, 14), 18);
 assert.deepEqual([238, 400, 600, 1500].map(pillMax), [1, 2, 3, 4]);
 console.log('graph.check OK');
