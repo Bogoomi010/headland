@@ -264,7 +264,7 @@ const toHex = (x: number, y: number): Cell => {
 };
 
 export const hashOf = (s: string) => [...s].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7);
-/** 섬의 모양, 자리, 색을 정하는 이름: 원격 branch 는 remote 이름을 뺀 것 (origin/x 를 따라가는 로컬 x 를 만들거나 x 를 지워도 섬이 그대로) */
+/** 섬의 모양, 자리, 색을 정하는 이름: 원격 branch 는 remote 이름을 뺀 것 (origin/x 를 따라가는 로컬 x 를 만들거나 x 를 지워도 모양과 색이 그대로) */
 export const seedOf = (isl: { name: string; local: boolean; seed?: string }) => isl.seed ?? (isl.local ? isl.name : isl.name.replace(/^[^/]+\//, ''));
 /**
  * 섬의 해역 길 (지금 이름, 원래 글자대로): 원격 branch 는 [remote 이름, 그다음 마디], 로컬은 ['', 첫 마디]. 마지막 마디는 섬 이름이라 넣지 않고 두 단계까지
@@ -306,17 +306,17 @@ export function seedAll(islands: Island[], ren: Map<Island, Island>, kept: (x: I
  * 섬마다 지난번 자리(place 의 kept)와 seed. rows = 섬 자리 기억 [열쇠, q, r, seed, 뿌리 commit, 끝 commit] (IslandMap 의 ga.map.seeds).
  * 뿌리(가장 오래된 commit, 섬 가운데)가 같던 섬의 자리가 먼저: 뒤처진 branch 를 checkout 해 섬의 아래쪽 기록을 넘겨받으면 그 branch 가 가운데 땅째 제자리에,
  * 위쪽만 남은 섬은 이름으로 찾은 자리가 그 자리면 버리고 새 자리로 (다시 합쳐지면 제자리로 돌아옴).
- * 그다음 제 이름, 이름을 바꾼 섬은 옛 이름 (원격 쌍둥이가 섬이라 '~' 를 못 써도), 마지막으로 seedOf + '~'
+ * 그다음 제 이름, 이름을 바꾼 섬은 옛 이름. 로컬과 원격이 다른 섬의 자리는 이어받지 않음: 로컬 branch 를 지우면 원격 해역으로, 원격 branch 를 checkout 하면
+ * 로컬 쪽으로 옮겨 감 (제자리에 남으면 지운 branch 가 그대로 있는 것처럼 보임). 모양과 색(seed)은 그대로
  */
 export function keptSeeds(rows: [string, number, number, (string | null)?, string?, string?][], islands: Island[], ren: Map<Island, Island>) {
   const m = new Map(rows.map(([k, q, r]) => [k, [q, r] as Cell])), seeds = new Map(rows.map(([k, , , s]) => [k, s]));
   seedAll(islands, ren, (x) => { const s = seeds.get(x.name + x.local); return typeof s === 'string' ? s : undefined; });
-  const names = islands.map(seedOf), twin = new Set(names.filter((s, i) => names.indexOf(s) !== i));
-  const was = (x: Island) => { const o = ren.get(x); return o && m.get(o.name + o.local); };
-  const byRoot = new Map(rows.flatMap(([, q, r, , root]) => (typeof root === 'string' ? [[root, [q, r] as Cell] as const] : [])));
-  const rooted = new Map(islands.flatMap((x) => { const c = byRoot.get(x.commits[0]); return c ? [[cellKey(c), x] as const] : []; }));
+  const was = (x: Island) => { const o = ren.get(x); return o && o.local === x.local ? m.get(o.name + o.local) : undefined; };
+  const byRoot = new Map(rows.flatMap(([k, q, r, , root]) => (typeof root === 'string' && !k.endsWith('~') ? [[root + k.endsWith('true'), [q, r] as Cell] as const] : [])));
+  const rooted = new Map(islands.flatMap((x) => { const c = byRoot.get(x.commits[0] + x.local); return c ? [[cellKey(c), x] as const] : []; }));
   return (x: Island) => {
-    const c = byRoot.get(x.commits[0]) ?? m.get(x.name + x.local) ?? was(x) ?? (twin.has(seedOf(x)) ? undefined : m.get(seedOf(x) + '~'));
+    const c = byRoot.get(x.commits[0] + x.local) ?? m.get(x.name + x.local) ?? was(x);
     const o = c && rooted.get(cellKey(c));
     return o && o !== x ? undefined : c;
   };

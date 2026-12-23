@@ -78,7 +78,7 @@ export default function BlameModal({ repo, file: firstFile, rev: first, onPick, 
                     onClick={() => onPick(r.hash)}
                     onContextMenu={(e) => { e.preventDefault(); if (!none) setMenu({ x: e.clientX, y: e.clientY, row: r }); }}
                     title={none ? t('아직 commit하지 않은 줄') : `${r.summary}\n${r.author}, ${fmtDate(r.time, true)}\n${r.hash}`}
-                    className="sticky left-0 flex w-64 flex-none items-center gap-2 border-r border-line bg-inherit px-2 text-left font-sans enabled:cursor-pointer enabled:hover:text-brand slim:w-28"
+                    className="sticky left-0 flex w-64 flex-none items-center gap-2 border-r border-line bg-inherit px-2 text-left font-sans select-none enabled:cursor-pointer enabled:hover:text-brand slim:w-28"
                   >
                     {r.first && (
                       <>

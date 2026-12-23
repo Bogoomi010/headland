@@ -6,12 +6,15 @@ import { t } from '../i18n';
 export type Report = (msg: string, err?: boolean) => void;
 export type Git = (args: string[], quiet?: boolean) => Promise<string | null>;
 
+// 오류 창에 낼 글 ('<제목>: <내용>'). 충돌은 실패가 아니라 고르면 이어지는 일이라 제목을 달리함
+export const failText = (cmd: string, err: string) => (/^CONFLICT/m.test(err) ? t('{cmd} 충돌: {err}', { cmd, err }) : t('{cmd} 실패: {err}', { cmd, err }));
+
 export async function runGit(repo: string, args: string[], report: Report, quiet = false): Promise<string | null> {
   if (!repo) { report(t('저장소를 먼저 여세요'), true); return null; }
   try {
     return await invoke<string>('git', { repo, args });
   } catch (e) {
-    if (!quiet) report(t('git {cmd} 실패', { cmd: args[0] }) + ': ' + String(e).trim(), true);
+    if (!quiet) report(failText(`git ${args[0]}`, String(e).trim()), true);
     return null;
   }
 }

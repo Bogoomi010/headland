@@ -84,7 +84,7 @@ const CHUNK = 3000;
 const Msg = ({ text }: { text: string }) => <div className="px-5 py-12 text-center text-caption leading-normal text-gray font-sans">{text}</div>;
 
 const Hunk = ({ r, className = '', action }: { r: DRow; className?: string; action?: ReactNode }) => (
-  <div className={`flex min-h-5 items-center border-y border-line bg-canvas px-3 whitespace-pre text-silver ${action ? 'isle:py-1' : ''} ${className}`}>
+  <div className={`flex min-h-5 items-center border-y border-line bg-canvas px-3 whitespace-pre text-silver select-none ${action ? 'isle:py-1' : ''} ${className}`}>
     {action}<span>{r.s}</span>{r.x && <span className="ml-2 text-gray">{r.x}</span>}
   </div>
 );
@@ -127,6 +127,7 @@ const Lines = memo(function Lines({ rows, pick, onLine, hunkBtn }: { rows: DRow[
 });
 
 // 나란히: 왼쪽 = 이전(옛 줄 번호), 오른쪽 = 이후(새 줄 번호). 반쪽이 좁아 긴 줄은 접어서 보여 줌
+// 글자를 끌어 고르면 누른 쪽만 골라짐(data-half): 두 쪽의 줄이 번갈아 섞여 복사되지 않게
 const Split = memo(function Split({ rows, hunkBtn }: { rows: DRow[]; hunkBtn?: PickProps['hunkBtn'] }) {
   const sr = useMemo(() => toSplit(rows), [rows]);
   const marks = useMemo(() => inlineMarks(rows), [rows]);
@@ -136,12 +137,13 @@ const Split = memo(function Split({ rows, hunkBtn }: { rows: DRow[]; hunkBtn?: P
     return (
       <>
         <span className={`min-h-5 pr-2 text-right text-silver select-none ${bg}`}>{num ?? ''}</span>
-        <span className={`min-h-5 pr-3 whitespace-pre-wrap break-all ${bg} ${left ? 'border-r border-line' : ''} ${r?.t === 'note' ? 'text-silver' : ''}`}>{r ? lineText(r, marks.get(r)) : ''}</span>
+        <span data-half={left ? 'l' : 'r'} className={`min-h-5 pr-3 whitespace-pre-wrap break-all ${bg} ${left ? 'border-r border-line' : ''} ${r?.t === 'note' ? 'text-silver' : ''}`}>{r ? lineText(r, marks.get(r)) : ''}</span>
       </>
     );
   };
   return (
-    <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_3.25rem_minmax(0,1fr)]">
+    <div data-copy="r" onMouseDown={(e) => { const s = e.target instanceof Element && e.target.closest<HTMLElement>('[data-half]'); if (s) e.currentTarget.dataset.copy = s.dataset.half; }}
+      className="grid grid-cols-[3.25rem_minmax(0,1fr)_3.25rem_minmax(0,1fr)] data-[copy=l]:[&_[data-half=r]]:select-none data-[copy=r]:[&_[data-half=l]]:select-none">
       {sr.map((x, i) => x.kind === 'full'
         ? (x.row.t === 'hunk' ? <Hunk key={i} r={x.row} className="col-span-4" action={hunkBtn?.(rows.indexOf(x.row))} /> : <div key={i} className="col-span-4 min-h-5 px-3 whitespace-pre text-silver">{x.row.s}</div>)
         : <Fragment key={i}>{side(x.l, true)}{side(x.r, false)}</Fragment>)}

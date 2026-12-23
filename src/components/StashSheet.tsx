@@ -68,6 +68,10 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
     return () => { live = false; };
   }, [entry?.hash]);
 
+  // 목록 아래쪽의 것을 펼치면 내용이 화면 밖에 생기므로 보이는 곳까지 올림
+  const openRef = useRef<HTMLElement>(null);
+  useEffect(() => { if (files) openRef.current?.scrollIntoView({ block: 'nearest' }); }, [files]);
+
   // 선택한 파일의 변경 내용
   const cur = files && files.hash === selHash ? files.list.find((x) => x.file === file) ?? null : null;
   useEffect(() => {
@@ -165,7 +169,7 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
             const { branch, message, wip } = parseStashSubject(s.subject);
             const ready = files && files.hash === s.hash;
             return (
-              <section key={s.hash} className={`overflow-hidden rounded-card border bg-surface shadow-subtle transition-colors ${on ? 'border-brand' : 'border-line'}`}>
+              <section key={s.hash} ref={on ? openRef : undefined} className={`overflow-hidden rounded-card border bg-surface shadow-subtle transition-colors ${on ? 'border-brand' : 'border-line'}`}>
                 <div
                   role="button"
                   tabIndex={0}

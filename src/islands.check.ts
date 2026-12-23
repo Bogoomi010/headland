@@ -291,6 +291,9 @@ place(bigger, seedAt).cells.slice(1).forEach((c, i) => assert.deepEqual(c, was[i
   const w: Island = { name: 'w', local: true, parent: 0, fork: 0, commits: ['s1', 's2'] }, x: Island = { name: 'x', local: true, parent: 1, fork: 1, commits: ['u1'] };
   const k = keptSeeds([['xtrue', 5, -3, null, 's1', 'u1'], ['x~', 5, -3, null, 's1']], [many[0], w, x], new Map());
   assert.deepEqual([k(w), k(x)], [[5, -3], undefined]);
+  // 로컬 x 를 지워 origin/x 가 섬이 되거나 그 반대면 자리를 이어받지 않음 (제 해역으로 옮겨 감)
+  const o: Island = { ...x, name: 'origin/x', local: false, commits: ['s1', 'u1'] }, old: Island = { ...x, commits: ['s1', 'u1'] };
+  assert.equal(keptSeeds([['xtrue', 5, -3, null, 's1', 'u1'], ['x~', 5, -3, null, 's1']], [many[0], o], new Map([[o, old]]))(o), undefined);
 }
 // origin/x 를 따라가는 로컬 x 를 만들어도 기억된 자리(seedOf + '~')가 있으면 섬의 자리, 모양이 그대로.
 // 기억이 없으면 원격 섬은 origin 해역(로컬 범위 밖)이라 자리가 다름

@@ -64,8 +64,8 @@ const keepMain = (repo: string, name: string) => {
   lsSet('ga.map.main', JSON.stringify([...all.filter(([p]) => p !== k), [k, name]].slice(-MAINS)));
 };
 // 섬 자리 기억: ga.map.seeds 에 [저장소 경로(소문자), [열쇠, q, r][]] 목록 (최근에 쓴 MAINS 개). 앱을 다시 켜도 섬들이 그 씨앗 칸에 (place 의 kept).
-// 열쇠 = 이름 + 로컬 여부, 그리고 seedOf + '~': 원격에만 있던 branch 를 따라가는 로컬 branch 를 만들거나 로컬 branch 를 지워 원격 섬이 되어도
-// 그 자리를 이어받음 (둘 다 섬이면 '~' 는 쓰지 않음). 이름을 바꾼 섬(renamed)은 옛 섬의 seedOf 를 이어받아 모양, 색, 자리가 그대로:
+// 열쇠 = 이름 + 로컬 여부, 그리고 seedOf + '~' (섬의 뿌리 기억용): 원격에만 있던 branch 를 따라가는 로컬 branch 를 만들거나 로컬 branch 를 지워 원격 섬이 되면
+// 모양과 색은 그대로, 자리는 제 해역으로 옮겨 감. 이름을 바꾼 섬(renamed)은 옛 섬의 seedOf 를 이어받아 모양, 색, 자리가 그대로:
 // 그 seed 를 네 번째 값으로 기억 (다시 켜도 그대로). 다섯 번째 값 = 섬의 뿌리 commit (claim 의 kept: 함께 쓰는 기록이 지난번 섬에 그대로),
 // 여섯 번째 값 = 끝 commit (지도를 처음 그릴 때 기억해 둔 섬들을 지난번 섬으로: 지도가 닫혀 있는 동안 이름을 바꾼 branch 도 알아봄)
 // 저장소마다 세 번째 값 1 = 해역(seasOf)으로 놓는 배치로 기억한 것. 없는 옛 기억은 처음 그릴 때 해역에 들어가는 섬(원격 섬 전부, 작은 해역이 생기는 로컬 섬)만
@@ -97,7 +97,7 @@ type Data = {
   where: Map<string, [number, number]>; // commit → [섬, 순번]
   out: Set<string> | null; // push 된 commit (원격이 없으면 null)
   near: Set<string>; // 로컬 branch 에서 닿는 commit (나머지 = 원격에만 있는 commit)
-  far: boolean[]; // 섬마다 흐리게 그릴지: 원격 branch 의 섬에 원격에만 있는 commit 이 있음 (pull 로 merge 해 와 로컬에 다 들어오면 진하게)
+  far: boolean[]; // 섬 전체를 흐리게 그릴지: 원격 branch 의 섬이고 commit 이 모두 원격에만 있음 (pull 로 일부만 로컬에 들어왔으면 나머지 칸만 흐리게)
   same: Map<string, string[]>; // 같은 변경의 다른 commit
   fresh: Map<string, number>; // 방금 생겼거나 섬이 바뀐 commit → 움직임 순서
   intro: boolean; // 이 지도를 처음 그림 (지도가 통째로 떠오름)
@@ -290,7 +290,7 @@ const Tiles = memo(function Tiles({ data, busy, dim, find, tile, sea, late, town
           </g>
         )}
         <g opacity={o} className={['fx-op', !isl.local && (busy === 'fetch' || busy === 'pull') && 'fx-tide'].filter(Boolean).join(' ')}>
-          {land(isl, i, data.cells[i], data.out, { fresh: data.fresh, busy, fly: data.fly, gen: data.gen, tile, near: data.near, sea: sea && { far: data.far[i], shine: data.where.size <= ANIM, loop: data.islands.length <= SEA_LOOP && data.where.size <= ANIM, late, town: towns[i] } })}
+          {land(isl, i, data.cells[i], data.out, { fresh: data.fresh, busy, fly: data.fly, gen: data.gen, tile, near: data.far[i] ? undefined : data.near, sea: sea && { fog: (h) => !data.near.has(h), shine: data.where.size <= ANIM, loop: data.islands.length <= SEA_LOOP && data.where.size <= ANIM, late, town: towns[i] } })}
         </g>
       </g>
     );
@@ -299,10 +299,10 @@ const Tiles = memo(function Tiles({ data, busy, dim, find, tile, sea, late, town
 // 섬 하나의 절벽, 바탕 땅, 칸 (Tiles, 가라앉는 섬). 절벽 = 바탕 땅을 조금 아래로 내린 어두운 그림자 (바다 위로 솟은 땅처럼). 칸의 진하기, 점선은 위의 설명대로.
 // fly 에 있는 칸은 옛 자리에서 날아오고(fx-fly, 그 칸이 새로 생긴 것이면 순서대로 조금씩 늦게), 솟아오르지 않음.
 // 가라앉는 섬에서는 hide(Data.kept: 다른 섬으로 갔거나 남은 칸, 새 칸이 이어받은 칸)를 그리지 않고, bare 면 절벽과 바탕 땅도 그리지 않음.
-// 로컬 섬에 들어온 원격에만 있는 commit(지도 설정 join)은 그 칸만 원격 섬처럼 흐리게 (near 에 없음)
-// sea(카툰 바다): 외곽선과 모래 띠 위에 칸, push 안 한 칸은 모래 빛, 그 위에 마을(town), 원격에만 있는 칸(far 면 섬 전체)에 안개.
+// 로컬에도 있는 commit 과 섞인 섬(지도 설정 join, 일부만 pull 한 원격 섬)은 원격에만 있는 칸(near 에 없음)만 원격 섬처럼 흐리게
+// sea(카툰 바다): 외곽선과 모래 띠 위에 칸, push 안 한 칸은 모래 빛, 그 위에 마을(town), 원격에만 있는 칸에 안개.
 // shine = 칸마다 빛 반사 (지도의 칸이 ANIM 을 넘으면 뺌), loop = 안개가 흔들림. 가라앉는 섬(hide)에는 장식, 안개 없음. late = 한 번짜리 장면에 맞춰 늦게 솟는 칸 (ms)
-type SeaFx = { far: boolean; shine: boolean; loop: boolean; late?: Map<string, number>; town?: Thing[] };
+type SeaFx = { fog?: (hash: string) => boolean; shine: boolean; loop: boolean; late?: Map<string, number>; town?: Thing[] };
 type LandFx = { fresh?: Map<string, number>; busy?: Props['busy']; fly?: Map<string, [number, number]>; gen?: number; hide?: Set<string>; bare?: boolean; tile?: number; near?: Set<string>; sea?: SeaFx | false };
 function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { fresh, busy, fly, gen, hide, bare, tile = 1, near, sea }: LandFx = {}) {
   const base = 'color-mix(in srgb, var(--c) 16%, var(--color-canvas))';
@@ -324,7 +324,7 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { 
         const style = f ? { ['--tx' as string]: `${f[0]}px`, ['--ty' as string]: `${f[1]}px`, animationDelay: n !== undefined ? `${Math.min(n * 20, 300)}ms` : undefined }
           : n !== undefined ? { animationDelay: `${(sea ? sea.late?.get(h) : undefined) ?? Math.min(n * 40, 1200)}ms` } : undefined;
         return solid ? (
-          <path key={f ? `${h}:${gen}` : h} data-i={i} data-k={k} d={tilePath(x, y, tile)} fill={col} opacity={isl.local && near && !near.has(h) ? 0.45 : undefined} className={cls} style={style} />
+          <path key={f ? `${h}:${gen}` : h} data-i={i} data-k={k} d={tilePath(x, y, tile)} fill={col} opacity={near && !near.has(h) ? 0.45 : undefined} className={cls} style={style} />
         ) : (
           <path key={f ? `${h}:${gen}` : h} data-i={i} data-k={k} d={`M${hexPoints(x, y, TILE * tile + 0.06).replace(/ /g, 'L')}Z`} strokeLinejoin="round"
             fill={sea ? '#fff7dc' : `color-mix(in srgb, ${col} 16%, transparent)`} stroke={`color-mix(in srgb, var(--c) ${Math.max(pct, 85)}%, ${LAND})`}
@@ -334,7 +334,7 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { 
       {sea && pts && sea.shine && <g>{isl.commits.map((h, k) => (!out || out.has(h) ? <g key={h} {...(lateK.has(k) && { className: 'fx-fade', style: lateBy(lateMs) })}>{gloss(pts[k][0], pts[k][1], tile, TY)}</g> : null))}</g>}
       {sea && pts && sea.town && town(sea.town.filter((x) => !lateK.has(x.k)), pts, tile)}
       {sea && pts && sea.town && late.length > 0 && <g key={`town${gen}`} className="fx-fade" style={lateBy(lateMs)}>{town(sea.town.filter((x) => lateK.has(x.k)), pts, tile)}</g>}
-      {sea && pts && fog(isl.commits.flatMap((h, k) => (sea.far || (isl.local && near && !near.has(h)) ? [{ h, at: pts[k] }] : [])), sea.loop, sea.late)}
+      {sea && pts && fog(isl.commits.flatMap((h, k) => (sea.fog?.(h) ? [{ h, at: pts[k] }] : [])), sea.loop, sea.late)}
     </>
   );
 }
@@ -442,8 +442,7 @@ function Labels({ data, shape, px, view, cur, sel, spot, onHover, find, was, sea
 function Legend({ data, shape, forks, merges, sea }: { data: Data; shape: Shape; forks: boolean; merges: boolean; sea: boolean }) {
   const items: [ReactNode, string][] = [];
   if (data.out && data.out.size < data.where.size) items.push([<polygon points={LEGEND_HEX} fill={sea ? '#fff7dc' : 'none'} stroke="var(--color-gray)" strokeWidth="1.4" strokeDasharray="2.4 1.8" />, t('push 안 한 commit')]);
-  // 원격에만 있는 섬, 또는 로컬 섬에 들어온 원격에만 있는 칸 (지도 설정 join)
-  const far = useMemo(() => data.far.some(Boolean) || data.islands.some((x) => x.local && x.commits.some((h) => !data.near.has(h))), [data]);
+  const far = useMemo(() => data.islands.some((x) => x.commits.some((h) => !data.near.has(h))), [data]);
   if (far) items.push([<>
     <polygon points={LEGEND_HEX} fill="var(--color-gray)" stroke="var(--color-gray)" strokeWidth="1.6" strokeLinejoin="round" opacity="0.45" />
     {sea && <g fill="#fff" stroke="var(--color-gray)" strokeWidth="0.6"><circle cx="6" cy="8.5" r="3" /><circle cx="10" cy="7.5" r="3.4" /></g>}
@@ -1269,7 +1268,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         return [{ key: f.name + f.local, x, y, i: w ? w[0] : -1 }];
       }) : [];
       const tags = parseTags(tagRaw ?? '').flatMap((x) => { const w = where.get(x.hash); return w ? [{ name: x.name, island: w[0], index: w[1] }] : []; }); // 지도에 칸이 있는 tag 만
-      const near = reached(list, commits, true) ?? new Set<string>(), far = islands.map((x) => !x.local && x.commits.some((h) => !near.has(h)));
+      const near = reached(list, commits, true) ?? new Set<string>(), far = islands.map((x) => !x.local && x.commits.every((h) => !near.has(h)));
       last.current = { commits, limited, own: extra.map(([h]) => h), islands, flags, tags, ...map, where, out, near, far, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
       for (const [x, o] of ren) setSel((s) => (s === o.name ? x.name : s)); // 고른 섬의 이름을 바꿔도 계속 고름
       setDrag(null); // 끌던 섬의 번호는 앞 자료의 것: 섬이 줄었으면 없는 섬을 그리게 됨
@@ -1786,7 +1785,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 const moved = look.sea ? g.isl.commits.filter((h) => seaFx.current.late.has(h)) : [], ms = Math.min(...moved.map((h) => seaFx.current.late.get(h)!));
                 return (
                 <g key={g.key + data.gen} className="fx-gone" pointerEvents="none" style={{ ['--c' as string]: colorOf(g.isl), animationDelay: moved.length ? `${ms}ms` : undefined }} opacity={g.far ? 0.45 : 1}>
-                  {land(g.isl, -1, g.cells, g.out, { hide: moved.length ? new Set([...data.kept].filter((h) => !moved.includes(h))) : data.kept, bare: g.bare && !moved.length, tile: look.tile, sea: look.sea && { far: false, shine: false, loop: false } })}
+                  {land(g.isl, -1, g.cells, g.out, { hide: moved.length ? new Set([...data.kept].filter((h) => !moved.includes(h))) : data.kept, bare: g.bare && !moved.length, tile: look.tile, sea: look.sea && { shine: false, loop: false } })}
                 </g>
                 );
               })}

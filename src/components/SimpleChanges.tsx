@@ -233,16 +233,16 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           {msgHandle}
           <textarea
             value={msg}
-            style={{ height: msgH, maxHeight: 'calc(100vh - 230px)' }}
+            style={{ minHeight: msgH, maxHeight: `min(100vh - 230px, max(${msgH}px, 40vh))` }}
             placeholder={t('commit 메시지')}
             aria-label={t('commit 메시지')}
             onChange={(e) => onMsg(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canCommit) { e.preventDefault(); onCommit(); } }}
-            className="block min-w-0 flex-1 resize-none rounded-chip border border-line bg-canvas px-2.5 py-1.5 text-caption text-ink outline-none transition-colors placeholder:text-silver focus:border-brand"
+            className="block min-w-0 flex-1 field-sizing-content resize-none rounded-chip border border-line bg-canvas px-2.5 py-1.5 text-caption text-ink outline-none transition-colors placeholder:text-silver focus:border-brand"
           />
-          <div className="flex flex-none flex-col gap-1.5">
+          <div className="flex flex-none flex-col justify-end gap-1.5">
             <AmendCheck on={amend} can={canAmend} onChange={onAmend} />
-            <Button variant="primary" className="flex-1" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>{running ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedN })}</Button>
+            <Button variant="primary" className="max-h-8 flex-1" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>{running ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedN })}</Button>
           </div>
         </div>
         </div>

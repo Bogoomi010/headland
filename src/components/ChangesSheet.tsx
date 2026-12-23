@@ -354,12 +354,12 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
           {msgHandle}
           <textarea
             value={msg}
-            style={{ height: msgH, maxHeight: 'calc(100vh - 320px)' }}
+            style={{ minHeight: msgH, maxHeight: `min(100vh - 320px, max(${msgH}px, 40vh))` }}
             placeholder={t('commit 메시지')}
             aria-label={t('commit 메시지')}
             onChange={(e) => onMsg(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canCommit) { e.preventDefault(); onCommit(); } }}
-            className="block w-full resize-none rounded-btn border border-line bg-canvas px-2.5 py-2 font-mono text-caption outline-none transition-colors focus:border-brand"
+            className="block w-full field-sizing-content resize-none rounded-btn border border-line bg-canvas px-2.5 py-2 font-mono text-caption outline-none transition-colors focus:border-brand"
           />
           <div className="mt-2"><AmendCheck on={amend} can={canAmend} onChange={onAmend} /></div>
           <Button variant="primary" size="md" className="mt-2 w-full" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>

@@ -84,7 +84,7 @@ export default function ConflictModal({ repo, file, sides, onDone, onError, onCl
               const rows = [p.ours.map((s): DRow => ({ t: 'del', s })), p.theirs.map((s): DRow => ({ t: 'add', s }))], marks = inlineMarks(rows.flat()); // 아주 긴 줄은 두 쪽이 다른 곳부터 보임
               const side = (s: 0 | 1, label: string, lines: string[]) => (
                 <div className={cur !== undefined && cur !== 2 && cur !== s ? 'opacity-35' : ''}>
-                  <div className={`flex items-center gap-2 px-4 py-1 font-sans ${s ? 'bg-warn-subtle' : 'bg-brand-subtle'}`}>
+                  <div className={`flex items-center gap-2 px-4 py-1 font-sans select-none ${s ? 'bg-warn-subtle' : 'bg-brand-subtle'}`}>
                     <span className="min-w-0 flex-1 truncate text-ink" title={label}>{label || (s ? t('아래쪽') : t('위쪽'))}</span>
                     <Button size="xs" variant={cur === s ? 'primary' : 'white'} aria-pressed={cur === s} onClick={() => pick(n, s)}>{t('이쪽 사용')}</Button>
                   </div>
@@ -94,7 +94,7 @@ export default function ConflictModal({ repo, file, sides, onDone, onError, onCl
               );
               return (
                 <div key={i} data-conflict={n} className="my-1.5 border-y border-line">
-                  <div className="flex items-center gap-2 px-4 py-1 font-sans">
+                  <div className="flex items-center gap-2 px-4 py-1 font-sans select-none">
                     <b className="flex-1 text-ink">{t('충돌 {n}', { n: n + 1 })}</b>
                     <Button size="xs" variant={cur === 2 ? 'primary' : 'secondary'} aria-pressed={cur === 2} onClick={() => pick(n, 2)}>{t('둘 다 사용')}</Button>
                   </div>

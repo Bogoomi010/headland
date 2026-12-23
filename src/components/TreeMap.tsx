@@ -160,7 +160,7 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
               const blob = (fill: string, dy: number, sw: number) => <path d={l.d} transform={dy ? `translate(0 ${dy.toFixed(1)})` : undefined} fill={fill} stroke={fill} strokeWidth={S * sw} strokeLinejoin="round" />;
               const things: [number, ReactNode][] = [[0.1, image('work', art, 0, 0, f)], ...l.wood.map((c, j): [number, ReactNode] => { const [x, y] = xy(c); return [y, image(`t${j}`, artOf(theme, j % 2 ? 'tb' : 'ta'), x, y)]; })];
               return (
-                <g key={l.path} transform={`translate(${l.x} ${l.y})`} data-tree={l.path} data-land={theme} data-tier={tier} role="button" tabIndex={0} {...door(w)}
+                <g key={l.path} transform={`translate(${l.x} ${l.y})`} data-tree={l.path} data-land={theme} data-tier={tier} role="button" tabIndex={0} {...door(w)} style={{ outlineWidth: 2 * px, outlineOffset: 3 * px, outlineColor: '#fffdf4' }}
                   aria-label={[w.name, w.branch || 'detached HEAD', treeState(w)].filter(Boolean).join(', ')}
                   onKeyDown={(e) => { if (e.key === 'Enter') onEnter(w.path); }}>
                   {tip(w)}

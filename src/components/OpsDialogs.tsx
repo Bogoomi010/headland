@@ -183,23 +183,22 @@ export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { 
 // ---------- 폐기 ----------
 // 추적 파일: HEAD 상태로 되돌림(스테이징 포함). 추적 안 된 파일, 스테이징된 새 파일(A): 디스크에서 삭제 (안에 다른 git 저장소가 있는 폴더는 지우지 않음)
 const isNew = (e: Entry) => goneOnDiscard([e], []).length > 0;
-export function DiscardDialog({ entries, onDiscard, onClose }: { entries: Entry[]; onDiscard: (es: Entry[]) => Promise<boolean>; onClose: () => void }) {
+export function DiscardDialog({ entries, note, onDiscard, onClose }: { entries: Entry[]; note: (es: Entry[]) => string; onDiscard: (es: Entry[]) => Promise<boolean>; onClose: () => void }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const all = sel.size === entries.length && entries.length > 0;
+  const all = entries.length > 0 && entries.every((e) => sel.has(e.file));
   const toggle = (f: string) => setSel((s) => { const x = new Set(s); if (x.has(f)) x.delete(f); else x.add(f); return x; });
+  const pick = entries.filter((e) => sel.has(e.file)); // 창이 떠 있는 사이 사라진 변경은 세지 않음
   const submit = async () => {
-    const pick = entries.filter((e) => sel.has(e.file));
-    if (!pick.length) return;
     const gone = pick.filter(isNew).length;
-    if (!(await askOk(`${t('변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.', { n: pick.length })}\n\n${gone ? `${t('새 파일 {n}개는 삭제됩니다.', { n: gone })}\n` : ''}${pick.slice(0, 12).map((e) => e.file).join('\n')}${pick.length > 12 ? '\n…' : ''}`))) return;
+    if (!(await askOk(`${t('변경 {n}개를 폐기할까요? 되돌릴 수 없습니다.', { n: pick.length })}${note(pick)}\n\n${gone ? `${t('새 파일 {n}개는 삭제됩니다.', { n: gone })}\n` : ''}${pick.slice(0, 12).map((e) => e.file).join('\n')}${pick.length > 12 ? '\n…' : ''}`))) return;
     setBusy(true);
     const ok = await onDiscard(pick);
     setBusy(false);
     if (ok) onClose();
   };
   return (
-    <Dialog title={t('폐기')} sub={t('작업 중인 변경을 마지막 commit 상태로')} width={560} onClose={onClose} onSubmit={entries.length ? submit : undefined} submitLabel={`${t('선택한 변경 폐기')}${sel.size ? ` (${sel.size})` : ''}`} danger busy={busy}>
+    <Dialog title={t('폐기')} sub={t('작업 중인 변경을 마지막 commit 상태로')} width={560} onClose={onClose} onSubmit={entries.length ? submit : undefined} submitLabel={`${t('선택한 변경 폐기')}${pick.length ? ` (${pick.length})` : ''}`} danger busy={busy} off={!pick.length}>
       {entries.length === 0 ? <div className="py-6 text-center text-caption text-gray">{t('폐기할 변경이 없습니다')}</div> : (
         <>
           <label className="flex items-center gap-2 px-2.5 text-caption text-gray">

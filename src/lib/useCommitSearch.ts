@@ -37,17 +37,18 @@ export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, 
   const all = allBranches ? ['--exclude=refs/stash', '--all'] : ['HEAD'];
   // --topo-order: 히스토리와 같은 순서. 날짜 순서로 자르면 일치가 limit 보다 많을 때 불러온 commit 의 일치가 빠질 수 있음
   // --follow: 파일 하나면 이름이 바뀌기 전의 기록까지 따라감 (폴더, 글롭에는 평소처럼 동작)
-  // 검색어에 *, ? 가 있으면 패턴으로(:(top) 머리말, Rust 쪽 run_git 이 이것을 보고 구분), 없으면 글자 그대로의 경로로 봄
+  // 검색어에 *, ? 가 있으면 패턴으로(:(top 머리말, Rust 쪽 run_git 이 이것을 보고 구분), 없으면 글자 그대로의 경로로 봄
+  // 패턴은 대소문자를 가리지 않음(icase. git 이 --follow 와 함께 받지 않는데, 패턴에는 어차피 듣지 않는 옵션)
   // (글자 그대로: `pages/[id].tsx` 의 기록을 볼 때 `[id]` 가 글자 묶음으로 읽혀 `i.tsx`, `d.tsx` 의 commit 까지 걸리지 않게)
   const fileLog = async (max: string[]) => {
     // 탐색기에서 복사한 경로의 따옴표와 맨 앞의 / 는 떼고 봄
     const path = applied.replace(/"/g, '').split(String.fromCharCode(92)).join('/').replace(/^\/+/, '');
     const glob = /[*?]/.test(path);
     // 조용히: 저장소 밖을 가리키는 경로(치는 도중의 ../ 등)는 오류 창 없이 일치 없음으로
-    const log = (p: string) => git(['log', ...all, '--topo-order', '--format=%H', ...max, '--follow', '--', p], true);
+    const log = (p: string, ...follow: string[]) => git(['log', ...all, '--topo-order', '--format=%H', ...max, ...follow, '--', p], true);
     // 그 경로의 파일이 없으면 이름의 일부로 보고 한 번 더 찾음 (파일 이름만 쳐도 나오게)
-    const out = await log(glob ? `:(top)${path}` : path);
-    return lines(!glob && !out ? await log(`:(top)*${path}*`) : out);
+    const out = glob ? '' : await log(path, '--follow');
+    return lines(out || await log(`:(top,icase)${glob ? path : `*${path}*`}`));
   };
   // 이미 본 commit 은 다시 읽지 않음: 더 불러오거나 새로고침해도 새로 온 것만
   const code = useRef({ q: '', seen: new Set<string>(), hit: new Set<string>() });

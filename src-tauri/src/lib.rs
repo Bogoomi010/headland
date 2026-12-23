@@ -975,8 +975,8 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     if args[0] == "stash" {
         return stash_paths(repo, &args[..dd], &args[dd + 1..]);
     }
-    // 패턴으로 쓰는 경로는 둘뿐: 무시 목록 창의 `:(glob)**/.gitignore`, 히스토리 파일 검색의 `:(top)<입력>` (Windows 파일 이름에는 ':' 가 없어 실제 파일과 겹치지 않음)
-    let plain = args[0] == "check-ignore" || args.iter().any(|a| a.starts_with(":(glob)") || a.starts_with(":(top)"));
+    // 패턴으로 쓰는 경로는 둘뿐: 무시 목록 창의 `:(glob)**/.gitignore`, 히스토리 파일 검색의 `:(top,icase)<입력>` (Windows 파일 이름에는 ':' 가 없어 실제 파일과 겹치지 않음)
+    let plain = args[0] == "check-ignore" || args.iter().any(|a| a.starts_with(":(glob)") || a.starts_with(":(top,icase)"));
     let git = |a: &mut dyn Iterator<Item = &String>| {
         let mut cmd = git_in(repo, a);
         if !plain {
@@ -2281,10 +2281,10 @@ mod tests {
         run_git(&d, &["add", "-A"].map(String::from)).unwrap();
         run_git(&d, &["commit", "-q", "-m".into(), &long].map(String::from)).unwrap();
         assert_eq!(finish(git_in(&d, ["log", "-1", "--format=%B"])).unwrap().trim_end(), long.trim_end());
-        // 경로는 글자 그대로, :(top) 을 붙인 것만 패턴으로 (히스토리 파일 검색)
+        // 경로는 글자 그대로, :(top,icase) 를 붙인 것만 패턴으로 (히스토리 파일 검색)
         let log = |p: &str| run_git(&d, &["log", "--format=%s", "--", p].map(String::from)).unwrap();
         assert_eq!(log("*.txt"), "");
-        assert_ne!(log(":(top)*.txt"), "");
+        assert_ne!(log(":(top,icase)*.TXT"), "");
         assert_ne!(log("r[1].txt"), "");
         // 코드 검색: 넘긴 commit 가운데 그 글자를 넣거나 뺀 것만. 넘기는 글과 출력이 모두 길어도 멈추지 않음
         let head = finish(git_in(&d, ["rev-parse", "HEAD"])).unwrap();
