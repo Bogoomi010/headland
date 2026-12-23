@@ -18,7 +18,8 @@
         "height": 820,
         "minWidth": 360,
         "minHeight": 360,
-        "decorations": false
+        "decorations": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-gpu-rasterization"
       }
     ],
     "security": {

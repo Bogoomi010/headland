@@ -145,9 +145,14 @@
 /* ponytail: 창이 보이고 포커스가 있는 동안은 계속 돌아 이 테두리 자리를 늘 다시 그림 (가려지거나 포커스를 잃으면 IslandMap 이 뗌). 큰 저장소에서 무거우면 횟수를 정해 멈추게 */
 @keyframes fx-blink { 50% { opacity: 0.3; } }
 .fx-blink { animation: fx-blink 1.6s ease-in-out infinite; }
-/* 처음 열 때 섬들이 차례로 떠오름 (지연은 섬마다 style 로) */
+/* 카툰 바다에서 자리와 진하기만 바뀌는 그림(물결, 물거품, 현재 branch 테두리): 한 번 칠하고 합성만 (매 프레임 다시 칠하면 확대했을 때 CPU 가 2배 넘게 듦).
+   배율이 바뀌면 지도 svg 처럼 잠깐 떼어 지금 배율로 다시 칠함 (IslandMap 의 aim) */
+[data-sea-over] :is([data-m="bob"], [data-m="foam"], [data-m="glow"]) { will-change: transform, opacity; }
+[data-sea-over][style*="will-change: auto"] :is([data-m="bob"], [data-m="foam"], [data-m="glow"]) { will-change: auto; }
+/* 처음 열 때 지도가 통째로 떠오름. 안의 효과는 그동안 끝난 것으로(길이 0): 섬마다 따로 움직이면 그때마다 창보다 큰 층이 생겨 GPU 메모리가 200MB 쯤 늘고 돌아오지 않음 */
 @keyframes fx-isle { from { opacity: 0; transform: translateY(8px) scale(0.94); } }
 .fx-isle { transform-box: fill-box; transform-origin: center; animation: fx-isle 560ms cubic-bezier(0.3, 1.25, 0.5, 1) backwards; }
+.fx-isle :is(.fx-fade, .fx-pin, .fx-ping) { animation-duration: 0s; animation-delay: 0s !important; }
 /* 새로 나타나는 표시(이름표, 현재 branch 테두리, 고른 섬 띠)가 스며듦 */
 @keyframes fx-fade { from { opacity: 0; } }
 .fx-fade { animation: fx-fade 240ms ease-out; }

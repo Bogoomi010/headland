@@ -4,6 +4,7 @@ import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { app as conf } from '../src-tauri/tauri.conf.json';
 import { parseLog, layout, reachable, descendants, type Commit } from './graph';
 import { runGit, tryGit, lines, laneVar, lsGet, lsSet, askOk, asking, type Git } from './lib/git';
 import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, type RepoTab } from './lib/repos';
@@ -51,6 +52,8 @@ import { t, tx } from './i18n';
 
 type Pt = { clientX: number; clientY: number }; // 우클릭 메뉴를 띄울 자리
 const PAGE = 400;
+// 브라우저 옵션: 메인 창과 다르면 WebView2 가 창을 만들지 못함 (Tauri 의 타입에는 없지만 창 설정으로 읽음). GPU 래스터를 끔: 섬 지도를 확대할 때 GPU 메모리가 300MB 쯤 덜 듦
+const BROWSER_ARGS = { additionalBrowserArgs: conf.windows[0].additionalBrowserArgs };
 const LOG_FMT = '--format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%at%x1e';
 const WORK = 'WORK'; // 심플 화면에서 '커밋 안 한 변경' 줄의 가짜 해시
 
@@ -330,7 +333,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     try {
       const old = await WebviewWindow.getByLabel('opener');
       if (old) { await old.setFocus(); return; }
-      const w = new WebviewWindow('opener', { url: 'index.html?win=opener', title: t('저장소 열기'), width: 600, height: 560, minWidth: 420, minHeight: 320, decorations: false, parent: 'main', center: true });
+      const w = new WebviewWindow('opener', { url: 'index.html?win=opener', title: t('저장소 열기'), width: 600, height: 560, minWidth: 420, minHeight: 320, decorations: false, parent: 'main', center: true, ...BROWSER_ARGS });
       w.once('tauri://error', (e) => setStatus(String(e.payload), true));
     } catch (e) { setStatus(String(e), true); }
   };

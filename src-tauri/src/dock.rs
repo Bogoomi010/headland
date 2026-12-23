@@ -104,7 +104,9 @@ pub fn start(app: &tauri::AppHandle) {
 fn make_ghost(app: &tauri::AppHandle) {
     let Some(main) = app.get_webview_window("main") else { return };
     let Ok(b) = tauri::WebviewWindowBuilder::new(app, "ghost", tauri::WebviewUrl::App("index.html?win=ghost".into())).parent(&main) else { return };
-    if let Ok(w) = b.title("Bonsai").transparent(true).decorations(false).shadow(false).resizable(false).skip_taskbar(true).focused(false).visible(false).build() {
+    // 자료 폴더가 같은 창끼리 브라우저 옵션이 다르면 WebView2 가 창을 만들지 못함: 메인 창(tauri.conf.json)과 같게
+    let args = app.config().app.windows.first().and_then(|w| w.additional_browser_args.clone()).unwrap_or_default();
+    if let Ok(w) = b.additional_browser_args(&args).title("Bonsai").transparent(true).decorations(false).shadow(false).resizable(false).skip_taskbar(true).focused(false).visible(false).build() {
         let _ = w.set_ignore_cursor_events(true);
     }
 }
