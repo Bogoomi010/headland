@@ -1185,7 +1185,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       // 다시 읽다가 git 이 실패하면(빈 저장소는 빈 글자) 지난번 지도를 그대로: 모든 섬이 가라앉았다 다시 솟거나 섬 자리 기억이 지워지지 않게
       if (off || ((refs === null || log === null) && last.current)) return;
       raw.current = { key, v: [refs, log, tagRaw], gap: look.gap };
-      const list = parseRefs(refs ?? ''), commits = parseCommits(log ?? ''), read = commits.size;
+      const list = parseRefs(refs ?? ''), commits = parseCommits(log ?? '', t('(메시지 없음)')), read = commits.size;
       // 지난번 목록의 끝이 잘려 있었으면(읽는 범위가 참) 이번 끝을 지난번 끝(그중 아직 남은 마지막 commit)에 묶음: branch 를 지워 commit 이 빠져도(squash merge 뒤 지우기,
       // fetch --prune) 더 오래된 commit 이 끝으로 들어와 본섬 뿌리가 자라고 이웃 섬들이 자리를 옮기지 않게. 새 commit 이 쌓이면 끝이 다시 밀려남. 앱을 다시 켜면 풀림
       if (last.current?.limited) stickEnd(commits, last.current.commits);

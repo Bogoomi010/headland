@@ -6,7 +6,8 @@ export type Edge = { fromLane: number; toLane: number; color: number; kind: 'str
 export type Row = { commit: Commit; lane: number; color: number; edges: Edge[]; isMerge: boolean };
 
 // git log --format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%at%x1e 출력 파싱
-export function parseLog(raw: string): Commit[] {
+// none: 메시지가 빈 commit 의 제목 자리에 적을 글
+export function parseLog(raw: string, none = ''): Commit[] {
   const out: Commit[] = [];
   for (const rec of raw.split('\x1e')) {
     const [hash, parents, decor, subject, author, at] = rec.replace(/^\n+/, '').split('\x1f');
@@ -16,7 +17,7 @@ export function parseLog(raw: string): Commit[] {
       if (r.startsWith('HEAD -> ')) refs.push('HEAD', r.slice(8));
       else if (r !== 'grafted') refs.push(r); // grafted: 얕게 받은(shallow) 저장소의 끝 commit 에 git 이 붙이는 표시 (ref 가 아님)
     }
-    out.push({ hash, parents: (parents ?? '').split(' ').filter(Boolean), refs, subject: subject ?? '', author: author ?? '', time: Number(at) || 0 });
+    out.push({ hash, parents: (parents ?? '').split(' ').filter(Boolean), refs, subject: subject || none, author: author ?? '', time: Number(at) || 0 });
   }
   return out;
 }

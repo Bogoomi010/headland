@@ -61,7 +61,8 @@ export function fmtDate(sec: number, withTime = false): string {
   return withTime ? `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}` : day;
 }
 export function relTime(sec: number, now = Date.now() / 1000): string {
-  const d = Math.max(0, now - sec);
+  const d = now - sec;
+  if (d < -3600) return fmtDate(sec); // 시계가 어긋난 PC 에서 만든 미래의 commit (조금 앞선 것은 '방금')
   if (d < 60) return t('방금');
   if (d < 3600) return t('{n}분 전', { n: Math.floor(d / 60) });
   if (d < 86400) return t('{n}시간 전', { n: Math.floor(d / 3600) });

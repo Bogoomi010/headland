@@ -203,7 +203,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const r = await tryGit(from, args);
     if (live.current.repo !== from || !newest()) return;
     if (!r.ok && !/does not have any commits yet|bad default revision|unknown revision/.test(r.err)) { setStatus(t('git {cmd} 실패', { cmd: 'log' }) + ': ' + r.err, true); return; }
-    const cs = parseLog(r.ok ? r.out : '');
+    const cs = parseLog(r.ok ? r.out : '', t('(메시지 없음)'));
     setCommits(cs);
     setSelectedHash((h) => (h && !cs.some((c) => c.hash === h) ? null : h));
   }, [setStatus]);

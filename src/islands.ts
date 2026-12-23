@@ -49,13 +49,14 @@ export function defaultRef(raw: string): string | null {
   return null;
 }
 
-export function parseCommits(raw: string): Map<string, ICommit> {
+// none: 메시지가 빈 commit 의 제목 자리에 적을 글
+export function parseCommits(raw: string, none = ''): Map<string, ICommit> {
   const out = new Map<string, ICommit>();
   for (const l of raw.split('\n')) {
     const [hash, parents, at, author, subject] = l.replace(/\r$/, '').split('\x1f');
     if (subject === undefined) continue;
     const [parent, ...merged] = parents.split(' ');
-    out.set(hash, { hash, parent: parent || null, merged, at: Number(at), author, subject });
+    out.set(hash, { hash, parent: parent || null, merged, at: Number(at), author, subject: subject || none });
   }
   return out;
 }
