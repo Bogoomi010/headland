@@ -9,6 +9,7 @@ import { FolderIcon } from '../ui/icons';
 import { loadAuthors, sameAuthor as same, saveAuthors, uniqAuthors as uniq, type Author, type RepoAuthors } from '../lib/authors';
 import { askOk } from '../lib/git';
 import { t, tx } from '../i18n';
+import { useEsc } from '../ui/useEsc';
 
 type Props = {
   view: Author | null; // 지금 보는 작성자 (null = 정한 적 없음: 전역 설정 작성자로 봄)
@@ -44,11 +45,10 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
     document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey, true); // 캡처 단계: 앱의 다른 Esc 처리보다 먼저
-    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
+    return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
+  useEsc(() => setOpen(false), open);
 
   const cur = view ?? global; // 체크가 붙는 줄
   // 버튼에는 실제로 commit 에 쓰이는 작성자를 보임: 전역 설정으로 모든 저장소를 볼 때는 보는 작성자와 다를 수 있음
@@ -60,6 +60,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
     e.preventDefault();
     const a = { name: name.trim(), email: email.trim() };
     if (!a.name || !a.email) return setErr(t('이름과 이메일을 모두 입력하세요'));
+    if (!/^\S+@\S+$/.test(a.email)) return setErr(t('이메일 형식이 아닙니다 (예: name@example.com)'));
     const old = form?.old;
     setBusy(true);
     try {
@@ -130,7 +131,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
         <span className="hidden max-w-32 truncate text-small sm:inline">{now.name}</span>
       </button>
       {open && (
-        <div role="menu" aria-label={t('commit 작성자')} className="absolute top-full right-0 z-20 flex w-72 flex-col slim:fixed slim:top-9 slim:right-3 slim:w-[min(18rem,calc(100vw-1.5rem))] gap-0.5 rounded-card border border-line bg-surface p-2 shadow-subtle">
+        <div role="menu" aria-label={t('commit 작성자')} className="absolute top-full right-0 z-21 flex w-72 flex-col slim:fixed slim:top-9 slim:right-3 slim:w-[min(18rem,calc(100vw-1.5rem))] gap-0.5 rounded-card border border-line bg-surface p-2 shadow-subtle">
           <div className="px-2 pt-1 text-small text-gray">{t('작성자 전환')}</div>
           <div className="px-2 pb-1.5 text-small text-silver">{t('고른 작성자의 저장소만 보입니다. 전역 설정을 고르면 모두 보입니다. 폴더 버튼으로 열린 저장소의 작성자를 정합니다.')}</div>
           {row(global, t('전역 설정'))}

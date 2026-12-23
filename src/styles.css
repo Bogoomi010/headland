@@ -126,6 +126,9 @@
 @keyframes fx-sheet-down { to { transform: translateY(var(--sheet-to, 100%)); opacity: var(--sheet-op, 1); } }
 .fx-sheet-down { animation: fx-sheet-down 200ms ease-in forwards; }
 
+/* 글자로 쓰는 branch 색(--ci): 색상은 그대로 두고 밝기만 읽히는 쪽으로 옮김 (노랑, 연두는 흰 바탕에서 읽히지 않음) */
+.ga-ink { --ci: oklch(from var(--c) clamp(var(--ink-l0), l, var(--ink-l1)) c h); color: var(--ci); }
+
 /* 팝업 메뉴(우클릭, 저장소, branch, stash 목록): 살짝 작게 시작해 커지며 나타남. 커지는 기준점은 쓰는 곳에서 origin-* 로 */
 @keyframes fx-pop { from { opacity: 0; transform: scale(0.96); } }
 .fx-pop { animation: fx-pop 140ms ease-out; }

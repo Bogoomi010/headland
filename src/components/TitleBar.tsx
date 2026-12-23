@@ -12,6 +12,7 @@ import { calm, centerView, isSimple, restOn, setCenterView, setMotion, setRest, 
 import { getDim, hasBackground, setBackground, setDim } from '../lib/background';
 import { message, open as pickFile } from '@tauri-apps/plugin-dialog';
 import { LANGS, getLang, setLang, t, tx } from '../i18n';
+import { useEsc } from '../ui/useEsc';
 
 const svg = { width: 10, height: 10, viewBox: '0 0 10 10', fill: 'none', stroke: 'currentColor', strokeWidth: 1 } as const;
 
@@ -54,11 +55,10 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (!menu.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
     document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey, true); // 캡처 단계: 앱의 다른 Esc 처리보다 먼저
-    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
+    return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
+  useEsc(() => setOpen(false), open);
 
   // 자동 업데이트: 켤 때와 창에 다시 들어올 때(5분에 한 번까지) 새 버전을 확인해 뒤에서 받아 두고, 다 받으면 녹색 버튼을 띄움. 누르면 설치하고 다시 켬
   // 개발 빌드는 확인 안 함, 확인이나 받기 실패(오프라인 등)는 조용히 넘기고 다음 확인 때 다시 시도
@@ -161,7 +161,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
           </svg>
         </button>
         {open && (
-          <div className="absolute top-full right-0 z-20 max-h-[calc(100vh-3rem)] w-65 overflow-y-auto rounded-card border border-line bg-surface p-3.5 shadow-subtle slim:fixed slim:top-9 slim:right-3 slim:max-w-[calc(100vw-1.5rem)]">
+          <div className="absolute top-full right-0 z-21 max-h-[calc(100vh-3rem)] w-65 overflow-y-auto rounded-card border border-line bg-surface p-3.5 shadow-subtle slim:fixed slim:top-9 slim:right-3 slim:max-w-[calc(100vw-1.5rem)]">
             <div className="mb-2.5 text-small text-gray isle:text-[15px] isle:font-bold isle:text-ink">{t('설정')}</div>
             <div className="flex items-center justify-between gap-3">
               <div>

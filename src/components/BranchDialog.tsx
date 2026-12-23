@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import type { RailItem } from './BranchRail';
 import { askOk, tryGit } from '../lib/git';
 import { branchNameError, splitRemote } from '../push';
-import Dialog, { Choice, fieldCls } from '../ui/Dialog';
+import Dialog, { Choice, ErrText, fieldCls } from '../ui/Dialog';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import { t } from '../i18n';
@@ -36,7 +36,7 @@ export default function BranchDialog(p: Props) {
   return tab === 'new' ? <NewBranch {...p} tabs={tabs} /> : <DeleteBranches {...p} tabs={tabs} />;
 }
 
-function NewBranch({ branch, remotes, startHash, startRef = '', startName = '', exec, leaveOk, onClose, tabs }: Props & { tabs: ReactNode }) {
+function NewBranch({ branch, locals, remotes, startHash, startRef = '', startName = '', exec, leaveOk, onClose, tabs }: Props & { tabs: ReactNode }) {
   const [name, setName] = useState(startName);
   const [from, setFrom] = useState<'head' | 'commit'>(startRef || startHash ? 'commit' : 'head');
   const [hash, setHash] = useState(startRef || startHash.slice(0, 10));
@@ -44,7 +44,7 @@ function NewBranch({ branch, remotes, startHash, startRef = '', startName = '', 
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async () => {
-    const e = branchNameError(name);
+    const e = branchNameError(name, locals.map((l) => l.name));
     if (e) return setErr(t(e));
     if (from === 'commit' && !hash.trim()) return setErr(t('commit을 입력하세요'));
     const start = from === 'commit' ? [hash.trim()] : [];
@@ -65,10 +65,10 @@ function NewBranch({ branch, remotes, startHash, startRef = '', startName = '', 
       <label className="text-small text-gray">{t('새 branch')}
         <input autoFocus value={name} spellCheck={false} placeholder={t('feature/새-branch')} onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`} />
       </label>
-      <Choice on={from === 'head'} title={t('작업 사본 부모 (현재 HEAD)')} onPick={() => setFrom('head')} />
-      <Choice on={from === 'commit'} title={t('명시된 commit')} onPick={() => setFrom('commit')}>
-        <input value={hash} spellCheck={false} placeholder={t('commit 해시, branch, tag')} onChange={(e) => setHash(e.target.value)} onFocus={() => setFrom('commit')} className={`${fieldCls} mt-1.5 font-mono`} />
-        {!startRef && startHash && <div className="mt-1 text-small text-gray">{t('그래프에서 선택한 commit이 채워져 있습니다')}</div>}
+      <Choice on={from === 'head'} title={t('현재 위치 (HEAD)')} onPick={() => setFrom('head')} />
+      <Choice on={from === 'commit'} title={t('지정한 commit')} onPick={() => setFrom('commit')}>
+        <input value={hash} spellCheck={false} placeholder={t('commit 해시, branch, tag')} onChange={(e) => setHash(e.target.value)} className={`${fieldCls} mt-1.5 font-mono`} />
+        {!startRef && startHash && <div className="mt-1 text-small text-gray">{t('고른 commit이 채워져 있습니다')}</div>}
       </Choice>
       <label className="flex items-center gap-2 text-caption text-ink">
         <input type="checkbox" checked={checkout} onChange={(e) => setCheckout(e.target.checked)} className="accent-(--color-brand)" />{t('새 branch checkout')}
@@ -88,6 +88,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
   const gone = rows.filter((r) => r.gone && r.name !== branch).map((r) => r.name);
   // 고른 것의 키: 로컬과 원격을 가름 (로컬 branch 이름이 `origin/foo` 처럼 원격 branch 와 같을 수 있음)
   const id = (r: { name: string; remote: boolean }) => (r.remote ? 'r:' : 'l:') + r.name;
+  const count = rows.filter((r) => sel.has(id(r))).length; // 일부만 지워지고 실패했을 때, 이미 지운 것은 세지 않음
   const toggle = (n: string) => setSel((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else x.add(n); return x; });
 
   const submit = async () => {
@@ -121,7 +122,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
   };
 
   return (
-    <Dialog title={t('branch')} pic="branch" width={520} onClose={onClose} onSubmit={submit} submitLabel={`${t('branch 삭제')}${sel.size ? ` (${sel.size})` : ''}`} danger busy={busy}>
+    <Dialog title={t('branch')} pic="branch" width={520} onClose={onClose} onSubmit={submit} submitLabel={`${t('branch 삭제')}${count ? ` (${count})` : ''}`} danger busy={busy}>
       {tabs}
       {gone.length > 0 && (
         <div className="flex items-center gap-2 text-small text-gray">
@@ -147,7 +148,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, onClose, ta
       <label className="flex items-center gap-2 text-caption text-ink">
         <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} className="accent-(--color-danger)" />{t('merge 상태에 관계없이 강제 삭제')}
       </label>
-      {err && <div className="text-small whitespace-pre-wrap text-danger">{err}</div>}
+      {err && <ErrText text={err} />}
     </Dialog>
   );
 }

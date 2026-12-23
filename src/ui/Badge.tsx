@@ -8,7 +8,7 @@ const VARIANT: Record<BadgeVariant, string> = {
   neutral: 'rounded-chip bg-neutral-subtle text-neutral-ink',
   warn: 'rounded-badge bg-warn-subtle text-warn',
   danger: 'rounded-badge bg-danger-subtle text-danger',
-  brand: 'rounded-badge bg-brand-subtle text-brand-dark',
+  brand: 'rounded-badge bg-brand-subtle text-[color-mix(in_srgb,var(--color-brand)_45%,var(--color-ink))]',
 };
 
 type Props = HTMLAttributes<HTMLSpanElement> & { variant?: BadgeVariant };

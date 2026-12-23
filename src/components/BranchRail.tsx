@@ -40,7 +40,7 @@ const readCollapsed = (): Set<string> => {
 };
 const saveCollapsed = (s: Set<string>) => lsSet(C_KEY, JSON.stringify([...s]));
 
-const ROW = 'flex min-w-0 cursor-pointer items-center gap-2 rounded-chip px-2 py-1 transition-colors hover:bg-fill';
+const ROW = 'flex min-w-0 cursor-pointer select-none items-center gap-2 rounded-chip px-2 py-1 transition-colors hover:bg-fill';
 const INDENT = 14;
 const pad = (depth: number): CSSProperties => ({ paddingLeft: 8 + depth * INDENT });
 
@@ -236,9 +236,9 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
               {live && ahead > 0 && <Badge variant="success" className="font-mono" title={t('원격({upstream})보다 앞 {n}개 — push 필요', { upstream: it.upstream, n: ahead })}>{ahead}↑</Badge>}
               {live && behind > 0 && <Badge variant="brand" className="font-mono !text-brand" title={t('원격({upstream})보다 뒤 {n}개 — pull 필요', { upstream: it.upstream, n: behind })}>{behind}↓</Badge>}
               {gone && <Badge variant="neutral" className="text-silver" title={t('원격 branch({upstream})가 삭제됨 — merge가 끝났다면 로컬 branch 정리 후보', { upstream: it.upstream })}>{t('원격 삭제됨')}</Badge>}
-              {/* 원격 추적 여부를 확실히: 추적 중 = 하늘색 구름 칩(이름이 다르면 원격 이름까지), 추적 없음 = 점선 칩 안에 노트북 아이콘 (두 화면 모두 글자 없이, 뜻은 툴팁) */}
+              {/* 원격 추적 여부를 확실히: 추적 중 = 하늘색 구름 칩(이름이 다르면 원격 이름까지. 아주 좁으면 ↑↓ 수가 대신함), 추적 없음 = 점선 칩 안에 노트북 아이콘 (두 화면 모두 글자 없이, 뜻은 툴팁) */}
               {live ? (
-                <span title={t('원격 추적: {upstream}', { upstream: it.upstream })} className="inline-flex h-4.5 max-w-28 min-w-0 shrink items-center gap-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-track)_16%,transparent)] px-1.5 text-[11px] leading-4.5 text-(--color-sky) isle:bg-transparent isle:px-0.5 isle:text-gray">
+                <span title={t('원격 추적: {upstream}', { upstream: it.upstream })} className={`inline-flex h-4.5 max-w-28 min-w-0 shrink items-center gap-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-track)_16%,transparent)] px-1.5 text-[11px] leading-4.5 text-(--color-sky) isle:bg-transparent isle:px-0.5 isle:text-gray ${ahead || behind ? '@max-[180px]/rail:hidden' : ''}`}>
                   <CloudIcon size={11} />
                   {/* 원격 이름이 같으면 '추적' 한 마디, 다르면 원격 이름. 심플 화면과 좁은 목록(280px 아래)은 '추적' 글자를 빼고 구름만 (툴팁에 원격 이름). 이름이 먼저 보이게 칩이 줄어듦 */}
                   {it.upstream.slice(it.upstream.indexOf('/') + 1) !== it.name ? <span className="truncate">{it.upstream}</span> : !simple && <span className="truncate @max-[280px]/rail:hidden">{t('추적')}</span>}
@@ -292,7 +292,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
             onDoubleClick={() => { if (!w.cur && !w.prunable) onWorktree(w.path); }}
             onContextMenu={(e) => onMenu(e, 'worktree', w.path)}
           >
-            <span className="max-w-[55%] flex-none truncate text-small text-gray" title={w.branch || w.head}>{w.branch || w.head.slice(0, 7)}</span>
+            <span className="max-w-[55%] flex-none truncate text-small text-gray @max-[180px]/rail:hidden" title={w.branch || w.head}>{w.branch || w.head.slice(0, 7)}</span>
             {w.cur && <Badge variant="brand" className="flex-none @max-[240px]/rail:hidden">{t('현재')}</Badge>}
             {w.prunable && <Badge variant="neutral" className="flex-none text-silver" title={t('이 worktree 의 폴더가 없습니다. 우클릭 메뉴에서 기록을 정리할 수 있습니다.')}>{t('폴더 없음')}</Badge>}
           </Item>

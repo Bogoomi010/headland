@@ -10,6 +10,7 @@ import PathLabel from '../ui/PathLabel';
 import { fmtDate, type Git } from '../lib/git';
 import { parseBlame, type BlameRow } from '../lib/changes';
 import { t } from '../i18n';
+import Overlay from '../ui/Overlay';
 
 type Props = {
   git: Git;
@@ -35,16 +36,11 @@ export default function BlameModal({ git, file: firstFile, rev: first, loaded, o
     git(['blame', '--porcelain', ...(rev ? [rev] : []), '--', file], true).then((out) => { if (live) setRaw(out); });
     return () => { live = false; };
   }, [git, file, rev]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role="menu"]')) { e.stopPropagation(); onClose(); } }; // 우클릭 메뉴가 떠 있으면 Esc 는 메뉴만 닫음
-    window.addEventListener('keydown', onKey, true); // 캡처 단계: 뒤에 있는 창이 같이 닫히지 않게
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
   const rows = useMemo(() => (raw ? parseBlame(raw) : []), [raw]);
   // 묶음 번호의 홀짝으로 바탕을 번갈아 칠함
   const band = useMemo(() => { let k = 0; return rows.map((r) => (r.first ? ++k : k) % 2 === 0); }, [rows]);
   return (
-    <div data-diff-modal className="fixed inset-x-0 top-(--ga-sheet-top) bottom-0 z-30 flex animate-fade bg-black/45 p-3.5" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <Overlay onClose={onClose}>
       <section role="dialog" aria-modal="true" aria-label="blame" className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface">
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-2.5">
           <b className="flex-none text-caption">blame</b>
@@ -53,7 +49,7 @@ export default function BlameModal({ git, file: firstFile, rev: first, loaded, o
           <Badge variant="neutral">{revLabel(rev)}</Badge>
           <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
-        <div className="flex-1 overflow-auto font-mono text-small leading-5">
+        <div data-scroll tabIndex={-1} className="flex-1 overflow-auto font-mono text-small leading-5 outline-none">
           {raw === undefined && <div className="px-4 py-3 font-sans text-gray">{t('불러오는 중…')}</div>}
           {raw === null && <div className="px-4 py-3 font-sans text-gray">{t('이 파일은 blame 을 볼 수 없습니다. 새 파일이거나, 그 commit 에 없는 파일이거나, 바이너리입니다.')}</div>}
           {raw === '' && <div className="px-4 py-3 font-sans text-gray">{t('빈 파일입니다.')}</div>}
@@ -100,6 +96,6 @@ export default function BlameModal({ git, file: firstFile, rev: first, loaded, o
           { label: t('이 commit 직전의 내용으로 blame'), disabled: !menu.row.prev, onClick: () => { const p = menu.row.prev; if (p) setRevs([...revs, { rev: p.hash, file: p.file }]); } },
         ]} />
       )}
-    </div>
+    </Overlay>
   );
 }

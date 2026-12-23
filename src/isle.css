@@ -15,7 +15,7 @@
   --color-brand-subtle: #fff0b8;
   --color-ink: #27456b;
   --color-gray: #56698a;
-  --color-silver: #6f7f99;
+  --color-silver: #5b6b86;
   --color-line: #e8dbbd;
   --color-surface: #fffaf0;
   --color-canvas: #f8efdb;
@@ -120,9 +120,9 @@
   .ga-key { border-radius: 12px; font-weight: 600; }
   :is(.ga-key, [data-btn]):hover:not(:disabled) { background: color-mix(in srgb, var(--chip) 85%, var(--color-surface)); }
   :is(.ga-key, [data-btn]):active:not(:disabled) { translate: 0 3px; box-shadow: 0 0 0 var(--ol); filter: none; }
-  /* 못 누르는 버튼: 바다가 비치지 않게 판은 그대로 두고 글자, 그림, 외곽선만 옅게. 원격 작업 중인 버튼(aria-busy)은 옅게 하지 않음 */
+  /* 못 누르는 버튼: 바다가 비치지 않게 판은 그대로 두고 글자(판과 3:1 은 되게), 그림, 외곽선만 옅게. 원격 작업 중인 버튼(aria-busy)은 옅게 하지 않음 */
   :is(.ga-key, [data-btn]):disabled { opacity: 1; }
-  :is(.ga-key, [data-btn]):disabled:not([aria-busy="true"]) { --ol: color-mix(in srgb, var(--color-ink) 42%, var(--color-surface)); color: var(--ol); cursor: default; }
+  :is(.ga-key, [data-btn]):disabled:not([aria-busy="true"]) { --ol: color-mix(in srgb, var(--color-ink) 42%, var(--color-surface)); color: color-mix(in srgb, var(--color-ink) 60%, var(--color-surface)); cursor: default; }
   :is(.ga-key, [data-btn]):disabled:not([aria-busy="true"]) > .ga-pic { opacity: 0.4; }
   :is(.ga-key, [data-btn]):disabled:not([aria-busy="true"]) > .ga-count { opacity: 0.6; }
   [data-btn="danger"] { color: var(--color-danger); }
@@ -130,10 +130,10 @@
   [data-btn][data-size="xs"] { border-width: 1.5px; border-radius: 8px; box-shadow: 0 2px 0 var(--ol); font-weight: 600; }
   [data-btn][data-size="xs"]:active:not(:disabled) { translate: 0 2px; }
   :is(.ga-go, [data-btn="primary"]), :is(.ga-go, [data-btn="primary"]):hover:not(:disabled) { background: var(--sun); color: var(--on-sun); }
-  :is(.ga-go, [data-btn="primary"]):disabled:not([aria-busy="true"]) { background: color-mix(in srgb, var(--sun) 42%, var(--color-surface)); }
+  :is(.ga-go, [data-btn="primary"]):disabled:not([aria-busy="true"]) { background: color-mix(in srgb, var(--sun) 20%, var(--color-surface)); }
   :is(.ga-go, [data-btn="primary"]):hover:not(:disabled) { background: color-mix(in srgb, var(--sun) 88%, #fff); }
   [data-btn].\!bg-danger.bg-brand { --color-danger: #c93a2b; color: #fff; }
-  [data-btn].\!bg-danger.bg-brand:disabled:not([aria-busy="true"]) { --color-danger: color-mix(in srgb, #c93a2b 38%, var(--color-surface)); color: color-mix(in srgb, #fff 60%, var(--color-danger)); }
+  [data-btn].\!bg-danger.bg-brand:disabled:not([aria-busy="true"]) { --color-danger: color-mix(in srgb, #c93a2b 38%, var(--color-surface)); color: color-mix(in srgb, var(--color-ink) 70%, var(--color-danger)); }
   /* 섬의 commit 파일을 연 코드 변경 패널: branch 패널 옆에 들어가면 고른 너비대로, 모자라면 branch 패널을 통째로 덮음 (일부만 비집고 나오지 않게) */
   [data-diff-side] > section { min-width: 0; width: max(min(var(--want), var(--beside)), clamp(0px, (var(--want) - var(--beside)) * 9999, var(--whole))) !important; }
   /* 닫기 ✕: 판 위에 바로 놓임 */
@@ -142,7 +142,7 @@
   [data-btn][data-x]:active { translate: none; }
 
   /* 채움색(지금 여기, 배지, 고른 칸)은 노랑 */
-  .bg-brand:not(.ga-key, .\!bg-danger, [role="switch"]), .bg-brand:not(.ga-key, .\!bg-danger, [role="switch"]):hover { background: var(--sun); color: var(--on-sun); }
+  .bg-brand:not(.ga-key, .\!bg-danger, [role="switch"]), .bg-brand:not(.ga-key, .\!bg-danger, [role="switch"]):hover:not(:disabled) { background: var(--sun); color: var(--on-sun); }
   [data-badge="brand"] { background: var(--sun); color: var(--on-sun); font-weight: 700; }
 
   /* ---------- 고르는 부품 ---------- */

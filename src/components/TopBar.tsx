@@ -5,6 +5,7 @@ import { BranchIcon, ChangesIcon, ChevronIcon, DiscardIcon, ReflogIcon, FetchIco
 import Roll from '../ui/Roll';
 import Pic, { type PicName } from '../ui/Pic';
 import { t } from '../i18n';
+import { useEsc } from '../ui/useEsc';
 
 export type CurBranch = { name: string; color: string };
 
@@ -41,7 +42,7 @@ function BranchPill({ cur, tick, from }: { cur: CurBranch; tick: number; from: s
       key={tick}
       title={cur.name}
       style={{ ['--c' as string]: cur.color }}
-      className={`inline-flex max-w-60 min-w-0 items-center gap-1.5 self-center truncate rounded-full @max-[44rem]/top:hidden bg-[color-mix(in_srgb,var(--c)_16%,transparent)] px-2.5 text-small leading-5.5 text-(--c) ${fx ? 'fx-pill-glow' : ''} ga-pill isle:mt-2.5 isle:h-8.5 isle:self-start isle:gap-2 isle:overflow-visible isle:px-3 isle:text-caption isle:font-semibold isle:text-ink @max-[50rem]/top:isle:hidden!`}
+      className={`inline-flex max-w-60 min-w-0 items-center gap-1.5 self-center truncate rounded-full @max-[44rem]/top:hidden bg-[color-mix(in_srgb,var(--c)_16%,transparent)] px-2.5 text-small leading-5.5 ga-ink ${fx ? 'fx-pill-glow' : ''} ga-pill isle:mt-2.5 isle:h-8.5 isle:self-start isle:gap-2 isle:overflow-visible isle:px-3 isle:text-caption isle:font-semibold isle:text-ink @max-[50rem]/top:isle:hidden!`}
     >
       <i className="size-1.5 flex-none rounded-full bg-(--c) isle:size-2.25" />
       <span className="relative flex min-w-0 overflow-hidden">
@@ -59,15 +60,14 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
     document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey, true); // 캡처 단계: 앱의 다른 Esc 처리보다 먼저
-    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
+    return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
+  useEsc(() => setOpen(false), open);
   const curTab = active ? tabs.find((t) => samePath(t.path, active)) : undefined;
   const pick = (f: () => void) => { setOpen(false); f(); };
   return (
-    <div ref={box} className="relative flex min-w-16 items-center isle:mt-2.5 isle:min-w-26 isle:self-start">
+    <div ref={box} className="relative flex min-w-26 items-center isle:mt-2.5 isle:self-start">
       <button
         type="button"
         aria-haspopup="true"
@@ -78,7 +78,7 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
       >
         <FolderIcon size={14} className="text-gray" />
         <span className="truncate">{curTab?.name ?? t('저장소 열기')}</span>
-        {tabs.length > 0 && <span className="flex-none rounded-full bg-fill px-1.5 text-small font-normal leading-4 text-gray">{tabs.length}</span>}
+        {tabs.length > 0 && <span className="flex-none rounded-full bg-fill px-1.5 text-small font-normal leading-4 text-gray @max-[34rem]/top:hidden">{tabs.length}</span>}
         <ChevronIcon size={12} className={`text-gray transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />
       </button>
       {open && (
@@ -89,13 +89,15 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
               <div
                 key={tab.path}
                 role="menuitem"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) pick(() => { if (!on) onTab(tab.path); }); }}
                 title={tab.path}
                 onClick={() => pick(() => { if (!on) onTab(tab.path); })}
                 onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
                 onAuxClick={(e) => { if (e.button === 1) pick(() => onClose(tab.path)); }}
                 className={`group flex cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 transition-colors ${on ? 'bg-brand-subtle' : 'hover:bg-fill'}`}
               >
-                <span className={`w-3.5 flex-none text-center text-small ${on ? 'text-brand' : 'text-transparent'}`}>✓</span>
+                <span className="w-3.5 flex-none text-center text-small text-brand">{on && '✓'}</span>
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate text-caption font-medium ${on ? 'text-brand' : 'text-ink'}`}>{tab.name}</span>
                   <span className="block truncate text-small text-silver">{tab.path}</span>
@@ -163,7 +165,7 @@ export default function TopBar({ tabs, active, cur,branchTick, branchFrom, chang
       <span className="flex-1" />
       {active && (
         // 줄지 않는 칸(flex-none): 저장소 버튼과 branch 알약이 다 준 뒤에야, 남은 너비(max-w)를 넘는 만큼만 두 줄로 접힘
-        <div className="flex max-w-[calc(100%-7rem)] flex-none flex-wrap mid:max-w-[calc(100%-4.75rem)] items-center justify-end gap-0.5 py-0.5 ga-plate isle:max-w-[calc(100%-7rem)]! isle:min-h-16 isle:gap-0 isle:bg-surface isle:px-1.75">
+        <div className="flex max-w-[calc(100%-7rem)] flex-none flex-wrap mid:max-w-[calc(100%-7rem)] items-center justify-end gap-0.5 py-0.5 ga-plate isle:max-w-[calc(100%-7rem)]! isle:min-h-16 isle:gap-0 isle:bg-surface isle:px-1.75">
           {/* 실시간 감시가 켜져 있으면 자동 반영되므로 숨김. 감시 시작에 실패했을 때만 수동 새로고침 */}
           {!watching && <><Tool icon={<RefreshIcon />} label={t('새로고침')} title={t('실시간 감시가 꺼져 있어 직접 새로고침합니다')} onClick={onReload} />{bar}</>}
           <Tool pic="fetch" icon={<FetchIcon />} label={t('fetch')} busy={net === 'fetch'} disabled={!!net} title="git fetch --prune" onClick={onFetch} />

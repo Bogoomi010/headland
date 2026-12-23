@@ -6,7 +6,8 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { askOk, lines, lsGet, lsSet, tryGit } from '../lib/git';
 import { parentDir, repoName } from '../lib/repos';
 import { branchNameError } from '../push';
-import Dialog, { Choice, fieldCls } from '../ui/Dialog';
+import Dialog, { Choice, ErrText, fieldCls } from '../ui/Dialog';
+import { useEsc } from '../ui/useEsc';
 import Button from '../ui/Button';
 import { t } from '../i18n';
 import StatusIcon from '../ui/StatusIcon';
@@ -56,15 +57,15 @@ export function WorktreeDialog({ repo, branch, onDone, onClose }: { repo: string
       <div className="text-small text-gray">{t('이 branch를 다른 폴더에 따로 checkout해 둡니다. 지금 폴더의 작업은 그대로 두고, 그 폴더에서 이 branch를 작업할 수 있습니다.')}</div>
       <label className="text-small text-gray">{t('저장 위치')}
         <span className="mt-1 flex gap-2">
-          <input value={parent} spellCheck={false} onChange={(e) => { setParent(e.target.value); setErr(''); }} className={fieldCls} />
+          <input value={parent} spellCheck={false} onChange={(e) => { setParent(e.target.value); setErr(''); }} className={`${fieldCls} font-mono`} />
           <Button onClick={browse} disabled={busy}>{t('찾아보기')}</Button>
         </span>
       </label>
       <label className="text-small text-gray">{t('폴더 이름')}
-        <input value={name} spellCheck={false} onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`} />
+        <input value={name} spellCheck={false} onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1 font-mono`} />
       </label>
       <code className="block rounded-chip bg-canvas px-2.5 py-2 font-mono text-small break-all text-gray">{`git worktree add ${dest || '…'} ${branch}`}</code>
-      {err && <div className="text-small whitespace-pre-wrap text-danger">{err}</div>}
+      {err && <ErrText text={err} />}
     </Dialog>
   );
 }
@@ -90,6 +91,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
     const r = await tryGit(repo, ['merge', ...(squash ? ['--squash'] : noFF ? ['--no-ff'] : []), ref]);
     setBusy(false);
     if (r.ok && (await top()) !== before) { await done(''); kept(); onClose(); return; }
+    if (r.ok && /^Already up to date/m.test(r.out)) { setErr(t('이미 들어 있어 merge할 commit이 없습니다.')); return; }
     if (r.ok) { await done(squash ? t('{src} 의 변경을 stage했습니다. 변경에서 확인한 뒤 commit하세요.', { src }) : t('{src} → {branch} merge 완료', { src, branch })); onClose(); return; }
     setErr(r.err);
     setConflict(isConflict(r.err));
@@ -118,7 +120,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
       <label className="flex items-center gap-2 text-caption text-ink" title={t('merge commit을 만들지 않습니다. 가져올 branch의 변경 전체가 stage된 채로 남고, 직접 commit하면 commit 하나가 됩니다.')}>
         <input type="checkbox" checked={squash} onChange={(e) => setSquash(e.target.checked)} className="accent-(--color-brand)" />{t('commit 하나로 합쳐 가져오기 (--squash)')}
       </label>
-      {err && <div className="max-h-32 overflow-y-auto text-small whitespace-pre-wrap text-danger">{err}</div>}
+      {err && (conflict ? <div className="max-h-32 overflow-y-auto text-small whitespace-pre-wrap text-danger">{err}</div> : <ErrText text={err} />)}
       {conflict && (
         <div className="rounded-btn bg-warn-subtle px-3 py-2 text-small text-ink">
           {t('충돌이 생겼습니다. 변경에서 충돌 파일을 고친 뒤 commit하거나, merge를 취소하세요.')}
@@ -132,7 +134,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
 
 // ---------- 태그 ----------
 // remote: 만든 tag 를 push 할 원격 (등록된 첫 원격, 없으면 '')
-export function TagDialog({ startHash, locals, remote, exec, onClose }: { startHash: string; locals: string[]; remote: string; exec: Exec; onClose: () => void }) {
+export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { startHash: string; locals: string[]; tags: string[]; remote: string; exec: Exec; onClose: () => void }) {
   const [name, setName] = useState('');
   const [from, setFrom] = useState<'head' | 'commit'>(startHash ? 'commit' : 'head');
   const [target, setTarget] = useState(startHash.slice(0, 10));
@@ -141,8 +143,8 @@ export function TagDialog({ startHash, locals, remote, exec, onClose }: { startH
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async () => {
-    const e = branchNameError(name); // 태그 이름 규칙은 브랜치와 같음
-    if (e) return setErr(t(e.replace('branch', 'tag'))); // i18n-ok: 한국어 키 안의 단어 바꾸기
+    const e = branchNameError(name, tags); // 태그 이름 규칙은 브랜치와 같음
+    if (e) return setErr(t(e.replace(/branch/g, 'tag'))); // i18n-ok: 한국어 키 안의 단어 바꾸기
     if (from === 'commit' && !target.trim()) return setErr(t('대상 commit을 입력하세요'));
     const n = name.trim();
     setBusy(true);
@@ -158,9 +160,9 @@ export function TagDialog({ startHash, locals, remote, exec, onClose }: { startH
       <label className="text-small text-gray">{t('tag 이름')}
         <input autoFocus value={name} spellCheck={false} placeholder="v1.2.0" onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`} />
       </label>
-      <Choice on={from === 'head'} title={t('작업 사본 부모 (현재 HEAD)')} onPick={() => setFrom('head')} />
-      <Choice on={from === 'commit'} title={t('명시된 commit')} onPick={() => setFrom('commit')}>
-        <input value={target} list="tag-targets" spellCheck={false} placeholder={t('commit 해시, branch')} onChange={(e) => setTarget(e.target.value)} onFocus={() => setFrom('commit')} className={`${fieldCls} mt-1.5 font-mono`} />
+      <Choice on={from === 'head'} title={t('현재 위치 (HEAD)')} onPick={() => setFrom('head')} />
+      <Choice on={from === 'commit'} title={t('지정한 commit')} onPick={() => setFrom('commit')}>
+        <input value={target} list="tag-targets" spellCheck={false} placeholder={t('commit 해시, branch')} onChange={(e) => setTarget(e.target.value)} className={`${fieldCls} mt-1.5 font-mono`} />
         <datalist id="tag-targets">{locals.map((l) => <option key={l} value={l} />)}</datalist>
       </Choice>
       <label className="text-small text-gray">{t('메시지 (선택, 입력하면 주석 tag)')}
@@ -234,7 +236,9 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
   };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 열 때 한 번
   const stopEdit = (n: string) => setEdit(({ [n]: _, ...rest }) => rest);
+  useEsc(() => setEdit({}), Object.keys(edit).length > 0); // 주소를 고치던 중의 Esc 는 창이 아니라 그 칸을 닫음
   const run = async (args: string[], msg: string) => { setErr(''); if (await exec(args, msg)) { await load(); return true; } return false; };
+  const saveUrl = async (n: string, u: string) => { if (!u.trim()) return setErr(t('주소를 입력하세요')); if (await run(['remote', 'set-url', n, u.trim()], t('원격 {name} 주소 변경', { name: n }))) stopEdit(n); };
   const add = async () => {
     if (!/^[\w.-]+$/.test(name.trim()) || name.startsWith('-')) return setErr(t('원격 이름은 영문, 숫자, ._- 만 쓸 수 있습니다'));
     if (!url.trim()) return setErr(t('주소를 입력하세요'));
@@ -252,7 +256,7 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
                 <span className="w-24 flex-none truncate text-caption font-semibold text-ink" title={r.name}>{r.name}</span>
                 {e === undefined
                   ? <span className="min-w-0 flex-1 truncate font-mono text-small text-gray" title={r.url}>{r.url}</span>
-                  : <input autoFocus value={e} spellCheck={false} onChange={(ev) => setEdit({ ...edit, [r.name]: ev.target.value })} className={`${fieldCls} flex-1 font-mono`} />}
+                  : <input autoFocus value={e} spellCheck={false} onChange={(ev) => setEdit({ ...edit, [r.name]: ev.target.value })} onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveUrl(r.name, e); } }} className={`${fieldCls} flex-1 font-mono`} />}
                 {e === undefined ? (
                   <>
                     <Button size="xs" onClick={() => setEdit({ ...edit, [r.name]: r.url })}>{t('주소 변경')}</Button>
@@ -260,7 +264,7 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
                   </>
                 ) : (
                   <>
-                    <Button size="xs" variant="primary" onClick={async () => { if (await run(['remote', 'set-url', r.name, e.trim()], t('원격 {name} 주소 변경', { name: r.name }))) { stopEdit(r.name); } }}>{t('저장')}</Button>
+                    <Button size="xs" variant="primary" onClick={() => saveUrl(r.name, e)}>{t('저장')}</Button>
                     <Button size="xs" onClick={() => stopEdit(r.name)}>{t('취소')}</Button>
                   </>
                 )}
@@ -271,7 +275,7 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
       <div className="mt-1 text-small font-semibold text-gray">{t('원격 추가')}</div>
       {/* 좁은 창에서는 주소 칸과 버튼이 다음 줄로 내려감 */}
       <div className="flex flex-wrap gap-2">
-        <input value={name} spellCheck={false} placeholder={t('이름 (upstream)')} onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} w-36 flex-none`} />
+        <input value={name} spellCheck={false} placeholder={t('이름 (upstream)')} onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} w-36! flex-none`} />
         <input value={url} spellCheck={false} placeholder={t('https://… 또는 git@…:…')} onChange={(e) => { setUrl(e.target.value); setErr(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} className={`${fieldCls} min-w-0 flex-[1_1_12rem]`} />
         <Button variant="primary" onClick={add}>{t('추가')}</Button>
       </div>

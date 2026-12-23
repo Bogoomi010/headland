@@ -59,6 +59,9 @@ fn serve(mut s: TcpStream, app: &AppHandle, token: &str) -> std::io::Result<()> 
 /// 입력 창의 답 (None = 취소)
 #[tauri::command]
 pub fn askpass_reply(id: u64, answer: Option<String>) {
+    if answer.is_none() {
+        crate::declined();
+    }
     reply(id, answer);
 }
 

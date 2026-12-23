@@ -107,7 +107,7 @@ function FileRow({ e, k, staged, stat, cur, picked, check, onOpen, onDown, onTog
     >
       {check}
       <StatusIcon code={e.code} label={statusLabel(e.code)} />
-      <PathLabel path={e.file} />
+      <PathLabel path={e.file} from={e.from} />
       <StatCell st={stat} />
       <Button
         data-nodrag
@@ -129,6 +129,7 @@ type Props = {
   git: Git;
   onReload: () => Promise<void>;
   onCommit: () => void;
+  committing: boolean; // commit 이 도는 중 (hook 이 있으면 오래 걸림)
   amend: boolean; // 마지막 commit 수정(amend)으로 commit
   canAmend: boolean;
   onAmend: (on: boolean) => void;
@@ -140,7 +141,7 @@ type Props = {
   banner: ReactNode; // 멈춘 작업의 띠 (없으면 비어 있음)
 };
 
-export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, amend, canAmend, onAmend, onClose, onFileMenu, onLines, onDiscard, onDelete, banner }: Props) {
+export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, canAmend, onAmend, onClose, onFileMenu, onLines, onDiscard, onDelete, banner }: Props) {
   // commit 메시지 칸 높이: 메시지 줄의 위 경계를 끌어 조절 (기본 네 줄)
   const { width: msgH, handle: msgHandle } = useDragWidth('ga.msg.height', 98, 54, () => window.innerHeight - 320, 'top');
   const [sort, setSort] = useState<SortState>(loadSort);
@@ -242,7 +243,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
   }, [rows, sel, checks, onClose]);
 
   const stagedCount = changes?.staged.length ?? 0;
-  const canCommit = !!msg.trim() && (stagedCount > 0 || amend); // amend 는 메시지만 고칠 수도 있음
+  const canCommit = !committing && !!msg.trim() && (stagedCount > 0 || amend); // amend 는 메시지만 고칠 수도 있음
 
   // 우클릭: 체크한 줄이면 그 카드에서 체크한 것 전부, 아니면 그 줄 하나 (체크는 건드리지 않음)
   const onRowMenu = (ev: MouseEvent, r: Row) => onFileMenu(ev, checks.has(r.key) ? checkedIn(r.staged).map((x) => x.e) : [r.e], r.staged);
@@ -369,13 +370,14 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
             value={msg}
             style={{ height: msgH, maxHeight: 'calc(100vh - 320px)' }}
             placeholder={t('commit 메시지')}
+            aria-label={t('commit 메시지')}
             onChange={(e) => onMsg(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canCommit) { e.preventDefault(); onCommit(); } }}
             className="block w-full resize-none rounded-btn border border-line bg-canvas px-2.5 py-2 font-mono text-caption outline-none transition-colors focus:border-brand"
           />
           <div className="mt-2"><AmendCheck on={amend} can={canAmend} onChange={onAmend} /></div>
           <Button variant="primary" size="md" className="mt-2 w-full" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>
-            {amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedCount })}
+            {committing ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedCount })}
           </Button>
         </div>
       </div>

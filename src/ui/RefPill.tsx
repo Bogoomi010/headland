@@ -24,11 +24,11 @@ export default function RefPill({ name, colorOf, remotes, current = false }: Pro
     <span
       style={style}
       title={name + (remote ? ` (${t('원격')})` : '')}
-      className={`${BASE} text-(--c) ${remote ? 'bg-[var(--pill-base,transparent)] ring-1 ring-[color-mix(in_srgb,var(--c)_55%,transparent)]' : 'bg-[color-mix(in_srgb,var(--c)_16%,var(--pill-base,transparent))]'}`}
+      className={`${BASE} ga-ink ${remote ? 'bg-[var(--pill-base,transparent)] ring-1 ring-[color-mix(in_srgb,var(--c)_55%,transparent)]' : 'bg-[color-mix(in_srgb,var(--c)_16%,var(--pill-base,transparent))]'}`}
     >
       {remote && <CloudIcon size={11} />}
       <span className="min-w-[2ch] truncate">{name}</span>
-      {current && <span className="flex-none rounded-badge bg-(--c) px-1.5 text-[10px] leading-3.5 font-bold text-white">{t('현재')}</span>}
+      {current && <span className="flex-none rounded-badge bg-(--ci) px-1.5 text-[10px] leading-3.5 font-bold text-surface">{t('현재')}</span>}
     </span>
   );
 }

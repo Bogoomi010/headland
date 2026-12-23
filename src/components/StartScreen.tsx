@@ -1,6 +1,6 @@
 // 시작 화면: 폴더 열기 / 클론 / 최근 저장소 / 경로 직접 입력
 // 열어 둔 저장소가 없으면 메인 창의 화면 전체로, 저장소를 보는 중이면 따로 뜨는 창(OpenerWindow) 안에 그려짐(win)
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { nameFromUrl, parentDir, repoName } from '../lib/repos';
@@ -15,12 +15,13 @@ type Props = {
   report: Report;
   onOpen: (path: string) => Promise<boolean>;
   onRemoveRecent: (path: string) => void;
+  clone?: boolean; // clone 입력 칸을 펼친 채로 ("+ clone" 으로 열었을 때)
   win?: boolean; // 따로 뜨는 창 안: 카드 테두리와 제목 없이 창을 채움
   onHold?: (v: boolean) => void; // 폴더를 고르는 중이거나 clone 중 (그동안 창을 닫지 않게)
 };
 
-export default function StartScreen({ recent, report, onOpen, onRemoveRecent, win, onHold }: Props) {
-  const [cloneOpen, setCloneOpen] = useState(false);
+export default function StartScreen({ recent, report, onOpen, onRemoveRecent, clone: withClone = false, win, onHold }: Props) {
+  const [cloneOpen, setCloneOpen] = useState(withClone);
   const [url, setUrl] = useState('');
   const [parent, setParent] = useState(() => (recent[0] ? parentDir(recent[0]) : ''));
   const [name, setName] = useState('');
@@ -41,7 +42,9 @@ export default function StartScreen({ recent, report, onOpen, onRemoveRecent, wi
   };
   const openFolder = () => pickFolder(t('저장소 폴더 선택'), onOpen);
   const browse = () => pickFolder(t('저장 위치 선택'), setParent);
+  const onEnter = (e: KeyboardEvent) => { if (e.key === 'Enter') clone(); };
   const onUrl = (v: string) => {
+    report(''); // 고치기 시작하면 앞의 오류는 지움
     setUrl(v);
     if (!nameEdited) setName(nameFromUrl(v));
   };
@@ -78,7 +81,7 @@ export default function StartScreen({ recent, report, onOpen, onRemoveRecent, wi
           <div className="mt-4 rounded-card border border-line p-4">
             <label className="block text-small text-gray">
               {t('저장소 주소')}
-              <input value={url} spellCheck={false} disabled={busy} placeholder={t('https://… 또는 git@…:…')} onChange={(e) => onUrl(e.target.value)} className={inputCls} />
+              <input value={url} spellCheck={false} disabled={busy} placeholder={t('https://… 또는 git@…:…')} onChange={(e) => onUrl(e.target.value)} onKeyDown={onEnter} autoFocus className={inputCls} />
             </label>
             <div className="mt-2.5 text-small text-gray">
               {t('저장 위치')}
@@ -89,7 +92,7 @@ export default function StartScreen({ recent, report, onOpen, onRemoveRecent, wi
             </div>
             <label className="mt-2.5 block text-small text-gray">
               {t('폴더 이름')}
-              <input value={name} spellCheck={false} disabled={busy} onChange={(e) => { setName(e.target.value); setNameEdited(true); }} className={inputCls} />
+              <input value={name} spellCheck={false} disabled={busy} onChange={(e) => { setName(e.target.value); setNameEdited(true); report(''); }} onKeyDown={onEnter} className={inputCls} />
             </label>
             <code className="my-3 block rounded-chip bg-canvas px-2.5 py-2 font-mono text-small break-all text-gray">{dest ? `→ ${dest}` : t('→ (주소, 저장 위치, 폴더 이름 입력 필요)')}</code>
             <Button variant="primary" disabled={busy || !url.trim() || !dest} onClick={clone}>{busy ? t('clone 중…') : t('clone')}</Button>

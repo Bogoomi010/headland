@@ -61,6 +61,11 @@ const line = layout([mk('C3', ['C2'], 's', ['develop']), mk('C2', ['C1'], 's', [
 assert.equal(new Set(line.rows.slice(0, 3).map((r) => r.color)).size, 3);
 assert.equal(line.rows[3].color, line.rows[2].color);
 
+// checkout 해도(HEAD 의 branch 가 맨 앞으로 와도) 같은 commit 의 레인 이름과 색은 그대로
+const own = (refs: string[]) => { const r = layout([mk('X', ['Y'], 's', refs), mk('Y', [])]).rows[0]; return [r.edges[0].name, r.color]; };
+assert.deepEqual(own(['HEAD', 'feature/a', 'origin/main', 'origin/HEAD', 'main']), own(['HEAD', 'main', 'origin/main', 'origin/HEAD', 'feature/a']));
+assert.equal(own(['origin/HEAD', 'origin/main'])[0], 'origin/main');
+
 // reachable / descendants
 assert.deepEqual([...reachable(dia, 'A')].sort(), ['A', 'R']);
 assert.deepEqual([...reachable(dia, 'M')].sort(), ['A', 'B', 'M', 'R']);

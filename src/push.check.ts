@@ -13,6 +13,8 @@ assert.deepEqual(pushArgs('v1', { kind: 'same' }, 'origin', ['v1']), ['push', '-
 assert.deepEqual(pushArgs('v1', { kind: 'pick', remoteBranch: 'up/v1' }, 'origin', ['v1']), ['push', 'up', 'refs/heads/v1:refs/heads/v1']);
 assert.deepEqual(pushArgs('feat', { kind: 'other', name: 'v1' }, 'origin', ['v1']), ['push', '-u', 'origin', 'refs/heads/feat:refs/heads/v1']);
 assert.deepEqual(pushArgs('feat', { kind: 'same' }, 'origin', ['v1']), ['push', '-u', 'origin', 'feat']);
-for (const bad of ['', '  ', 'a b', 'a..b', '-x', '+x', '/x', 'x/', 'x.', 'a//b', 'x.lock', 'a/.b', 'a:b', 'a~1', 'a^', 'a?', 'a*', 'a[b', 'a\\b', 'a@{b'])
+for (const bad of ['', '  ', 'a b', 'a..b', '-x', '+x', '/x', 'x/', 'x.', 'a//b', 'x.lock', 'a/.b', 'a:b', 'a~1', 'a^', 'a?', 'a*', 'a[b', 'a\\b', 'a@{b', 'HEAD', '@', 'x.lock/y'])
   assert.notEqual(branchNameError(bad), '', bad);
+for (const [v, taken, bad] of [['Main', ['main'], true], ['main/x', ['main'], true], ['feature', ['feature/a'], true], ['feature/b', ['feature/a'], false], ['main2', ['main'], false]] as const)
+  assert.equal(!!branchNameError(v, [...taken]), bad, v);
 console.log('push ok');

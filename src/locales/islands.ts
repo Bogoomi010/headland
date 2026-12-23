@@ -4,7 +4,8 @@ import type { LocalePart } from '../i18n';
 export default {
   en: {
     '히스토리 대신 branch를 섬으로 그린 지도를 가운데에': 'Show a map of branches as islands instead of the history',
-    '{dst}로 {src} merge': 'Merge {src} into {dst}',
+    '{dst}에 {src} merge': 'Merge {src} into {dst}',
+    '원격 branch에는 merge할 수 없음': 'Cannot merge into a remote branch',
     '{dst} checkout 후 {src} merge': 'Checkout {dst}, then merge {src}',
     '다른 branch의 섬에 놓으면 merge': "Drop on another branch's island to merge",
     '지도에 없음': 'Not on the map',
@@ -57,7 +58,8 @@ export default {
   },
   ja: {
     '히스토리 대신 branch를 섬으로 그린 지도를 가운데에': '履歴の代わりに branch を島として描いた地図を中央に表示',
-    '{dst}로 {src} merge': '{src} を {dst} に merge',
+    '{dst}에 {src} merge': '{src} を {dst} に merge',
+    '원격 branch에는 merge할 수 없음': 'リモート branch には merge できません',
     '{dst} checkout 후 {src} merge': '{dst} を checkout して {src} を merge',
     '다른 branch의 섬에 놓으면 merge': '他の branch の島に置くと merge',
     '지도에 없음': '地図にありません',
@@ -110,7 +112,8 @@ export default {
   },
   zh: {
     '히스토리 대신 branch를 섬으로 그린 지도를 가운데에': '在中间用把 branch 画成岛屿的地图代替历史',
-    '{dst}로 {src} merge': '将 {src} merge 到 {dst}',
+    '{dst}에 {src} merge': '将 {src} merge 到 {dst}',
+    '원격 branch에는 merge할 수 없음': '无法 merge 到远程 branch',
     '{dst} checkout 후 {src} merge': 'checkout {dst} 后 merge {src}',
     '다른 branch의 섬에 놓으면 merge': '放到其他 branch 的岛上即可 merge',
     '지도에 없음': '不在地图上',

@@ -35,9 +35,9 @@ export default function PushDialog({ local, upstream, ahead, remoteBranches, rem
   };
 
   return (
-    <Dialog title="push" pic="push" sub={`${local}${upstream ? `, ${t('commit {n}개', { n: ahead })}` : ''}`} onClose={onCancel} onSubmit={submit} submitLabel={dest ? t('{dest} 로 push', { dest }) : 'push'}>
+    <Dialog title="push" pic="push" sub={`${local}${upstream ? `, ${t('commit {n}개', { n: ahead })}` : ''}`} onClose={onCancel} onSubmit={submit} submitLabel={dest ? t('{dest}(으)로 push', { dest }) : 'push'}>
       <Choice on={kind === 'pick'} title={t('원격 branch 선택')} onPick={() => choose('pick')} err={err}>
-        <select value={picked} onChange={(e) => { setPicked(e.target.value); setErr(''); }} onFocus={() => choose('pick')} className={`${fieldCls} mt-1.5`}>
+        <select value={picked} onChange={(e) => { setPicked(e.target.value); setErr(''); }} aria-label={t('원격 branch 선택')} className={`${fieldCls} mt-1.5`}>
           <option value="">{t('원격 branch 선택…')}</option>
           {remoteBranches.map((r) => <option key={r} value={r}>{r === upstream ? `${r}  ${t('(추적 중)')}` : r}</option>)}
         </select>
@@ -49,7 +49,7 @@ export default function PushDialog({ local, upstream, ahead, remoteBranches, rem
       <Choice on={kind === 'other'} title={t('다른 이름으로 새로 만들기')} onPick={() => choose('other')} err={err}>
         <div className="mt-1.5 flex items-center gap-1.5">
           <span className="text-small text-gray">{remote}/</span>
-          <input value={name} spellCheck={false} placeholder={t('feature/새-branch')} onChange={(e) => { setName(e.target.value); setErr(''); }} onFocus={() => choose('other')} className={`${fieldCls} flex-1`} />
+          <input value={name} spellCheck={false} placeholder={t('feature/새-branch')} onChange={(e) => { setName(e.target.value); setErr(''); }} aria-label={t('다른 이름으로 새로 만들기')} className={`${fieldCls} flex-1`} />
         </div>
       </Choice>
     </Dialog>

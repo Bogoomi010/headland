@@ -12,6 +12,7 @@ import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
 import { useDragWidth } from '../ui/useDragWidth';
 import { t } from '../i18n';
+import Overlay from '../ui/Overlay';
 
 export type DiffData =
   | { key: string; kind: 'msg'; text: string }
@@ -27,12 +28,18 @@ export function textData(key: string, text: string): DiffData {
   if (text.includes('\0')) return { key, kind: 'msg', text: t('바이너리 파일입니다') };
   const ls = text.split('\n');
   if (ls[ls.length - 1] === '') ls.pop();
+  if (!ls.length) return { key, kind: 'msg', text: t('빈 파일입니다.') };
   return { key, kind: 'lines', add: ls.length, del: 0, note: ls.length > 3000 ? t('앞 3000줄만 표시') : '', rows: ls.slice(0, 3000).map((s, i) => ({ t: 'add', n: i + 1, s })) };
 }
 export function diffData(key: string, out: string): DiffData {
   const p = parseDiff(out);
   if (p.binary) return { key, kind: 'msg', text: t('바이너리 파일입니다') };
-  if (!p.rows.length) return { key, kind: 'msg', text: t('표시할 변경 내용이 없습니다.') };
+  if (!p.rows.length) {
+    const mode = /^old mode (\d+)\r?\nnew mode (\d+)/m.exec(out), name = /^rename from (.+?)\r?\nrename to/m.exec(out);
+    return { key, kind: 'msg', text: name ? t('내용은 그대로이고 이름만 바뀌었습니다. 옛 이름: {name}', { name: name[1] })
+      : mode ? t('내용은 그대로이고 파일 권한만 바뀌었습니다 ({a} → {b}).', { a: mode[1], b: mode[2] })
+      : /^(new|deleted) file mode/m.test(out) ? t('빈 파일입니다.') : t('표시할 변경 내용이 없습니다.') };
+  }
   return { key, kind: 'lines', rows: p.rows, note: '', add: p.rows.filter((r) => r.t === 'add').length, del: p.rows.filter((r) => r.t === 'del').length };
 }
 
@@ -124,15 +131,10 @@ type Props = {
 // 심플 화면의 코드 뷰: 창 전체를 덮는 모달. 어두운 바깥을 누르거나 Esc 로 닫음
 export function DiffModal(props: Props) {
   const { onClose } = props;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
-    window.addEventListener('keydown', onKey, true); // 캡처 단계: 뒤에 있는 창이 같이 닫히지 않게
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
   return (
-    <div data-diff-modal className="fixed inset-x-0 top-(--ga-sheet-top) bottom-0 z-30 flex animate-fade bg-black/45 p-3.5" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <Overlay onClose={onClose}>
       <DiffPanel {...props} modal />
-    </div>
+    </Overlay>
   );
 }
 
@@ -238,7 +240,7 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
           ))}
         </div>
       )}
-      <div className={`flex-1 font-mono text-small leading-5 isle:bg-(--fld) ${showPreview ? 'min-h-0 overflow-hidden' : 'overflow-auto'}`}>
+      <div data-scroll tabIndex={-1} className={`flex-1 font-mono text-small leading-5 outline-none isle:bg-(--fld) ${showPreview ? 'min-h-0 overflow-hidden' : 'overflow-auto'}`}>
         {showPreview && preview && <Preview file={file} kind={preview.kind} srcs={preview.srcs} onError={preview.onError} />}
         {!showPreview && data?.kind === 'msg' && <Msg text={data.text} />}
         {!showPreview && data?.kind === 'lines' && shown && (view === 'split'

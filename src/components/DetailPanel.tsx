@@ -7,6 +7,7 @@ import PathLabel from '../ui/PathLabel';
 import RefPill from '../ui/RefPill';
 import DiffPanel, { DiffModal, diffData, type DiffData } from './DiffPanel';
 import { t } from '../i18n';
+import { useEsc } from '../ui/useEsc';
 
 type FileRow = { file: string; a: string; d: string; add: number; del: number };
 
@@ -26,7 +27,7 @@ type Props = {
 function Relation({ label, hashes, loaded, onSelect }: { label: string; hashes: string[]; loaded: Set<string>; onSelect: (h: string) => void }) {
   return (
     <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-      <span className="w-8 text-gray">{label}</span>
+      <span className="min-w-10 text-gray">{label}</span>
       {!hashes.length && <span className="text-gray">{t('없음')}</span>}
       {hashes.map((h) => (
         <Button key={h} size="xs" className="font-mono" disabled={!loaded.has(h)} title={loaded.has(h) ? h : t('불러온 범위 밖')} onClick={() => onSelect(h)}>
@@ -69,13 +70,7 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
     const out = await git(['show', '--format=', '--diff-merges=first-parent', c.hash, '--', file]);
     if (out !== null && want.current === file) setDiff(diffData(`0:${file}`, out));
   };
-  // Esc: 변경 내용 패널 먼저 닫음 (캡처 단계: 앱의 선택 해제보다 먼저)
-  useEffect(() => {
-    if (!cur) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-diff-modal]')) { e.stopPropagation(); setCur(null); } }; // 창 전체를 덮는 창(blame, 비교, 코드 뷰)이 위에 떠 있으면 그 창이 스스로 닫힘
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [cur]);
+  useEsc(() => setCur(null), !!cur); // 변경 내용 패널 먼저 닫음
 
   const loaded = new Set(commits.map((x) => x.hash));
   const children = commits.filter((x) => x.parents.includes(c.hash)).map((x) => x.hash);

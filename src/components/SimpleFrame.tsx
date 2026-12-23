@@ -10,6 +10,7 @@ import { BranchIcon, ChangesIcon, ChevronIcon, ClockIcon, DotsIcon, FetchIcon, F
 import Roll from '../ui/Roll';
 import Pic from '../ui/Pic';
 import { t } from '../i18n';
+import { useEsc } from '../ui/useEsc';
 import type { Mark } from './GraphView';
 import type { CurBranch } from './TopBar';
 
@@ -32,15 +33,11 @@ function usePop() {
   useEffect(() => {
     if (!on) return;
     const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOn(false); };
-    // 찾는 글자가 든 검색 칸에서 누른 Esc 는 그 칸이 먼저 받음 (글자만 지우고 목록은 그대로)
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || (e.target instanceof HTMLInputElement && e.target.type === 'search' && e.target.value)) return;
-      e.stopPropagation(); setOn(false);
-    };
     document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey, true); // 캡처 단계: 앱의 다른 Esc 처리보다 먼저
-    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
+    return () => document.removeEventListener('mousedown', onDown);
   }, [on]);
+  // 찾는 글자가 든 검색 칸에서 누른 Esc 는 그 칸이 받음 (글자만 지우고 목록은 그대로)
+  useEsc((e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search' && e.target.value) return false; setOn(false); }, on);
   return { on, setOn, box };
 }
 
@@ -58,7 +55,7 @@ function Glyph({ mark }: { mark: Mark }) {
 function RepoRow({ name, path, kind, onPick, onX, xLabel }: { name: string; path: string; kind: 'cur' | 'open' | 'recent'; onPick: () => void; onX?: () => void; xLabel?: string }) {
   const cur = kind === 'cur';
   return (
-    <div role="menuitem" title={path} onClick={onPick} className={`flex cursor-pointer items-center gap-2.5 rounded-chip border px-2 py-1.5 transition-colors ${cur ? 'border-brand bg-brand-subtle' : 'border-transparent hover:bg-fill'}`}>
+    <div role="menuitem" tabIndex={0} title={path} onClick={onPick} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onPick(); }} className={`flex cursor-pointer items-center gap-2.5 rounded-chip border px-2 py-1.5 transition-colors ${cur ? 'border-brand bg-brand-subtle' : 'border-transparent hover:bg-fill'}`}>
       <span className={`grid size-7.5 flex-none place-items-center rounded-chip text-caption font-bold ${cur ? 'bg-brand text-white' : kind === 'recent' ? 'border border-dashed border-line text-silver' : 'bg-fill text-gray'}`}>
         {kind === 'recent' ? <ClockIcon /> : (name[0] ?? '?').toUpperCase()}
       </span>
@@ -66,9 +63,8 @@ function RepoRow({ name, path, kind, onPick, onX, xLabel }: { name: string; path
         <b className="block truncate text-caption">{name}</b>
         <span className="block truncate font-mono text-small text-silver">{path}</span>
       </span>
-      {cur
-        ? <span className="flex-none rounded-badge bg-brand px-2 text-[11px] leading-5 font-semibold text-white">{t('현재')}</span>
-        : <button type="button" aria-label={xLabel} title={xLabel} onClick={(e) => { e.stopPropagation(); onX?.(); }} className="grid size-6 flex-none place-items-center rounded-chip text-silver transition-colors hover:bg-fill hover:text-ink">×</button>}
+      {cur && <span className="flex-none rounded-badge bg-brand px-2 text-[11px] leading-5 font-semibold text-white">{t('현재')}</span>}
+      <button type="button" aria-label={xLabel} title={xLabel} onClick={(e) => { e.stopPropagation(); onX?.(); }} className="grid size-6 flex-none place-items-center rounded-chip text-silver transition-colors hover:bg-fill hover:text-ink">×</button>
     </div>
   );
 }
@@ -108,7 +104,7 @@ export function SimpleTop(p: TopProps) {
   const openPath = () => { if (path.trim()) pick(() => { p.onOpen(path); setPath(''); }); };
   return (
     // 좁으면(@max-[640px]/top) 저장소 이름, branch 이름, 범위 글자를 숨기고 아이콘만 남김 (이름은 툴팁)
-    <header className="@container/top relative flex h-12 isle:pointer-events-none isle:[&>*:not(:empty)]:pointer-events-auto min-w-0 items-center gap-2 px-3 isle:z-5 isle:items-start isle:gap-2.25 isle:px-3.5 isle:pt-1.25 isle:has-[[role=menu]]:z-21">
+    <header className="@container/top relative flex h-12 isle:pointer-events-none isle:[&>*:not(:empty)]:pointer-events-auto min-w-0 items-center gap-2 px-3 isle:z-5 isle:items-start isle:gap-2.25 isle:px-3.5 isle:pt-1.25 isle:has-[[aria-expanded=true]]:z-21">
       {p.net && <div aria-hidden className="fx-progress" />}
       <div ref={repo.box} className="relative flex min-w-0 flex-[0_1_auto]">
         <button type="button" aria-haspopup="true" aria-expanded={repo.on} title={curTab?.path ?? t('저장소 열기')} onClick={() => repo.setOn((v) => !v)} className={`${BTN} max-w-64 min-w-0 font-semibold`}>
@@ -118,8 +114,8 @@ export function SimpleTop(p: TopProps) {
           <ChevronIcon size={12} className={`text-gray transition-transform ${repo.on ? '-rotate-90' : 'rotate-90'}`} />
         </button>
         {repo.on && (
-          <div role="menu" className="fx-pop origin-top-left absolute top-full left-0 z-20 mt-1.5 w-88 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-card border border-line bg-surface shadow-subtle">
-            <div className="max-h-[60vh] overflow-y-auto p-1.5">
+          <div role="menu" className="fx-pop origin-top-left absolute top-full left-0 z-21 mt-1.5 flex max-h-[calc(100vh-6rem)] w-88 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-subtle">
+            <div className="min-h-0 overflow-y-auto p-1.5">
               {p.tabs.length > 0 && <div className="px-2 pt-1 pb-1 text-[11px] text-silver">{t('열린 저장소')} {p.tabs.length}</div>}
               {p.tabs.map((tab) => {
                 const on = samePath(tab.path, p.active);
@@ -128,7 +124,7 @@ export function SimpleTop(p: TopProps) {
               {recent.length > 0 && <div className="px-2 pt-2.5 pb-1 text-[11px] text-silver">{t('최근 저장소')}</div>}
               {recent.map((r) => <RepoRow key={r} name={repoName(r)} path={r} kind="recent" onPick={() => pick(() => p.onOpen(r))} onX={() => p.onRemoveRecent(r)} xLabel={t('목록에서 제거')} />)}
             </div>
-            <div className="border-t border-line bg-canvas p-2.5">
+            <div className="flex-none border-t border-line bg-canvas p-2.5">
               <div className="flex gap-2">
                 <button type="button" onClick={pickFolder} className={`${BTN} flex-1! justify-center`}><FolderIcon size={14} />{t('저장소 열기')}</button>
                 <button type="button" onClick={() => pick(p.onStart)} className={`${BTN} flex-1! justify-center`}>+ {t('clone')}</button>
@@ -148,10 +144,10 @@ export function SimpleTop(p: TopProps) {
             <span data-pill-name className="truncate @max-[640px]/top:hidden">{p.cur.name}</span>
             <ChevronIcon size={12} className={`text-gray transition-transform ${br.on ? '-rotate-90' : 'rotate-90'}`} />
           </button>
-          {br.on && <div className="fx-pop origin-top-left absolute top-full left-0 z-20 mt-1.5 flex max-h-[70vh] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-subtle">{p.branches}</div>}
+          {br.on && <div className="fx-pop origin-top-left absolute top-full left-0 z-21 mt-1.5 flex max-h-[min(70vh,100vh-6rem)] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-subtle">{p.branches}</div>}
         </div>
       )}
-      <div ref={p.setBar} className="flex min-w-0 flex-1 items-center justify-end" />
+      <div ref={p.setBar} className="flex min-w-0 flex-1 items-center justify-end isle:h-9.5" />
       {p.active && (
         <>
           {BAR}

@@ -37,6 +37,8 @@
   /* 그래프 레인 100색 (lib/git.ts laneVar): 색상은 인덱스마다 황금각으로 흩고, 채도, 밝기만 테마별로 */
   --lane-s: 68%;
   --lane-l: 46%;
+  --ink-l0: 0;
+  --ink-l1: 0.5;
 
   /* 글꼴: 오프라인 데스크톱 앱이라 원격 폰트를 불러오지 않는다 */
   --font-sans: "IBM Plex Sans KR", "IBM Plex Sans", "Malgun Gothic", "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -114,6 +116,8 @@
   --color-del-hl: rgba(217, 45, 75, 0.24);
   --lane-s: 68%;
   --lane-l: 46%;
+  --ink-l0: 0;
+  --ink-l1: 0.5;
   --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.03);
   --shadow-micro: 0 1px 4px rgba(16, 24, 40, 0.04);
 }
@@ -149,6 +153,8 @@
   --color-del-hl: rgba(242, 84, 110, 0.34);
   --lane-s: 78%;
   --lane-l: 64%;
+  --ink-l0: 0.78;
+  --ink-l1: 1;
   --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.35);
   --shadow-micro: 0 1px 4px rgba(0, 0, 0, 0.4);
 }

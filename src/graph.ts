@@ -79,7 +79,8 @@ export function layout(commits: Commit[]): { rows: Row[]; maxLanes: number; lane
       lanes[j] = { h: null, child: '', color: 0 };
     });
 
-    const owner = pickOwnerRef(c.refs);
+    // git 은 HEAD 의 branch 를 맨 앞에 적음: 그대로 고르면 checkout 할 때마다 레인 색이 바뀜. 짧은 이름부터(로컬이 그 원격보다 먼저) 늘 같은 순서로
+    const owner = pickOwnerRef(c.refs.filter((n) => !n.endsWith('/HEAD')).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)));
     if (owner) { lanes[lane].name = owner; lanes[lane].color = nameColor(owner, lane); }
 
     const edges: Edge[] = [];

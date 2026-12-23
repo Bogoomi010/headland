@@ -7,6 +7,7 @@ import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
 import { parseConflicts } from '../lib/changes';
 import { t } from '../i18n';
+import Overlay from '../ui/Overlay';
 
 type Props = {
   repo: string;
@@ -27,11 +28,6 @@ export default function ConflictModal({ repo, file, onDone, onError, onClose }: 
     invoke<string>('read_repo_file', { repo, rel: file }).then((s) => { if (live) setText(s); }, () => { if (live) setText(null); });
     return () => { live = false; };
   }, [repo, file]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
-    window.addEventListener('keydown', onKey, true); // 캡처 단계: 뒤에 있는 창이 같이 닫히지 않게
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
   const parts = useMemo(() => (text ? parseConflicts(text) : null), [text]);
   const total = parts?.filter((p) => p.t === 'conflict').length ?? 0;
   const ready = total > 0 && Array.from({ length: total }, (_, i) => picks[i]).every((p) => p !== undefined); // every 는 배열의 빈 칸을 건너뛰므로 번호로 하나씩 확인
@@ -49,7 +45,7 @@ export default function ConflictModal({ repo, file, onDone, onError, onClose }: 
   const row = 'min-h-5 px-4 break-all whitespace-pre-wrap'; // 긴 줄은 접어 내림 (가로 스크롤 없이 머리 줄의 버튼이 늘 보이게)
   let k = -1; // 충돌 번호
   return (
-    <div data-diff-modal className="fixed inset-x-0 top-(--ga-sheet-top) bottom-0 z-30 flex animate-fade bg-black/45 p-3.5" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <Overlay onClose={onClose}>
       <section role="dialog" aria-modal="true" aria-label={t('충돌 해결')} className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface">
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-2.5">
           <b className="flex-none text-caption slim:hidden">{t('충돌 해결')}</b>
@@ -58,7 +54,7 @@ export default function ConflictModal({ repo, file, onDone, onError, onClose }: 
           <Button size="xs" variant="primary" className="flex-none" disabled={!ready || busy} title={ready ? `git add -- ${file}` : t('충돌마다 남길 쪽을 고르세요')} onClick={submit}>{t('해결하고 stage')}</Button>
           <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
-        <div className="flex-1 overflow-auto pb-3 font-mono text-small leading-5">
+        <div data-scroll tabIndex={-1} className="flex-1 overflow-auto pb-3 font-mono text-small leading-5 outline-none">
           {text === undefined && <div className="px-4 py-3 font-sans text-gray">{t('불러오는 중…')}</div>}
           {(text === null || (text !== undefined && !total)) && <div className="px-4 py-3 font-sans text-gray">{t('이 파일은 구간별로 고를 수 없습니다. 충돌 표시가 없거나(한쪽에서 지운 파일, 바이너리), 내용에 ======= 줄이 있어 구간의 경계를 알 수 없습니다. 우클릭 메뉴에서 한쪽 내용 전체를 고르세요.')}</div>}
           <div>
@@ -102,6 +98,6 @@ export default function ConflictModal({ repo, file, onDone, onError, onClose }: 
           </div>
         </div>
       </section>
-    </div>
+    </Overlay>
   );
 }

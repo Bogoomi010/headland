@@ -1,7 +1,7 @@
 // 화면 문구 다국어: 한국어 원문이 키. t('{n}개 선택', { n }) 처럼 {이름} 자리 채우기.
 // 번역은 src/locales/*.ts 가 { en, ja, zh } 로 나눠 들고 있고 여기서 합침. 번역이 없으면 한국어 그대로
 import { lsGet, lsSet } from './lib/git';
-import { fill, makeTx } from './i18nCore';
+import { fill, makeTx, singular } from './i18nCore';
 
 export type Lang = 'ko' | 'en' | 'ja' | 'zh';
 type Other = Exclude<Lang, 'ko'>;
@@ -38,7 +38,8 @@ document.documentElement.lang = LANGS.find((x) => x.key === lang)!.html;
 
 /** 한국어 원문 키 → 현재 언어 문구 */
 export function t(ko: string, vars?: Record<string, string | number>): string {
-  return fill(lang === 'ko' ? ko : DICT[lang][ko] ?? ko, vars);
+  const s = lang === 'ko' ? ko : DICT[lang][ko] ?? ko;
+  return fill(lang === 'en' && vars ? singular(s, vars) : s, vars);
 }
 
 /** 같은 한국어가 뜻이 둘일 때 (예: 상태 배지 '삭제' = Deleted, 버튼 '삭제' = Delete): '맥락|원문' 키를 먼저 찾음 */

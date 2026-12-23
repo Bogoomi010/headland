@@ -17,7 +17,7 @@ const PAD = 14;
 // lw: 레인 간격 (graph.ts 의 laneGap). 반올림: 간격이 홀수여도 2px 선이 픽셀에 딱 맞게
 const laneX = (lane: number, lw: number) => Math.round(PAD + lane * lw + lw / 2);
 
-export type FocusInfo = { set: Set<string>; label: string; anc: number; desc: number };
+export type FocusInfo = { hash: string; set: Set<string>; label: string; anc: number; desc: number };
 export type ScrollReq = { hash: string; n: number; fx?: boolean }; // fx: 브랜치 지도에서 이동 → 도착 후 레인 비추기 + 행 물들이기
 type Beam = { hash: string; chain: Set<string>; p0: Map<string, string>; tint: string; n: number };
 // 심플 화면의 동그라미 모양: w = 커밋 안 한 변경, u = push 안 한 커밋, i = pull 안 한 커밋 (원격에만 있음)
@@ -70,6 +70,8 @@ const shownRefs = (refs: string[], remotes: Set<string>, cur = '') => {
   const rank = (n: string) => (n === cur ? -1 : n.startsWith('tag: ') ? 2 : remotes.has(n) ? 1 : 0);
   return refs.filter((n) => n !== 'HEAD' && !n.endsWith('/HEAD')).sort((a, b) => rank(a) - rank(b));
 };
+// 범위 버튼의 글자: 자리가 모자라면 아이콘만. 영어와 일본어는 글자가 길어 심플 화면의 기본 창에서도 검색 버튼과 겹치므로 더 일찍 숨김
+const WORDS = '@max-[640px]/top:hidden [html:not(:lang(ko),:lang(zh))_&]:@max-[600px]/sbar:hidden';
 // 말풍선(줄에 마우스를 올려 두면 뜸)을 줄 위에 띄울 때 필요한 높이. 이보다 위쪽 여백이 좁은 맨 위쪽 줄에서는 아래에 띄움
 const TIP_ROOM = 116;
 type Tip = { i: number; below: boolean; left: number; width: number };
@@ -84,7 +86,7 @@ const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint,
     <div
       data-i={i}
       style={{ paddingLeft: W }}
-      className={`flex h-7.5 cursor-pointer items-center gap-2.5 pr-4 transition-[background-color,opacity] ${sel ? 'bg-brand-subtle' : hit ? 'bg-warn-subtle' : 'hover:bg-fill'} ${dim ? 'opacity-20' : ''} ${flash ? 'relative' : ''}`}
+      className={`flex h-7.5 cursor-pointer items-center gap-2.5 pr-4 transition-[background-color,opacity] ${sel ? 'bg-brand-subtle' : hit ? 'bg-warn-subtle isle:bg-warn-subtle/55' : 'hover:bg-fill'} ${dim ? 'opacity-20' : ''} ${flash ? 'relative' : ''}`}
     >
       {flash > 0 && <span key={flash} data-row-flash className="fx-flash" style={tint ? { background: `color-mix(in srgb, ${tint} 28%, transparent)` } : undefined} />}
       <span className="flex max-w-[46%] flex-[0_1_auto] gap-1.25 overflow-hidden">
@@ -123,7 +125,7 @@ type Props = Omit<Opts, 'date' | 'pills' | 'tight'> & {
   marks?: Map<string, Mark>;
   onMenu?: (e: MouseEvent, hash: string) => void; // 줄 우클릭 메뉴
   banner?: ReactNode; // 히스토리 바로 위에 놓는 띠 (멈춰 있는 작업)
-  empty?: boolean; // 다 불러왔음: 줄이 없으면 commit 이 없는 저장소라고 알림
+  loading: boolean; // 저장소를 처음 읽는 중. 다 읽었는데 줄이 없으면 commit 이 없는 저장소라고 알림
 };
 
 export default function GraphView(p: Props) {
@@ -242,18 +244,17 @@ export default function GraphView(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 선택이 바뀔 때만
   }, [selected]);
 
-  // ↑, ↓: 고른 commit 에서 위아래 줄로 선택을 옮김 (입력 칸 안이거나 창, 메뉴가 떠 있으면 무시. 맨 위의 'commit 안 한 변경' 줄로는 가지 않음)
+  // ↑, ↓: 고른 commit 에서 위아래 줄로 선택을 옮김. 고른 것이 없으면 HEAD 줄부터 (입력 칸 안이거나 창, 메뉴가 떠 있으면 무시. 맨 위의 'commit 안 한 변경' 줄로는 가지 않음)
   // PageUp, PageDown 은 10줄씩, Home, End 는 불러온 범위의 처음과 끝으로
   useEffect(() => {
-    if (!selected) return;
     const onKey = (e: KeyboardEvent) => {
       const step = ({ ArrowUp: -1, ArrowDown: 1, PageUp: -10, PageDown: 10, Home: -Infinity, End: Infinity } as Record<string, number>)[e.key];
-      if (step === undefined || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      if (step === undefined || !selected && !/^Arrow/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
       if ((e.target instanceof Element && e.target.closest('input, textarea, select')) || document.querySelector('[role="dialog"], [role="menu"], [data-diff-modal], [data-diff-side]')) return;
       const i = rows.findIndex((r) => r.commit.hash === selected);
-      let j = Math.min(rows.length - 1, Math.max(0, i + step));
-      if (marks?.get(rows[j].commit.hash) === 'w') j++;
-      if (i < 0 || j === i || j >= rows.length) return;
+      let j = selected ? Math.min(rows.length - 1, Math.max(0, i + step)) : Math.max(0, rows.findIndex((r) => r.commit.hash === headRef.current));
+      if (marks?.get(rows[j]?.commit.hash) === 'w') j++;
+      if (selected && i < 0 || j === i || j >= rows.length) return;
       e.preventDefault();
       onSelect(rows[j].commit.hash);
       listRef.current?.children[j]?.scrollIntoView({ block: 'nearest' });
@@ -318,7 +319,7 @@ export default function GraphView(p: Props) {
   }, [sOpen]);
   const hint = search.mode === 'text' ? t('commit 검색 — 메시지, 작성자, 해시') : search.mode === 'file' ? t('파일 경로 — 예: src/App.tsx') : t('코드 — 이 글자를 넣거나 뺀 commit');
   const head = (
-      <div ref={sbarRef} className={simple ? '@container/sbar relative flex min-w-0 flex-1 items-center gap-2' : 'flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-4 py-2.5'}>
+      <div ref={sbarRef} className={simple ? '@container/sbar relative flex min-w-0 flex-1 items-center gap-2' : '@container/top flex items-center gap-x-3 overflow-hidden px-4 py-2.5'}>
         {/* 범위 선택: 심플 화면에서는 위 띠의 branch 버튼 바로 오른쪽에 놓임 */}
         <Segmented
           small
@@ -326,11 +327,11 @@ export default function GraphView(p: Props) {
           value={p.allBranches ? 'all' : 'cur'}
           onChange={(k) => p.onScope(k === 'all')}
           items={[
-            { key: 'all', title: t('모든 branch'), label: <span className="flex items-center gap-1"><AllBranchesIcon size={13} /><span className="@max-[640px]/top:hidden">{t('모든 branch')}</span></span> },
-            { key: 'cur', title: t('현재 branch'), label: <span className="flex items-center gap-1"><OneBranchIcon size={13} /><span className="@max-[640px]/top:hidden">{t('현재 branch')}</span></span> },
+            { key: 'all', title: t('모든 branch'), label: <span className="flex items-center gap-1"><AllBranchesIcon size={13} /><span className={WORDS}>{t('모든 branch')}</span></span> },
+            { key: 'cur', title: t('현재 branch'), label: <span className="flex items-center gap-1"><OneBranchIcon size={13} /><span className={WORDS}>{t('현재 branch')}</span></span> },
           ]}
         />
-        {!simple && <span className="whitespace-nowrap text-gray">{p.count ? t('commit {n}개', { n: p.count }) : ''}</span>}
+        {!simple && <span className="whitespace-nowrap text-gray @max-[640px]/top:hidden">{p.count ? t('commit {n}개', { n: p.count }) : ''}</span>}
         {simple && (
           <span className="ml-auto hidden @max-[520px]/sbar:inline-flex">
             <Button
@@ -348,7 +349,7 @@ export default function GraphView(p: Props) {
         <div
           className={`flex min-w-0 items-center justify-end gap-2 ${simple ? `flex-1 ${sOpen
             ? '@max-[520px]/sbar:absolute @max-[520px]/sbar:top-full @max-[520px]/sbar:right-0 @max-[520px]/sbar:z-20 @max-[520px]/sbar:mt-2 @max-[520px]/sbar:w-max @max-[520px]/sbar:max-w-[calc(100vw-24px)] @max-[520px]/sbar:flex-wrap @max-[520px]/sbar:justify-start @max-[520px]/sbar:rounded-card @max-[520px]/sbar:border @max-[520px]/sbar:border-line @max-[520px]/sbar:bg-surface @max-[520px]/sbar:p-2.5 @max-[520px]/sbar:shadow-subtle'
-            : '@max-[520px]/sbar:hidden'}` : 'flex-[1_1_20rem] flex-wrap'}`}
+            : '@max-[520px]/sbar:hidden'}` : 'flex-1'}`}
         >
           {search.active && !search.busy && (
             // 심플 화면의 위 띠는 한 줄이라 "(불러온 n개 중)"은 툴팁으로만, 그래도 좁으면 말줄임
@@ -357,9 +358,9 @@ export default function GraphView(p: Props) {
               {!simple && p.hasMore && <span className="text-gray">{' ' + t('(불러온 {n}개 중)', { n: p.count })}</span>}
             </span>
           )}
-          <Button size="xs" title={t('이전 일치 (Shift+Enter)')} disabled={!search.order.length} onClick={() => search.onStep(-1)}>▲</Button>
-          <Button size="xs" title={t('다음 일치 (Enter)')} disabled={!search.order.length} onClick={() => search.onStep(1)}>▼</Button>
-          <div className={`relative flex min-w-24 flex-[1_1_10rem] items-center ${simple ? 'max-w-44 @max-[520px]/sbar:order-first @max-[520px]/sbar:w-72 @max-[520px]/sbar:max-w-none @max-[520px]/sbar:flex-none' : 'max-w-85'}`}>
+          <Button size="xs" className={simple ? '' : '@max-[400px]/top:hidden'} title={t('이전 일치 (Shift+Enter)')} disabled={!search.order.length} onClick={() => search.onStep(-1)}>▲</Button>
+          <Button size="xs" className={simple ? '' : '@max-[400px]/top:hidden'} title={t('다음 일치 (Enter)')} disabled={!search.order.length} onClick={() => search.onStep(1)}>▼</Button>
+          <div className={`relative flex min-w-24 flex-[1_1_10rem] items-center ${simple ? 'max-w-44 @max-[520px]/sbar:order-first @max-[520px]/sbar:w-72 @max-[520px]/sbar:max-w-none @max-[520px]/sbar:flex-none' : 'max-w-85 @max-[400px]/top:min-w-14'}`}>
             <SearchIcon size={13} className="pointer-events-none absolute left-2.5 text-silver" />
             <input
               ref={searchRef}
@@ -397,11 +398,11 @@ export default function GraphView(p: Props) {
   );
   return (
     <main className="ga-bg relative flex min-w-0 flex-1 flex-col">
-      {/* 좁아지면 검색 묶음이 다음 줄로 내려감 (오른쪽 상세 패널 밑으로 삐져나가지 않게). 심플 화면에서는 위 테두리로 옮겨 그림 */}
+      {/* 늘 한 줄: 상세 패널이 열려 좁아질 때 줄이 바뀌면 목록이 밀려, 같은 자리를 이어 누를 때 다른 commit 이 눌림. 심플 화면에서는 위 테두리로 옮겨 그림 */}
       {simple ? p.bar && createPortal(head, p.bar) : head}
       {p.banner}
       <div ref={scrollRef} className={`relative flex-1 scroll-pb-(--ga-under) overflow-auto pb-[calc(var(--ga-under,0px)+5rem)] ${simple ? 'pt-1.5' : ''}`} onClick={clearOnBlank} onScroll={onScroll}>
-        {p.empty && !rows.length && <div className="px-4 py-10 text-center text-caption text-gray">{t('아직 commit이 없습니다. 변경에서 파일을 stage하고 첫 commit을 만드세요.')}</div>}
+        {!rows.length && <div className="px-4 py-10 text-center text-caption text-gray [animation:fade_150ms_ease_300ms_backwards]">{p.loading ? t('불러오는 중…') : t('아직 commit이 없습니다. 변경에서 파일을 stage하고 첫 commit을 만드세요.')}</div>}
         <div className="relative">
           <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width={W} height={rows.length * ROW_H + ROW_H / 2}>
             <g>{rows.map((r, i) => <EdgeRow key={r.commit.hash} row={r} i={i} lw={lw} dim={edgeDim[i]} dash={edgeDash[i]} />)}</g>
@@ -451,7 +452,7 @@ export default function GraphView(p: Props) {
           {p.hasMore && !simple && <Button variant="outline" onClick={p.onMore}>{t('더 불러오기')}</Button>}
         </div>
       </div>
-      {focus && (
+      {focus && focus.hash === selected && (
         <div className="pointer-events-none absolute right-[calc(var(--ga-side,0px)+1rem)] bottom-[calc(var(--ga-under,0px)+0.875rem)] rounded-card border border-line bg-surface/90 px-3 py-2 text-small text-ink shadow-subtle backdrop-blur-sm">
           {t('선택: {label}, 조상 {anc}, 자손 {desc}', { label: focus.label, anc: focus.anc, desc: focus.desc })}
         </div>

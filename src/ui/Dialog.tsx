@@ -1,9 +1,10 @@
 // 가운데 모달 창 공용 틀: 바깥 클릭, Esc, 오른쪽 위 ✕ 로 닫기, Enter 제출. 확인/취소 버튼은 footer 로
-import { useEffect, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import Button from './Button';
 import Pic, { type PicName } from './Pic';
 import { t } from '../i18n';
 import { deniedHost } from '../sshkey';
+import { useEsc, useTrap } from './useEsc';
 
 type Props = {
   title: string;
@@ -21,21 +22,21 @@ type Props = {
 };
 
 export default function Dialog({ title, pic, sub, width = 460, onClose, onSubmit, submitLabel, danger, busy, noCancel, extra, children }: Props) {
-  useEffect(() => {
-    // 창 안에서 연 우클릭 메뉴가 떠 있으면 Esc 는 메뉴만 닫음
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role="menu"]')) { e.stopPropagation(); onClose(); } };
-    window.addEventListener('keydown', onKey, true); // 캡처 단계: 앱의 다른 Esc 처리보다 먼저
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+  useEsc(onClose);
+  const box = useRef<HTMLFormElement>(null);
+  // 처음 포커스: 글 칸이나 고른 라디오, 없으면 확인 버튼. 되돌리기 어려운 동작은 Enter 로 바로 실행되지 않게 창 자체
+  useTrap(box, danger ? '' : 'input:not([type=radio]:not(:checked), [type=checkbox], :disabled), textarea, button[type=submit]');
   return (
     <div className="fixed inset-0 z-35 flex animate-fade items-center justify-center bg-black/45 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form
+        ref={box}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onSubmit={(e) => { e.preventDefault(); if (!busy) onSubmit?.(); }}
         style={{ width: `min(${width}px, 100%)` }}
-        className="flex max-h-full flex-col gap-2 rounded-card border border-line bg-surface p-5 shadow-subtle isle:p-4"
+        className="flex max-h-full flex-col gap-2 rounded-card border border-line bg-surface p-5 shadow-subtle outline-none isle:p-4"
       >
         <div className="mb-1.5 flex flex-none items-start gap-2">
           <h2 className="m-0 min-w-0 flex-1 font-display text-title font-semibold">
@@ -61,12 +62,12 @@ export default function Dialog({ title, pic, sub, width = 460, onClose, onSubmit
 
 export const fieldCls = 'w-full rounded-btn border border-line bg-surface px-2.5 py-1.5 text-caption text-ink outline-none transition-colors focus:border-brand';
 
-// 라디오 선택 카드 (push, 브랜치 창 공용)
+// 라디오 선택 카드 (push, 브랜치 창 공용). 카드 안의 칸을 누르거나 고치면 그 카드가 골라짐 (Tab 으로 지나가기만 하면 그대로)
 export function Choice({ on, title, onPick, err, children }: { on: boolean; title: string; onPick: () => void; err?: string; children?: ReactNode }) {
   return (
     <label className={`flex cursor-pointer items-start gap-2.5 rounded-btn border px-3 py-2.5 transition-colors ${on ? 'border-brand bg-brand-subtle/40' : 'border-line hover:bg-fill'}`}>
-      <input type="radio" checked={on} onChange={onPick} className="mt-1 accent-(--color-brand)" />
-      <div className="min-w-0 flex-1">
+      <input type="radio" name="choice" checked={on} onChange={onPick} className="mt-1 accent-(--color-brand)" />
+      <div className="min-w-0 flex-1" onInput={() => { if (!on) onPick(); }} onMouseDown={(e) => { if (!on && (e.target as Element).matches('input, select')) onPick(); }}>
         <div className="text-body font-medium text-ink">{title}</div>
         {children}
         {on && err && <div className="mt-1 text-small text-danger">{err}</div>}
@@ -114,23 +115,36 @@ function gitErrorHint(msg: string): string {
     return t('로컬과 원격이 갈라졌습니다. pull 을 다시 누르면 merge 와 rebase 중에서 고를 수 있습니다.');
   if (/already (used by worktree|checked out) at/i.test(msg)) return t('이 branch는 다른 worktree 에서 checkout 중입니다. branch 목록의 우클릭 메뉴에서 그 worktree 를 열 수 있습니다.');
   // 충돌을 한쪽으로만 해결해 남는 변경이 없으면 --continue 가 거부됨: 건너뛰기로 넘어가야 함
-  if (/is now empty|No changes - did you forget to use 'git add'/i.test(msg)) return t('충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 히스토리 위 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.');
+  if (/is now empty|No changes - did you forget to use 'git add'/i.test(msg)) return t('충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 화면 위쪽 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.');
   if (/pathspec .* did not match/i.test(msg)) return t('그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).');
   if (/do not have the initial commit yet|does not have any commits yet/i.test(msg)) return t('아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.');
   if (/must be run in a work tree|cannot use bare repository/i.test(msg)) return t('작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.');
-  if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경에서 충돌 파일을 해결하세요. merge 나 rebase 가 멈춘 것이면 히스토리 위의 띠에서 계속하거나 취소할 수 있습니다.');
+  if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경에서 충돌 파일을 해결하세요. merge 나 rebase 가 멈춘 것이면 화면 위쪽 띠에서 계속하거나 취소할 수 있습니다.');
   // 아래 인증 안내의 'Permission denied' 보다 먼저: 파일을 못 쓴 오류에도 그 글자가 들어 있음
   if (/index\.lock|Another git process seems to be running/i.test(msg)) return t('다른 git 작업이 실행 중입니다. 끝난 뒤 다시 하세요. 실행 중인 git 이 없는데도 되풀이되면 저장소의 .git 폴더에 남은 index.lock 파일을 지우세요.');
   if (/dubious ownership/i.test(msg)) return t('이 폴더의 소유자가 지금 Windows 사용자와 달라서 git 이 거부했습니다. 오류 내용에 적힌 git config --global --add safe.directory 명령을 터미널에서 한 번 실행하면 열립니다.');
+  if (/cannot switch branch (while|in the middle)/i.test(msg)) return t('merge나 rebase 같은 작업이 멈춰 있는 동안에는 branch를 전환할 수 없습니다. 화면 위쪽 띠에서 계속하거나 취소한 뒤 다시 하세요.');
   if (/refusing to merge unrelated histories/i.test(msg)) return t('두 쪽에 공통 조상 commit이 없습니다 (서로 다른 저장소에서 시작한 기록). 이 앱에서는 합칠 수 없습니다.');
   if (/Filename too long/i.test(msg)) return t('경로가 Windows 의 길이 제한(260자)을 넘습니다. 저장소를 더 짧은 경로로 옮기거나, 터미널에서 git config --global core.longpaths true 를 실행하세요.');
   if (/unable to unlink|Unlink of file|unable to (create|write) file|failed to delete|Device or resource busy/i.test(msg)) return t('다른 프로그램이 파일을 쓰고 있어 바꾸지 못했습니다. 그 파일을 연 프로그램(편집기, 실행 중인 빌드 등)을 닫은 뒤 다시 하세요.');
   if (/Repository not found|does not appear to be a git repository/i.test(msg)) return t('원격 주소에서 저장소를 찾지 못했습니다. 저장소 설정의 원격 주소가 맞는지, 그 저장소를 볼 권한이 있는지 확인하세요.');
   if (/Permission denied \(publickey/i.test(msg)) return t('서버가 이 PC 의 SSH 키를 모릅니다. 공개 키를 서버에 등록한 뒤 다시 하세요.');
   if (/Authentication failed|could not read Username|Permission denied|terminal prompts disabled/i.test(msg))
-    return t('인증에 실패했습니다. 터미널에서 git 자격 증명을 한 번 저장하면 이후 앱에서도 동작합니다.');
+    return t('인증에 실패했습니다. 사용자 이름과 비밀번호(GitHub 처럼 비밀번호를 받지 않는 서버는 토큰)를 확인한 뒤 다시 하세요.');
   if (/Could not resolve host|unable to access|Connection (refused|timed out)/i.test(msg)) return t('원격 서버에 연결하지 못했습니다. 네트워크와 원격 주소를 확인하세요.');
+  if (/already exists/i.test(msg)) return t('같은 이름이 이미 있습니다. 다른 이름으로 하거나, 있던 것을 먼저 지우세요.');
   return '';
+}
+
+// 창 안에 적는 git 오류: 할 일 안내 + 원문
+export function ErrText({ text }: { text: string }) {
+  const hint = gitErrorHint(text);
+  return (
+    <div className="max-h-40 flex-none overflow-y-auto text-small whitespace-pre-wrap break-words text-danger">
+      {hint && <div className="mb-1.5 rounded-btn bg-warn-subtle px-2.5 py-1.5 text-ink">{hint}</div>}
+      {text}
+    </div>
+  );
 }
 
 // 오류 알림 모달: 할 일 안내 + 원문(줄바꿈 유지, 복사), 확인으로 닫기

@@ -1,42 +1,63 @@
 // 우클릭 메뉴: 화면 밖으로 안 나가게 위치 보정, 바깥 클릭, Esc, 스크롤로 닫힘, 하위 메뉴는 마우스 올리면 펼침
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronIcon } from './icons';
+import { useEsc } from './useEsc';
 import { t } from '../i18n';
 
 export type MenuItem =
   | { sep: true }
   | { label: string; onClick?: () => void; disabled?: boolean; danger?: boolean; sub?: MenuItem[] };
 
-// 하위 메뉴가 창 오른쪽으로 넘치면 왼쪽으로 펼치고, 아래로 넘치면 넘친 만큼 위로 올림 (기본 자리는 top -5px, 오른쪽)
+// 하위 메뉴의 자리: 부모 줄의 오른쪽, 넘치면 왼쪽. 아래로 넘치면 넘친 만큼 위로. 긴 메뉴가 스크롤돼도 잘리지 않게 창 기준(fixed)으로 놓음
 const fitSub = (el: HTMLDivElement | null) => {
   if (!el) return;
-  const r = el.getBoundingClientRect();
-  if (r.right > window.innerWidth - 4) Object.assign(el.style, { left: 'auto', right: '100%', paddingLeft: '0', paddingRight: '4px' });
-  if (r.bottom > window.innerHeight - 4) el.style.top = `${-5 - (r.bottom - (window.innerHeight - 4))}px`;
+  const at = el.parentElement!.getBoundingClientRect(), left = at.right + el.offsetWidth > window.innerWidth - 4;
+  Object.assign(el.style, { left: `${Math.max(4, left ? at.left - el.offsetWidth : at.right)}px`, top: `${Math.max(4, Math.min(at.top - 5, window.innerHeight - 4 - el.offsetHeight))}px`, ...(left ? { paddingLeft: '0', paddingRight: '4px' } : {}) });
 };
 
-function List({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
+// 키보드: ↑↓ Home End 로 고르고 → 로 하위 메뉴에 들어가고 ← 로 나옴. onBack 은 하위 메뉴에만 있음
+function List({ items, onClose, onBack }: { items: MenuItem[]; onClose: () => void; onBack?: () => void }) {
   const [open, setOpen] = useState(-1);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!onBack) box.current?.focus({ preventScroll: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 열 때 한 번
+  const row = (i: number) => box.current?.children[i] as HTMLElement | undefined;
+  const enter = (i: number) => { flushSync(() => setOpen(i)); row(i)?.querySelector<HTMLElement>('[role=menu] [role=menuitem]:enabled')?.focus(); };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const els = [...box.current!.querySelectorAll<HTMLElement>(':scope > div > [role=menuitem]:enabled')];
+    const at = els.indexOf(document.activeElement as HTMLElement), i = at < 0 ? -1 : [...box.current!.children].indexOf(els[at].parentElement!), it = items[i];
+    if (e.key === 'ArrowDown') els[(at + 1) % els.length]?.focus();
+    else if (e.key === 'ArrowUp') els[(at <= 0 ? els.length : at) - 1]?.focus();
+    else if (e.key === 'Home') els[0]?.focus();
+    else if (e.key === 'End') els[els.length - 1]?.focus();
+    else if (e.key === 'ArrowRight') { if (it && !('sep' in it) && it.sub) enter(i); }
+    else if (e.key === 'ArrowLeft') onBack?.();
+    else if (e.key !== 'Tab') return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   return (
-    <div role="menu" className="fx-pop origin-top-left min-w-56 rounded-card border border-line bg-surface p-1 text-caption shadow-subtle">
+    <div ref={box} role="menu" tabIndex={-1} onKeyDown={onKeyDown} className="fx-pop max-h-[calc(100vh-0.5rem)] origin-top-left min-w-56 overflow-y-auto rounded-card border border-line bg-surface p-1 text-caption shadow-subtle outline-none">
       {items.map((it, i) => {
         if ('sep' in it) return <div key={i} className="mx-1 my-1 h-px bg-line" />;
         const sub = it.sub && !it.disabled;
         return (
-          <div key={i} className="relative" onMouseEnter={() => setOpen(i)} onMouseLeave={() => setOpen(-1)}>
+          <div key={i} onMouseEnter={() => setOpen(i)} onMouseLeave={() => setOpen(-1)}>
             <button
               type="button"
               role="menuitem"
+              aria-haspopup={it.sub ? 'menu' : undefined}
               disabled={it.disabled}
-              onClick={() => { if (it.sub) return setOpen(i); onClose(); it.onClick?.(); }}
-              className={`flex w-full items-center gap-2 rounded-chip px-2.5 py-1.5 text-left whitespace-nowrap transition-colors disabled:cursor-default disabled:text-silver ${it.danger ? 'text-danger' : 'text-ink'} enabled:hover:bg-fill`}
+              onClick={(e) => { if (it.sub) return e.detail ? setOpen(i) : enter(i); onClose(); it.onClick?.(); }}
+              onFocus={() => { if (open !== i) setOpen(-1); }}
+              className={`flex w-full items-center gap-2 rounded-chip px-2.5 py-1.5 text-left whitespace-nowrap outline-none transition-colors focus-visible:bg-fill disabled:cursor-default disabled:text-silver ${it.danger ? 'text-danger' : 'text-ink'} enabled:hover:bg-fill`}
             >
               <span className="min-w-0 flex-1 truncate">{it.label}</span>
               {it.sub && <ChevronIcon size={11} className="text-gray" />}
             </button>
             {sub && open === i && (
-              <div ref={fitSub} className="absolute top-[-5px] left-full z-10 max-h-[60vh] overflow-y-auto pl-1">
-                {it.sub!.length ? <List items={it.sub!} onClose={onClose} /> : <div className="rounded-card border border-line bg-surface px-3 py-2 text-small text-gray shadow-subtle">{t('항목 없음')}</div>}
+              <div ref={fitSub} className="fixed z-10 max-h-[60vh] overflow-y-auto pl-1">
+                {it.sub!.length ? <List items={it.sub!} onClose={onClose} onBack={() => { row(i)?.querySelector('button')?.focus(); setOpen(-1); }} /> : <div className="rounded-card border border-line bg-surface px-3 py-2 text-small text-gray shadow-subtle">{t('항목 없음')}</div>}
               </div>
             )}
           </div>
@@ -54,8 +75,12 @@ export function useMenu() {
   return [open, m && <ContextMenu x={m.x} y={m.y} items={m.items} onClose={close} />] as const;
 }
 
-export default function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+export default function ContextMenu({ x, y, items, onClose: gone }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  // 닫을 때 메뉴를 열기 전 자리로 포커스를 돌려놓음 (항목이 여는 창이 그 자리를 기억하도록 닫기 전에)
+  const [from] = useState(() => document.activeElement as HTMLElement | null);
+  const onClose = useCallback(() => { from?.focus({ preventScroll: true }); gone(); }, [from, gone]);
+  useEsc(onClose);
   const [pos, setPos] = useState({ x, y });
   useLayoutEffect(() => {
     const r = ref.current; // offset 크기: 나타나는 효과(fx-pop)의 줄어든 크기가 아니라 다 펼친 크기
@@ -65,9 +90,7 @@ export default function ContextMenu({ x, y, items, onClose }: { x: number; y: nu
   }, [x, y]);
   useEffect(() => {
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey, true);
     window.addEventListener('blur', onClose);
     // 긴 하위 메뉴 안에서 굴리는 것은 닫지 않음. 휠은 스크롤이 없는 곳(섬 지도의 확대)에서도 닫음
     const onScroll = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
@@ -75,7 +98,6 @@ export default function ContextMenu({ x, y, items, onClose }: { x: number; y: nu
     document.addEventListener('wheel', onScroll, { capture: true, passive: true });
     return () => {
       document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('blur', onClose);
       document.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('wheel', onScroll, true);

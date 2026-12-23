@@ -6,6 +6,7 @@ import PathLabel from '../ui/PathLabel';
 import DiffPanel, { diffData, type DiffData } from './DiffPanel';
 import { lines, type Git } from '../lib/git';
 import { t } from '../i18n';
+import Overlay from '../ui/Overlay';
 
 type Props = {
   git: Git;
@@ -41,18 +42,13 @@ export default function CompareModal({ git, base, target, onClose }: Props) {
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 창을 열 때 한 번 (부모가 key 로 새로 만듦)
   }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
-    window.addEventListener('keydown', onKey, true); // 캡처 단계: 뒤에 있는 창이 같이 닫히지 않게
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
   const add = files?.reduce((s, f) => s + f.add, 0) ?? 0, del = files?.reduce((s, f) => s + f.del, 0) ?? 0;
   return (
-    <div data-diff-modal className="fixed inset-x-0 top-(--ga-sheet-top) bottom-0 z-30 flex animate-fade gap-2.5 bg-black/45 p-3.5" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <Overlay onClose={onClose} className="gap-2.5">
       <section role="dialog" aria-modal="true" aria-label={t('비교')} className={`flex h-full w-72 flex-none flex-col overflow-hidden rounded-card border border-line bg-surface mid:w-52 ${cur ? 'slim:hidden' : 'slim:w-auto slim:flex-1'}`}>
         <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
           <b className="flex-none text-caption">{t('비교')}</b>
-          <span className="min-w-0 flex-1 truncate font-mono text-small text-gray" title={`git diff ${range.join(' ')}`}>{short(base)} → {target ? short(target) : t('작업 폴더')}</span>
+          <span className="line-clamp-3 min-w-0 flex-1 font-mono text-small break-all text-gray" title={`git diff ${range.join(' ')}`}>{short(base)} → {target ? short(target) : t('작업 폴더')}</span>
           <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
         {files && files.length > 0 && (
@@ -73,6 +69,6 @@ export default function CompareModal({ git, base, target, onClose }: Props) {
         </div>
       </section>
       {cur && <DiffPanel file={cur} staged={false} data={diff} tag={{ text: target ? short(target) : t('작업 폴더'), variant: 'neutral' }} onClose={() => setCur(null)} modal />}
-    </div>
+    </Overlay>
   );
 }

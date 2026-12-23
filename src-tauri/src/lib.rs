@@ -669,6 +669,11 @@ fn finish_net(mut cmd: Command, slot: usize) -> Result<String, String> {
     done(std::process::Output { status, stdout, stderr })
 }
 
+/// 인증 입력 창을 취소함: 그 때문에 실패하면 인증 실패가 아니라 취소로 알림 (git, ssh 는 다른 방법으로 이어서 성공할 수도 있어 끝내지는 않음)
+pub(crate) fn declined() {
+    NET.lock().unwrap().iter_mut().filter(|s| s.0.is_some()).for_each(|s| s.1 = true);
+}
+
 /// 도는 네트워크 명령을 끝냄. git 만 끝내면 자식(ssh, git-remote-https)이 남아 연결을 붙들고 있으므로 딸린 프로세스까지 끝냄(taskkill /T).
 // ponytail: 강제 종료라 git 이 잠금 파일을 치우지 못할 수 있음. fetch, push, clone 은 받다 만 임시 파일만 남고(gc 가 치움),
 // pull 은 받은 뒤 합치는 짧은 순간에 끊으면 .git/index.lock 이 남을 수 있음(git 이 그 파일을 지우라고 알려 줌). 문제가 되면 자식만 끝내 git 이 스스로 정리하게 할 것
