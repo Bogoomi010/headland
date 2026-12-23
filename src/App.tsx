@@ -1227,7 +1227,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       return setStatus(t('해결한 결과가 현재 내용과 같아 새 commit 없이 마쳤습니다.'));
     }
     if (r.ok && (await stashTop()) !== before) setStatus(keptMsg(), true);
-    else if (r.ok) setStatus(how === 'abort' ? t('{cmd} 취소함', { cmd: op }) : t('{cmd} 완료', { cmd: op }));
+    else if (r.ok) setStatus(how === 'abort' ? t('{cmd} 취소함', { cmd: op }) : how === 'skip' ? t('멈춘 commit을 건너뛰었습니다.') : t('{cmd} 완료', { cmd: op }));
     else setStatus(t('{cmd} 실패: {err}', { cmd: `${op} --${how}`, err: r.err }), true);
     await refresh({ auto: true });
   };
