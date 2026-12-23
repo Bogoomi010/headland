@@ -186,7 +186,7 @@
   /* branch 지도: 현재 branch 줄이 노랑, 그 줄의 배지는 종이색 */
   [data-current="true"] { background: var(--sun); color: var(--on-sun); font-weight: 700; }
   [data-current="true"]::before { content: none; }
-  [data-current="true"] .fx-flash { background: #fff; }
+  [data-current="true"] .fx-flash { background: rgb(255 255 255 / .55); }
   /* 줄 전체가 노랑이라 점은 숨 쉬지 않고 테만 두름 */
   [data-current="true"] > .fx-dot-breathe { animation: none; box-shadow: 0 0 0 1.5px #27456b; }
   [data-current="true"] span:not(.sr-only), [data-current="true"] > svg { color: var(--on-sun); }

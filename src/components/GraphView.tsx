@@ -1,4 +1,5 @@
 // 커밋 그래프: SVG 한 장(선/점) + 행 div(ref 알약, 제목, 작성자, 시간). 행은 memo 로 필요한 것만 다시 그림
+// 보이는 줄과 그 앞뒤만 그림 (줄 높이가 모두 ROW_H 라 자리를 셈으로 앎): 불러온 줄을 다 그리면 수만 줄에서 화면이 10초 넘게 멈춤
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Search } from '../lib/useCommitSearch';
@@ -14,6 +15,7 @@ import { glide } from '../lib/uiMode';
 
 const ROW_H = 30;
 const PAD = 14;
+const OVER = 40; // 보이는 곳의 위아래로 더 그리는 줄 수
 // lw: 레인 간격 (graph.ts 의 laneGap). 반올림: 간격이 홀수여도 2px 선이 픽셀에 딱 맞게
 const laneX = (lane: number, lw: number) => Math.round(PAD + lane * lw + lw / 2);
 
@@ -133,7 +135,17 @@ export default function GraphView(p: Props) {
   const lw = laneGap(listW, maxLanes, PAD);
   const W = PAD * 2 + maxLanes * lw;
   const textW = listW - W; // 글 칸: 알약, 메시지, 작성자, 시각
-  const listRef = useRef<HTMLDivElement>(null);
+  const [win, setWin] = useState({ from: 0, to: OVER * 2 }); // 그리는 줄의 범위
+  const measure = () => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const step = OVER / 2, from = Math.max(0, Math.floor(box.scrollTop / ROW_H / step) * step - OVER), to = Math.ceil((box.scrollTop + box.clientHeight) / ROW_H / step) * step + OVER;
+    setWin((w) => (w.from === from && w.to === to ? w : { from, to }));
+  };
+  useLayoutEffect(measure, [rows]); // 줄이 줄면(저장소를 바꿈) 스크롤 자리가 당겨지므로 다시 잼
+  // 그리지 않은 줄로도 스크롤하고 자리를 잴 수 있게, 보이지 않는 표식 하나를 그 줄에 놓고 돌려줌 (줄이 없으면 null)
+  const markRef = useRef<HTMLDivElement>(null);
+  const rowAt = (i: number) => { if (i >= 0 && markRef.current) markRef.current.style.top = `${i * ROW_H}px`; return i < 0 ? null : markRef.current; };
   const searchRef = useRef<HTMLInputElement>(null);
   const { search } = p;
   const o = useMemo<Opts>(() => ({ branch: p.branch, remotes: p.remotes, colorOf: p.colorOf, date: p.bar !== undefined, pills: pillMax(textW), tight: textW < 330 }), [p.branch, p.remotes, p.colorOf, p.bar !== undefined, pillMax(textW), textW < 330]);
@@ -159,9 +171,10 @@ export default function GraphView(p: Props) {
   const marks = p.marks;
   const dashed = (e: Edge) => { const m = marks?.get(e.child ?? ''); return m === 'w' || m === 'i'; };
   // 심플 화면: 끝 가까이 내리면 더 불러옴 (불러오는 중의 거듭된 요청은 App 의 onMore 가 거름)
-  const onScroll = p.bar === undefined ? undefined : () => {
+  const onScroll = () => {
+    measure();
     const box = scrollRef.current;
-    if (!box || !p.hasMore || box.scrollTop + box.clientHeight < box.scrollHeight - 240) return;
+    if (p.bar === undefined || !box || !p.hasMore || box.scrollTop + box.clientHeight < box.scrollHeight - 240) return;
     p.onMore();
   };
 
@@ -172,14 +185,14 @@ export default function GraphView(p: Props) {
     const i = rows.findIndex((r) => r.commit.hash === scrollReq.hash);
     if (i < 0) return;
     scrolled.current = scrollReq.n;
-    listRef.current?.children[i]?.scrollIntoView({ block: 'center', behavior: glide() });
+    rowAt(i)?.scrollIntoView({ block: 'center', behavior: glide() });
   }, [scrollReq, rows]);
 
   // fx 이동: 스크롤이 멈춘 뒤 beam 1.4초 (이미 보이는 행이면 바로)
   useEffect(() => {
     if (!scrollReq?.fx) return;
     const i = rows.findIndex((r) => r.commit.hash === scrollReq.hash);
-    const el = listRef.current?.children[i];
+    const el = rowAt(i);
     const box = scrollRef.current;
     if (i < 0 || !el || !box) return;
     const byHash = new Map(rows.map((r) => [r.commit.hash, r.commit]));
@@ -209,7 +222,8 @@ export default function GraphView(p: Props) {
     const box = scrollRef.current;
     if (!box) return;
     setListW(box.clientWidth);
-    const ro = new ResizeObserver(() => setListW(box.clientWidth));
+    measure();
+    const ro = new ResizeObserver(() => { setListW(box.clientWidth); measure(); });
     ro.observe(box);
     return () => ro.disconnect();
   }, []);
@@ -218,7 +232,7 @@ export default function GraphView(p: Props) {
   headRef.current = headHash;
   useEffect(() => {
     if (!p.settleTick) return;
-    const el = headRef.current ? listRef.current?.children[rows.findIndex((r) => r.commit.hash === headRef.current)] : null;
+    const el = headRef.current ? rowAt(rows.findIndex((r) => r.commit.hash === headRef.current)) : null;
     if (!el) return;
     const box = scrollRef.current?.getBoundingClientRect();
     const r = el.getBoundingClientRect();
@@ -234,7 +248,7 @@ export default function GraphView(p: Props) {
   // 좁은 창에서는 상세 패널이 아래쪽을 덮음(--ga-under → scroll-padding): 고른 줄이 그 밑에 깔리면 보이는 곳까지 올림
   useEffect(() => {
     const box = scrollRef.current;
-    const el = selected ? listRef.current?.children[rows.findIndex((r) => r.commit.hash === selected)] : null;
+    const el = selected ? rowAt(rows.findIndex((r) => r.commit.hash === selected)) : null;
     if (!box || !el) return;
     const pad = parseFloat(getComputedStyle(box).scrollPaddingBottom) || 0;
     if (!pad) return;
@@ -257,7 +271,7 @@ export default function GraphView(p: Props) {
       if (selected && i < 0 || j === i || j >= rows.length) return;
       e.preventDefault();
       onSelect(rows[j].commit.hash);
-      listRef.current?.children[j]?.scrollIntoView({ block: 'nearest' });
+      rowAt(j)?.scrollIntoView({ block: 'nearest' });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -285,6 +299,7 @@ export default function GraphView(p: Props) {
   };
 
   const simple = p.bar !== undefined;
+  const shown = rows.slice(win.from, win.to);
 
   // 말풍선: 줄에 마우스를 잠깐 올려 두면 그 commit 의 메시지, ref, 작성자, 시각, hash 를 줄 위에 띄움.
   // 창이 좁아 메시지가 잘린(또는 아예 안 보이는) 줄에서만 뜸
@@ -362,14 +377,14 @@ export default function GraphView(p: Props) {
         >
           {search.busy && search.q.trim() && <span className="flex-none text-small whitespace-nowrap text-gray [animation:fade_150ms_ease_300ms_backwards]">{t('찾는 중…')}</span>}
           {search.active && !search.busy && (
-            // 심플 화면의 위 띠는 한 줄이라 "(불러온 n개 중)"은 툴팁으로만. 좁으면 그 글만 말줄임
-            <span className={`flex gap-1 overflow-hidden text-small whitespace-nowrap ${!simple && p.hasMore ? 'min-w-0' : 'flex-none'}`} title={simple && p.hasMore ? t('(불러온 {n}개 중)', { n: p.count }) : undefined}>
+            // 심플 화면의 위 띠는 한 줄이라 "(불러온 n개 중, ...)"은 툴팁으로만. 좁으면 그 글만 말줄임
+            <span className={`flex gap-1 overflow-hidden text-small whitespace-nowrap ${!simple && search.more ? 'min-w-0' : 'flex-none'}`} title={search.more ? t('(불러온 {n}개 중, Enter 로 더 찾기)', { n: p.count }) : undefined}>
               <span className={`flex-none ${search.matches.size ? 'text-ink' : 'text-gray'}`}>{search.matches.size ? t('{n}개 일치', { n: search.matches.size }) : t('일치 없음')}</span>
-              {!simple && p.hasMore && <span className="min-w-0 truncate text-gray">{t('(불러온 {n}개 중)', { n: p.count })}</span>}
+              {!simple && search.more && <span className="min-w-0 truncate text-gray">{t('(불러온 {n}개 중, Enter 로 더 찾기)', { n: p.count })}</span>}
             </span>
           )}
           <Button size="xs" className={simple ? '' : '@max-[400px]/top:hidden'} title={t('이전 일치 (Shift+Enter)')} disabled={!search.order.length} onClick={() => search.onStep(-1)}>▲</Button>
-          <Button size="xs" className={simple ? '' : '@max-[400px]/top:hidden'} title={t('다음 일치 (Enter)')} disabled={!search.order.length} onClick={() => search.onStep(1)}>▼</Button>
+          <Button size="xs" className={simple ? '' : '@max-[400px]/top:hidden'} title={t('다음 일치 (Enter)')} disabled={!search.order.length && !search.more} onClick={() => search.onStep(1)}>▼</Button>
           <div className={`relative flex min-w-24 flex-[1_99_10rem] items-center ${simple ? 'max-w-44 @max-[520px]/sbar:order-first @max-[520px]/sbar:w-72 @max-[520px]/sbar:max-w-none @max-[520px]/sbar:flex-none' : 'max-w-85 @max-[400px]/top:min-w-14'}`}>
             <SearchIcon size={13} className="pointer-events-none absolute left-2.5 text-silver" />
             <input
@@ -415,20 +430,21 @@ export default function GraphView(p: Props) {
         {!rows.length && <div className="px-4 py-10 text-center text-caption text-gray [animation:fade_150ms_ease_300ms_backwards]">{p.loading ? t('불러오는 중…') : t('아직 commit이 없습니다. 변경에서 파일을 stage하고 첫 commit을 만드세요.')}</div>}
         <div className="relative">
           <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width={W} height={rows.length * ROW_H + ROW_H / 2}>
-            <g>{lines.map(({ e }, i) => <LinkLine key={`${e.child} ${e.hash}`} d={paths[i]} color={e.color} dim={edgeDim[i]} dash={dashed(e)} thin={lw < 4} />)}</g>
-            <g>{rows.map((r, i) => <DotRow key={r.commit.hash} row={r} i={i} lw={lw} head={r.commit.hash === headHash} dim={dotDim[i]} mark={marks?.get(r.commit.hash)} />)}</g>
+            <g>{lines.map(({ e, at, lanes }, i) => at < win.to && at + lanes.length > win.from && <LinkLine key={`${e.child} ${e.hash}`} d={paths[i]} color={e.color} dim={edgeDim[i]} dash={dashed(e)} thin={lw < 4} />)}</g>
+            <g>{shown.map((r, n) => <DotRow key={r.commit.hash} row={r} i={win.from + n} lw={lw} head={r.commit.hash === headHash} dim={dotDim[win.from + n]} mark={marks?.get(r.commit.hash)} />)}</g>
           </svg>
           <div
-            ref={listRef}
-            className="relative"
+            style={{ height: rows.length * ROW_H, paddingTop: Math.min(win.from, rows.length) * ROW_H }}
+            className="relative overflow-clip" // 표식이 옛 자리에 남아도 스크롤 높이가 늘지 않게
             onClick={(ev) => { const h = hashAt(ev.target); if (h) onSelect(h); }}
             onContextMenu={(ev) => { const h = hashAt(ev.target); if (h && p.onMenu) { ev.preventDefault(); p.onMenu(ev, h); } }}
             onMouseOver={(ev) => { onHover(hashAt(ev.target)); hoverTip(ev.target); }}
             onMouseMove={hoverLine}
             onMouseLeave={() => { onHover(null); hoverTip(null); }}
           >
-            {rows.map((r, i) => (
-              <GraphRow key={r.commit.hash} row={r} i={i} W={W} sel={r.commit.hash === selected} hit={search.active && search.matches.has(r.commit.hash)} dim={dotDim[i]} flash={r.commit.hash === beam?.hash ? beam.n : r.commit.hash === headHash ? flash : 0} tint={r.commit.hash === beam?.hash ? beam.tint : undefined} soft={marks?.get(r.commit.hash) === 'w' || marks?.get(r.commit.hash) === 'i'} o={o} />
+            <div ref={markRef} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-7.5" />
+            {shown.map((r, n) => (
+              <GraphRow key={r.commit.hash} row={r} i={win.from + n} W={W} sel={r.commit.hash === selected} hit={search.active && search.matches.has(r.commit.hash)} dim={dotDim[win.from + n]} flash={r.commit.hash === beam?.hash ? beam.n : r.commit.hash === headHash ? flash : 0} tint={r.commit.hash === beam?.hash ? beam.tint : undefined} soft={marks?.get(r.commit.hash) === 'w' || marks?.get(r.commit.hash) === 'i'} o={o} />
             ))}
           </div>
           {tip && tipRow && (

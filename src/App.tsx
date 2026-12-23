@@ -5,7 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { app as conf } from '../src-tauri/tauri.conf.json';
-import { parseLog, layout, reachable, descendants, type Commit } from './graph';
+import { LOG_FMT, parseLog, layout, reachable, descendants, type Commit } from './graph';
 import { runGit, tryGit, lines, laneVar, lsGet, lsSet, askOk, asking, type Git } from './lib/git';
 import { makeTurns } from './lib/turns';
 import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, type RepoTab } from './lib/repos';
@@ -54,9 +54,9 @@ import { t, tx } from './i18n';
 
 type Pt = { clientX: number; clientY: number }; // 우클릭 메뉴를 띄울 자리
 const PAGE = 400;
+const FAR = 50000; // 한 번에 이보다 많이 불러와야 하면 먼저 물음
 // 브라우저 옵션: 메인 창과 다르면 WebView2 가 창을 만들지 못함 (Tauri 의 타입에는 없지만 창 설정으로 읽음). GPU 래스터를 끔: 섬 지도를 확대할 때 GPU 메모리가 300MB 쯤 덜 듦
 const BROWSER_ARGS = { additionalBrowserArgs: conf.windows[0].additionalBrowserArgs };
-const LOG_FMT = '--format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%at%x1e';
 const WORK = 'WORK'; // '커밋 안 한 변경' 줄의 가짜 해시. 다른 worktree 의 줄은 'WORK:<폴더>'
 const isWork = (hash: string) => hash === WORK || hash.startsWith(WORK + ':');
 
@@ -513,7 +513,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const r = live.current.repo, n = ++tagSeq.current.go;
     const h = await tagHash(name);
     if (live.current.repo !== r || n !== tagSeq.current.go) return;
-    if (!h) setStatus(t("tag '{name}' 을(를) 찾지 못했습니다", { name: name.slice(5) }), true);
+    if (!h) setStatus(t("'{name}' 을(를) 찾지 못했습니다", { name: name.slice(5) }), true);
     else onMap(() => { if (mapCtl.current && !mapCtl.current.at(h)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name })); });
   };
   const mapPeek = (name: string | null) => {
@@ -526,28 +526,35 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const jumpTo = (name: string) => {
     if (center === 'island' && name.startsWith('tag: ')) { void mapTag(name); return; }
     if (center === 'island') { onMap(() => { if (mapCtl.current && !mapCtl.current.go(name)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name })); }); return; }
+    const go = (hash: string) => setScrollReq((s) => ({ hash, n: (s?.n ?? 0) + 1, fx: true }));
     const h = branchHead(name);
-    if (h) setScrollReq((s) => ({ hash: h, n: (s?.n ?? 0) + 1, fx: true }));
-    else if (name.startsWith('tag: ')) jumpToTag(name.slice(5));
-    else if (!allBranches && commits.length < limit) setStatus(t("'{name}' 은(는) 현재 branch 에서 닿지 않습니다. '모든 branch' 로 보면 찾을 수 있습니다", { name }));
-    else setStatus(t("'{name}' 의 commit이 불러온 범위에 없습니다 (더 불러오기)", { name }));
+    if (h) return go(h);
+    // 이름이 서로 같거나 '-' 로 시작해도 다른 ref 나 옵션으로 읽히지 않게 온전한 이름으로
+    const tag = name.startsWith('tag: ') ? name.slice(5) : '';
+    void git(['rev-parse', `${tag ? 'refs/tags/' + tag : `refs/${remotes.has(name) ? 'remotes' : 'heads'}/${name}`}^{commit}`], true).then(async (o) => {
+      const target = o?.trim();
+      if (!target) setStatus(t("'{name}' 을(를) 찾지 못했습니다", { name: tag || name }), true);
+      else if (await reach(target, tag || name)) go(target);
+    });
   };
-  // 불러온 범위 밖의 tag: 지금 보기(모든 branch 또는 현재 branch)와 같은 순서로 위치를 세고, 필요한 만큼 한 번에 불러온 뒤 이동
-  // 1000개 넘게 더 불러와야 하면 먼저 물음 (불러온 수는 저장소를 바꿀 때까지 남아 새로고침마다 다시 그리므로)
-  const jumpToTag = async (tag: string) => {
-    const ref = 'refs/tags/' + tag; // 이름이 branch 와 같거나 '-' 로 시작해도 다른 ref 나 옵션으로 읽히지 않게
-    const target = (await git(['rev-parse', ref + '^{commit}'], true))?.trim();
-    if (!target) return setStatus(t("tag '{name}' 을(를) 찾지 못했습니다", { name: tag }), true);
-    const { allBranches: all, limit: n } = live.current;
+  // 불러온 범위 밖의 commit 까지 더 불러옴: 지금 보기(모든 branch 또는 현재 branch)와 같은 순서로 위치를 셈. 못 가면 알리고 false
+  // ponytail: 불러온 수는 저장소를 바꿀 때까지 남아 새로고침마다 다시 읽으므로 많으면 먼저 물음. 아주 큰 저장소에서 느리면 그 자리 둘레만 불러오게 바꿀 것
+  const reach = async (hash: string, name: string): Promise<boolean> => {
+    const from = live.current.repo, all = live.current.allBranches;
+    setStatus(t('불러오는 중…'));
     const order = await git(['log', ...(all ? ['--exclude=refs/stash', '--all'] : ['HEAD']), '--topo-order', '--format=%H'], true);
-    const i = order === null ? -1 : lines(order).indexOf(target);
-    if (i < 0) return setStatus(all ? t("tag '{name}' 의 commit을 히스토리에서 찾지 못했습니다", { name: tag }) : t("tag '{name}' 은(는) 현재 branch 에서 닿지 않습니다. '모든 branch' 로 보면 찾을 수 있습니다", { name: tag }));
-    const more = i + 1 - n;
-    if (more > 1000 && !(await askOk(t('tag {name} 까지 commit {n}개를 더 불러와야 합니다.\n많이 불러오면 화면이 무거워질 수 있습니다. 불러와서 이동할까요?', { name: tag, n: more })))) return;
-    live.current.limit = Math.ceil((i + 1) / PAGE) * PAGE;
-    setLimit(live.current.limit);
-    await loadLog();
-    setScrollReq((s) => ({ hash: target, n: (s?.n ?? 0) + 1, fx: true }));
+    if (live.current.repo !== from) return false;
+    setStatus('');
+    const i = order === null ? -1 : lines(order).indexOf(hash);
+    if (i < 0) { setStatus(all ? t("'{name}' 의 commit을 히스토리에서 찾지 못했습니다", { name }) : t("'{name}' 은(는) 현재 branch 에서 닿지 않습니다. '모든 branch' 로 보면 찾을 수 있습니다", { name })); return false; }
+    const more = i + 1 - live.current.limit;
+    if (more > FAR && !(await askOk(t('{name} 까지 commit {n}개를 더 불러와야 합니다.\n많이 불러오면 화면이 무거워질 수 있습니다. 불러와서 이동할까요?', { name, n: more })))) return false;
+    if (more > 0) {
+      live.current.limit = Math.ceil((i + 1) / PAGE) * PAGE;
+      setLimit(live.current.limit);
+      await loadLog();
+    }
+    return live.current.repo === from;
   };
 
   // 불러온 commit 에 HEAD 표시가 있으면 그것(목록과 늘 맞음), 없으면 git 에 물은 값(HEAD 가 불러온 범위 밖)
@@ -596,7 +603,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const anc = reachable(commits, c.hash), desc = descendants(commits, c.hash);
     return { hash: c.hash, set: new Set([...anc, ...desc]), label: c.refs.find((r) => r !== 'HEAD') ?? c.hash.slice(0, 7), anc: anc.size - 1, desc: desc.size - 1 };
   }, [commits, focusHash]);
-  const search = useCommitSearch({ commits, rows, git, limit, allBranches, selected: selectedHash, select });
+  const search = useCommitSearch({ commits, rows, git, limit, allBranches, selected: selectedHash, select, reach });
   useEffect(() => { if (fileLog && !search.q) { setFileLog(false); setToast(null); } }, [fileLog, search.q]);
   // 파일 기록이 끝나면(검색어를 지우면) 검색 대상을 보기 전의 것으로 되돌림
   const modeWas = useRef<typeof search.mode | null>(null);
@@ -606,15 +613,24 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     modeWas.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 검색어가 비는 순간에만
   }, [search.q]);
+  // 불러온 commit 에 그 파일이 없으면 기록이 빈 것처럼 보이지 않게, 더 오래된 commit 에서 한 번 이어 찾음
+  const firstLook = useRef(false);
+  useEffect(() => {
+    if (!firstLook.current || !search.active || search.busy) return;
+    firstLook.current = false;
+    if (!search.matches.size && search.more) search.onStep(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 찾기가 끝나는 순간에만
+  }, [search.active, search.busy]);
   const showFileLog = (file: string) => {
     modeWas.current ??= search.mode;
+    firstLook.current = true;
     if (center === 'island') { setFileLog(true); setStatus(t('파일 기록입니다. Esc 를 누르면 섬 지도로 돌아갑니다.')); }
     search.onMode('file');
     search.onQ(file);
   };
   // commit 하나를 가운데 보기에서 골라 보임: 히스토리면 그 줄, 섬 지도면 그 칸
-  const showCommit = (hash: string) => {
-    if (center !== 'island') select(hash, true);
+  const showCommit = async (hash: string) => {
+    if (center !== 'island') { if (commits.some((c) => c.hash === hash) || await reach(hash, hash.slice(0, 7))) select(hash, true); }
     else onMap(() => { if (mapCtl.current && !mapCtl.current.at(hash)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name: hash.slice(0, 7) })); });
   };
   const selected = selectedHash ? commits.find((c) => c.hash === selectedHash) ?? null : null;
@@ -1015,7 +1031,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // lead: 메뉴 맨 위에 덧붙일 항목 (지도 우클릭의 cherry-pick, branch 전환 목록)
   const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string, lead: MenuItem[] = []) => {
-    const fetchItem = (remote: string): MenuItem => ({ label: `Fetch ${remote}`, onClick: () => netExec('fetch', ['fetch', remote, '--prune'], t('{remote} 에서 fetch 중…', { remote }), t('{remote} fetch 완료', { remote })) });
+    const fetchItem = (remote: string): MenuItem => ({ label: t('fetch {remote}', { remote }), onClick: () => netExec('fetch', ['fetch', remote, '--prune'], t('{remote} 에서 fetch 중…', { remote }), t('{remote} fetch 완료', { remote })) });
     let items: MenuItem[];
     if (kind === 'local') {
       const it = rail.local.find((l) => l.name === name);
@@ -1611,7 +1627,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           {selected && !under && side.handle}
         <aside className={`h-full overflow-x-hidden overflow-y-auto bg-surface ${selected ? `${simple ? 'px-3' : 'px-4'} ${under ? 'border-t' : 'border-l'} border-line pt-3.5 pb-6` : ''}`}>
           {selected && (
-            <DetailPanel key={selected.hash} commit={selected} commits={commits} remotes={remotes} branch={branch} colorOf={colorOf} git={git} report={setStatus} onSelect={select} modal={simple || under}
+            <DetailPanel key={selected.hash} commit={selected} commits={commits} remotes={remotes} branch={branch} colorOf={colorOf} git={git} report={setStatus} onSelect={(h) => { if (h) void showCommit(h); else select(null); }} modal={simple || under}
               onFileMenu={commitFileMenu(selected.hash)} />
           )}
         </aside>
@@ -1662,7 +1678,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onPull={(how) => { closeDlg(); pullRun([how === 'rebase' ? '--rebase' : '--no-rebase']); }} />
       )}
       {repo && blame && (
-        <BlameModal key={`${blame.rev}:${blame.file}`} repo={repo} file={blame.file} rev={blame.rev} loaded={(h) => commits.some((c) => c.hash === h)} onClose={() => setBlame(null)}
+        <BlameModal key={`${blame.rev}:${blame.file}`} repo={repo} file={blame.file} rev={blame.rev} onClose={() => setBlame(null)}
           onPick={(hash) => { setBlame(null); closeSheet(); showCommit(hash); }} />
       )}
       {repo && conflictFile && (
@@ -1672,7 +1688,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       )}
       {repo && cmp && <CompareModal key={`${cmp.base}:${cmp.target}`} git={git} base={cmp.base} target={cmp.target} onClose={() => setCmp(null)} />}
       {repo && dlg?.k === 'reflog' && (
-        <ReflogDialog git={git} loaded={(h) => commits.some((c) => c.hash === h)} onClose={closeDlg}
+        <ReflogDialog git={git} loaded={(h) => commits.length >= limit || commits.some((c) => c.hash === h)} onClose={closeDlg}
           onBranch={(hash) => setDlg({ k: 'branch', tab: 'new', at: hash })}
           onShow={(hash) => { closeDlg(); showCommit(hash); }}
           onCopy={(hash) => copy(hash, t('SHA 복사됨: {hash}', { hash: hash.slice(0, 10) }))} />

@@ -17,7 +17,6 @@ type Props = {
   repo: string;
   file: string;
   rev: string; // 처음 볼 판. '' = 작업 폴더의 지금 내용
-  loaded: (hash: string) => boolean; // 그 commit 이 지금 히스토리에 불려 와 있는지
   onPick: (hash: string) => void;
   onClose: () => void;
 };
@@ -26,7 +25,7 @@ const NONE = /^0+$/; // 아직 commit 하지 않은 줄
 
 const revLabel = (r: string) => (r ? r.slice(0, 7) : t('작업 폴더'));
 
-export default function BlameModal({ repo, file: firstFile, rev: first, loaded, onPick, onClose }: Props) {
+export default function BlameModal({ repo, file: firstFile, rev: first, onPick, onClose }: Props) {
   const [revs, setRevs] = useState([{ rev: first, file: firstFile }]); // 따라온 판들 (마지막이 지금 보는 판). 판마다 파일 이름이 다를 수 있음
   const { rev, file } = revs[revs.length - 1];
   const [menu, setMenu] = useState<{ x: number; y: number; row: BlameRow } | null>(null);
@@ -65,7 +64,6 @@ export default function BlameModal({ repo, file: firstFile, rev: first, loaded, 
           <div className="w-max min-w-full">
             <LongList key={`${rev} ${file}`} items={rows} step={5000} row={(r, i) => {
               const none = NONE.test(r.hash);
-              const can = !none && loaded(r.hash);
               return (
                 <div
                   key={i}
@@ -75,10 +73,10 @@ export default function BlameModal({ repo, file: firstFile, rev: first, loaded, 
                   <button
                     type="button"
                     tabIndex={r.first ? 0 : -1}
-                    disabled={!can}
+                    disabled={none}
                     onClick={() => onPick(r.hash)}
                     onContextMenu={(e) => { e.preventDefault(); if (!none) setMenu({ x: e.clientX, y: e.clientY, row: r }); }}
-                    title={none ? t('아직 commit하지 않은 줄') : `${r.summary}\n${r.author}, ${fmtDate(r.time, true)}\n${r.hash}${can ? '' : '\n' + t('불러온 범위 밖')}`}
+                    title={none ? t('아직 commit하지 않은 줄') : `${r.summary}\n${r.author}, ${fmtDate(r.time, true)}\n${r.hash}`}
                     className="sticky left-0 flex w-64 flex-none items-center gap-2 border-r border-line bg-inherit px-2 text-left font-sans enabled:cursor-pointer enabled:hover:text-brand slim:w-28"
                   >
                     {r.first && (
@@ -99,7 +97,7 @@ export default function BlameModal({ repo, file: firstFile, rev: first, loaded, 
       </section>
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
-          { label: t('히스토리에서 보기'), disabled: !loaded(menu.row.hash), onClick: () => onPick(menu.row.hash) },
+          { label: t('히스토리에서 보기'), onClick: () => onPick(menu.row.hash) },
           // 그 commit 이 파일을 처음 만들었으면 직전 판이 없음
           { label: t('이 commit 직전의 내용으로 blame'), disabled: !menu.row.prev, onClick: () => { const p = menu.row.prev; if (p) setRevs([...revs, { rev: p.hash, file: p.file }]); } },
         ]} />

@@ -5,7 +5,8 @@ export type Commit = { hash: string; parents: string[]; refs: string[]; subject:
 export type Edge = { fromLane: number; toLane: number; color: number; kind: 'straight' | 'merge' | 'fork'; hash?: string; child?: string; name?: string };
 export type Row = { commit: Commit; lane: number; color: number; edges: Edge[]; isMerge: boolean };
 
-// git log --format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%at%x1e 출력 파싱
+export const LOG_FMT = '--format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%at%x1e';
+// 위 형식의 git log 출력 파싱
 // none: 메시지가 빈 commit 의 제목 자리에 적을 글
 export function parseLog(raw: string, none = ''): Commit[] {
   const out: Commit[] = [];

@@ -21,18 +21,18 @@ type Props = {
   colorOf: (n: string) => string;
   git: Git;
   report: Report;
-  onSelect: (hash: string | null, scroll?: boolean) => void;
+  onSelect: (hash: string | null) => void;
   onFileMenu: (ev: { clientX: number; clientY: number }, file: string) => void; // 파일 우클릭 메뉴
   modal?: boolean; // 심플 화면: 코드 뷰를 옆 패널이 아니라 창 전체 모달로
 };
 
-function Relation({ label, hashes, loaded, onSelect }: { label: string; hashes: string[]; loaded: Set<string>; onSelect: (h: string) => void }) {
+function Relation({ label, hashes, onSelect }: { label: string; hashes: string[]; onSelect: (h: string) => void }) {
   return (
     <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
       <span className="min-w-10 text-gray">{label}</span>
       {!hashes.length && <span className="text-gray">{t('없음')}</span>}
       {hashes.map((h) => (
-        <Button key={h} size="xs" className="font-mono" disabled={!loaded.has(h)} title={loaded.has(h) ? h : t('불러온 범위 밖')} onClick={() => onSelect(h)}>
+        <Button key={h} size="xs" className="font-mono" title={h} onClick={() => onSelect(h)}>
           {h.slice(0, 7)}
         </Button>
       ))}
@@ -74,7 +74,6 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
   };
   useEsc(() => setCur(null), !!cur); // 변경 내용 패널 먼저 닫음
 
-  const loaded = new Set(commits.map((x) => x.hash));
   const children = commits.filter((x) => x.parents.includes(c.hash)).map((x) => x.hash);
   const title = msg.split('\n', 1)[0];
   const body = msg.slice(title.length).trim();
@@ -109,8 +108,8 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
       <div className="mb-2.5 flex max-h-30 flex-wrap gap-1.25 overflow-y-auto">
         {refs.map((r) => <RefPill key={r} name={r} colorOf={colorOf} remotes={remotes} current={c.refs.includes('HEAD') && r === branch} />)}
       </div>
-      <Relation label={t('부모')} hashes={c.parents} loaded={loaded} onSelect={(h) => onSelect(h, true)} />
-      <Relation label={t('자식')} hashes={children} loaded={loaded} onSelect={(h) => onSelect(h, true)} />
+      <Relation label={t('부모')} hashes={c.parents} onSelect={onSelect} />
+      <Relation label={t('자식')} hashes={children} onSelect={onSelect} />
       <div onKeyDown={arrowRows}>
         {files && <div className="mt-4 mb-1.5 text-micro font-semibold tracking-wide text-silver">{t('변경 파일 {n}개', { n: files.length })}</div>}
         <LongList items={files ?? []} row={(f) => (
