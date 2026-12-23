@@ -1065,12 +1065,23 @@ fn read_mode(app: &tauri::AppHandle) -> &'static str {
     if saved.as_deref().map(str::trim) == Some("normal") { "normal" } else { "simple" }
 }
 
-/// 창 크기를 화면 종류에 맞춤. 최대화된 창은 그대로 둠.
+/// 원하는 크기(논리)를 화면의 작업 영역(작업 표시줄을 뺀 자리, 물리)에 들어가게 줄임.
+/// 배율 150% 인 1920x1080 노트북은 논리 1280x720 이라, 노멀 크기 그대로면 제목 표시줄과 아래 단추가 화면 밖으로 나감
+fn fit_size(want: (f64, f64), scale: f64, area: (u32, u32)) -> (u32, u32) {
+    (((want.0 * scale).round() as u32).min(area.0), ((want.1 * scale).round() as u32).min(area.1))
+}
+
+/// 창 크기를 화면 종류에 맞추고 작업 영역 가운데에 놓음. 최대화된 창은 그대로 둠.
 fn fit_window(w: &tauri::WebviewWindow, mode: &str) {
     if w.is_maximized().unwrap_or(false) { return; }
-    let (width, height) = if mode == "simple" { SIMPLE_SIZE } else { NORMAL_SIZE };
-    let _ = w.set_size(tauri::LogicalSize::new(width, height));
-    let _ = w.center();
+    let want = if mode == "simple" { SIMPLE_SIZE } else { NORMAL_SIZE };
+    let Ok(Some(m)) = w.current_monitor() else { return };
+    let (at, area) = (m.work_area().position, m.work_area().size);
+    let (width, height) = fit_size(want, m.scale_factor(), (area.width, area.height));
+    let _ = w.set_size(tauri::PhysicalSize::new(width, height));
+    // 자리는 바깥 크기 기준: 테두리 없는 창도 좌우와 아래에 보이지 않는 크기 조절 테두리가 있음 (위에는 없음)
+    let outer = w.outer_size().map_or(width, |s| s.width);
+    let _ = w.set_position(tauri::PhysicalPosition::new(at.x + (area.width as i32 - outer as i32) / 2, at.y + (area.height - height) as i32 / 2));
 }
 
 #[tauri::command]
@@ -1463,14 +1474,11 @@ pub fn run() {
         // 자동 업데이트: 켤 때 bonsai-releases 의 latest.json 확인 (App.tsx), 설치 뒤 다시 켜기
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        // 심플 화면은 작은 창으로 시작 (노멀은 tauri.conf.json 의 처음 크기 그대로)
         .setup(|app| {
             askpass::start(app.handle().clone());
             #[cfg(windows)]
             dock::start(app.handle());
-            if read_mode(app.handle()) == "simple" {
-                if let Some(w) = app.get_webview_window("main") { fit_window(&w, "simple"); }
-            }
+            if let Some(w) = app.get_webview_window("main") { fit_window(&w, read_mode(app.handle())); }
             Ok(())
         })
         // 최소화하면 webview 에 숨었다고 알림 (document.hidden 이 되어 그리기, 애니메이션, rAF 가 쉼). wry 는 최소화의 WM_SIZE 를 건너뛰어 스스로 알리지 않음.
@@ -1614,6 +1622,14 @@ mod tests {
         let total = git(&["diff", "--", "f.txt"]).lines().skip_while(|l| !l.starts_with("@@")).count();
         assert!(apply_lines(&d, "f.txt", false, false, vec![1], total).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn window_fits_small_screens() {
+        assert_eq!(fit_size(NORMAL_SIZE, 1.0, (1920, 1032)), (1280, 820)); // 넉넉하면 원하는 크기 그대로
+        assert_eq!(fit_size(NORMAL_SIZE, 1.5, (1920, 1008)), (1920, 1008)); // 150% 노트북
+        assert_eq!(fit_size(NORMAL_SIZE, 1.0, (1366, 720)), (1280, 720));
+        assert_eq!(fit_size(SIMPLE_SIZE, 1.5, (1920, 1008)), (1440, 773));
     }
 
     #[test]
