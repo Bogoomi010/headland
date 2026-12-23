@@ -1030,7 +1030,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (!behind) {
       const at = live.current.repo;
       if (!(await netExec('fetch', ['fetch', splitRemote(curTrack.upstream).remote], t('원격에서 fetch 중…'), t('fetch 완료'))) || live.current.repo !== at) return;
-      ({ ahead, behind } = parseTrack(((await git(['for-each-ref', '--format=%(upstream:track,nobracket)', curRef])) ?? '').trim()));
+      ({ ahead, behind } = parseTrack(((await git(['for-each-ref', '--format=%(upstream:track,nobracket)', `refs/heads/${branch}`])) ?? '').trim()));
       if (!behind) return setStatus(t('이미 최신입니다. {upstream} 에서 받을 commit이 없습니다.', { upstream: curTrack.upstream }));
     }
     // 갈라졌으면(양쪽에 서로 없는 commit) 합치는 방법을 고르는 창으로

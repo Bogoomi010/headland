@@ -22,7 +22,10 @@ export function useEsc(fn: Fn, on = true) {
 // 포커스: 창을 열면 창 안으로(first 가 있으면 그 칸, 없으면 창 자체), Tab 은 맨 나중에 뜬 창 안에서만 돌고, 닫으면 있던 자리로
 const boxes: HTMLElement[] = [];
 window.addEventListener('keydown', (e) => {
-  const el = boxes[boxes.length - 1], at = document.activeElement;
+  const el = boxes[boxes.length - 1];
+  // 누른 단추가 사라지면(hunk stage 등) 포커스가 body 로 떨어짐: 다음 키는 다시 창이 받게
+  if (el && document.activeElement === document.body) (el.querySelector<HTMLElement>('[data-scroll]') ?? el).focus({ preventScroll: true });
+  const at = document.activeElement;
   if (e.key !== 'Tab' || !el || at?.closest('[role="menu"]')) return;
   const els = [...el.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea')].filter((x) => !x.matches(':disabled') && x.offsetParent);
   const more = el.contains(at) && els.some((x) => at!.compareDocumentPosition(x) & (e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING));
