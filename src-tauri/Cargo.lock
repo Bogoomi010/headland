@@ -161,6 +161,7 @@ dependencies = [
 name = "bonsai"
 version = "0.1.56"
 dependencies = [
+ "memchr",
  "notify-debouncer-mini",
  "reqwest",
  "rustls",

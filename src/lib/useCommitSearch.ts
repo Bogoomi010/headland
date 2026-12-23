@@ -1,5 +1,5 @@
 // 그래프 커밋 검색 상태: 내용(메시지, 작성자, 해시)은 불러온 커밋에서, 파일과 코드는 git log 로 찾음. layout 은 다시 하지 않음
-// 코드: 그 글자의 개수가 달라진(넣거나 뺀) commit. git log -S 는 기록 전체를 훑어 큰 저장소에서 몇 분씩 걸리므로, 불러온 commit 만 diff-tree 에 넘겨 찾음
+// 코드: 그 글자의 개수가 달라진(넣거나 뺀) commit. 불러온 commit 만 넘기면 Rust 의 code_search 가 바뀐 파일을 읽어 직접 셈(git 의 -S 는 CP949, UTF-16 파일의 글자를 찾지 못하고 큰 저장소에서 느림)
 // ponytail: 불러온 commit 의 변경 내용을 모두 훑어 몇 초 걸릴 수 있음. 입력이 멈추고 0.5초 뒤에 한 번만 실행. 더 느리면 Enter 로만 찾게 바꿀 것
 import { useEffect, useMemo, useState } from 'react';
 import type { Commit, Row } from '../graph';
