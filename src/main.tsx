@@ -29,6 +29,14 @@ window.addEventListener('keydown', (e) => {
   if (reload && !e.repeat) window.dispatchEvent(new Event('ga-refresh'));
 }, true);
 
+// Ctrl+A: 입력칸 밖에서는 화면의 글자가 통째로 선택됨. 코드가 스크롤되는 칸 안에서만 그 내용을 선택하고 나머지에서는 막음 (목록을 모두 체크하는 창은 스스로 처리)
+window.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey && e.key.toLowerCase() === 'a') || e.defaultPrevented || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
+  e.preventDefault();
+  const box = e.target instanceof Element && e.target.closest('[data-scroll]');
+  if (box) window.getSelection()?.selectAllChildren(box);
+});
+
 // 화면을 그리다 난 오류를 받는 자리. 없으면 React 가 화면을 통째로 떼어 내 제목 표시줄까지 사라지고, 창을 닫을 수도 없음
 class Guard extends Component<{ children: ReactNode }, { err: string }> {
   state = { err: '' };

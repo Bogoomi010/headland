@@ -162,7 +162,7 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
         <div className="flex flex-col gap-2">
           {stashes.map((s) => {
             const on = s.hash === selHash;
-            const { branch, message } = parseStashSubject(s.subject);
+            const { branch, message, wip } = parseStashSubject(s.subject);
             const ready = files && files.hash === s.hash;
             return (
               <section key={s.hash} className={`overflow-hidden rounded-card border bg-surface shadow-subtle transition-colors ${on ? 'border-brand' : 'border-line'}`}>
@@ -181,7 +181,7 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
                       <LaptopIcon size={11} /><span className="truncate">{branch}</span>
                     </span>
                   )}
-                  <span className="min-w-0 flex-1 truncate" title={s.subject}>{message || t('(메시지 없음)')}</span>
+                  <span className="min-w-0 flex-1 truncate" title={s.subject}>{wip ? t('메시지 없음 (“{title}” 다음에 넣음)', { title: message }) : message || t('(메시지 없음)')}</span>
                   <span className="flex-none text-small text-silver" title={s.hash.slice(0, 7)}>{relTime(s.time)}</span>
                 </div>
                 {on && (

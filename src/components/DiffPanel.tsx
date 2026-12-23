@@ -5,6 +5,7 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import Preview, { type PreviewData } from './Preview';
+import type { Op } from './OpBanner';
 import { inlineMarks, parseDiff, TOO_BIG, toSplit, type DRow, type Entry, type InlineMark } from '../lib/changes';
 import { lsGet, lsSet, type Git } from '../lib/git';
 import { getTheme, type Theme } from '../lib/theme';
@@ -57,11 +58,11 @@ export function diffData(key: string, out: string, work = false, bin = false): D
 }
 // 충돌 파일은 HEAD 쪽 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임.
 // 견줄 것이 없으면(출력에 diff 가 없음) 그 까닭과 양쪽을 고르면 어떻게 되는지 알림: 한쪽에 없는 파일이거나, 바이너리(UTF-16)라 git 이 충돌 표시를 넣지 못하고 HEAD 쪽 내용을 그대로 둔 파일
-export async function conflictData(git: Git, key: string, { file, xy = '' }: Entry): Promise<DiffData | null> {
+export async function conflictData(git: Git, key: string, { file, xy = '' }: Entry, sides: Sides): Promise<DiffData | null> {
   const out = await git(['diff', '--ours', '--', file]);
   if (out === null) return null;
   if (out === TOO_BIG || out.includes('diff --git')) return diffData(key, out);
-  const { ours, theirs } = sideNames(!!(await git(['rev-parse', '-q', '--verify', 'REBASE_HEAD'], true)));
+  const { ours, theirs } = sideNames(sides);
   const gone = (now: string, other: string): DiffData => ({ key, kind: 'msg', text: t('한쪽에서 지웠거나 이름을 바꾼 파일입니다. 우클릭 메뉴의 충돌 해결에서 “{now}” 을(를) 고르면 지금 내용대로 남고, “{other}” 을(를) 고르면 이 파일이 지워집니다.', { now, other }) });
   if (/DU|UA/.test(xy)) return gone(theirs, ours);
   if (/UD|AU/.test(xy)) return gone(ours, theirs);
@@ -69,10 +70,12 @@ export async function conflictData(git: Git, key: string, { file, xy = '' }: Ent
   return d.kind === 'lines' ? { ...d, note: t('우클릭 메뉴의 충돌 해결에서 “{other}” 을(를) 고르면 위와 같이 바뀝니다. 지금 파일은 “{now}” 을(를) 고른 내용과 같습니다.', { now: ours, other: theirs }) } : d;
 }
 // 충돌한 양쪽의 이름 (파일 메뉴의 충돌 해결과 위 안내가 같은 말을 씀)
-// rebase 중에는 git 의 ours, theirs 가 뒤바뀜: ours = 올라탈 쪽, theirs = 옮기고 있는 내 commit
-export const sideNames = (rebase: boolean) => (rebase
-  ? { ours: t('기준 쪽 사용 (올라탈 branch)'), theirs: t('내 commit 쪽 사용 (옮기는 commit)') }
-  : { ours: t('내 것 사용 (현재 branch)'), theirs: t('상대 것 사용 (가져온 변경)') });
+// rebase 와 stash 꺼내기에서는 내 것이 theirs 임: rebase 의 ours = 올라탈 쪽, stash 의 ours = 현재 branch 에 commit 된 내용(방금 pull 한 것도 들어 있음)
+export type Sides = Exclude<Op, ''> | 'stash';
+export const mineLast = (s: Sides) => s === 'rebase' || s === 'stash';
+export const sideNames = (s: Sides) => (s === 'rebase' ? { ours: t('기준 쪽 사용 (올라탈 branch)'), theirs: t('내 commit 쪽 사용 (옮기는 commit)') }
+  : s === 'stash' ? { ours: t('현재 branch 쪽 사용 (commit된 내용)'), theirs: t('내 변경 사용 (stash에 넣었던 내용)') }
+  : { ours: t('내 것 사용 (현재 branch)'), theirs: s === 'revert' ? t('되돌린 쪽 사용 (그 commit 전의 내용)') : t('상대 것 사용 (가져온 변경)') });
 
 type View = 'unified' | 'split';
 // 한 번에 그리는 줄 수: 수만 줄짜리 변경을 통째로 그리면 화면이 한동안 멈춤. 나머지는 "더 보기"로 이어 그림

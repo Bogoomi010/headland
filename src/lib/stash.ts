@@ -11,8 +11,9 @@ export function parseStashList(raw: string | null): Stash[] {
 }
 
 // "On <branch>: <msg>" / "WIP on <branch>: <hash> <msg>" -> 브랜치와 메시지. 형식이 다르면 브랜치 없이 전체를 메시지로
-export function parseStashSubject(subject: string): { branch: string; message: string } {
+// wip: 메시지 없이 넣은 stash. message 는 그때 마지막 commit 의 제목일 뿐이라 화면에 그렇게 밝혀 적음
+export function parseStashSubject(subject: string): { branch: string; message: string; wip?: boolean } {
   const m = /^(?:WIP on|On) (.+?): (.*)$/.exec(subject);
   if (!m) return { branch: '', message: subject };
-  return { branch: m[1], message: subject.startsWith('WIP') ? m[2].replace(/^[0-9a-f]{7,40} /, '') : m[2] };
+  return subject.startsWith('WIP') ? { branch: m[1], message: m[2].replace(/^[0-9a-f]{7,40} /, ''), wip: true } : { branch: m[1], message: m[2] };
 }

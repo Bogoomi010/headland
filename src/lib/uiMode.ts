@@ -70,6 +70,8 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 export const calm = () => (motion ? motion === 'off' : reduced.matches);
 /** 스크롤해 보여 주는 움직임 (움직임을 끄면 바로) */
 export const glide = (): ScrollBehavior => (calm() ? 'auto' : 'smooth');
+/** 펼친 목록의 현재 줄(저장소, branch)을 보이는 곳으로: 목록이 길어도 펼치자마자 보이게 */
+export const inSight = (e: Element | null) => e?.scrollIntoView({ block: 'nearest' });
 const syncCalm = () => { document.documentElement.classList.toggle('calm', calm()); subs.forEach((f) => f()); };
 reduced.addEventListener('change', syncCalm);
 syncCalm();

@@ -5,6 +5,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { repoName, samePath, type RepoTab } from '../lib/repos';
 import { relTime, type Report } from '../lib/git';
 import { parseStashSubject, type Stash } from '../lib/stash';
+import { inSight } from '../lib/uiMode';
 import { useMenu } from '../ui/ContextMenu';
 import { BranchIcon, ChangesIcon, ChevronIcon, ClockIcon, DotsIcon, FetchIcon, FolderIcon, ListIcon, RefreshIcon, StashIcon } from '../ui/icons';
 import Roll from '../ui/Roll';
@@ -55,7 +56,7 @@ function Glyph({ mark }: { mark: Mark }) {
 function RepoRow({ name, path, kind, onPick, onX, xLabel }: { name: string; path: string; kind: 'cur' | 'open' | 'recent'; onPick: () => void; onX?: () => void; xLabel?: string }) {
   const cur = kind === 'cur';
   return (
-    <div role="menuitem" tabIndex={0} title={path} onClick={onPick} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onPick(); }} className={`flex cursor-pointer items-center gap-2.5 rounded-chip border px-2 py-1.5 transition-colors ${cur ? 'border-brand bg-brand-subtle' : 'border-transparent hover:bg-fill'}`}>
+    <div ref={cur ? inSight : undefined} role="menuitem" tabIndex={0} title={path} onClick={onPick} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onPick(); }} className={`flex cursor-pointer items-center gap-2.5 rounded-chip border px-2 py-1.5 transition-colors ${cur ? 'border-brand bg-brand-subtle' : 'border-transparent hover:bg-fill'}`}>
       <span className={`grid size-7.5 flex-none place-items-center rounded-chip text-caption font-bold ${cur ? 'bg-brand text-white' : kind === 'recent' ? 'border border-dashed border-line text-silver' : 'bg-fill text-gray'}`}>
         {kind === 'recent' ? <ClockIcon /> : (name[0] ?? '?').toUpperCase()}
       </span>
@@ -201,11 +202,11 @@ export function SimpleBottom(p: BottomProps) {
             {!p.stashes.length && <div className="px-2 py-3 text-center text-small text-gray">{t('stash가 없습니다.')}</div>}
             <div className="max-h-[50vh] overflow-y-auto">
               {p.stashes.map((s) => {
-                const { message } = parseStashSubject(s.subject);
+                const { message, wip } = parseStashSubject(s.subject);
                 return (
                   <div key={s.hash} onContextMenu={(ev) => openMenu(ev, [{ label: t('적용'), onClick: () => { st.setOn(false); p.onStashOp('apply', s); } }, { label: t('제거'), danger: true, onClick: () => { st.setOn(false); p.onStashOp('drop', s); } }])} className="flex items-center gap-2 rounded-chip px-2 py-1.5 hover:bg-fill">
                     <span className="flex-none font-mono text-small text-silver">{s.ref}</span>
-                    <span className="min-w-0 flex-1 truncate text-caption" title={s.subject}>{message || t('(메시지 없음)')}</span>
+                    <span className="min-w-0 flex-1 truncate text-caption" title={s.subject}>{wip ? t('메시지 없음 (“{title}” 다음에 넣음)', { title: message }) : message || t('(메시지 없음)')}</span>
                     <span className="flex-none text-small text-silver">{relTime(s.time)}</span>
                     {/* 적용: 작업 폴더에만 되살림 (stash 는 목록에 남고, 원격으로 나가는 것은 없음). 제거: 목록에서 지움 */}
                     <button type="button" data-btn="" data-size="xs" title={`git stash apply ${s.ref}`} className={`${SMALL} text-ink`} onClick={() => { st.setOn(false); p.onStashOp('apply', s); }}>{t('적용')}</button>

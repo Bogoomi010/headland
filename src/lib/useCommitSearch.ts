@@ -21,9 +21,9 @@ export type Search = {
   onStep: (dir: 1 | -1) => void;
 };
 
-type In = { commits: Commit[]; rows: Row[]; git: Git; limit: number; allBranches: boolean; selected: string | null; select: (hash: string, scroll: boolean) => void; reach: (hash: string, name: string) => Promise<boolean> };
+type In = { repo: string; commits: Commit[]; rows: Row[]; git: Git; limit: number; allBranches: boolean; selected: string | null; select: (hash: string, scroll: boolean) => void; reach: (hash: string, name: string) => Promise<boolean> };
 
-export function useCommitSearch({ commits, rows, git, limit, allBranches, selected, select, reach }: In): Search {
+export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, selected, select, reach }: In): Search {
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<SearchMode>('text');
   const [applied, setApplied] = useState('');
@@ -78,7 +78,7 @@ export function useCommitSearch({ commits, rows, git, limit, allBranches, select
   const order = useMemo(() => rows.filter((r) => matches.has(r.commit.hash)).map((r) => r.commit.hash), [rows, matches]);
 
   // 불러온 것보다 오래된 commit 의 첫 일치 ('' = 없음)
-  const key = `${mode}|${allBranches}|${applied}`;
+  const key = `${repo}|${mode}|${allBranches}|${applied}`;
   const now = useRef(key);
   now.current = key;
   const [going, setGoing] = useState(''); // 이어 찾는 중인 검색

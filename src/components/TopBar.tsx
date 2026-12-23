@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RepoTab } from '../lib/repos';
 import { samePath } from '../lib/repos';
+import { inSight } from '../lib/uiMode';
 import { BranchIcon, ChangesIcon, ChevronIcon, DiscardIcon, ReflogIcon, FetchIcon, FolderIcon, FolderLargeIcon, IgnoreIcon, MergeIcon, PullIcon, PushIcon, RefreshIcon, SettingsIcon, StashIcon, TagLargeIcon, TerminalIcon } from '../ui/icons';
 import Roll from '../ui/Roll';
 import Pic, { type PicName } from '../ui/Pic';
@@ -89,6 +90,7 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
               return (
                 <div
                   key={tab.path}
+                  ref={on ? inSight : undefined}
                   role="menuitem"
                   tabIndex={0}
                   onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) pick(() => { if (!on) onTab(tab.path); }); }}

@@ -154,7 +154,7 @@ export default function GraphView(p: Props) {
   // 검색 중이면 일치한 커밋이 포커스를 대신함 (검색이 선택 포커스보다 우선)
   // 브랜치 지도에서 이동한 직후 잠깐(beam): 그 브랜치의 첫 부모 줄기만 굵게, 나머지는 흐리게 (포커스, 검색보다 우선)
   const [beam, setBeam] = useState<Beam | null>(null);
-  const dimSet = beam?.chain ?? (search.active ? search.matches : focus?.set ?? null);
+  const dimSet = beam?.chain ?? (search.active ? (search.matches.size ? search.matches : null) : focus?.set ?? null); // 찾은 것이 없으면 흐리게 하지 않음
   const lines = useMemo(() => links(rows), [rows]);
   const paths = useMemo(() => lines.map((l) => linkPath(l, lw)), [lines, lw]);
   const { edgeDim, dotDim } = useMemo(() => {
@@ -321,6 +321,9 @@ export default function GraphView(p: Props) {
     }, 300);
   };
   useEffect(() => () => window.clearTimeout(tipTimer.current), []);
+  // 마우스를 움직여 들어왔을 때부터 hover 로 봄: 메뉴나 창이 닫히며 가만히 있던 마우스 아래에 히스토리가 드러난 것만으로 다른 줄이 흐려지지 않게
+  const over = useRef(false);
+  const hoverRow = (target: EventTarget | null) => { onHover(hashAt(target)); hoverTip(target); };
   // 레인의 선 위에서는 그 선의 branch 이름을 툴팁으로 (선은 줄 아래에 깔려 있어 마우스를 직접 받지 못하므로 줄에서 자리로 찾음)
   const hoverLine = (e: MouseEvent) => {
     const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-i]') : null;
@@ -429,23 +432,25 @@ export default function GraphView(p: Props) {
       <div ref={scrollRef} className={`relative flex-1 scroll-pb-(--ga-under) overflow-auto pb-[calc(var(--ga-under,0px)+5rem)] ${simple ? 'pt-1.5' : ''}`} onClick={clearOnBlank} onScroll={onScroll}>
         {!rows.length && <div className="px-4 py-10 text-center text-caption text-gray [animation:fade_150ms_ease_300ms_backwards]">{p.loading ? t('불러오는 중…') : t('아직 commit이 없습니다. 변경에서 파일을 stage하고 첫 commit을 만드세요.')}</div>}
         <div className="relative">
-          <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width={W} height={rows.length * ROW_H + ROW_H / 2}>
+          <svg className="pointer-events-none absolute top-0 left-0 overflow-visible [overflow-anchor:none]" width={W} height={rows.length * ROW_H + ROW_H / 2}>
             <g>{lines.map(({ e, at, lanes }, i) => at < win.to && at + lanes.length > win.from && <LinkLine key={`${e.child} ${e.hash}`} d={paths[i]} color={e.color} dim={edgeDim[i]} dash={dashed(e)} thin={lw < 4} />)}</g>
             <g>{shown.map((r, n) => <DotRow key={r.commit.hash} row={r} i={win.from + n} lw={lw} head={r.commit.hash === headHash} dim={dotDim[win.from + n]} mark={marks?.get(r.commit.hash)} />)}</g>
           </svg>
           <div
-            style={{ height: rows.length * ROW_H, paddingTop: Math.min(win.from, rows.length) * ROW_H }}
             className="relative overflow-clip" // 표식이 옛 자리에 남아도 스크롤 높이가 늘지 않게
             onClick={(ev) => { const h = hashAt(ev.target); if (h) onSelect(h); }}
             onContextMenu={(ev) => { const h = hashAt(ev.target); if (h && p.onMenu) { ev.preventDefault(); p.onMenu(ev, h); } }}
-            onMouseOver={(ev) => { onHover(hashAt(ev.target)); hoverTip(ev.target); }}
-            onMouseMove={hoverLine}
-            onMouseLeave={() => { onHover(null); hoverTip(null); }}
+            onMouseOver={(ev) => { if (over.current) hoverRow(ev.target); }}
+            onMouseMove={(ev) => { if (!over.current) { over.current = true; hoverRow(ev.target); } hoverLine(ev); }}
+            onMouseLeave={() => { over.current = false; hoverRow(null); }}
           >
-            <div ref={markRef} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-7.5" />
+            {/* 그리지 않은 줄의 자리. 새 commit 이 위에 들어올 때 브라우저가 보던 줄을 제자리에 붙들게(scroll anchoring) 이 칸의 style 이 아니라 따로 둠. 선과 표식은 그 기준에서 뺌 */}
+            <div style={{ height: Math.min(win.from, rows.length) * ROW_H }} />
+            <div ref={markRef} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-7.5 [overflow-anchor:none]" />
             {shown.map((r, n) => (
               <GraphRow key={r.commit.hash} row={r} i={win.from + n} W={W} sel={r.commit.hash === selected} hit={search.active && search.matches.has(r.commit.hash)} dim={dotDim[win.from + n]} flash={r.commit.hash === beam?.hash ? beam.n : r.commit.hash === headHash ? flash : 0} tint={r.commit.hash === beam?.hash ? beam.tint : undefined} soft={marks?.get(r.commit.hash) === 'w' || marks?.get(r.commit.hash) === 'i'} o={o} />
             ))}
+            <div style={{ height: Math.max(0, rows.length - win.to) * ROW_H }} />
           </div>
           {tip && tipRow && (
             // 줄 위(맨 위쪽 줄은 아래)에 보이는 폭에 맞춰 띄우고, 꼬리가 그 commit 의 점을 가리킴. 누를 것이 없어 마우스는 그대로 통과

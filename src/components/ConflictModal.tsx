@@ -9,19 +9,24 @@ import PathLabel from '../ui/PathLabel';
 import { inlineMarks, parseConflicts, type DRow } from '../lib/changes';
 import { t } from '../i18n';
 import Overlay from '../ui/Overlay';
+import type { Sides } from './DiffPanel';
 
 type Props = {
   repo: string;
   file: string;
-  rebase: boolean; // rebase 중: HEAD 가 내 commit 이 아니라 올라탈 쪽
+  sides: Sides; // 충돌한 양쪽이 무엇인지
   onDone: () => void; // 파일을 고쳐 쓴 뒤 (stage 는 부모가)
   onError: (msg: string) => void;
   onClose: () => void;
 };
 
+// 충돌 표시에 git 이 적은 이름을 알아볼 말로: stash 를 꺼낸 충돌, pull 한 commit(hash 전체)
+const sideName = (label: string, sides: Sides) => (label === 'HEAD' ? sides === 'rebase' ? t('HEAD (올라탈 branch)') : t('HEAD (현재 branch)')
+  : label === 'Updated upstream' ? t('현재 branch (commit된 내용)') : label === 'Stashed changes' ? t('내 변경 (stash에 넣었던 내용)')
+  : /^[0-9a-f]{40}$/.test(label) ? t('가져온 commit {hash}', { hash: label.slice(0, 10) }) : label);
 const KEEP = 3; // 충돌 앞뒤로 보여 줄 그대로인 줄 수 (나머지는 접음)
 
-export default function ConflictModal({ repo, file, rebase, onDone, onError, onClose }: Props) {
+export default function ConflictModal({ repo, file, sides, onDone, onError, onClose }: Props) {
   const [text, setText] = useState<string | null | undefined>(undefined); // undefined = 불러오는 중, null = 읽기 실패
   const [picks, setPicks] = useState<(number | undefined)[]>([]);
   const [busy, setBusy] = useState(false);
@@ -93,8 +98,8 @@ export default function ConflictModal({ repo, file, rebase, onDone, onError, onC
                     <b className="flex-1 text-ink">{t('충돌 {n}', { n: n + 1 })}</b>
                     <Button size="xs" variant={cur === 2 ? 'primary' : 'secondary'} aria-pressed={cur === 2} onClick={() => pick(n, 2)}>{t('둘 다 사용')}</Button>
                   </div>
-                  {side(0, p.oursLabel === 'HEAD' ? rebase ? t('HEAD (올라탈 branch)') : t('HEAD (현재 branch)') : p.oursLabel, p.ours)}
-                  {side(1, p.theirsLabel, p.theirs)}
+                  {side(0, sideName(p.oursLabel, sides), p.ours)}
+                  {side(1, sideName(p.theirsLabel, sides), p.theirs)}
                 </div>
               );
             })}

@@ -6,7 +6,7 @@ import { ChevronIcon, CloudIcon, FolderIcon, LaptopIcon, SearchIcon, TagIcon } f
 import { useDragWidth } from '../ui/useDragWidth';
 import { buildTree, type TreeNode } from '../tree';
 import { t } from '../i18n';
-import { glide } from '../lib/uiMode';
+import { glide, inSight } from '../lib/uiMode';
 
 // worktree: 이 branch 를 checkout 해 둔 worktree 의 경로 (없으면 ''. 현재 branch 는 지금 연 폴더)
 export type RailItem = { name: string; upstream: string; track: { ahead: number; behind: number; gone: boolean }; worktree: string };
@@ -198,6 +198,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
     if (!simple) return;
+    inSight(asideRef.current?.querySelector('[data-current="true"]') ?? null); // 펼치자마자 현재 branch 가 보이게
     const fit = () => { const el = rootRef.current; if (el) setRoom(innerWidth - el.getBoundingClientRect().left - 12); };
     fit();
     addEventListener('resize', fit);

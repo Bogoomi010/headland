@@ -18,7 +18,7 @@ import AmendCheck from '../ui/AmendCheck';
 import { useSlow } from '../ui/useSlow';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
 import { t, tc } from '../i18n';
-import DiffPanel, { conflictData, diffData, keepDiff, newFileData, sideNames, type DiffData } from './DiffPanel';
+import DiffPanel, { conflictData, diffData, keepDiff, newFileData, sideNames, type DiffData, type Sides } from './DiffPanel';
 import { previewOf } from './Preview';
 
 type Sel = { file: string; staged: boolean };
@@ -140,10 +140,10 @@ type Props = {
   onDiscard: (es: Entry[]) => void; // 체크한 파일의 변경 폐기 (확인은 받는 쪽에서)
   onDelete: (es: Entry[]) => void; // 체크한 파일을 디스크에서 삭제
   banner: ReactNode; // 멈춘 작업의 띠 (없으면 비어 있음)
-  rebase: boolean; // rebase 가 멈춰 있음 (충돌한 양쪽의 이름이 달라짐)
+  sides: Sides; // 충돌한 양쪽이 무엇인지 (이름이 달라짐)
 };
 
-export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, canAmend, onAmend, onClose, onFileMenu, onLines, onDiscard, onDelete, banner, rebase }: Props) {
+export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, canAmend, onAmend, onClose, onFileMenu, onLines, onDiscard, onDelete, banner, sides }: Props) {
   // commit 메시지 칸 높이: 메시지 줄의 위 경계를 끌어 조절 (기본 네 줄)
   const { width: msgH, handle: msgHandle } = useDragWidth('ga.msg.height', 98, 54, () => window.innerHeight - 320, 'top');
   const [sort, setSort] = useState<SortState>(loadSort);
@@ -201,7 +201,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
       if (untracked) {
         data = await newFileData(repo, key, file);
       } else if (!staged && entry?.code === 'U') {
-        data = await conflictData(git, key, entry);
+        data = await conflictData(git, key, entry, sides);
       } else {
         const out = await git(staged ? cachedArgs(entry, file) : workArgs(file));
         if (out !== null) data = diffData(key, out, !staged, (staged ? changes!.statS : changes!.statU).get(file) === 'bin');
@@ -258,8 +258,8 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
 
   const preview = useMemo(() => {
     const e = sel && rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e;
-    return e ? previewOf(repo, e, sel.staged, sideNames(rebase)) : undefined;
-  }, [sel, rows, repo, rebase]);
+    return e ? previewOf(repo, e, sel.staged, sideNames(sides)) : undefined;
+  }, [sel, rows, repo, sides]);
 
   return (
     <>
