@@ -24,10 +24,10 @@ export function PullDialog({ upstream, ahead, behind, onPull, onClose }: { upstr
   return (
     <Dialog title={t('pull')} pic="pull" sub={upstream} onClose={onClose} onSubmit={() => { lsSet('ga.pull.how', how); onPull(how); }} submitLabel={`git pull ${how === 'rebase' ? '--rebase' : '--no-rebase'}`}>
       <div className="text-caption text-ink">{t('로컬과 원격이 갈라졌습니다 (내 commit {ahead}개, 원격 commit {behind}개). 합치는 방법을 고르세요.', { ahead, behind })}</div>
-      <Choice on={how === 'merge'} title="merge" onPick={() => setHow('merge')}>
+      <Choice on={how === 'merge'} title={t('merge')} onPick={() => setHow('merge')}>
         <div className="text-small text-gray">{t('원격 commit을 내 branch에 합칩니다. merge commit이 하나 생깁니다.')}</div>
       </Choice>
-      <Choice on={how === 'rebase'} title="rebase" onPick={() => setHow('rebase')}>
+      <Choice on={how === 'rebase'} title={t('rebase')} onPick={() => setHow('rebase')}>
         <div className="text-small text-gray">{t('내 commit을 원격 commit 뒤로 옮깁니다. 히스토리가 한 줄로 남고 내 commit의 해시가 바뀝니다.')}</div>
       </Choice>
     </Dialog>

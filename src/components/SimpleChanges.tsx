@@ -250,7 +250,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
             ...(toUnstage.length ? [{ label: mN > 1 ? t('unstage ({n}개)', { n: toUnstage.length }) : t('unstage'), onClick: () => move(true, toUnstage) }] : []),
             ...(mN === 1 ? resolveMenu(mEs[0].file) : []),
             { label: mN > 1 ? t('stash ({n}개)', { n: mN }) : t('stash'), onClick: () => onStash(mEs) },
-            ...(mN === 1 ? [{ label: 'blame', disabled: mEs[0].untracked || mEs[0].code === 'A' || mEs[0].code === 'D', onClick: () => onBlame(mEs[0].file) }] : []),
+            ...(mN === 1 ? [{ label: t('blame'), disabled: mEs[0].untracked || mEs[0].code === 'A' || mEs[0].code === 'D', onClick: () => onBlame(mEs[0].file) }] : []),
             { sep: true },
             // 새 파일만 고른 경우에만 (추적 중인 파일은 무시해도 계속 추적됨)
             { label: mN > 1 ? t('.gitignore 에 추가 ({n}개)', { n: mN }) : t('.gitignore 에 추가'), disabled: !mEs.every((e) => e.untracked), onClick: () => onIgnore(mEs) },

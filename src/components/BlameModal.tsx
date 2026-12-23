@@ -43,9 +43,9 @@ export default function BlameModal({ git, file: firstFile, rev: first, loaded, o
   const numW = `calc(${String(rows.length).length}ch + 1rem)`; // 줄 번호 칸: 만 줄이 넘어도 번호가 꺾이지 않게
   return (
     <Overlay onClose={onClose}>
-      <section role="dialog" aria-modal="true" aria-label="blame" className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface">
+      <section role="dialog" aria-modal="true" aria-label={t('blame')} className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface">
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-2.5">
-          <b className="flex-none text-caption">blame</b>
+          <b className="flex-none text-caption">{t('blame')}</b>
           <PathLabel path={file} />
           {revs.length > 1 && <Button size="xs" className="flex-none" title={t('이전에 보던 판으로: {rev}', { rev: revLabel(revs[revs.length - 2].rev) })} onClick={() => setRevs(revs.slice(0, -1))}>{t('← 뒤로')}</Button>}
           <Badge variant="neutral">{revLabel(rev)}</Badge>

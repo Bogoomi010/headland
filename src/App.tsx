@@ -856,7 +856,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // commit 상세의 파일 우클릭 메뉴 (히스토리의 상세 패널과 섬 지도의 commit 패널이 함께 씀)
   const commitFileMenu = (hash: string) => (ev: Pt, file: string) => setMenu({ x: ev.clientX, y: ev.clientY, items: [
-    { label: 'blame', onClick: () => setBlame({ file, rev: hash }) },
+    { label: t('blame'), onClick: () => setBlame({ file, rev: hash }) },
     { label: t('이 파일 기록 보기'), onClick: () => showFileLog(file) },
     { label: t('이 commit의 내용으로 파일 되돌리기…'), onClick: async () => {
       const h = hash.slice(0, 10);
@@ -905,7 +905,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ...resolveMenu(f),
       { sep: true },
       { label: t('이 파일 기록 보기'), onClick: () => { setSheet(null); showFileLog(f); } },
-      { label: 'blame', disabled: e.untracked || e.code === 'A' || e.code === 'D', onClick: () => setBlame({ file: f, rev: '' }) },
+      { label: t('blame'), disabled: e.untracked || e.code === 'A' || e.code === 'D', onClick: () => setBlame({ file: f, rev: '' }) },
     ];
     setMenu({ x: ev.clientX, y: ev.clientY, items });
   };
@@ -1040,7 +1040,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 지도 우클릭: 섬 위면 그 칸의 commit 메뉴(하위 메뉴, 히스토리의 줄 메뉴와 같음)와 그 branch 의 메뉴. 그 밖에는 로컬 branch 로 전환하는 목록 + 현재 branch 의 메뉴 (HEAD 가 분리돼 있으면 전환 목록만)
   const onMapMenu = (e: Pt, ref?: MapRef) => {
     if (ref) return onBranchMenu(e, ref.local ? 'local' : 'remote', ref.name, [{ label: `commit ${ref.hash.slice(0, 7)}`, sub: commitItems(ref.hash) }, { sep: true }]);
-    const sw: MenuItem = { label: 'checkout', sub: rail.local.map((l) => ({ label: l.name === branch ? `${l.name}  ✓` : l.name, disabled: l.name === branch || !!l.worktree, onClick: () => doSwitch(l.name) })) };
+    const sw: MenuItem = { label: t('checkout'), sub: rail.local.map((l) => ({ label: l.name === branch ? `${l.name}  ✓` : l.name, disabled: l.name === branch || !!l.worktree, onClick: () => doSwitch(l.name) })) };
     if (!rail.local.length) return;
     if (branch) onBranchMenu(e, 'local', branch, [sw, { sep: true }]);
     else setMenu({ x: e.clientX, y: e.clientY, items: [sw] });
