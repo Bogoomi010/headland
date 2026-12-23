@@ -9,11 +9,13 @@ export type MenuItem =
   | { sep: true }
   | { label: string; onClick?: () => void; disabled?: boolean; danger?: boolean; sub?: MenuItem[] };
 
-// 하위 메뉴의 자리: 부모 줄의 오른쪽, 넘치면 왼쪽. 아래로 넘치면 넘친 만큼 위로. 긴 메뉴가 스크롤돼도 잘리지 않게 창 기준(fixed)으로 놓음
+// 하위 메뉴의 자리: 부모 줄의 오른쪽, 넘치면 왼쪽, 창이 좁아 양옆에 다 없으면 부모 줄 바로 아래(없으면 위): 줄을 덮으면 누르려던 클릭이 하위 항목에 들어감. 아래로 넘치면 넘친 만큼 위로. 긴 메뉴가 스크롤돼도 잘리지 않게 창 기준(fixed)으로 놓음
 const fitSub = (el: HTMLDivElement | null) => {
   if (!el) return;
-  const at = el.parentElement!.getBoundingClientRect(), left = at.right + el.offsetWidth > window.innerWidth - 4;
-  Object.assign(el.style, { left: `${Math.max(4, left ? at.left - el.offsetWidth : at.right)}px`, top: `${Math.max(4, Math.min(at.top - 5, window.innerHeight - 4 - el.offsetHeight))}px`, ...(left ? { paddingLeft: '0', paddingRight: '4px' } : {}) });
+  const at = el.parentElement!.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, right = window.innerWidth - 4, bottom = window.innerHeight - 4;
+  const left = at.right + w > right, under = left && at.left - w < 4;
+  const x = under ? Math.min(at.left + 12, right - w) : left ? at.left - w : at.right, y = !under ? Math.min(at.top - 5, bottom - h) : at.bottom + h <= bottom ? at.bottom : at.top - h;
+  Object.assign(el.style, { left: `${Math.max(4, x)}px`, top: `${Math.max(4, y)}px`, ...(left ? { paddingLeft: '0', paddingRight: '4px' } : {}) });
 };
 
 // 키보드: ↑↓ Home End 로 고르고 → 로 하위 메뉴에 들어가고 ← 로 나옴. onBack 은 하위 메뉴에만 있음
