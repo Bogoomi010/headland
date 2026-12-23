@@ -991,7 +991,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       // 원격 이름: 등록된 원격들 (하나도 없으면 origin 으로 봄)
       const rs = rail.names.length ? rail.names : ['origin'];
       const pushTag = async (remote: string) => { if (await askOk(`${t('tag {name} 을(를) {remote} 에 push할까요?', { name, remote })}\n\ngit push ${remote} ${ref}`)) netExec('push', ['push', remote, ref], t('{target}(으)로 push 중…', { target: `${remote}/${name}` }), t('push 완료')); };
-      const dropTag = async (remote: string) => { if (await askOk(`${t("원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.", { name, remote })}\n\ngit push ${remote} --delete ${ref}`)) netExec('push', ['push', remote, '--delete', ref], t('{target}(으)로 push 중…', { target: `${remote}/${name}` }), t('{name} 삭제', { name })); };
+      const dropTag = async (remote: string) => { if (await askOk(`${t("원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.", { name, remote })}\n\ngit push ${remote} --delete ${ref}`)) netExec('push', ['push', remote, '--delete', ref], t('{target}(으)로 push 중…', { target: `${remote}/${name}` }), t('원격 서버에서 {name} 삭제함', { name: `tag ${name}` })); };
       items = [
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
         { label: t('{name} checkout (HEAD 분리)', { name }), onClick: async () => { if (!opBlocks() && await askOk(`${t('branch 가 아니라 tag {name} 을(를) checkout할까요? HEAD 가 분리됩니다.', { name })}\n\ngit switch --detach ${ref}`) && await orphanOk() && await switchTo(name, ['--detach', ref])) jumpTo('tag: ' + name); } },
@@ -1015,7 +1015,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { sep: true },
         fetchItem(rn),
         { sep: true },
-        { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, onClick: async () => { if (await askOk(t("원격 서버에서 '{name}' branch를 삭제할까요?\n다른 사람에게도 바로 반영되며 되돌리기 어렵습니다.\n\ngit push {remote} --delete {branch}", { name, remote: rn, branch: `refs/heads/${rb}` }))) exec(['push', rn, '--delete', `refs/heads/${rb}`], t('{name} 삭제', { name })); } },
+        { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, onClick: async () => { if (await askOk(t("원격 서버에서 '{name}' branch를 삭제할까요?\n다른 사람에게도 바로 반영되며 되돌리기 어렵습니다.\n\ngit push {remote} --delete {branch}", { name, remote: rn, branch: `refs/heads/${rb}` }))) exec(['push', rn, '--delete', `refs/heads/${rb}`], t('원격 서버에서 {name} 삭제함', { name })); } },
       ];
     }
     setMenu({ x: e.clientX, y: e.clientY, items: [...lead, ...items] });

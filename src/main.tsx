@@ -71,7 +71,9 @@ function Ghost() {
   useEffect(() => {
     const un = listen<DockSide>('dock-aim', (e) => setSide(e.payload));
     // 메인 창에서 언어를 바꾸면 이 창도 새 문구로
-    const onStore = (e: StorageEvent) => { if (e.key === 'ga.lang') location.reload(); };
+    // 메인 창이 저장하는 값(섬 자리 기억은 수백 KB)은 이 창에도 통째로 전달됨. 숨어 있는 창은 하는 일이 없어 GC 가 돌지 않고 쌓이기만 하므로
+    // (200KB 를 300번 쓰면 260MB) 같은 크기를 잠깐 잡아 V8 이 GC 할 때를 알게 함
+    const onStore = (e: StorageEvent) => { if (e.key === 'ga.lang') location.reload(); else new Uint8Array(((e.oldValue?.length ?? 0) + (e.newValue?.length ?? 0)) * 2); };
     window.addEventListener('storage', onStore);
     return () => { un.then((f) => f()); window.removeEventListener('storage', onStore); };
   }, []);
