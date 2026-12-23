@@ -663,6 +663,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setStatus(t('{cmd} 중...', { cmd: args[0] }));
     const out = await work(gitHere(args)).finally(() => running.current.delete(id));
     if (out === null) { await refresh({ auto: true }); return false; }
+    if (args[0] === 'stash' && /No local changes to save/i.test(out)) { await refresh(); setStatus(t('stash할 변경이 없습니다. submodule 의 변경은 stash에 담기지 않습니다.')); return false; } // git 은 성공으로 끝냄
     // 새로고침이 상태줄을 비우므로 결과 글은 새로고침 뒤에 띄움 (먼저 띄우면 같은 순간에 지워져 보이지 않음)
     await refresh();
     setStatus(ok);
@@ -752,7 +753,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const byFile = (es: Entry[]) => { const seen = new Set<string>(); return es.filter((x) => !seen.has(x.file) && seen.add(x.file)); };
   // 폐기 실행 (묻는 것은 부른 쪽이): 추적 파일은 마지막 commit 상태로(stage 포함), 새 파일은 디스크에서 삭제 (폐기 창, 여러 파일 메뉴, 심플 변경 창 공통)
   const discardRun = async (es: Entry[]) => {
-    const untracked = es.filter((x) => x.untracked).map((x) => x.file);
+    // 안에 다른 git 저장소가 있는 새 폴더('이름/' 으로 나옴)는 git clean 이 지우지 않고도 성공으로 끝냄: 빼고 따로 알림
+    const nested = es.filter((x) => x.untracked && x.file.endsWith('/')).map((x) => x.file);
+    const untracked = es.filter((x) => x.untracked && !x.file.endsWith('/')).map((x) => x.file);
     // 마지막 commit 에 없는 파일의 충돌(DU, UA, DD)은 git restore 가 거부하고 다른 파일까지 되돌리지 않음: 빼고 따로 알림
     const stuck = es.filter((x) => ['DU', 'UA', 'DD'].includes(x.xy ?? '')).map((x) => x.file);
     const tracked = es.filter((x) => !x.untracked && !stuck.includes(x.file)).map((x) => x.file);
@@ -771,7 +774,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (untracked.length && (await gitHere(['clean', '-f', '--', ...untracked])) === null) { await refresh({ auto: true }); return false; }
     // 폐기해도 남는 것: 안쪽이 바뀐 submodule (git restore 는 submodule 안의 파일을 건드리지 않음)
     const inner = tracked.length ? ((await gitHere(['diff', '--name-only', '-z', 'HEAD', '--', ...tracked], true)) ?? '').split('\0').filter(Boolean) : [];
-    await done(t('변경 {n}개 폐기', { n: es.length - stuck.length - inner.length }));
+    await done(t('변경 {n}개 폐기', { n: es.length - stuck.length - inner.length - nested.length }));
+    if (nested.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git clean', err: `${t('안에 다른 git 저장소가 있는 폴더는 폐기하지 않았습니다. 필요 없으면 탐색기에서 지우세요.')}\n\n${list(nested)}` }), true);
     if (inner.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('submodule 안의 변경은 여기서 폐기할 수 없습니다. 그 폴더를 저장소로 열어 폐기하세요.')}\n\n${list(inner)}` }), true);
     if (stuck.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.', { n: stuck.length })}\n\n${list(stuck)}` }), true);
     return true;
@@ -802,7 +806,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 이름을 바꿔 stage 한 파일은 옛 경로도 함께 넘김 (안 그러면 옛 이름의 삭제가 stage 된 채 남음)
   const stashFiles = (es: Entry[]) => {
     if (opBlocks()) return;
-    return exec(['stash', 'push', '-u', '--', ...withFrom(byFile(es).map((x) => x.file), changes?.staged ?? [])], t('stash 저장'));
+    const files = byFile(es).map((x) => x.file), all = byFile([...(changes?.staged ?? []), ...(changes?.unstaged ?? [])]).length;
+    return exec(['stash', 'push', '-u', ...(files.length === all ? [] : ['--', ...withFrom(files, changes?.staged ?? [])])], t('stash 저장')); // 모두 골랐으면 경로 없이 (파일이 많아도 됨)
   };
   // 여러 파일 선택 메뉴: 선택 전체에 할 수 있는 것만 (열기, 탐색기, 충돌 해결, 기록은 한 파일 전용)
   const onFilesMenu = (ev: Pt, es: Entry[], staged: boolean) => {
@@ -917,8 +922,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const lost = (await gitHere(['log', '-1', '--format=%h', 'HEAD', '--not', '--branches', '--tags', '--remotes', ...(to ? [to] : [])], true))?.trim();
     return !lost || await askOk(t('지금 HEAD 는 어느 branch 에도 속하지 않은 commit({hash})에 있습니다. 다른 곳으로 전환하면 이 commit은 reflog 에서만 찾을 수 있습니다.\n남기려면 취소한 뒤 branch 창에서 이 자리에 새 branch를 만드세요.\n\n그래도 전환할까요?', { hash: lost }));
   };
-  // 원격 branch 에 맞는 로컬 branch: 그것을 추적하는 것, 없으면 이름이 같은 것 (git 은 같은 이름의 로컬 branch 를 또 만들지 못함)
-  const localOf = (r: string) => rail.local.find((l) => l.upstream === r) ?? rail.local.find((l) => l.name === splitRemote(r).branch);
+  // 원격 branch 에 맞는 로컬 branch: 이름이 같은 것(다른 원격 branch 를 추적하면 빼고), 없으면 그것을 추적하는 것, 그것도 없으면 이름만 같은 것 (git 은 같은 이름의 로컬 branch 를 또 만들지 못함)
+  // 추적하는 것부터 보면 origin/main 에서 갈라 만든 작업 branch 도 origin/main 을 추적해, main 이 아니라 그 branch 로 감
+  const localOf = (r: string) => {
+    const same = rail.local.find((l) => l.name === splitRemote(r).branch);
+    return same && (!same.upstream || same.upstream === r) ? same : rail.local.find((l) => l.upstream === r) ?? same;
+  };
   // lead: 메뉴 맨 위에 덧붙일 항목 (지도 우클릭의 cherry-pick, branch 전환 목록)
   const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string, lead: MenuItem[] = []) => {
     const fetchItem = (remote: string): MenuItem => ({ label: `Fetch ${remote}`, onClick: () => netExec('fetch', ['fetch', remote, '--prune'], t('{remote} 에서 fetch 중…', { remote }), t('{remote} fetch 완료', { remote })) });
@@ -1046,12 +1055,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   const doPull = async () => {
     if (!curTrack?.upstream || opBlocks()) return;
-    let { ahead, behind } = curTrack.track;
+    let { ahead, behind, gone } = curTrack.track;
     // 받을 것이 없다고 보이면 먼저 fetch: 마지막으로 받아 온 뒤에 원격이 앞서 나갔을 수 있음 (push 가 거부된 직후 등)
     if (!behind) {
       const at = live.current.repo;
       if (!(await netExec('fetch', ['fetch', splitRemote(curTrack.upstream).remote], t('원격에서 fetch 중…'), t('fetch 완료'))) || live.current.repo !== at) return;
-      ({ ahead, behind } = parseTrack(((await git(['for-each-ref', '--format=%(upstream:track,nobracket)', `refs/heads/${branch}`])) ?? '').trim()));
+      ({ ahead, behind, gone } = parseTrack(((await git(['for-each-ref', '--format=%(upstream:track,nobracket)', `refs/heads/${branch}`])) ?? '').trim()));
+      if (gone) return setStatus(t('{cmd} 실패: {err}', { cmd: 'git pull', err: `no such ref was fetched: ${curTrack.upstream}` }), true); // 원격에서 지워진 branch: 오류 창이 이 문구로 할 일을 안내함
       if (!behind) return setStatus(t('이미 최신입니다. {upstream} 에서 받을 commit이 없습니다.', { upstream: curTrack.upstream }));
     }
     // 갈라졌으면(양쪽에 서로 없는 commit) 합치는 방법을 고르는 창으로
@@ -1210,10 +1220,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     try {
       setDoing(cmd);
       const r = await tryGit(repo, ['switch', ...args]);
-      if (r.ok) { if (args.length > 1) setStatus(t('{name} checkout', { name })); await refresh(); return true; }
+      if (r.ok) { await refresh(); if (args.length > 1) setStatus(t('{name} checkout', { name })); return true; } // 새로고침이 상태줄을 비우므로 그 뒤에 알림
       setDoing(null); // 물어보는 동안은 돌지 않음
       // 작업 중인 변경이 겹쳐서 거부되면: 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음. 꺼내다 충돌하면 stash 는 목록에 그대로 남음 (git stash pop 의 동작)
-      if (!/would be overwritten by checkout/i.test(r.err)) return fail('git switch', r.err);
+      // 추적하지 않는 파일이 겹친 것이면 묻지 않음: 전환한 뒤에는 같은 이름의 파일이 있어 다시 꺼내지 못함
+      if (!/would be overwritten by checkout/i.test(r.err) || /untracked working tree files would be/i.test(r.err)) return fail('git switch', r.err);
       if (!(await askOk(t("작업 중인 변경이 '{name}' 의 내용과 겹쳐서 전환하지 못했습니다.\n변경을 stash에 넣고 전환한 뒤 다시 꺼낼까요?\n\ngit stash push -u\n{cmd}\ngit stash pop", { name, cmd })))) return false;
       setDoing(cmd);
       const st = await tryGit(repo, ['stash', 'push', '-u']);

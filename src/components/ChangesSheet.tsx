@@ -204,7 +204,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
         data = await conflictData(git, key, entry);
       } else {
         const out = await git(staged ? cachedArgs(entry, file) : ['diff', '--', file]);
-        if (out !== null) data = diffData(key, out, !staged);
+        if (out !== null) data = diffData(key, out, !staged, (staged ? changes!.statS : changes!.statU).get(file) === 'bin');
       }
       if (live && data) { const d = data; setDiff((old) => keepDiff(old, d)); }
     })();

@@ -123,7 +123,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
         data = await conflictData(git, key, cur.e);
       } else {
         const out = await git(side ? cachedArgs(cur.e, file) : ['diff', '--', file]);
-        if (out !== null) data = diffData(key, out, !side);
+        if (out !== null) data = diffData(key, out, !side, (side ? changes?.statS : changes?.statU)?.get(file) === 'bin');
       }
       if (live && data) { const d = data; setDiff((old) => keepDiff(old, d)); }
     })();

@@ -28,6 +28,9 @@ const cases: [string, string][] = [
   ['error: could not write index\na.txt: needs merge', '충돌을 아직 해결하지 않은 파일'],
   ['a.txt: needs merge\nerror: cannot rebase: You have unstaged changes.\nerror: Please commit or stash them.', '충돌을 아직 해결하지 않은 파일'],
   ["error: Committing is not possible because you have unmerged files.\nhint: Fix them up in the work tree, and then use 'git add/rm <file>'", '충돌을 아직 해결하지 않은 파일'],
+  ['error: The following untracked working tree files would be overwritten by checkout:\n\ta.txt\nPlease move or remove them before you switch branches.\nAborting', '옮기거나 지운 뒤'],
+  ['fatal: Not a valid object name HEAD', 'commit이 하나도 없는 저장소'],
+  ['no such ref was fetched: origin/x', '추적하던 원격 branch가 없습니다'],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {

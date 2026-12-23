@@ -5,7 +5,7 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import Preview, { type PreviewKind, type Src } from './Preview';
-import { inlineMarks, parseDiff, TOO_BIG, toSplit, UTF16, type DRow, type Entry, type InlineMark } from '../lib/changes';
+import { inlineMarks, parseDiff, TOO_BIG, toSplit, type DRow, type Entry, type InlineMark } from '../lib/changes';
 import { lsGet, lsSet, type Git } from '../lib/git';
 import { getTheme, type Theme } from '../lib/theme';
 import Badge, { type BadgeVariant } from '../ui/Badge';
@@ -17,7 +17,7 @@ import Overlay from '../ui/Overlay';
 
 export type DiffData =
   | { key: string; kind: 'msg'; text: string }
-  | { key: string; kind: 'lines'; rows: DRow[]; note: string; add: number; del: number; whole?: boolean }; // whole: 파일 전체로만 stage 할 수 있음 (UTF-16)
+  | { key: string; kind: 'lines'; rows: DRow[]; note: string; add: number; del: number; whole?: boolean }; // whole: 파일 전체로만 stage 할 수 있음 (git 에게는 바이너리인데 글로 바꿔 보여 준 것: UTF-16, docx 등)
 
 // 새로 읽은 변경 내용이 보던 것과 같으면 보던 것을 그대로 둠: 파일 감시의 새로고침(창을 다시 볼 때, 빌드가 파일을 쓰는 동안)마다
 // 새 배열이 오면 고른 줄이 풀리고 "더 보기"로 펼친 줄이 접힘
@@ -39,8 +39,8 @@ export function textData(key: string, text: string): DiffData {
 export const newFileData = (repo: string, key: string, file: string): Promise<DiffData> => file.endsWith('/')
   ? Promise.resolve({ key, kind: 'msg', text: t('새 폴더입니다. 안의 파일은 올린 뒤 확인할 수 있습니다.') })
   : invoke<string>('read_repo_file', { repo, rel: file }).then((s) => textData(key, s), (e) => ({ key, kind: 'msg', text: tx(String(e)) }));
-// work: 아직 stage 하지 않은 수정됨 파일. 목록에 있는데 diff 가 비면 줄바꿈처럼 git 이 commit 할 때 맞추는 차이뿐임
-export function diffData(key: string, out: string, work = false): DiffData {
+// bin: numstat 이 바이너리로 센 파일. work: 아직 stage 하지 않은 수정됨 파일. 목록에 있는데 diff 가 비면 줄바꿈처럼 git 이 commit 할 때 맞추는 차이뿐임
+export function diffData(key: string, out: string, work = false, bin = false): DiffData {
   if (out === TOO_BIG) return tooBig(key);
   const p = parseDiff(out);
   if (p.binary) return { key, kind: 'msg', text: t('바이너리 파일입니다') };
@@ -51,7 +51,7 @@ export function diffData(key: string, out: string, work = false): DiffData {
       : /^(new|deleted) file mode/m.test(out) ? t('빈 파일입니다.')
       : work ? t('줄바꿈 문자(CRLF, LF)처럼 commit에 남지 않는 차이만 있습니다. stage하면 목록에서 사라집니다.') : t('표시할 변경 내용이 없습니다.') };
   }
-  return { key, kind: 'lines', rows: p.rows, note: '', whole: out.startsWith(UTF16), add: p.rows.filter((r) => r.t === 'add').length, del: p.rows.filter((r) => r.t === 'del').length };
+  return { key, kind: 'lines', rows: p.rows, note: '', whole: bin, add: p.rows.filter((r) => r.t === 'add').length, del: p.rows.filter((r) => r.t === 'del').length };
 }
 // 충돌 파일은 HEAD 쪽 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임.
 // 견줄 것이 없으면(출력에 diff 가 없음) 그 까닭과 양쪽을 고르면 어떻게 되는지 알림: 한쪽에 없는 파일이거나, 바이너리(UTF-16)라 git 이 충돌 표시를 넣지 못하고 HEAD 쪽 내용을 그대로 둔 파일
@@ -176,7 +176,7 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
   const pickView = (v: View) => { setView(v); lsSet('ga.diff.view', v); setPick(new Set()); };
   // 부분 stage: 고른 줄은 변경 내용이 새로 오면 풀림
   const rows = onPick && data?.kind === 'lines' && !data.whole ? data.rows : null;
-  const note = data?.kind !== 'lines' ? '' : onPick && data.whole ? t('UTF-16 파일은 줄이나 hunk로 나누지 못하고 파일 전체로만 stage할 수 있습니다.') : data.note;
+  const note = data?.kind !== 'lines' ? '' : onPick && data.whole ? t('바이너리 파일을 글로 바꿔 보여 준 것이라 줄이나 hunk로 나누지 못하고 파일 전체로만 stage할 수 있습니다.') : data.note;
   // 그릴 줄: 앞에서부터 cap 줄 (줄 번호는 전체와 같아서 줄 고르기, 구간 버튼은 그대로 맞음). 다른 변경 내용이 오면 한도는 처음으로
   const all = data?.kind === 'lines' ? data.rows : null;
   const [capFor, setCapFor] = useState<{ rows: DRow[] | null; n: number }>({ rows: null, n: CHUNK });

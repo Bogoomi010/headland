@@ -584,9 +584,6 @@ pub fn utf16_client() -> Option<i32> {
     Some(text.is_none_or(|t| std::io::stdout().write_all(t.as_bytes()).is_err()) as i32)
 }
 
-/// 글자로 바꿔 견준 UTF-16 파일의 diff 앞에 붙이는 표시: 화면이 줄, hunk 고르기를 뺌 (원본은 git 에게 바이너리라 일부만 stage 할 수 없음)
-const UTF16: &str = "\u{1}utf-16\n";
-
 /// git 은 UTF-16 파일을 바이너리로 다뤄 내용을 보여 주지 않음. 바이너리라고 나오면 글자로 바꿔 다시 시키고, UTF-16 이 아니어서 실패하면 처음 결과를 그대로 씀.
 /// 저장소의 .gitattributes 가 그 파일의 diff 를 정해 두었으면 그쪽이 이김
 fn utf16_again(kind: &str, out: String, mut cmd: Command) -> String {
@@ -599,7 +596,7 @@ fn utf16_again(kind: &str, out: String, mut cmd: Command) -> String {
     cmd.env("GIT_CONFIG_COUNT", "2").env("GIT_CONFIG_KEY_0", "core.attributesFile").env("GIT_CONFIG_VALUE_0", &attr);
     cmd.env("GIT_CONFIG_KEY_1", "diff.bonsai-utf16.textconv").env("GIT_CONFIG_VALUE_1", conv);
     match finish_max(cmd, DIFF_MAX) {
-        Ok(s) if !binary(&s) => if kind == "blame" || s == TOO_BIG { s } else { format!("{UTF16}{s}") },
+        Ok(s) if !binary(&s) => s,
         _ => out,
     }
 }
@@ -834,12 +831,18 @@ fn stash_paths(repo: &str, head: &[String], paths: &[String]) -> Result<String, 
     let piped = |cmd: &mut Command, input: &[u8]| feed(literal(cmd), input);
     let from_stdin = ["--pathspec-from-file=-", "--pathspec-file-nul"];
     let list = paths.join("\0");
+    // git stash 는 받은 경로를 다시 명령줄로 넘겨 git add 를 띄움: 한도(Windows 32767자)를 넘으면 stash 만 만들어지고 변경은 그대로 남은 채 실패함
+    if paths.iter().map(|p| p.encode_utf16().count() + 3).sum::<usize>() > 30000 {
+        return Err("한 번에 stash할 파일이 너무 많습니다. 변경된 파일을 모두 고르거나, 몇 번에 나눠서 하세요.".into());
+    }
     let run = || {
         let on_tmp = |args: &[&str]| { let mut c = git_in(repo, args); c.env("GIT_INDEX_FILE", &tmp); c };
         finish(on_tmp(&["read-tree", "HEAD"]))?;
         piped(&mut on_tmp(&["update-index", "-z", "--index-info"]), &index_entries(repo, paths)?)?;
         let mut push = on_tmp(&[]);
         let out = piped(push.args(head).args(from_stdin), list.as_bytes())?;
+        if out.contains("No local changes to save") { return Ok(out); } // submodule 만 골랐을 때: stage 상태를 그대로 둠
+        wait_lock(repo);
         piped(git_in(repo, ["reset", "-q"]).args(from_stdin), list.as_bytes())?;
         forget_size(repo, paths)?;
         Ok(out)
@@ -1206,9 +1209,28 @@ fn repo_state(repo: String) -> &'static str {
 }
 
 /// merge --squash 뒤에 git 이 준비해 둔 commit 메시지 (.git/SQUASH_MSG, commit 하거나 취소하면 git 이 지움). 없으면 빈 글.
-#[tauri::command]
+/// 가져온 변경을 파일 단위로 폐기하면 git 은 이 파일을 남겨 둠: 그 뒤의 상관없는 commit 에 메시지가 채워지지 않게 남은 변경이 없으면 지우고,
+/// 다른 까닭(stash 꺼내기)으로 난 충돌을 squash 의 충돌로 알고 취소(reset --merge)해 stage 한 작업을 잃지 않게 상대 쪽 내용이 가져온 commit 의 것인지 봄
+#[tauri::command(async)]
 fn squash_msg(repo: String) -> String {
-    std::fs::read(resolve_git_dir(Path::new(&repo)).join("SQUASH_MSG")).map(|b| decode(&b)).unwrap_or_default()
+    let file = resolve_git_dir(Path::new(&repo)).join("SQUASH_MSG");
+    let Ok(msg) = std::fs::read(&file).map(|b| decode(&b)) else { return String::new() };
+    let run = |args: &[&str]| finish(git_in(&repo, args)).unwrap_or_default();
+    let unmerged = run(&["ls-files", "-u", "-z"]);
+    if unmerged.is_empty() {
+        if !git_in(&repo, ["diff-index", "--quiet", "HEAD", "--"]).status().is_ok_and(|s| s.success()) { return msg; }
+        let _ = std::fs::remove_file(&file);
+        return String::new();
+    }
+    let Some(tip) = msg.lines().find_map(|l| l.strip_prefix("commit ")) else { return msg };
+    let tree: HashMap<String, String> = run(&["ls-tree", "-r", "-z", tip.trim()]).split('\0').filter_map(|l| l.split_once('\t')).map(|(m, f)| (f.into(), m.rsplit(' ').next().unwrap_or("").into())).collect();
+    // `<권한> <해시> <1 공통, 2 내 쪽, 3 상대 쪽>\t<경로>`
+    let mut theirs: HashMap<&str, &str> = HashMap::new();
+    for (m, f) in unmerged.split('\0').filter_map(|l| l.split_once('\t')) {
+        let side = theirs.entry(f).or_default();
+        if let Some(hash) = m.strip_suffix(" 3") { *side = hash.rsplit(' ').next().unwrap_or(""); }
+    }
+    if theirs.iter().any(|(f, h)| tree.get(*f).map_or("", |x| x) == *h) { msg } else { String::new() }
 }
 
 /// 저장소(.git 과 작업 폴더) 감시 시작. 이전 감시는 중지. 변경 시 `repo-changed` 이벤트 발생.
@@ -1975,6 +1997,18 @@ mod tests {
         assert!(squash_msg(d.clone()).starts_with("Squashed commit of the following:"));
         assert!(git(&["reset", "--merge"]));
         assert_eq!(squash_msg(d.clone()), "");
+        // 폐기한 squash 의 메시지가 남아 있을 때 stash 를 꺼내다 난 충돌은 squash 의 것이 아님. 변경이 없으면 남은 메시지를 지움
+        write("stashed\n");
+        assert!(git(&["stash", "push", "-q"]));
+        write("mine\n");
+        assert!(git(&["commit", "-q", "-am", "mine"]));
+        std::fs::write(dir.join(".git/SQUASH_MSG"), format!("Squashed commit of the following:\n\ncommit {}\n", finish(git_in(&d, ["rev-parse", "side"])).unwrap().trim())).unwrap();
+        assert!(!git(&["stash", "pop"]));
+        assert_eq!(squash_msg(d.clone()), "");
+        assert!(git(&["reset", "-q", "--merge"]) && git(&["stash", "drop", "-q"]) && git(&["reset", "-q", "--hard", "HEAD~1"]));
+        std::fs::write(dir.join(".git/SQUASH_MSG"), "x").unwrap();
+        assert_eq!(squash_msg(d.clone()), "");
+        assert!(!dir.join(".git/SQUASH_MSG").exists());
         assert!(!git(&["merge", "side"])); // 충돌로 멈춤
         assert_eq!(state(), "merge");
         write("both\n");

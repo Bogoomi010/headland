@@ -6,6 +6,7 @@ export default {
     // 심플 화면 (SimpleFrame, App)
     'commit 안 한 변경 {n}개': 'Uncommitted changes: {n}',
     'stash할 변경이 없습니다': 'Nothing to stash',
+    'stash할 변경이 없습니다. submodule 의 변경은 stash에 담기지 않습니다.': 'Nothing to stash. Changes in a submodule are not included in a stash.',
     'stash 저장': 'Stash saved',
     '열린 저장소': 'Open repositories',
     '더 보기': 'More',
@@ -102,6 +103,7 @@ export default {
     // 심플 화면 (SimpleFrame, App)
     'commit 안 한 변경 {n}개': 'commit していない変更 {n} 件',
     'stash할 변경이 없습니다': 'stash する変更がありません',
+    'stash할 변경이 없습니다. submodule 의 변경은 stash에 담기지 않습니다.': 'stash する変更がありません。submodule の変更は stash に入りません。',
     'stash 저장': 'stash を保存しました',
     '열린 저장소': '開いているリポジトリ',
     '더 보기': 'その他',
@@ -198,6 +200,7 @@ export default {
     // 심플 화면 (SimpleFrame, App)
     'commit 안 한 변경 {n}개': '未 commit 的更改 {n} 项',
     'stash할 변경이 없습니다': '没有可 stash 的更改',
+    'stash할 변경이 없습니다. submodule 의 변경은 stash에 담기지 않습니다.': '没有可 stash 的更改。submodule 的更改不会放入 stash。',
     'stash 저장': '已保存 stash',
     '열린 저장소': '已打开的仓库',
     '더 보기': '更多',
