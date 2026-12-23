@@ -318,7 +318,7 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { 
         const col = `color-mix(in srgb, var(--c) ${pct}%, ${LAND})`;
         const cls = ['fx-tile', f ? 'fx-fly' : n !== undefined && 'fx-land', !solid && busy === 'push' && 'fx-tide'].filter(Boolean).join(' ');
         const style = f ? { ['--tx' as string]: `${f[0]}px`, ['--ty' as string]: `${f[1]}px`, animationDelay: n !== undefined ? `${Math.min(n * 20, 300)}ms` : undefined }
-          : n !== undefined ? { animationDelay: `${(sea && sea.late?.get(h)) ?? Math.min(n * 40, 1200)}ms` } : undefined;
+          : n !== undefined ? { animationDelay: `${(sea ? sea.late?.get(h) : undefined) ?? Math.min(n * 40, 1200)}ms` } : undefined;
         return solid ? (
           <path key={f ? `${h}:${gen}` : h} data-i={i} data-k={k} d={tilePath(x, y, tile)} fill={col} opacity={isl.local && near && !near.has(h) ? 0.45 : undefined} className={cls} style={style} />
         ) : (
@@ -535,20 +535,29 @@ const Shallows = memo(function Shallows({ shape, data, sea, foam, loop, late }: 
 // 해역: 그 해역 섬들의 윤곽을 아주 굵은 둥근 선과 칠로 그려 한 덩어리로 (한 g 의 opacity 라 겹쳐도 이음매가 없음), 카툰 바다면 바깥에 옅은 테 한 겹.
 // 큰 해역(원격마다)은 넓고 짙게, 작은 해역은 좁고 밝게. 섬이 미끄러지면 띠도 섬마다 같이 (얕은 바다 띠처럼). 배치가 바뀔 때만 다시 그림.
 // names 면 이름만 (지도 svg 에서 얕은 바다 띠 위, 칸 아래에 그려 띠에 묻히지 않게): 큰 해역은 띠 위쪽 바깥에 대문자로 벌려 쓴 기울인 글자, 작은 해역은 띠 위쪽 안에 작게. 지도 좌표 크기
-const Seas = memo(function Seas({ shape, data, sea, names }: { shape: Shape; data: Data; sea: boolean; names?: boolean }) {
+// late 의 칸이 솟을 때까지 띠는 옛 둘레로, 이름은 옛 자리(was = 지난 회차의 해역)에 두었다가 그때 옮김. 새로 생긴 해역은 그때 나타남
+const Seas = memo(function Seas({ shape, data, sea, names, late, was }: { shape: Shape; data: Data; sea: boolean; names?: boolean; late?: Map<string, number>; was?: Shape['seas'] }) {
   if (!shape.seas.length) return null;
+  const held = (r: Shape['seas'][number]) => ({ ms: Math.min(...r.of.map((i) => earlyOf(data, i, late)?.ms ?? Infinity)), old: was?.find((x) => x.key === r.key) });
   const ink = (k: number) => `color-mix(in srgb, var(--color-ink) ${k}%, var(--color-canvas))`;
   if (names) return (
     <g pointerEvents="none" fontFamily="Georgia, 'Times New Roman', serif" fontStyle="italic" textAnchor="middle" fill={sea ? 'var(--sea-name)' : ink(45)} className="fx-fade">
-      {shape.seas.map((r) => <text key={r.key} x={r.cx} y={r.y} fontSize={r.fs} letterSpacing={r.ls} opacity={r.big ? 0.75 : 0.85}>{r.big ? r.name.toUpperCase() : r.name}</text>)}
+      {shape.seas.map((r) => {
+        // 다른 해역에 밀려 옮기는 이름도 그 칸들이 솟을 때 (자리가 그대로면 두고)
+        const { ms: own, old } = held(r), ms = !old ? own : old.cx !== r.cx || old.y !== r.y ? Math.min(...(late?.values() ?? []), Infinity) : Infinity, fx = ms < Infinity && { className: old ? 'fx-glide' : 'fx-fade', style: { ...lateBy(ms), ...(old && { ['--gx' as string]: `${old.cx - r.cx}px`, ['--gy' as string]: `${old.y - r.y}px` }) } };
+        return <text key={r.key + (fx ? data.gen : '')} x={r.cx} y={r.y} fontSize={r.fs} letterSpacing={r.ls} opacity={r.big ? 0.75 : 0.85} {...fx}>{r.big ? r.name.toUpperCase() : r.name}</text>;
+      })}
     </g>
   );
   const band = (big: boolean, rim: boolean, color: string, opacity: number) => (
     <g fill={color} stroke={color} opacity={opacity} strokeWidth={S * (SEA_BAND[big ? 0 : 1] + (rim ? 0.5 : 0))} strokeLinejoin="round">
-      {shape.seas.filter((r) => r.big === big).flatMap((r) => r.of.map((i) => {
-        const g = glideOf(data, i);
-        return <path key={r.key + ':' + i + g.key} d={shape.land[i].hex} className={g.cls} style={g.vars} />;
-      }))}
+      {shape.seas.filter((r) => r.big === big).flatMap((r) => {
+        const { ms, old } = held(r);
+        return r.of.map((i) => {
+          const g = glideOf(data, i), e = ms < Infinity && !old ? { d: '', ms, gen: data.gen } : earlyOf(data, i, late);
+          return <g key={r.key + ':' + i + g.key} className={g.cls} style={g.vars}><g key={e?.gen} {...early(e)}><path d={shape.land[i].hex} /></g></g>;
+        });
+      })}
     </g>
   );
   return (
@@ -1100,7 +1109,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const awake = useSyncExternalStore(subscribeUi, awakeNow), noMotion = useSyncExternalStore(subscribeUi, still);
   const [look, setLook] = useState(lookOf); // 지도 설정 (Tune)
   TY = look.sea ? TILT : 1;
-  const seaFx = useRef<{ gen: number; list: Splash[]; late: Map<string, number>; mail: Set<string> }>({ gen: -1, list: [], late: new Map(), mail: new Set() }); // 카툰 바다의 한 번짜리 장면 (자료를 읽은 회차마다)
+  const seaFx = useRef<{ gen: number; list: Splash[]; late: Map<string, number>; mail: Set<string>; seas?: Shape['seas']; was?: Shape['seas'] }>({ gen: -1, list: [], late: new Map(), mail: new Set() }); // 카툰 바다의 한 번짜리 장면 (자료를 읽은 회차마다). seas = 지금 해역, was = 지난 회차의 해역
   const tune = useCallback((v: Partial<Look>) => setLook((o) => { const n = { ...o, ...v }; lsSet('ga.map.look', lookText(n)); paintIsle(); return n; }), []);
   // 원격 작업: net = 마지막 작업과 끝난 때 (자료는 끝난 뒤에 읽힘), ask = 등대가 origin 에 묻기 시작한 때 (금방 끝나도 한 번은 깜빡이고, 끝나면 0)
   const net = useRef({ kind: busy, end: 0 }), [ask, setAsk] = useState(0);
@@ -1556,8 +1565,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       list.push(s);
       late.set(h, s.at);
     }
-    seaFx.current = { gen: data.gen, list, late, mail: brought };
+    seaFx.current = { gen: data.gen, list, late, mail: brought, was: seaFx.current.seas };
   }
+  seaFx.current.seas = shape.seas;
+  const held = look.sea ? seaFx.current.late : undefined, heldMs = (i: number) => Math.min(...islands[i].commits.map((h) => held?.get(h) ?? Infinity)); // 섬 i 의 늦게 솟는 칸들이 솟는 시각
   // 바다 생물이 피할 점들 (나올 때 한 번만 셈): 돛단배의 뱃길(칸 반지름마다 한 점), 해역 이름, 그려진 이름표 (화면 px 크기라 배율마다 다름)
   const lifeKeep = () => [
     ...recent.flatMap((m) => { const n = Math.ceil(qLen(m.q) / S); return Array.from({ length: n + 1 }, (_, j) => qAt(m.q, j / n)); }),
@@ -1607,7 +1618,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       {wasI >= 0 && wasI !== curI && <g key={was!.n} className="fx-out" pointerEvents="none" fill="none" strokeLinejoin="round">{curLine(wasI)}</g>}
     </>
   );
-  const seas = <Seas shape={shape} data={data} sea={look.sea} />;
+  const seas = <Seas shape={shape} data={data} sea={look.sea} late={held} was={seaFx.current.was} />;
   const under = <>{seas}{calm}{waves}{shallow}{rims}</>;
   // 겹친 svg 하나마다 창 크기의 메모리가 들어, 멈춘 그림은 하나로 (물결은 얕은 바다와 겹치지 않아 위에 두어도 같은 그림)
   const sheets = lap ? [<>{seas}{calm}</>, waves, shallow, rims] : [<>{seas}{calm}{shallow}</>, waves, rims];
@@ -1665,7 +1676,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
               {look.sea && <SeaDefs />}
               {has('decor') && <PlanetDefs />}
               {!look.sea && under}
-              {look.names && <Seas shape={shape} data={data} sea={look.sea} names />}
+              {look.names && <Seas shape={shape} data={data} sea={look.sea} names late={held} was={seaFx.current.was} />}
               {look.sea && mergeLines}
               {look.forks && <>
                 <g fill="none" stroke={look.sea ? 'var(--sea-foam)' : 'var(--color-gray)'} strokeWidth={bridgeW} strokeDasharray={dash(2 * look.line, 8 * look.line, bridgeF)} strokeLinecap="round" pointerEvents="none" className="fx-fade">
@@ -1675,9 +1686,12 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                     return <path key={`${islands[i].name}${islands[i].local}:${j}`} d={quad(q)} strokeDashoffset={q[6]} className="fx-path fx-fade" stroke={lit ? 'var(--color-ink)' : undefined} opacity={!lit && !islands[i].local ? 0.5 : undefined} />;
                   }))}
                 </g>
-                {/* 갈라진 commit 표시: 다리가 닿는 부모 섬의 칸에 고리 (어느 commit 에서 갈라져 나갔는지). 원격 섬의 고리는 그 다리처럼 평소에 흐리게 */}
+                {/* 갈라진 commit 표시: 다리가 닿는 부모 섬의 칸에 고리 (어느 commit 에서 갈라져 나갔는지). 원격 섬의 고리는 그 다리처럼 평소에 흐리게. 칸이 모두 늦게 솟는 섬의 고리는 그때 나타남 */}
                 <g fill="none" stroke="var(--color-ink)" strokeWidth={hu(1.8)} pointerEvents="none" className="fx-fade">
-                  {shape.land.map((l, i) => l.fork && <circle key={`${islands[i].name}${islands[i].local}:fork`} cx={l.fork[0]} cy={l.fork[1]} r={hu(7)} className="fx-path" opacity={!islands[i].local && !(selI >= 0 && (i === selI || islands[i].parent === selI)) ? 0.5 : undefined} />)}
+                  {shape.land.map((l, i) => {
+                    const late = !!held?.size && islands[i].commits.every((h) => held.has(h));
+                    return l.fork && <circle key={`${islands[i].name}${islands[i].local}:fork${late ? data.gen : ''}`} cx={l.fork[0]} cy={l.fork[1]} r={hu(7)} className={late ? 'fx-fade' : 'fx-path'} style={late ? lateBy(heldMs(i)) : undefined} opacity={!islands[i].local && !(selI >= 0 && (i === selI || islands[i].parent === selI)) ? 0.5 : undefined} />;
+                  })}
                 </g>
               </>}
               <Outline shape={shape} api={lit} width={rim + cu(3.4)} />
@@ -1786,10 +1800,11 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
             <div className="pointer-events-none absolute inset-3">
               {over(<>
                 {hereXY && has('beam') && <g className="fx-fade"><Lighthouse beam x={hereXY[0]} y={hereXY[1]} f={look.tile} ask={calmSea ? 0 : ask} {...hop} /></g>}
-                {has('decor') && <TownLife towns={towns} at={(i, k) => xy(cells[i][k])} f={look.tile} fps={look.fps} view={zoom.full} px={px} smoke={!calmSea} wrap={(i, kids) => {
+                {/* 늦게 솟는 칸의 날개와 연기는 그 섬(j)의 칸들이 솟을 때 나타나게 따로 */}
+                {has('decor') && [-1, ...(held?.size ? islands.flatMap((_, i) => (heldMs(i) < Infinity ? [i] : [])) : [])].map((j) => <g key={j < 0 ? j : `${j}:${data.gen}`} {...(j >= 0 && { className: 'fx-fade', style: lateBy(heldMs(j)) })}><TownLife towns={held?.size ? towns.map((ts, i) => (j < 0 || i === j ? ts.filter((x) => held.has(islands[i].commits[x.k]) === j >= 0) : [])) : towns} at={(i, k) => xy(cells[i][k])} f={look.tile} fps={look.fps} view={zoom.full} px={px} smoke={!calmSea} wrap={(i, kids) => {
                   const g = glideOf(data, i);
                   return <g key={islands[i].name + islands[i].local + g.key} ref={sync} className={g.cls} style={g.vars}><g className="fx-op" opacity={fadeOf(data, i, drag ? drag.i : null, find)}>{kids}</g></g>;
-                }} />}
+                }} /></g>)}
                 <SeaLife on={has('decor') && awake && !calmSea} busy={!!busy} view={zoom.view} px={zoom.px} cells={shape.pts} lanes={lifeKeep} />
                 {sail && has('boats') && <Boats list={boats} f={1} />}
                 {has('trips') && !calmSea && <Trips busy={busy} ships={ships} view={zoom.full} home={hereXY} sea={shape.seaOf} f={1} />}
