@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import type { RailItem } from './BranchRail';
 import { askOk, tryGit } from '../lib/git';
-import { branchNameError, splitRemote } from '../push';
+import { branchNameError, fitCase, splitRemote } from '../push';
 import Dialog, { Choice, ErrText, fieldCls } from '../ui/Dialog';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
@@ -53,8 +53,8 @@ function NewBranch({ branch, locals, remotes, startHash, startRef = '', startNam
     // --no-track: 원격 브랜치를 기준으로 삼아도 새 브랜치가 그 원격 브랜치를 추적하지 않게 함 (이름이 다른 브랜치로 잘못 push 하는 것 방지)
     // 단, 원격 branch 를 같은 이름의 로컬 branch 로 따는 경우에는 추적(--track): 만든 뒤 pull 과 push 가 바로 됨
     const same = from === 'commit' && remotes.includes(hash.trim()) && splitRemote(hash.trim()).branch === name.trim();
-    const track = same ? '--track' : '--no-track';
-    const ok = await exec(checkout ? ['switch', track, '--create', name.trim(), ...start] : ['branch', track, name.trim(), ...start], t('branch {name} 만듦', { name: name.trim() }));
+    const track = same ? '--track' : '--no-track', as = fitCase(name.trim(), locals.map((l) => l.name));
+    const ok = await exec(checkout ? ['switch', track, '--create', as, ...start] : ['branch', track, as, ...start], t('branch {name} 만듦', { name: as }));
     setBusy(false);
     if (ok) onClose();
   };

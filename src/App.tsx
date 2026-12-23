@@ -45,7 +45,7 @@ import ReflogDialog from './components/ReflogDialog';
 import AskpassDialog from './components/AskpassDialog';
 import SshKeyDialog from './components/SshKeyDialog';
 import { parseTrack } from './track';
-import { branchNameError, pushArgs, splitRemote } from './push';
+import { branchNameError, fitCase, pushArgs, splitRemote } from './push';
 import { t, tx } from './i18n';
 
 type Pt = { clientX: number; clientY: number }; // 우클릭 메뉴를 띄울 자리
@@ -62,7 +62,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [repo, setRepo] = useState(''); // '' = 시작 화면
   const [tabs, setTabsState] = useState<RepoTab[]>(loadTabs);
   const [recent, setRecentState] = useState<string[]>(loadRecent);
-  const [branch, setBranch] = useState('');
+  const [headName, setBranch] = useState(''); // HEAD 에 적힌 이름. 화면은 아래의 branch 를 씀
   // 브랜치 전환 연출: tick = 알약 애니메이션, settle = 데이터 갱신 완료 후 그래프/사이드바 연출, from = 이전 이름
   const [bfx, setBfx] = useState({ tick: 0, settle: 0, from: '' });
   const [commitFx, setCommitFx] = useState(0); // commit 직후 그래프의 새 HEAD 행 강조
@@ -101,6 +101,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [limit, setLimit] = useState(PAGE);
   const [scrollReq, setScrollReq] = useState<ScrollReq | null>(null);
   const [head, setHead] = useState<string | null>(null); // HEAD 의 commit (없으면 null: 갓 만든 저장소)
+  // 다른 프로그램이 feature/ 옆에 Feature/x 를 만들어 HEAD 와 목록의 대소문자가 어긋나 있으면 목록의 이름으로 (push.ts fitCase 의 설명). commit 이 없는 HEAD 는 그대로 둠: 목록의 그 branch 로 전환해 돌아올 수 있게
+  const branch = useMemo(() => {
+    if (!head || !headName || rail.local.some((l) => l.name === headName)) return headName;
+    const low = headName.toLowerCase();
+    return rail.local.find((l) => l.name.toLowerCase() === low)?.name ?? headName;
+  }, [head, headName, rail.local]);
   const [sheet, setSheet] = useState<'changes' | 'stash' | null>(null);
   const centerSet = useSyncExternalStore(subscribeUi, centerView); // 설정 "섬 지도": 히스토리 대신 섬 지도
   const [fileLog, setFileLog] = useState(false); // 섬 지도를 보던 중에 연 파일 기록: 검색어를 지울 때까지 히스토리를 보임 (지도에는 검색이 없음)
@@ -999,9 +1005,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ];
     } else {
       const { remote: rn, branch: rb } = splitRemote(name);
-      const mine = localOf(name);
+      const mine = localOf(name), as = fitCase(rb, rail.local.map((l) => l.name));
       items = [
-        mine ? { label: t('checkout {name}', { name: mine.name }), disabled: mine.name === branch || !!mine.worktree, onClick: () => doSwitch(mine.name) } : { label: t('{name} checkout (로컬 branch 만들기)', { name }), onClick: async () => { if (!opBlocks() && await askOk(t("'{name}' 을(를) 추적하는 로컬 branch '{local}' 를 만들고 전환할까요?\n\ngit switch --track {name}", { name, local: rb })) && await orphanOk()) switchTo(name, ['--track', name]); } },
+        mine ? { label: t('checkout {name}', { name: mine.name }), disabled: mine.name === branch || !!mine.worktree, onClick: () => doSwitch(mine.name) } : { label: t('{name} checkout (로컬 branch 만들기)', { name }), onClick: async () => { if (!opBlocks() && await askOk(t("'{name}' 을(를) 추적하는 로컬 branch '{local}' 를 만들고 전환할까요?\n\ngit switch --track {name}", { name, local: as })) && await orphanOk()) switchTo(name, as === rb ? ['--track', name] : ['--create', as, '--track', name]); } },
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: name }); } },
         { label: t('현재 branch를 {name} 위로 rebase…', { name }), disabled: !branch, onClick: () => doRebase(name) },
@@ -1582,7 +1588,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           validate={(v) => (v.trim() === dlg.name ? t('이름이 같습니다') : t(branchNameError(v, rail.local.map((l) => l.name).filter((n) => n !== dlg.name))))}
           submitLabel={t('이름 변경')}
           onClose={closeDlg}
-          onSubmit={async (v) => { if (await exec(['branch', '-m', dlg.name, v.trim()], t('{old} → {new} 이름 변경', { old: dlg.name, new: v.trim() }))) closeDlg(); }}
+          onSubmit={async (v) => { const to = fitCase(v.trim(), rail.local.map((l) => l.name).filter((n) => n !== dlg.name)); if (await exec(['branch', '-m', dlg.name, to], t('{old} → {new} 이름 변경', { old: dlg.name, new: to }))) closeDlg(); }}
         />
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />}

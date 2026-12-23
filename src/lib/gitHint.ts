@@ -35,6 +35,7 @@ export function gitErrorHint(msg: string, t: (ko: string) => string): string {
   if (/Filename too long/i.test(msg)) return t('경로가 Windows 의 길이 제한(260자)을 넘습니다. 저장소를 더 짧은 경로로 옮기거나, 터미널에서 git config --global core.longpaths true 를 실행하세요.');
   if (/unable to unlink|Unlink of file|unable to (create|write) file|failed to delete|Device or resource busy/i.test(msg)) return t('다른 프로그램이 파일을 쓰고 있어 바꾸지 못했습니다. 그 파일을 연 프로그램(편집기, 실행 중인 빌드 등)을 닫은 뒤 다시 하세요.');
   if (/No space left on device/i.test(msg)) return t('디스크에 남은 공간이 없습니다. 공간을 비운 뒤 다시 하세요.');
+  if (/failed to sign the data|unable to sign the tag|failed to write commit object/i.test(msg)) return t('commit 서명에 실패했습니다. 서명에 쓰는 키(git 설정 user.signingkey)가 이 PC 에 있는지, 작성자 이메일의 키가 맞는지 확인하세요. 서명이 필요 없는 저장소라면 터미널에서 git config commit.gpgsign false 를 실행하면 됩니다.');
   if (/exceeds .*file size limit|Large files detected|HTTP 413|returned error: 413/i.test(msg))
     return t('서버가 받아 주는 크기보다 큰 파일이 commit에 들어 있습니다. 그 파일이 들어간 commit에서 빼야 push할 수 있습니다 (다음 commit에서 지우는 것으로는 빠지지 않습니다).');
   if (/remote rejected|hook declined/i.test(msg))

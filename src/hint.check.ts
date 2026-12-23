@@ -22,6 +22,8 @@ const cases: [string, string][] = [
   ['error: unable to create file a.txt: Permission denied', '다른 프로그램이 파일을 쓰고 있어'],
   ["fatal: a branch named 'x' already exists", '같은 이름이 이미 있습니다'],
   ["Error downloading object: big.psd (4d7a214): Smudge error: batch response: Authentication required\nerror: external filter 'git-lfs filter-process' failed\nfatal: big.psd: smudge filter lfs failed", 'Git LFS'],
+  ['error: gpg failed to sign the data:\ngpg: signing failed: No secret key\n\nfatal: failed to write commit object', '서명에 실패했습니다'],
+  ['error: Load key "C:/k": No such file or directory?\n\nfatal: failed to write commit object', '서명에 실패했습니다'],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {

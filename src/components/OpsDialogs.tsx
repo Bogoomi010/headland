@@ -22,7 +22,7 @@ const isConflict = (err: string) => /^CONFLICT \(|Automatic merge failed/m.test(
 export function PullDialog({ upstream, ahead, behind, onPull, onClose }: { upstream: string; ahead: number; behind: number; onPull: (how: 'merge' | 'rebase') => void; onClose: () => void }) {
   const [how, setHow] = useState<'merge' | 'rebase'>(() => (lsGet('ga.pull.how') === 'rebase' ? 'rebase' : 'merge'));
   return (
-    <Dialog title="pull" pic="pull" sub={upstream} onClose={onClose} onSubmit={() => { lsSet('ga.pull.how', how); onPull(how); }} submitLabel={`git pull ${how === 'rebase' ? '--rebase' : '--no-rebase'}`}>
+    <Dialog title={t('pull')} pic="pull" sub={upstream} onClose={onClose} onSubmit={() => { lsSet('ga.pull.how', how); onPull(how); }} submitLabel={`git pull ${how === 'rebase' ? '--rebase' : '--no-rebase'}`}>
       <div className="text-caption text-ink">{t('로컬과 원격이 갈라졌습니다 (내 commit {ahead}개, 원격 commit {behind}개). 합치는 방법을 고르세요.', { ahead, behind })}</div>
       <Choice on={how === 'merge'} title="merge" onPick={() => setHow('merge')}>
         <div className="text-small text-gray">{t('원격 commit을 내 branch에 합칩니다. merge commit이 하나 생깁니다.')}</div>

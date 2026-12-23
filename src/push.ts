@@ -31,3 +31,15 @@ export function branchNameError(v: string, taken: string[] = []): string {
   if (taken.some((n) => n.toLowerCase().startsWith(low + '/') || low.startsWith(n.toLowerCase() + '/'))) return "이미 있는 branch와 이름이 겹칩니다 ('a' 와 'a/b' 는 함께 둘 수 없음)"; // i18n-ok
   return '';
 }
+
+// 이미 있는 branch 의 폴더(`feature/`)와 대소문자만 다르면 있는 쪽에 맞춤. Windows 는 파일 이름의 대소문자를 가리지 않아 feature/a 옆에 만든 Feature/b 는
+// feature/b 로 저장되고 HEAD 에만 Feature/b 로 적힘: 현재 branch 를 찾지 못하고, git gc 뒤에는 commit 이 하나도 없는 branch 가 됨
+export function fitCase(name: string, taken: string[]): string {
+  const parts = name.split('/'), last = parts.pop()!;
+  let at = '';
+  for (const p of parts) {
+    const want = `${at}${p}/`, low = want.toLowerCase();
+    at = taken.some((n) => n.startsWith(want)) ? want : taken.find((n) => n.toLowerCase().startsWith(low))?.slice(0, want.length) ?? want;
+  }
+  return at + last;
+}
