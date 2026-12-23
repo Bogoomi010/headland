@@ -24,6 +24,7 @@ const cases: [string, string][] = [
   ["Error downloading object: big.psd (4d7a214): Smudge error: batch response: Authentication required\nerror: external filter 'git-lfs filter-process' failed\nfatal: big.psd: smudge filter lfs failed", 'Git LFS'],
   ['error: gpg failed to sign the data:\ngpg: signing failed: No secret key\n\nfatal: failed to write commit object', '서명에 실패했습니다'],
   ['error: Load key "C:/k": No such file or directory?\n\nfatal: failed to write commit object', '서명에 실패했습니다'],
+  ["error: invalid path 'a:b.txt'\nfatal: unable to checkout working tree\nwarning: Clone succeeded, but checkout failed.", 'Windows 에서 쓸 수 없는 이름'],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {

@@ -609,6 +609,20 @@ fn ansi_to_string(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
+/// 오류 글에서 터미널용 표시를 뺌: hook 이 넣는 색 코드(ESC [ … 글자)와, 같은 줄을 덮어쓰는 진행률(마지막 \r 앞)
+fn plain(s: &str) -> String {
+    let line = |l: &str| {
+        let mut parts = l.trim_end_matches('\r').rsplit('\r').next().unwrap_or("").split("\x1b[");
+        let first = parts.next().unwrap_or("").to_owned();
+        parts.fold(first, |out, p| {
+            let mut rest = p.trim_start_matches(|c: char| c.is_ascii_digit() || ";:?<=>".contains(c)).chars();
+            rest.next(); // 코드의 끝 글자
+            out + rest.as_str()
+        })
+    };
+    s.split('\n').map(line).collect::<Vec<_>>().join("\n")
+}
+
 /// 실행 결과를 성공 시 stdout, 실패 시 stderr 와 stdout 의 Err로 변환.
 /// 충돌 안내(CONFLICT ...)는 stdout 으로 나오므로 stderr 가 있어도(pull 이 받아 온 내용, rerere 안내) 뒤에 붙여 함께 돌려줌.
 fn done(out: std::process::Output) -> Result<String, String> {
@@ -616,7 +630,7 @@ fn done(out: std::process::Output) -> Result<String, String> {
     if out.status.success() {
         return Ok(stdout);
     }
-    let stderr = decode(&out.stderr);
+    let (stdout, stderr) = (plain(&stdout), plain(&decode(&out.stderr)));
     Err(match (stderr.trim().is_empty(), stdout.trim().is_empty()) {
         (true, _) => stdout,
         (_, true) => stderr,
@@ -2002,6 +2016,13 @@ mod tests {
         finish(git_in(&d, ["config", "log.decorate", "full"])).unwrap();
         assert!(!finish(git_in(&d, ["log", "-1", "--format=%D"])).unwrap().contains("refs/"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn error_text_drops_terminal_codes() {
+        assert_eq!(plain("\x1b[31m✖\x1b[39m eslint\r\n  \x1b[1;4ma.ts\x1b[0m\x1b[K\n"), "✖ eslint\n  a.ts\n");
+        assert_eq!(plain("Receiving:  1%\rReceiving: 50%\rfatal: early EOF\n끝"), "fatal: early EOF\n끝");
+        assert_eq!(plain("a[1] [x] 그대로"), "a[1] [x] 그대로");
     }
 
     #[test]

@@ -5,7 +5,7 @@ import type { Entry } from '../lib/changes';
 import { open } from '@tauri-apps/plugin-dialog';
 import { askOk, lines, lsGet, lsSet, tryGit } from '../lib/git';
 import { parentDir, repoName } from '../lib/repos';
-import { branchNameError } from '../push';
+import { branchNameError, fitCase } from '../push';
 import Dialog, { Choice, ErrText, fieldCls } from '../ui/Dialog';
 import { useEsc } from '../ui/useEsc';
 import Button from '../ui/Button';
@@ -147,7 +147,7 @@ export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { 
     const e = branchNameError(name, tags); // 태그 이름 규칙은 브랜치와 같음
     if (e) return setErr(t(e.replace(/branch/g, 'tag'))); // i18n-ok: 한국어 키 안의 단어 바꾸기
     if (from === 'commit' && !target.trim()) return setErr(t('대상 commit을 입력하세요'));
-    const n = name.trim();
+    const n = fitCase(name.trim(), tags);
     setBusy(true);
     const at = target.trim();
     // 대상이 로컬 branch 이름이면 refs/heads/ 로 (이름이 같은 tag 가 있으면 git 이 경고만 하고 tag 쪽 commit 에 붙임)
