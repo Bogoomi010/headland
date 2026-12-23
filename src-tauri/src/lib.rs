@@ -1182,6 +1182,49 @@ fn push_line(out: &mut Vec<u8>, parts: &[&[u8]]) {
     out.push(b'\n');
 }
 
+/// 구간 하나(body[from..to])의 줄을 놓을 차례. git 은 이어진 변경을 삭제 줄 전부, 추가 줄 전부 순으로 내므로 그중 한 쌍만 고르면 남은 줄과 앞뒤가 바뀜:
+/// 삭제 줄 바로 뒤에 짝이 되는 추가 줄을 놓음. 짝은 두 쪽의 줄 수가 같으면 같은 번째 줄, 다르면 고른 것끼리 같은 번째 줄.
+/// 어느 쪽이든 같은 부호끼리의 차례는 그대로라 패치의 뜻은 같음. '\ No newline' 줄은 바로 앞 줄을 따라감
+fn pair_order(body: &[&[u8]], from: usize, to: usize, picked: &std::collections::HashSet<usize>, reverse: bool) -> Vec<usize> {
+    let is = |k: usize, s: &[u8]| k < to && body[k].starts_with(s);
+    let run = |mut k: usize, s: &[u8]| {
+        let mut v = Vec::new();
+        while is(k, s) || (!v.is_empty() && is(k, b"\\")) {
+            if is(k, s) { v.push(k) }
+            k += 1;
+        }
+        (v, k)
+    };
+    let mut out = Vec::new();
+    let mut k = from;
+    while k < to {
+        let (dels, mid) = run(k, b"-");
+        let (adds, end) = run(mid, b"+");
+        if dels.is_empty() || adds.is_empty() {
+            out.extend(k..end.max(k + 1));
+            k = end.max(k + 1);
+            continue;
+        }
+        let (base, other) = if reverse { (&adds, &dels) } else { (&dels, &adds) }; // base: 지금 index 에 있는 쪽
+        let anchors: Vec<usize> = (0..base.len()).filter(|&b| picked.contains(&base[b])).collect();
+        let mut nth = 0;
+        let slots: Vec<usize> = other.iter().enumerate().map(|(o, j)| {
+            if base.len() == other.len() { return o; }
+            let at = anchors.get(nth).or(anchors.last()).copied().unwrap_or(if reverse { 0 } else { base.len() - 1 });
+            if picked.contains(j) { nth += 1 }
+            at
+        }).collect();
+        let mut put = |j: usize| out.extend(j..if is(j + 1, b"\\") { j + 2 } else { j + 1 });
+        for (b, &j) in base.iter().enumerate() {
+            if !reverse { put(j) }
+            other.iter().zip(&slots).filter(|&(_, &s)| s == b).for_each(|(&o, _)| put(o));
+            if reverse { put(j) }
+        }
+        k = end;
+    }
+    out
+}
+
 /// 한 파일의 diff 에서 고른 줄만 남긴 패치 (부분 stage, unstage). 글자를 다시 만들지 않고 git 이 낸 바이트를 그대로 씀 (CP949, CRLF 파일도 맞게).
 /// picked: 첫 @@ 줄을 0 으로 센 줄 번호 (화면의 줄 순서와 같음). 추가(+)나 삭제(-) 줄만 가리켜야 함. total: 화면이 본 줄 수.
 /// reverse = false: 작업 폴더 쪽 diff. 고른 줄을 index 에 넣음. 고르지 않은 삭제 줄은 그대로인 줄로 두고, 고르지 않은 추가 줄은 뺌.
@@ -1222,8 +1265,8 @@ fn pick_patch(diff: &[u8], picked: &std::collections::HashSet<usize>, total: usi
         let (a, b, c, d, rest) = hunk_head(body[i]).ok_or("변경 구간 머리를 읽지 못했습니다")?;
         let mut ents: Vec<(u8, &[u8], Option<&[u8]>)> = Vec::new(); // 남길 줄: (부호, 내용, 뒤따르는 '\ No newline' 줄)
         let (mut old, mut new, mut any, mut last) = (0i64, 0i64, false, false);
-        let mut j = i + 1;
-        while j < body.len() && !body[j].starts_with(b"@@") {
+        let next = (i + 1..body.len()).find(|&k| body[k].starts_with(b"@@")).unwrap_or(body.len());
+        for j in pair_order(body, i + 1, next, picked, reverse) {
             let l = body[j];
             match l.first() {
                 Some(b'\\') => {
@@ -1253,7 +1296,6 @@ fn pick_patch(diff: &[u8], picked: &std::collections::HashSet<usize>, total: usi
                     new += 1;
                 }
             }
-            j += 1;
         }
         if any {
             // 개수가 0 인 쪽의 시작 번호는 "바로 앞 줄"을 가리키는 것이 diff 의 약속
@@ -1286,7 +1328,7 @@ fn pick_patch(diff: &[u8], picked: &std::collections::HashSet<usize>, total: usi
             }
             delta += new - old;
         }
-        i = j;
+        i = next;
     }
     Ok(out)
 }
@@ -1540,6 +1582,22 @@ mod tests {
         // 그 줄만 다시 unstage (앞 구간이 한 줄 늘어난 상태에서 뒤 구간은 그대로)
         pick("f.txt", true, &["+two"]);
         assert_eq!(git(&["show", ":f.txt"]), nums(&[(15, "fifteen")]));
+        // 이어진 줄이 함께 바뀐 곳에서 한 쌍만: 남은 줄과 차례가 바뀌지 않음 (stage, unstage, 두 쪽의 줄 수가 다를 때)
+        std::fs::write(dir.join("r.txt"), "1\n2\n3\n").unwrap();
+        git(&["add", "r.txt"]);
+        std::fs::write(dir.join("r.txt"), "a\nb\nc\n").unwrap();
+        pick("r.txt", false, &["-1", "+a"]);
+        assert_eq!(git(&["show", ":r.txt"]), "a\n2\n3\n");
+        pick("r.txt", false, &["+b"]);
+        assert_eq!(git(&["show", ":r.txt"]), "a\n2\nb\n3\n");
+        git(&["add", "r.txt"]);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "r"]);
+        std::fs::write(dir.join("r.txt"), "x\ny\nz\nw\n").unwrap();
+        pick("r.txt", false, &["-b", "+y"]);
+        assert_eq!(git(&["show", ":r.txt"]), "a\ny\nc\n");
+        git(&["add", "r.txt"]);
+        pick("r.txt", true, &["-c", "+z"]);
+        assert_eq!(git(&["show", ":r.txt"]), "x\ny\nc\nw\n");
         // 새 파일을 통째로 stage 한 뒤 한 줄만 unstage: 파일은 index 에 남고 그 줄만 빠짐
         std::fs::write(dir.join("n.txt"), "x\ny\nz\n").unwrap();
         git(&["add", "n.txt"]);
@@ -1641,6 +1699,10 @@ mod tests {
         // 남은 삭제 줄까지 폐기하면 변경이 없어짐
         drop("f.txt", &["-2"]);
         assert_eq!(git(&["status", "--porcelain"]), "");
+        // 이어진 세 줄 가운데 둘째 줄의 변경만 폐기: 둘째 자리로 돌아옴
+        std::fs::write(dir.join("f.txt"), nums("\r\n", &[(5, "a"), (6, "b"), (7, "c")])).unwrap();
+        drop("f.txt", &["-6", "+b"]);
+        assert_eq!(read("f.txt"), nums("\r\n", &[(5, "a"), (7, "c")]));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -223,7 +223,7 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
           </Button>
         )}
         {!showPreview && rows && pick.size > 0 && !staged && (
-          <Button size="xs" className="flex-none text-danger" onClick={() => onPick!([...pick].sort((a, b) => a - b), rows.length, true)}>
+          <Button size="xs" variant="danger" className="flex-none" onClick={() => onPick!([...pick].sort((a, b) => a - b), rows.length, true)}>
             {t('선택한 줄 폐기 ({n})', { n: pick.size })}
           </Button>
         )}

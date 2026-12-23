@@ -115,7 +115,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
       </div>
       {src && branch && <div className="text-small text-gray">{t('{src} 의 commit이 {branch} 에 들어옵니다. {src} 는 바뀌지 않습니다.', { src, branch })}</div>}
       <label className="flex items-center gap-2 text-caption text-ink">
-        <input type="checkbox" checked={noFF && !squash} disabled={squash} onChange={(e) => setNoFF(e.target.checked)} className="accent-(--color-brand)" />{t('빨리 감기여도 merge commit 만들기 (--no-ff)')}
+        <input type="checkbox" checked={noFF && !squash} disabled={squash} onChange={(e) => setNoFF(e.target.checked)} className="accent-(--color-brand)" />{t('fast-forward할 수 있어도 merge commit 만들기 (--no-ff)')}
       </label>
       <label className="flex items-center gap-2 text-caption text-ink" title={t('merge commit을 만들지 않습니다. 가져올 branch의 변경 전체가 stage된 채로 남고, 직접 commit하면 commit 하나가 됩니다.')}>
         <input type="checkbox" checked={squash} onChange={(e) => setSquash(e.target.checked)} className="accent-(--color-brand)" />{t('commit 하나로 합쳐 가져오기 (--squash)')}
