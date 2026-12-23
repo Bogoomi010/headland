@@ -103,6 +103,8 @@ export function PromptDialog({ title, label, initial = '', validate, submitLabel
 function gitErrorHint(msg: string): string {
   if (/would be overwritten by (merge|checkout)|Please commit your changes or stash them/i.test(msg))
     return t('작업 중인 변경이 겹쳐서 멈췄습니다. 그 파일들을 commit하거나 stash(또는 폐기)한 뒤 다시 하세요.');
+  if (/cannot rebase: |Your index contains uncommitted changes/i.test(msg))
+    return t('commit하지 않은 변경이 있으면 rebase할 수 없습니다. commit하거나 stash(또는 폐기)한 뒤 다시 하세요.');
   if (/untracked working tree files would be (overwritten|removed)/i.test(msg))
     return t('추적하지 않는 같은 이름의 파일이 있습니다. 옮기거나 지운 뒤 다시 하세요.');
   if (/rejected[\s\S]*(fetch first|non-fast-forward)/i.test(msg))
@@ -133,8 +135,9 @@ function gitErrorHint(msg: string): string {
 
 // 오류 알림 모달: 할 일 안내 + 원문(줄바꿈 유지, 복사), 확인으로 닫기
 // onSshKey: 서버가 SSH 키를 거절한 오류면 "SSH 키 등록" 버튼으로 그 서버의 등록 창을 엶
-export function ErrorDialog({ title, body, onClose, onSshKey }: { title: string; body: string; onClose: () => void; onSshKey?: (host: string) => void }) {
+export function ErrorDialog({ title, body: raw, onClose, onSshKey }: { title: string; body: string; onClose: () => void; onSshKey?: (host: string) => void }) {
   const [copied, setCopied] = useState(false);
+  const body = raw.replace(/[^\n]*\r(?!\n)/g, ''); // git 의 진행 표시는 CR 로 같은 줄을 덮어 씀: 터미널처럼 마지막 것만 남김
   const hint = gitErrorHint(body);
   const host = onSshKey ? deniedHost(body) : null;
   const copy = () => navigator.clipboard?.writeText(body).then(() => setCopied(true), () => {});

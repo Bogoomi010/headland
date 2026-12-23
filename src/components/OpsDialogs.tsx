@@ -230,6 +230,7 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
     // 줄 모양: <이름> TAB <주소> (fetch). 주소에 공백이 들어갈 수 있어 공백으로 자르지 않음. 부분 clone 은 뒤에 [blob:none] 같은 표시가 더 붙음
     for (const l of lines(r.out)) { const [n, rest = ''] = l.split('\t'); const u = rest.replace(/ \((fetch|push)\)( \[[^\]]*\])?$/, ''); if (n && u && !m.has(n)) m.set(n, u); }
     setList([...m].map(([n, u]) => ({ name: n, url: u })));
+    if (!m.size) setName('origin'); // 첫 원격은 보통 origin
   };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 열 때 한 번
   const stopEdit = (n: string) => setEdit(({ [n]: _, ...rest }) => rest);

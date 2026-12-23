@@ -41,11 +41,13 @@ export function useCommitSearch({ commits, rows, git, limit, allBranches, select
     // 검색어에 *, ? 가 있으면 패턴으로(:(top) 머리말, Rust 쪽 run_git 이 이것을 보고 구분), 없으면 글자 그대로의 경로로 봄
     // (글자 그대로: `pages/[id].tsx` 의 기록을 볼 때 `[id]` 가 글자 묶음으로 읽혀 `i.tsx`, `d.tsx` 의 commit 까지 걸리지 않게)
     const path = applied.split(String.fromCharCode(92)).join('/');
-    const where = mode === 'file' ? ['--follow', '--', /[*?]/.test(path) ? `:(top)${path}` : path] : [];
-    const args = allBranches
-      ? ['log', '--exclude=refs/stash', '--all', '--topo-order', '--format=%H', '-n', String(limit), ...what, ...where]
-      : ['log', '--topo-order', '--format=%H', '-n', String(limit), ...what, 'HEAD', ...where]; // --topo-order: 히스토리와 같은 순서. 날짜 순서로 자르면 일치가 limit 보다 많을 때 불러온 commit 의 일치가 빠짐
-    git(args).then((out) => { if (live && out !== null) setFileHits({ key: fileKey, hashes: new Set(lines(out)) }); });
+    const glob = /[*?]/.test(path);
+    const where = (p: string) => (mode === 'file' ? ['--follow', '--', p] : []);
+    const log = (p: string) => git(allBranches
+      ? ['log', '--exclude=refs/stash', '--all', '--topo-order', '--format=%H', '-n', String(limit), ...what, ...where(p)]
+      : ['log', '--topo-order', '--format=%H', '-n', String(limit), ...what, 'HEAD', ...where(p)]); // --topo-order: 히스토리와 같은 순서. 날짜 순서로 자르면 일치가 limit 보다 많을 때 불러온 commit 의 일치가 빠짐
+    // 그 경로의 파일이 없으면 이름의 일부로 보고 한 번 더 찾음 (파일 이름만 쳐도 나오게)
+    log(glob ? `:(top)${path}` : path).then((out) => (mode === 'file' && !glob && out === '' && live ? log(`:(top)*${path}*`) : out)).then((out) => { if (live && out !== null) setFileHits({ key: fileKey, hashes: new Set(lines(out)) }); });
     return () => { live = false; };
   }, [fileKey, commits]);
 
@@ -69,6 +71,6 @@ export function useCommitSearch({ commits, rows, git, limit, allBranches, select
     active: !!applied,
     busy: q.trim() !== applied || (!!fileKey && fileHits?.key !== fileKey),
     onQ: setQ,
-    onMode: (m: SearchMode) => { setMode(m); setQ(''); setApplied(''); },
+    onMode: (m: SearchMode) => { if (m !== mode) { setMode(m); setApplied(''); } }, // 친 글은 두고 새 대상에서 다시 찾음 (위의 타이머)
   };
 }

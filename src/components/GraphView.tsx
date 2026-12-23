@@ -123,6 +123,7 @@ type Props = Omit<Opts, 'date' | 'pills' | 'tight'> & {
   marks?: Map<string, Mark>;
   onMenu?: (e: MouseEvent, hash: string) => void; // 줄 우클릭 메뉴
   banner?: ReactNode; // 히스토리 바로 위에 놓는 띠 (멈춰 있는 작업)
+  empty?: boolean; // 다 불러왔음: 줄이 없으면 commit 이 없는 저장소라고 알림
 };
 
 export default function GraphView(p: Props) {
@@ -315,6 +316,7 @@ export default function GraphView(p: Props) {
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
   }, [sOpen]);
+  const hint = search.mode === 'text' ? t('commit 검색 — 메시지, 작성자, 해시') : search.mode === 'file' ? t('파일 경로 — 예: src/App.tsx') : t('코드 — 이 글자를 넣거나 뺀 commit');
   const head = (
       <div ref={sbarRef} className={simple ? '@container/sbar relative flex min-w-0 flex-1 items-center gap-2' : 'flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-4 py-2.5'}>
         {/* 범위 선택: 심플 화면에서는 위 띠의 branch 버튼 바로 오른쪽에 놓임 */}
@@ -364,13 +366,14 @@ export default function GraphView(p: Props) {
               value={search.q}
               spellCheck={false}
               aria-label={t('commit 검색')}
-              placeholder={search.mode === 'text' ? t('commit 검색 — 메시지, 작성자, 해시') : search.mode === 'file' ? t('파일 경로 — 예: src/App.tsx') : t('코드 — 이 글자를 넣거나 뺀 commit')}
+              title={hint}
+              placeholder={simple && search.mode === 'text' ? t('검색') : hint}
               onChange={(e) => search.onQ(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') { e.preventDefault(); search.onStep(e.shiftKey ? -1 : 1); }
                 else if (e.key === 'Escape') { e.stopPropagation(); search.onQ(''); e.currentTarget.blur(); setSOpen(false); }
               }}
-              className="w-full rounded-btn border border-line bg-surface py-1 pr-7 pl-8 text-caption text-ink outline-none transition-colors placeholder:text-silver focus:border-brand"
+              className={`w-full rounded-btn border border-line bg-surface py-1 pl-8 text-caption text-ellipsis text-ink outline-none transition-colors placeholder:text-silver focus:border-brand ${search.q ? 'pr-7' : 'pr-2'}`}
             />
             {search.q && (
               <button
@@ -398,6 +401,7 @@ export default function GraphView(p: Props) {
       {simple ? p.bar && createPortal(head, p.bar) : head}
       {p.banner}
       <div ref={scrollRef} className={`relative flex-1 scroll-pb-(--ga-under) overflow-auto pb-[calc(var(--ga-under,0px)+5rem)] ${simple ? 'pt-1.5' : ''}`} onClick={clearOnBlank} onScroll={onScroll}>
+        {p.empty && !rows.length && <div className="px-4 py-10 text-center text-caption text-gray">{t('아직 commit이 없습니다. 변경에서 파일을 stage하고 첫 commit을 만드세요.')}</div>}
         <div className="relative">
           <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width={W} height={rows.length * ROW_H + ROW_H / 2}>
             <g>{rows.map((r, i) => <EdgeRow key={r.commit.hash} row={r} i={i} lw={lw} dim={edgeDim[i]} dash={edgeDash[i]} />)}</g>

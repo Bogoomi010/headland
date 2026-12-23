@@ -18,7 +18,7 @@ type Props = {
 type Kind = PushTarget['kind'];
 
 export default function PushDialog({ local, upstream, ahead, remoteBranches, remotes, tags, onCancel, onPush }: Props) {
-  const [kind, setKind] = useState<Kind>('pick');
+  const [kind, setKind] = useState<Kind>(upstream ? 'pick' : 'same'); // 처음 push 하는 branch 는 같은 이름으로 만드는 일이 대부분
   const [picked, setPicked] = useState(upstream);
   const [name, setName] = useState('');
   const [err, setErr] = useState('');

@@ -14,14 +14,15 @@ import { StatCell, statusLabel } from './ChangesSheet';
 import StatusIcon from '../ui/StatusIcon';
 import DiffPanel, { diffData, textData, type DiffData } from './DiffPanel';
 
-type SFile = { file: string; stat: Stat | undefined; untracked: boolean };
+type SFile = { file: string; stat: Stat | undefined; untracked: boolean; code: string };
 
-const quote = (a: string) => (/[\s()]/.test(a) ? `"${a}"` : a);
+const quote = (a: string) => (/[\s()"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
 const cmdText = (args: string[]) => 'git ' + args.map(quote).join(' ');
 
 type Props = {
   stashes: Stash[];
   changeN: number;
+  newN: number; // changeN 가운데 추적 안 된 파일
   blocked: string; // 비어 있지 않으면 새 stash 를 막고 이 글을 알림 (멈춘 merge 등이 있을 때)
   git: Git;
   report: Report;
@@ -29,7 +30,7 @@ type Props = {
   onClose: () => void;
 };
 
-export default function StashSheet({ stashes, changeN, blocked, git, report, onReload, onClose }: Props) {
+export default function StashSheet({ stashes, changeN, newN, blocked, git, report, onReload, onClose }: Props) {
   const [selHash, setSelHash] = useState<string | null>(null); // 목록이 밀려도 같은 스태시를 가리키도록 해시로 기억
   const [files, setFiles] = useState<{ hash: string; list: SFile[] } | null>(null);
   const [file, setFile] = useState<string | null>(null);
@@ -54,10 +55,11 @@ export default function StashSheet({ stashes, changeN, blocked, git, report, onR
       const g = gitRef.current;
       const num = await g(['diff', '--numstat', '-z', `${hash}^1`, hash]);
       if (num === null) return;
-      const list: SFile[] = [...parseNumstat(num)].map(([f, stat]) => ({ file: f, stat, untracked: false }));
+      const st = ((await g(['diff', '--name-status', '--no-renames', '-z', `${hash}^1`, hash])) ?? '').split('\0'); // 상태, 경로가 번갈아 나옴
+      const list: SFile[] = [...parseNumstat(num)].map(([f, stat]) => ({ file: f, stat, untracked: false, code: st[st.findIndex((x, i) => i % 2 && x === f) - 1] ?? 'M' }));
       if ((await g(['rev-parse', '--verify', '-q', `${hash}^3`], true)) !== null) {
         const names = await g(['show', '--name-only', '--format=', `${hash}^3`]);
-        for (const f of lines(names)) list.push({ file: f, stat: undefined, untracked: true });
+        for (const f of lines(names)) list.push({ file: f, stat: undefined, untracked: true, code: '?' });
       }
       if (live) setFiles({ hash, list });
     })();
@@ -116,6 +118,7 @@ export default function StashSheet({ stashes, changeN, blocked, git, report, onR
   const drop = (s: { ref: string; subject: string }) => run(['stash', 'drop', s.ref], `${t('stash {ref}을(를) 삭제할까요?', { ref: s.ref })}\n\n${s.subject}\n\n${t('삭제하면 되돌리기 어렵습니다.')}`, true);
   const confirmRun = (args: string[], clearSel = false) => run(args, `${t('다음 명령을 실행할까요?')}\n\n${cmdText(args)}`, clearSel);
 
+  const saveN = untracked ? changeN : changeN - newN;
   const pushArgs = ['stash', 'push', ...(msg.trim() ? ['-m', msg.trim()] : []), ...(untracked ? ['-u'] : [])];
   const savePush = async () => {
     if (blocked) return report(blocked, true); // 멈춘 merge 등이 있는 동안의 stash 는 그 작업을 말없이 없앰
@@ -133,7 +136,7 @@ export default function StashSheet({ stashes, changeN, blocked, git, report, onR
       <div className="flex-1 overflow-y-auto px-5 pt-3.5 pb-6">
         <div className="rounded-card border border-line bg-surface p-4 shadow-subtle">
           <h3 className="m-0 font-display text-body font-bold tracking-[-0.5px]">{t('새 stash')}</h3>
-          <div className="mt-0.5 text-small text-gray">{t('현재 변경 {n}개 파일을 잠시 치워 둠', { n: changeN })}</div>
+          <div className="mt-0.5 text-small text-gray">{t('현재 변경 {n}개 파일을 잠시 치워 둠', { n: saveN })}</div>
           <input
             value={msg}
             placeholder={t('메시지 (선택)')}
@@ -194,7 +197,7 @@ export default function StashSheet({ stashes, changeN, blocked, git, report, onR
                           onClick={() => setFile(file === f.file ? null : f.file)}
                           className={`flex cursor-pointer items-center gap-2 rounded-chip px-2 py-1 transition-colors ${file === f.file ? 'bg-brand-subtle shadow-[inset_2px_0_0_var(--color-brand)]' : 'hover:bg-fill'}`}
                         >
-                          {f.untracked && <StatusIcon code="?" label={statusLabel('?')} />}
+                          <StatusIcon code={f.code} label={statusLabel(f.code)} />
                           <PathLabel path={f.file} />
                           <StatCell st={f.stat} />
                         </div>

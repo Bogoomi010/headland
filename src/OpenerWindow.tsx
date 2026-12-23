@@ -31,6 +31,7 @@ export default function OpenerWindow() {
   const onOpen = async (path: string) => {
     try {
       const root = await rootOrInit(path.trim());
+      if (!root) return false;
       await emitTo('main', 'opener-open', root);
       close();
       return true;

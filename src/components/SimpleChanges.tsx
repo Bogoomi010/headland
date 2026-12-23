@@ -2,7 +2,7 @@
 // 왼쪽 Unstaged, 오른쪽 Staged 카드 둘. 체크는 선택만 하고(체크박스를 눌러야만 체크됨), 카드 머리의 버튼이 체크한 파일에 실행함
 // 체크박스에서 누른 채 위아래로 끌면 지나간 줄을 한꺼번에 체크 또는 해제. 코드 뷰에서는 고른 줄이나 hunk 만 stage, unstage
 // 줄을 다른 카드로 끌어 놓으면 stage 또는 unstage (체크한 줄을 끌면 그 카드에서 체크한 것 전부). 더블클릭하면 코드 뷰가 창 전체 모달로 열림
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { Git } from '../lib/git';
 import { cachedArgs, noPick, unstageArgs, type Changes, type Entry } from '../lib/changes';
@@ -44,11 +44,12 @@ type Props = {
   onIgnore: (es: Entry[]) => void; // 고른 새 파일을 .gitignore 에 추가
   onStash: (es: Entry[]) => void; // 고른 파일만 stash
   onBlame: (file: string) => void; // 줄마다 마지막으로 고친 commit 보기
+  banner: ReactNode; // 멈춘 작업의 띠 (없으면 비어 있음)
   resolveMenu: (file: string) => MenuItem[]; // 충돌 파일이면 한쪽 내용으로 정하는 메뉴 (아니면 빈 목록)
   onLines: (file: string, staged: boolean, picked: number[], total: number, drop?: boolean) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
 };
 
-export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, amend, canAmend, onAmend, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, onStash, onBlame, resolveMenu, onLines }: Props) {
+export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, amend, canAmend, onAmend, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, onStash, onBlame, banner, resolveMenu, onLines }: Props) {
   // 화면에 놓인 순서(왼쪽 Unstaged 먼저)와 같게: Shift 범위 선택이 이 순서를 따름
   const rows = useMemo<Row[]>(() => [...toRows(false, changes?.unstaged ?? []), ...toRows(true, changes?.staged ?? [])], [changes]);
   const stagedN = changes?.staged.length ?? 0;
@@ -207,6 +208,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           <span className="flex-1" />
           <Button data-x="" size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
+        {banner}
         {/* 왼쪽 Unstaged, 오른쪽 Staged. 카드가 칸 높이를 다 채워 빈 곳에 놓아도 옮겨지고, 줄이 많으면 카드 안에서 스크롤 */}
         {/* 좁고 높은 창(slim-tall)은 위 Unstaged, 아래 Staged 로 쌓음: 나란히 두면 카드가 180px 라 파일 이름이 안 보임 */}
         <div className={`flex min-h-0 flex-1 gap-1.5 bg-canvas p-2.5 isle:bg-transparent slim-tall:flex-col ${dragging ? 'cursor-grabbing' : ''}`}>

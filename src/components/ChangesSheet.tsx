@@ -137,9 +137,10 @@ type Props = {
   onLines: (file: string, staged: boolean, picked: number[], total: number, drop?: boolean) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
   onDiscard: (es: Entry[]) => void; // 체크한 파일의 변경 폐기 (확인은 받는 쪽에서)
   onDelete: (es: Entry[]) => void; // 체크한 파일을 디스크에서 삭제
+  banner: ReactNode; // 멈춘 작업의 띠 (없으면 비어 있음)
 };
 
-export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, amend, canAmend, onAmend, onClose, onFileMenu, onLines, onDiscard, onDelete }: Props) {
+export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, amend, canAmend, onAmend, onClose, onFileMenu, onLines, onDiscard, onDelete, banner }: Props) {
   // commit 메시지 칸 높이: 메시지 줄의 위 경계를 끌어 조절 (기본 네 줄)
   const { width: msgH, handle: msgHandle } = useDragWidth('ga.msg.height', 98, 54, () => window.innerHeight - 320, 'top');
   const [sort, setSort] = useState<SortState>(loadSort);
@@ -283,6 +284,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
         onPick={noPick(rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e, sel.staged) ? undefined : (picked, total, drop) => onLines(sel.file, sel.staged, picked, total, drop)} />}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {banner}
         <div ref={zonesRef} className={`flex-1 overflow-y-auto px-5 pb-4 ${dragging ? 'cursor-grabbing' : ''}`}>
           <div className="sticky top-0 z-2 -mx-5 mb-3 flex isle:mb-2.5 flex-wrap items-center gap-2 border-b border-line bg-surface px-5 py-2.5">
             <span className="text-small font-semibold whitespace-nowrap text-gray">{t('⇅ 정렬 기준')}</span>

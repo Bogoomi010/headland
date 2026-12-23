@@ -5,13 +5,14 @@ import { t } from '../i18n';
 
 export type RepoTab = { path: string; name: string };
 
-// 폴더가 속한 저장소의 루트. 저장소가 아닌 폴더면 새 저장소(git init)를 만들지 묻고, 취소하면 원래 오류를 던짐 (없는 폴더는 묻지 않음)
+// 폴더가 속한 저장소의 루트. 저장소가 아닌 폴더면 새 저장소(git init)를 만들지 묻고, 취소하면 '' (없는 폴더는 묻지 않고 오류를 던짐)
 export async function rootOrInit(path: string): Promise<string> {
   try {
     return (await invoke<string>('repo_root', { path })).trim();
   } catch (e) {
     const notRepo = String(e).startsWith('git 저장소가 아닙니다'); // i18n-ok: Rust 오류 문장과 맞춤
-    if (!notRepo || !(await askOk(t('git 저장소가 아닌 폴더입니다. 이 폴더에 새 저장소를 만들까요?\n\n{path}\n\ngit init', { path })))) throw e;
+    if (!notRepo) throw e;
+    if (!(await askOk(t('git 저장소가 아닌 폴더입니다. 이 폴더에 새 저장소를 만들까요?\n\n{path}\n\ngit init', { path })))) return '';
     return (await invoke<string>('git_init', { path })).trim();
   }
 }

@@ -79,6 +79,8 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
 
   const loaded = new Set(commits.map((x) => x.hash));
   const children = commits.filter((x) => x.parents.includes(c.hash)).map((x) => x.hash);
+  const title = msg.split('\n', 1)[0];
+  const body = msg.slice(title.length).trim();
   const refs = c.refs.filter((n) => n !== 'HEAD' && !n.endsWith('/HEAD'));
 
   return (
@@ -97,7 +99,10 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
         <span className="flex-1" />
         <Button size="xs" title={t('닫기 (Esc)')} onClick={() => onSelect(null)}>✕</Button>
       </div>
-      <div className="mb-3 max-h-55 overflow-y-auto font-display text-body font-semibold break-words whitespace-pre-wrap">{msg}</div>
+      <div className="mb-3 max-h-55 overflow-y-auto break-words whitespace-pre-wrap">
+        <div className="font-display text-body font-semibold">{title}</div>
+        {body && <div className="mt-1.5 text-caption">{body}</div>}
+      </div>
       {/* 패널이 좁으면 날짜가 통째로 다음 줄로 내려감 (이름과 날짜가 낱말마다 꺾이지 않게) */}
       <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <Avatar name={c.author} />
@@ -121,7 +126,7 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
           >
             <PathLabel path={f.file} />
             <span className="flex-none font-mono text-micro text-gray">{f.a === '-' ? 'bin' : `+${f.add} −${f.del}`}</span>
-            <span className="h-1 w-11 flex-none overflow-hidden rounded-xs bg-danger/85">
+            <span className={`h-1 w-11 flex-none overflow-hidden rounded-xs ${f.add + f.del ? 'bg-danger/85' : 'bg-line'}`}>
               <i className="block h-full bg-success" style={{ width: f.add + f.del ? `${(f.add / (f.add + f.del)) * 100}%` : '0' }} />
             </span>
           </button>
