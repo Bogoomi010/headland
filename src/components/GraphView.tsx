@@ -360,6 +360,7 @@ export default function GraphView(p: Props) {
             ? '@max-[520px]/sbar:absolute @max-[520px]/sbar:top-full @max-[520px]/sbar:right-0 @max-[520px]/sbar:z-20 @max-[520px]/sbar:mt-2 @max-[520px]/sbar:w-max @max-[520px]/sbar:max-w-[calc(100vw-24px)] @max-[520px]/sbar:flex-wrap @max-[520px]/sbar:justify-start @max-[520px]/sbar:rounded-card @max-[520px]/sbar:border @max-[520px]/sbar:border-line @max-[520px]/sbar:bg-surface @max-[520px]/sbar:p-2.5 @max-[520px]/sbar:shadow-subtle'
             : '@max-[520px]/sbar:hidden'}` : 'flex-1 @max-[480px]/top:basis-full'}`}
         >
+          {search.busy && search.q.trim() && <span className="flex-none text-small whitespace-nowrap text-gray [animation:fade_150ms_ease_300ms_backwards]">{t('찾는 중…')}</span>}
           {search.active && !search.busy && (
             // 심플 화면의 위 띠는 한 줄이라 "(불러온 n개 중)"은 툴팁으로만. 좁으면 그 글만 말줄임
             <span className={`flex gap-1 overflow-hidden text-small whitespace-nowrap ${!simple && p.hasMore ? 'min-w-0' : 'flex-none'}`} title={simple && p.hasMore ? t('(불러온 {n}개 중)', { n: p.count }) : undefined}>

@@ -22,7 +22,7 @@ use std::os::windows::process::CommandExt;
 const ALLOWED: &[&str] = &[
     "status", "diff", "log", "show", "branch", "tag", "switch", "checkout", "add", "restore",
     "reset", "commit", "fetch", "pull", "push", "merge", "cherry-pick", "revert", "stash", "rev-parse",
-    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame", "worktree",
+    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame", "worktree", "diff-tree",
 ];
 
 /// 지정한 파일에만 쓰는 `<명령> <옵션> -- <경로...>` 형태만 허용.
@@ -747,12 +747,16 @@ fn stash_paths(repo: &str, head: &[String], paths: &[String]) -> Result<String, 
     out
 }
 
-/// 표준 입력으로 글을 넘기며 실행
+/// 표준 입력으로 글을 넘기며 실행. 따로 스레드에서 넘김: 넘기는 동안 출력 통로가 차면 git 과 서로 기다려 멈춤
+/// 다 넘기지 못한 것은 git 이 먼저 끝난 것이므로 git 의 결과로 알림
 fn feed(cmd: &mut Command, input: &[u8]) -> Result<String, String> {
     let run = |e: std::io::Error| format!("git 실행 실패: {e}");
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(run)?;
-    child.stdin.take().ok_or("git 실행 실패: stdin")?.write_all(input).map_err(run)?;
-    done(child.wait_with_output().map_err(run)?)
+    let mut stdin = child.stdin.take().ok_or("git 실행 실패: stdin")?;
+    std::thread::scope(|s| {
+        s.spawn(move || { let _ = stdin.write_all(input); });
+        done(child.wait_with_output().map_err(run)?)
+    })
 }
 
 /// 경로를 명령줄 한도(max 바이트) 안에서 되도록 많이씩 묶음 (한 줄이 한도보다 길면 그것만 따로).
@@ -790,6 +794,10 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     let Some(dd) = args.iter().position(|a| a == "--") else {
         return end(git_in(repo, args));
     };
+    // 히스토리의 코드 검색: `--` 뒤는 경로가 아니라 찾아볼 commit 목록
+    if args[0] == "diff-tree" {
+        return feed(&mut git_in(repo, &args[..dd]), args[dd + 1..].join("\n").as_bytes());
+    }
     if args[0] == "stash" {
         return stash_paths(repo, &args[..dd], &args[dd + 1..]);
     }
@@ -1976,6 +1984,20 @@ mod tests {
         assert_eq!(log("*.txt"), "");
         assert_ne!(log(":(top)*.txt"), "");
         assert_ne!(log("r[1].txt"), "");
+        // 코드 검색: 넘긴 commit 가운데 그 글자를 넣거나 뺀 것만. 넘기는 글과 출력이 모두 길어도 멈추지 않음
+        let head = finish(git_in(&d, ["rev-parse", "HEAD"])).unwrap();
+        let all = finish(git_in(&d, ["rev-list", "HEAD"])).unwrap();
+        std::fs::write(dir.join("code.txt"), "needle\n").unwrap();
+        run_git(&d, &["add", "code.txt"].map(String::from)).unwrap();
+        run_git(&d, &["commit", "-q", "-m", "code"].map(String::from)).unwrap();
+        let hits = |s: &str, of: &str| {
+            let a = ["diff-tree", "--stdin", "--root", "-r", "-s", "--format=%H", s, "--"].into_iter().chain(of.lines()).map(String::from).collect::<Vec<_>>();
+            validate(&a).and_then(|_| run_git(&d, &a)).unwrap()
+        };
+        let new = finish(git_in(&d, ["rev-parse", "HEAD"])).unwrap();
+        assert_eq!(hits("-Sneedle", &format!("{new}{all}")), new);
+        assert_eq!(hits("-Sneedle", &all), "");
+        assert_eq!(feed(&mut git_in(&d, ["cat-file", "--batch-check"]), head.repeat(20000).as_bytes()).unwrap().lines().count(), 20000);
         // log.decorate=full 이어도 ref 이름은 짧게 나옴 (화면이 branch, tag 이름으로 읽음)
         finish(git_in(&d, ["config", "log.decorate", "full"])).unwrap();
         assert!(!finish(git_in(&d, ["log", "-1", "--format=%D"])).unwrap().contains("refs/"));
