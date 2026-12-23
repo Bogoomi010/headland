@@ -1,0 +1,30 @@
+// 오류 안내: git 이 실제로 내는 문구가 맞는 안내로 가는지 (앞 규칙이 뒤 규칙의 문구를 가로채지 않는지)
+import assert from 'node:assert';
+import { gitErrorHint } from './lib/gitHint.ts';
+
+const http = (tail: string) => `fatal: unable to access 'https://git.example.com/a/b.git/': ${tail}`;
+const cases: [string, string][] = [
+  ["fatal: cannot change to 'C:\\r\\gone': No such file or directory", '저장소 폴더를 찾을 수 없습니다'],
+  [`remote: Permission to a/b.git denied to c.\n${http('The requested URL returned error: 403')}`, '권한이 없습니다'],
+  [http('The requested URL returned error: 503'), '원격 서버가 요청을 처리하지 못했습니다'],
+  [http('The requested URL returned error: 429'), '원격 서버가 요청을 처리하지 못했습니다'],
+  [http('schannel: SEC_E_UNTRUSTED_ROOT (0x80090325)'), '보안 인증서'],
+  [http('SSL certificate problem: unable to get local issuer certificate'), '보안 인증서'],
+  [http('Could not resolve host: git.example.com'), '연결하지 못했습니다'],
+  [http('Failed to connect to 127.0.0.1 port 9 after 2061 ms: Could not connect to server'), '연결하지 못했습니다'],
+  ["remote: x\nfatal: repository 'https://git.example.com/a/b.git/' not found", '저장소를 찾지 못했습니다'],
+  ["remote: Repository not found.\nfatal: repository 'https://github.com/a/b.git/' not found", '저장소를 찾지 못했습니다'],
+  ["remote: error: File big.bin is 120.00 MB; this exceeds GitHub's file size limit of 100.00 MB\nremote: error: GH001: Large files detected.\n ! [remote rejected] main -> main (pre-receive hook declined)", '크기보다 큰 파일'],
+  ['remote: error: GH006: Protected branch update failed for refs/heads/main.\n ! [remote rejected] main -> main (protected branch hook declined)', '보호된 branch'],
+  [" ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to 'x'", 'pull 로 먼저'],
+  ['git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.', 'SSH 키를 모릅니다'],
+  ["fatal: Authentication failed for 'https://git.example.com/a/b.git/'", '인증에 실패했습니다'],
+  ['error: unable to create file a.txt: Permission denied', '다른 프로그램이 파일을 쓰고 있어'],
+  ["fatal: a branch named 'x' already exists", '같은 이름이 이미 있습니다'],
+  ['something else', ''],
+];
+for (const [msg, want] of cases) {
+  const got = gitErrorHint(msg, (s) => s);
+  assert.ok(want ? got.includes(want) : got === '', `${msg}\n-> ${got}`);
+}
+console.log('hint ok');

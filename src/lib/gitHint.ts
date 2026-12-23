@@ -1,0 +1,54 @@
+// 자주 나는 git 오류 → 할 일 한 줄 (모르는 오류는 '')
+// 위에서부터 처음 맞는 것을 씀: git 은 HTTP 오류를 거의 모두 'unable to access' 로 시작하므로 뜻이 분명한 것을 먼저 둠
+export function gitErrorHint(msg: string, t: (ko: string) => string): string {
+  if (/^program not found$/im.test(msg)) return t('이 PC 에서 git 을 찾지 못했습니다. Git for Windows(git-scm.com)를 설치한 뒤 앱을 껐다가 다시 켜세요.');
+  if (/cannot change to .*No such file/i.test(msg)) return t('저장소 폴더를 찾을 수 없습니다. 폴더를 옮기거나 지웠는지, 드라이브나 네트워크 폴더의 연결이 끊겼는지 확인하세요.');
+  if (/Please tell me who you are|empty ident name|no (name|email) was given/i.test(msg))
+    return t('commit 작성자의 이름과 이메일이 정해져 있지 않습니다. 화면 오른쪽 위의 작성자 단추를 눌러 작성자를 추가한 뒤 다시 하세요.');
+  if (/would be overwritten by (merge|checkout)|Please commit your changes or stash them/i.test(msg))
+    return t('작업 중인 변경이 겹쳐서 멈췄습니다. 그 파일들을 commit하거나 stash(또는 폐기)한 뒤 다시 하세요.');
+  if (/would be overwritten by (cherry-pick|revert)/i.test(msg))
+    return t('stage한 변경이 있으면 cherry-pick이나 revert를 할 수 없습니다. commit하거나 unstage(또는 stash)한 뒤 다시 하세요.');
+  if (/cannot rebase: |Your index contains uncommitted changes/i.test(msg))
+    return t('commit하지 않은 변경이 있으면 rebase할 수 없습니다. commit하거나 stash(또는 폐기)한 뒤 다시 하세요.');
+  if (/untracked working tree files would be (overwritten|removed)/i.test(msg))
+    return t('추적하지 않는 같은 이름의 파일이 있습니다. 옮기거나 지운 뒤 다시 하세요.');
+  if (/rejected[\s\S]*(fetch first|non-fast-forward)/i.test(msg))
+    return t('원격에 내 쪽에 없는 commit이 있습니다. pull 로 먼저 받은 뒤 push 하세요.');
+  if (/no such ref was fetched/i.test(msg)) return t('추적하던 원격 branch가 없습니다 (원격에서 지워졌거나 이름이 바뀜). branch 우클릭 메뉴의 원격 branch 추적에서 다른 원격 branch를 고르거나 추적을 해제하세요.');
+  if (/divergent branches|Need to specify how to reconcile/i.test(msg))
+    return t('로컬과 원격이 갈라졌습니다. pull 을 다시 누르면 merge 와 rebase 중에서 고를 수 있습니다.');
+  if (/already (used by worktree|checked out) at/i.test(msg)) return t('이 branch는 다른 worktree 에서 checkout 중입니다. branch 목록의 우클릭 메뉴에서 그 worktree 를 열 수 있습니다.');
+  // 충돌을 한쪽으로만 해결해 남는 변경이 없으면 --continue 가 거부됨: 건너뛰기로 넘어가야 함
+  if (/is now empty|No changes - did you forget to use 'git add'/i.test(msg)) return t('충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 화면 위쪽 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.');
+  if (/pathspec .* did not match/i.test(msg)) return t('그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).');
+  if (/do not have the initial commit yet|does not have any commits yet/i.test(msg)) return t('아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.');
+  if (/must be run in a work tree|cannot use bare repository/i.test(msg)) return t('작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.');
+  if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경에서 충돌 파일을 해결하세요. merge 나 rebase 가 멈춘 것이면 화면 위쪽 띠에서 계속하거나 취소할 수 있습니다.');
+  // 아래 인증 안내의 'Permission denied' 보다 먼저: 파일을 못 쓴 오류에도 그 글자가 들어 있음
+  if (/index\.lock|Another git process seems to be running/i.test(msg)) return t('다른 git 작업이 실행 중입니다. 끝난 뒤 다시 하세요. 실행 중인 git 이 없는데도 되풀이되면 저장소의 .git 폴더에 남은 index.lock 파일을 지우세요.');
+  if (/dubious ownership/i.test(msg)) return t('이 폴더의 소유자가 지금 Windows 사용자와 달라서 git 이 거부했습니다. 오류 내용에 적힌 git config --global --add safe.directory 명령을 터미널에서 한 번 실행하면 열립니다.');
+  if (/cannot switch branch (while|in the middle)/i.test(msg)) return t('merge나 rebase 같은 작업이 멈춰 있는 동안에는 branch를 전환할 수 없습니다. 화면 위쪽 띠에서 계속하거나 취소한 뒤 다시 하세요.');
+  if (/refusing to merge unrelated histories/i.test(msg)) return t('두 쪽에 공통 조상 commit이 없습니다 (서로 다른 저장소에서 시작한 기록). 이 앱에서는 합칠 수 없습니다.');
+  if (/Filename too long/i.test(msg)) return t('경로가 Windows 의 길이 제한(260자)을 넘습니다. 저장소를 더 짧은 경로로 옮기거나, 터미널에서 git config --global core.longpaths true 를 실행하세요.');
+  if (/unable to unlink|Unlink of file|unable to (create|write) file|failed to delete|Device or resource busy/i.test(msg)) return t('다른 프로그램이 파일을 쓰고 있어 바꾸지 못했습니다. 그 파일을 연 프로그램(편집기, 실행 중인 빌드 등)을 닫은 뒤 다시 하세요.');
+  if (/No space left on device/i.test(msg)) return t('디스크에 남은 공간이 없습니다. 공간을 비운 뒤 다시 하세요.');
+  if (/exceeds .*file size limit|Large files detected|HTTP 413|returned error: 413/i.test(msg))
+    return t('서버가 받아 주는 크기보다 큰 파일이 commit에 들어 있습니다. 그 파일이 들어간 commit에서 빼야 push할 수 있습니다 (다음 commit에서 지우는 것으로는 빠지지 않습니다).');
+  if (/remote rejected|hook declined/i.test(msg))
+    return t('원격 서버의 규칙이 이 push를 받지 않았습니다. 오류 내용의 remote: 줄에 이유가 있습니다. 보호된 branch라면 새 branch로 push한 뒤 서버에서 merge를 요청하세요.');
+  if (/REMOTE HOST IDENTIFICATION HAS CHANGED/i.test(msg))
+    return t('서버의 SSH 호스트 키가 전에 연결했을 때와 다릅니다. 서버를 바꾼 것이 맞는지 관리자에게 확인하세요. 맞으면 사용자 폴더의 .ssh\\known_hosts 파일에서 그 서버의 줄을 지운 뒤 다시 하세요.');
+  if (/SSL certificate|certificate verify failed|SEC_E_(UNTRUSTED|CERT|WRONG_PRINCIPAL)|CERT_E_|CRYPT_E_/i.test(msg))
+    return t('서버의 보안 인증서를 확인하지 못했습니다. 회사가 발급한 인증서를 쓰는 서버라면 그 인증서를 Windows 에 설치하고, 터미널에서 git config --global http.sslBackend schannel 을 한 번 실행한 뒤 다시 하세요.');
+  if (/returned error: 403|Permission to .* denied/i.test(msg))
+    return t('로그인은 되었지만 이 계정에는 그 저장소에 대한 권한이 없습니다. 저장소 관리자에게 권한을 요청하세요. 다른 계정으로 로그인된 것이면 Windows 자격 증명 관리자에서 그 서버의 항목을 지운 뒤 다시 하세요.');
+  if (/returned error: (429|5\d\d)/i.test(msg)) return t('원격 서버가 요청을 처리하지 못했습니다 (서버 쪽 문제이거나 요청이 너무 많음). 잠시 뒤 다시 하세요.');
+  if (/repository .*not found|does not appear to be a git repository/i.test(msg)) return t('그 주소에서 저장소를 찾지 못했습니다. 주소가 맞는지, 그 저장소를 볼 권한이 있는지 확인하세요. 이미 연 저장소의 원격 주소는 저장소 설정에서 고칩니다.');
+  if (/Permission denied \(publickey/i.test(msg)) return t('서버가 이 PC 의 SSH 키를 모릅니다. 공개 키를 서버에 등록한 뒤 다시 하세요.');
+  if (/Authentication failed|could not read Username|Permission denied|terminal prompts disabled/i.test(msg))
+    return t('인증에 실패했습니다. 사용자 이름과 비밀번호(GitHub 처럼 비밀번호를 받지 않는 서버는 토큰)를 확인한 뒤 다시 하세요.');
+  if (/Could not resolve host|unable to access|Connection (refused|timed out)/i.test(msg)) return t('원격 서버에 연결하지 못했습니다. 네트워크와 원격 주소를 확인하세요.');
+  if (/already exists/i.test(msg)) return t('같은 이름이 이미 있습니다. 다른 이름으로 하거나, 있던 것을 먼저 지우세요.');
+  return '';
+}

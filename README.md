@@ -195,7 +195,7 @@
   - git 용어는 모든 언어에서 영어 그대로: commit, stash, branch, merge, tag, checkout, rebase, clone, stage, unstage, fetch, pull, push (stash 의 apply 와 drop 버튼만 사용자 지시로 "적용", "제거". 한국어 원문에도 영어로 적고, 일본어와 중국어 번역에도 옮기지 않음). 이 문서의 기능 설명은 예전 한국어 표기가 섞여 있음
   - 화면 문구 전부와 Rust 쪽 오류 문장까지 번역(오류 창의 제목 포함, 저장소 열기 창의 안내 줄 포함). git 자체 출력(예: `! [rejected]`)은 git 원문 그대로
 - 원격 작업 진행 표시(fetch, pull, push, 우클릭 Fetch, 푸시): 누른 버튼에 스피너 + 다른 원격 버튼 잠금, 상단 바 아래 진행 줄, 오른쪽 아래 알림(진행 → ✓ 완료)
-- 오류: 상태줄 대신 모달(확인으로 닫기), 줄바꿈 유지 원문, 복사, 자주 나는 오류(로컬 변경 겹침, push 거부, 갈라진 브랜치, 충돌, 인증, 연결, 다른 git 작업의 잠금(index.lock), 폴더 소유자 다름(safe.directory), 공통 조상 없는 merge, 긴 경로, 다른 프로그램이 쓰는 파일, 없는 원격 저장소, commit 이 없는 저장소에서 못 하는 작업)는 할 일 안내
+- 오류: 상태줄 대신 모달(확인으로 닫기), 줄바꿈 유지 원문, 복사, 자주 나는 오류(로컬 변경 겹침, push 거부, 갈라진 브랜치, 충돌, 인증, 권한(403), 서버 인증서, 서버 쪽 오류, 연결, 없어진 저장소 폴더, 보호된 branch 나 큰 파일의 push 거절, 다른 git 작업의 잠금(index.lock), 폴더 소유자 다름(safe.directory), 공통 조상 없는 merge, 긴 경로, 다른 프로그램이 쓰는 파일, 없는 원격 저장소, commit 이 없는 저장소에서 못 하는 작업)는 할 일 안내
 - 웹뷰 기본 우클릭 메뉴(뒤로, 새로 고침, 인쇄) 끔. 입력칸, 텍스트 선택 중에는 복사, 붙여넣기용으로 유지
 
 ## 실행
@@ -244,6 +244,7 @@ node src/push.check.ts
 node src/tone.check.ts   # 배경 그림 위 글자색 톤 판정
 node src/i18n.check.ts   # 번역 누락, {자리} 불일치, 파일끼리 다른 번역, t() 밖에 남은 한국어 (일부러 둔 줄은 // i18n-ok), 번역 없는 Rust 오류 문장
 node src/split.check.ts  # 나란히 보기 줄 짝짓기, 줄 안의 바뀐 부분, 상태, blame, 충돌 구간, reflog, worktree 목록 파싱
+node src/hint.check.ts   # git 오류 문구마다 맞는 할 일 안내로 가는지
 node src/islands.check.ts # 섬 지도의 섬 나누기, 섬 모양과 칸 배치, push 여부, 같은 변경, merge 선, 섬 이름 자리
 ```
 

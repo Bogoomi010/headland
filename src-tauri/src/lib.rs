@@ -1460,14 +1460,22 @@ async fn resolve_conflict(repo: String, rel: String, picks: Vec<u8>) -> Result<(
     .await
 }
 
-/// 저장소 안의 파일을 디스크에서 지움 (폴더와 .git 안은 지우지 않음, 이미 없는 파일은 넘어감).
+/// 저장소 안의 파일을 디스크에서 지움 (폴더와 .git 안은 지우지 않음, 이미 없는 파일은 넘어감). 지울 수 없는 것이 섞여 있으면 하나도 지우지 않고 알림.
 // ponytail: 휴지통을 거치지 않고 바로 지움. 되살릴 길이 필요해지면 trash crate 로 바꿀 것
 fn remove_files(repo: &str, files: &[String]) -> Result<(), String> {
+    let mut paths = Vec::new();
     for f in files {
         if in_git_dir(f) {
             return Err("허용되지 않은 경로".into());
         }
-        match std::fs::remove_file(repo_file(repo, f)?) {
+        let p = repo_file(repo, f)?;
+        if p.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            return Err(format!("submodule 폴더는 여기서 삭제할 수 없습니다: {f}"));
+        }
+        paths.push(p);
+    }
+    for (p, f) in paths.iter().zip(files) {
+        match std::fs::remove_file(p) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{f}: {e}")),
             _ => {}
         }
@@ -1805,7 +1813,9 @@ mod tests {
         // .git 안, 저장소 밖, 폴더는 거부
         assert!(remove_files(&d, &[".git/config".into()]).is_err());
         assert!(remove_files(&d, &["../x".into()]).is_err());
-        assert!(remove_files(&d, &["sub".into()]).is_err());
+        std::fs::write(dir.join("keep.txt"), "x").unwrap();
+        assert!(remove_files(&d, &["keep.txt".into(), "sub".into()]).is_err());
+        assert!(dir.join("keep.txt").exists()); // 지울 수 없는 것이 섞이면 하나도 지우지 않음
         assert!(dir.join(".git/config").exists() && dir.join("sub").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
