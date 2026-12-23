@@ -20,7 +20,8 @@ import { useSlow } from '../ui/useSlow';
 import { t } from '../i18n';
 import { calm } from '../lib/uiMode';
 import { statusLabel } from './ChangesSheet';
-import { DiffModal, conflictData, diffData, keepDiff, newFileData, type DiffData } from './DiffPanel';
+import { DiffModal, conflictData, diffData, keepDiff, newFileData, sideNames, type DiffData } from './DiffPanel';
+import { previewOf } from './Preview';
 
 type Row = CheckRow;
 // 이름순. 충돌 파일은 맨 위 (먼저 풀어야 할 것이라)
@@ -48,11 +49,12 @@ type Props = {
   onStash: (es: Entry[]) => void; // 고른 파일만 stash
   onBlame: (file: string) => void; // 줄마다 마지막으로 고친 commit 보기
   banner: ReactNode; // 멈춘 작업의 띠 (없으면 비어 있음)
+  rebase: boolean; // rebase 가 멈춰 있음 (충돌한 양쪽의 이름이 달라짐)
   resolveMenu: (file: string) => MenuItem[]; // 충돌 파일이면 한쪽 내용으로 정하는 메뉴 (아니면 빈 목록)
   onLines: (file: string, staged: boolean, picked: number[], total: number, drop?: boolean) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
 };
 
-export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, canAmend, onAmend, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, onStash, onBlame, banner, resolveMenu, onLines }: Props) {
+export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, canAmend, onAmend, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, onStash, onBlame, banner, rebase, resolveMenu, onLines }: Props) {
   // 화면에 놓인 순서(왼쪽 Unstaged 먼저)와 같게: Shift 범위 선택이 이 순서를 따름
   const rows = useMemo<Row[]>(() => [...toRows(false, changes?.unstaged ?? []), ...toRows(true, changes?.staged ?? [])], [changes]);
   const stagedN = changes?.staged.length ?? 0;
@@ -110,6 +112,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
   const [diff, setDiff] = useState<DiffData | null>(null);
   const cur = open ? rows.find((r) => r.key === open) ?? rows.find((r) => r.e.file === open.slice(2)) ?? null : null;
   const side = !!cur?.staged;
+  const preview = useMemo(() => (cur ? previewOf(repo, cur.e, side, sideNames(rebase)) : undefined), [cur, side, repo, rebase]);
   useEffect(() => {
     if (!cur) { setDiff(null); if (open) setOpen(null); return; }
     let live = true;
@@ -262,7 +265,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           ]}
         />
       )}
-      {cur && <DiffModal file={cur.e.file} staged={side} data={diff} icon={<StatusIcon code={cur.e.code} label={statusLabel(cur.e.code)} />} onClose={() => setOpen(null)} onPick={noPick(cur.e, side) ? undefined : (picked, total, drop) => onLines(cur.e.file, side, picked, total, drop)} />}
+      {cur && <DiffModal file={cur.e.file} staged={side} data={diff} preview={preview} icon={<StatusIcon code={cur.e.code} label={statusLabel(cur.e.code)} />} onClose={() => setOpen(null)} onPick={noPick(cur.e, side) ? undefined : (picked, total, drop) => onLines(cur.e.file, side, picked, total, drop)} />}
     </>
   );
 }

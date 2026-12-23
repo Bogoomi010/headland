@@ -189,7 +189,7 @@
   [data-current="true"] .fx-flash { background: #fff; }
   /* 줄 전체가 노랑이라 점은 숨 쉬지 않고 테만 두름 */
   [data-current="true"] > .fx-dot-breathe { animation: none; box-shadow: 0 0 0 1.5px #27456b; }
-  [data-current="true"] span:not(.sr-only) { color: var(--on-sun); }
+  [data-current="true"] span:not(.sr-only), [data-current="true"] > svg { color: var(--on-sun); }
   .ga-rail [data-badge] { background: var(--chip); color: var(--color-ink); font-weight: 700; }
   .ga-rail [data-badge].\!text-brand { --color-brand: var(--color-ink); }
   [data-current="true"] [data-badge], [data-current="true"] [data-badge].\!text-brand { --color-brand: #27456b; background: #fffaf0; color: #27456b; }

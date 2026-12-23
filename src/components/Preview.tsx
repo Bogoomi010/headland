@@ -1,55 +1,91 @@
 // 변경 내용 패널의 미리보기: 그림(이전/지금 나란히), HTML(스크립트 없이 그리기), PDF(웹뷰 내장 보기)
-import { useEffect, useState, type ReactNode } from 'react';
-import { t } from '../i18n';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import type { Entry } from '../lib/changes';
+import { t, tx } from '../i18n';
 
 const TYPES: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif',
   svg: 'image/svg+xml', html: 'text/html;charset=utf-8', htm: 'text/html;charset=utf-8', pdf: 'application/pdf',
 };
-export type PreviewKind = 'image' | 'html' | 'pdf';
+type PreviewKind = 'image' | 'html' | 'pdf';
 const extOf = (file: string) => file.slice(file.lastIndexOf('.') + 1).toLowerCase();
-/** 미리보기 가능한 파일이면 종류, 아니면 null */
-export function previewKind(file: string): PreviewKind | null {
+function kindOf(file: string): PreviewKind | null {
   const x = extOf(file);
   if (!TYPES[x]) return null;
   return x === 'pdf' ? 'pdf' : x.startsWith('htm') ? 'html' : 'image';
 }
 
-export type Src = { label: string; load: () => Promise<ArrayBuffer> };
+type Src = { label: string; load: () => Promise<ArrayBuffer> };
+export type PreviewData = { kind: PreviewKind; srcs: Src[] };
+// 변경한 파일의 미리보기: 무엇과 무엇을 나란히 볼지. 미리보기가 없는 파일이면 undefined
+// stage 됨 = 마지막 commit 과 stage된 버전, 작업 중 = stage된 버전과 작업 폴더 파일, 충돌 = 충돌 해결 메뉴의 두 선택지(sides)
+export function previewOf(repo: string, e: Entry, staged: boolean, sides: { ours: string; theirs: string }): PreviewData | undefined {
+  const kind = kindOf(e.file), f = e.file;
+  if (!kind) return undefined;
+  const blob = (rev: string, rel = f) => () => invoke<ArrayBuffer>('git_blob', { repo, rev, rel });
+  const srcs: Src[] = [];
+  if (e.code === 'U') {
+    if (kind !== 'image' || !/^(UU|AA)$/.test(e.xy ?? '')) return undefined; // 한쪽에서 지운 파일은 설명 글로
+    srcs.push({ label: sides.ours, load: blob(':2') }, { label: sides.theirs, load: blob(':3') });
+  } else if (staged) {
+    if (e.code !== 'A') srcs.push({ label: t('이전 (마지막 commit)'), load: blob('HEAD', e.from ?? f) }); // 이름을 바꾼 파일은 마지막 commit 에 옛 이름으로 있음
+    if (e.code !== 'D') srcs.push({ label: t('지금 (commit에 포함)'), load: blob('') });
+  } else {
+    if (!e.untracked) srcs.push({ label: t('이전 (stage된 버전)'), load: blob('') });
+    if (e.code !== 'D') srcs.push({ label: t('지금 (작업 폴더)'), load: () => invoke<ArrayBuffer>('read_repo_bytes', { repo, rel: f }) });
+  }
+  // HTML, PDF 는 한 화면이라 '지금' 쪽만 (지워진 파일이면 이전 쪽)
+  return { kind, srcs: kind === 'image' ? srcs : srcs.slice(-1) };
+}
 type Loaded = { url: string; size: number } | { err: string } | null;
 
+const same = (a: ArrayBuffer, b: ArrayBuffer) => {
+  if (a.byteLength !== b.byteLength) return false;
+  const x = new Uint8Array(a), y = new Uint8Array(b);
+  return x.every((v, i) => v === y[i]);
+};
 const kb = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
-export default function Preview({ file, kind, srcs, onError }: { file: string; kind: PreviewKind; srcs: Src[]; onError: (e: unknown) => string }) {
+export default function Preview({ file, kind, srcs }: PreviewData & { file: string }) {
   // 불러온 결과는 어떤 파일, 대상의 것인지(sig)와 함께 둠: 파일을 바꾼 직후 첫 그림에서 이전 파일 결과(개수도 다름)를 읽지 않게
   const sig = `${file}|${srcs.map((s) => s.label).join('|')}`;
   const [st, setSt] = useState<{ sig: string; items: Loaded[] }>({ sig: '', items: [] });
   const items = st.sig === sig ? st.items : [];
   const [dims, setDims] = useState<Record<number, string>>({});
+  // 보이고 있는 내용. 변경을 다시 읽을 때마다(srcs 가 새 배열) 파일도 다시 읽되, 내용이 그대로면 두어 깜빡이거나 PDF 가 첫 쪽으로 돌아가지 않게
+  const shown = useRef<{ sig: string; got: ({ url: string; buf: ArrayBuffer } | null)[] }>({ sig: '', got: [] });
+  const drop = () => { shown.current.got.forEach((g) => g && URL.revokeObjectURL(g.url)); shown.current = { sig: '', got: [] }; };
+  useEffect(() => drop, []);
   useEffect(() => {
     let live = true;
-    const urls: string[] = [];
     const put = (i: number, v: Loaded) => setSt((p) => {
       const xs = p.sig === sig ? [...p.items] : srcs.map(() => null);
       xs[i] = v;
       return { sig, items: xs };
     });
-    setSt({ sig, items: srcs.map(() => null) });
-    setDims({});
+    if (shown.current.sig !== sig) {
+      drop();
+      shown.current.sig = sig;
+      setSt({ sig, items: srcs.map(() => null) });
+      setDims({});
+    }
+    const { got } = shown.current;
     srcs.forEach((s, i) => {
+      const keep = (g: { url: string; buf: ArrayBuffer } | null) => { if (got[i]) URL.revokeObjectURL(got[i]!.url); got[i] = g; };
       s.load().then(
         (buf) => {
+          if (!live || (got[i] && same(got[i]!.buf, buf))) return;
           const url = URL.createObjectURL(new Blob([buf], { type: TYPES[extOf(file)] }));
-          urls.push(url);
-          if (live) put(i, { url, size: buf.byteLength });
-          else URL.revokeObjectURL(url);
+          keep({ url, buf });
+          put(i, { url, size: buf.byteLength });
         },
-        (e) => { if (live) put(i, { err: onError(e) }); },
+        (e) => { if (live) { keep(null); put(i, { err: tx(String(e)) }); } },
       );
     });
-    return () => { live = false; urls.forEach((u) => URL.revokeObjectURL(u)); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 파일, 불러올 대상이 바뀔 때만 (srcs 는 매번 새 배열)
-  }, [sig]);
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, srcs]);
 
   const box = (it: Loaded, body: (url: string) => ReactNode) =>
     it === null ? <div className="p-6 text-center text-caption text-gray">{t('불러오는 중...')}</div>

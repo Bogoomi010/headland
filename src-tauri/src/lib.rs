@@ -46,12 +46,12 @@ fn validate_remote(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// worktree: 목록(`list --porcelain`), `add <폴더> <branch>`, `remove [--force] <폴더>`, `prune`, `repair`(옮긴 폴더 다시 잇기) 만 허용.
+/// worktree: 목록(`list --porcelain`), `add <폴더> <branch>`, `remove [--force] <폴더>`, `prune` 만 허용.
 fn validate_worktree(args: &[String]) -> Result<(), String> {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     let ok = |s: &str| !s.is_empty() && !s.starts_with('-');
     match a.as_slice() {
-        ["worktree", "list", "--porcelain"] | ["worktree", "prune" | "repair"] => Ok(()),
+        ["worktree", "list", "--porcelain"] | ["worktree", "prune"] => Ok(()),
         ["worktree", "add", path, branch] if ok(path) && ok(branch) => Ok(()),
         ["worktree", "remove", path] | ["worktree", "remove", "--force", path] if ok(path) => Ok(()),
         _ => Err("허용되지 않은 worktree 사용".into()),
@@ -521,17 +521,18 @@ async fn read_repo_bytes(repo: String, rel: String) -> Result<tauri::ipc::Respon
     .await
 }
 
-/// git 에 저장된 파일 내용을 바이트 그대로: rev 는 "HEAD"(마지막 커밋) 또는 ""(스테이징된 버전)만.
+/// git 에 저장된 파일 내용 (작업 폴더에 꺼냈을 때의 내용: Git LFS 로 보관한 그림이면 포인터 글이 아니라 그림).
+/// rev 는 "HEAD"(마지막 커밋), ""(스테이징된 버전), ":2", ":3"(충돌한 양쪽)만.
 #[tauri::command]
 async fn git_blob(repo: String, rev: String, rel: String) -> Result<tauri::ipc::Response, String> {
     blocking(move || {
-        if rev != "HEAD" && !rev.is_empty() {
+        if !matches!(rev.as_str(), "HEAD" | "" | ":2" | ":3") {
             return Err(format!("허용되지 않은 git 명령: {rev}"));
         }
         repo_file(&repo, &rel)?; // 경로 검사만 (상위, 절대 경로 거부)
         let spec = format!("{rev}:{rel}");
         preview_size_ok(finish(git_in(&repo, ["cat-file", "-s", &spec]))?.trim().parse().unwrap_or(0))?;
-        let out = git_in(&repo, ["cat-file", "blob", &spec]).output().map_err(|e| format!("git 실행 실패: {e}"))?;
+        let out = git_in(&repo, ["cat-file", "--filters", &spec]).output().map_err(|e| format!("git 실행 실패: {e}"))?;
         if !out.status.success() {
             return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
         }
@@ -1236,6 +1237,15 @@ fn rebase_head(repo: String) -> String {
         .unwrap_or_default()
 }
 
+/// 폴더를 옮긴 worktree 를 연 것이면 본 저장소의 기록을 새 자리로 다시 이음. 이었으면 true.
+/// 기록에 적힌 옛 자리에 폴더가 아직 있으면 옮긴 것이 아니라 복사한 것: 이으면 원래 worktree 의 연결이 끊기므로 그대로 둠
+#[tauri::command(async)]
+fn repair_moved(repo: String) -> bool {
+    let git_dir = resolve_git_dir(Path::new(&repo));
+    let Ok(old) = std::fs::read_to_string(git_dir.join("gitdir")) else { return false };
+    !tidy(&git_dir.join(old.trim())).exists() && finish(git_in(&repo, ["worktree", "repair"])).is_ok()
+}
+
 /// merge --squash 뒤에 git 이 준비해 둔 commit 메시지 (.git/SQUASH_MSG, commit 하거나 취소하면 git 이 지움). 없으면 빈 글.
 /// 가져온 변경을 파일 단위로 폐기하면 git 은 이 파일을 남겨 둠: 그 뒤의 상관없는 commit 에 메시지가 채워지지 않게 남은 변경이 없으면 지우고,
 /// 다른 까닭(stash 꺼내기)으로 난 충돌을 squash 의 충돌로 알고 취소(reset --merge)해 stage 한 작업을 잃지 않게 상대 쪽 내용이 가져온 commit 의 것인지 봄
@@ -1776,7 +1786,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, net_cancel, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, rebase_head, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, net_cancel, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, rebase_head, repair_moved, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
@@ -2121,6 +2131,30 @@ mod tests {
     }
 
     #[test]
+    fn repairs_moved_worktree_not_a_copy() {
+        let dir = std::env::temp_dir().join(format!("ga_moved_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let at = |n: &str| dir.join(n).to_string_lossy().into_owned();
+        std::fs::create_dir_all(at("m")).unwrap();
+        let g = |d: &str, a: &[&str]| finish(git_in(&at(d), a)).unwrap();
+        g("m", &["init", "-q"]);
+        g("m", &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "a"]);
+        g("m", &["worktree", "add", "-q", "--lock", &at("w"), "-b", "topic"]);
+        let listed = |n: &str| g("m", &["worktree", "list", "--porcelain"]).contains(&format!("/{n}\n"));
+        // 복사한 폴더: 원래 worktree 의 기록을 가로채지 않음
+        std::fs::create_dir_all(at("copy")).unwrap();
+        std::fs::copy(dir.join("w/.git"), dir.join("copy/.git")).unwrap();
+        assert!(!repair_moved(at("copy")) && !repair_moved(at("w")) && !repair_moved(at("m")));
+        assert!(listed("w") && !listed("copy"));
+        std::fs::remove_dir_all(at("copy")).unwrap();
+        // 옮긴 폴더: 잠긴 worktree 라도 이음
+        std::fs::rename(at("w"), at("moved")).unwrap();
+        assert!(repair_moved(at("moved")));
+        assert!(listed("moved") && !listed("w"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn remote_clean_rebase_guards() {
         let v = |s: &str| validate(&s.split(' ').map(String::from).collect::<Vec<_>>());
         assert!(v("update-index --cacheinfo 160000,abc,sub").is_ok());
@@ -2152,7 +2186,7 @@ mod tests {
         assert!(v("worktree prune").is_ok());
         assert!(v("worktree add -f C:/w/x main").is_err());
         assert!(v("worktree add --detach C:/w/x").is_err());
-        assert!(v("worktree move a b").is_err());
+        assert!(v("worktree move a b").is_err() && v("worktree repair").is_err());
         assert!(v("rm --cached -- a.txt").is_ok());
         assert!(v("rm -- a.txt").is_err());
         assert!(v("rm -r --cached -- dir").is_err());

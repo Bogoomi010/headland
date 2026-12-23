@@ -23,7 +23,7 @@ export function gitErrorHint(msg: string, t: (ko: string) => string): string {
   if (/divergent branches|Need to specify how to reconcile/i.test(msg))
     return t('로컬과 원격이 갈라졌습니다. pull 을 다시 누르면 merge 와 rebase 중에서 고를 수 있습니다.');
   if (/cannot delete branch .* (used by worktree|checked out) at/i.test(msg)) return t('다른 worktree 에서 checkout 중인 branch는 지울 수 없습니다. 그 worktree 를 열어 다른 branch로 전환하거나, branch 목록에서 그 worktree 를 제거한 뒤 다시 하세요.');
-  if (/not a git repository: .*worktrees/i.test(msg)) return t('본 저장소와의 연결이 끊긴 worktree 입니다 (본 저장소 폴더를 옮겼거나 지웠음). 옮긴 것이면 터미널로 본 저장소 폴더에 가서 git worktree repair 를 실행하세요.');
+  if (/not a git repository: .*worktrees/i.test(msg)) return t('본 저장소와의 연결이 끊긴 worktree 입니다 (본 저장소 폴더를 옮겼거나 지웠음). 옮긴 것이면 터미널로 본 저장소 폴더에 가서 git worktree repair <이 worktree 의 폴더> 를 실행하세요.');
   if (/cannot (remove|move) a locked working tree/i.test(msg)) return t('잠겨 있는 worktree 라서 옮기거나 제거할 수 없습니다. 터미널에서 git worktree unlock <폴더> 로 잠금을 푼 뒤 다시 하세요.');
   if (/already (used by worktree|checked out) at/i.test(msg)) return t('이 branch는 다른 worktree 에서 checkout 중입니다. branch 목록의 우클릭 메뉴에서 그 worktree 를 열 수 있습니다.');
   // 충돌을 한쪽으로만 해결해 남는 변경이 없으면 --continue 가 거부됨: 건너뛰기로 넘어가야 함

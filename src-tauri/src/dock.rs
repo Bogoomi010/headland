@@ -487,7 +487,7 @@ fn unhook(d: Dock) {
     for h in d.hooks { unsafe { let _ = UnhookWinEvent(h); } }
 }
 
-/// 떨어짐: 따라가기를 멈추고 붙기 전 크기로 되돌림 (자리는 그대로).
+/// 떨어짐: 따라가기를 멈추고 붙기 전 크기로 되돌림 (자리는 그대로). 최대화, 최소화된 동안이면 풀었을 때의 크기만 바꿈
 fn undock() {
     let Some(d) = DOCK.take() else { return };
     unhook(d);
@@ -496,7 +496,15 @@ fn undock() {
     // SAFETY: 창 핸들만 넘김
     unsafe {
         if d.min { let _ = ShowWindow(ours, SW_SHOWNOACTIVATE); }
-        let _ = SetWindowPos(ours, None, 0, 0, d.back.0, d.back.1, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        if (IsZoomed(ours).as_bool() || IsIconic(ours).as_bool()) && GetWindowPlacement(ours, &mut p).is_ok() {
+            let n = &mut p.rcNormalPosition;
+            (n.right, n.bottom) = (n.left + d.back.0, n.top + d.back.1);
+            if IsIconic(ours).as_bool() { p.showCmd = SW_SHOWMINNOACTIVE.0 as u32; }
+            let _ = SetWindowPlacement(ours, &p);
+        } else {
+            let _ = SetWindowPos(ours, None, 0, 0, d.back.0, d.back.1, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
     }
     set_min(MIN_FREE);
     DOCKED.store(false, Ordering::Relaxed);

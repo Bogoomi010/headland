@@ -2,7 +2,6 @@
 // 체크는 선택만 하고(체크박스를 눌러야만 체크됨, 끌어서 여러 줄), 카드 머리의 버튼이 체크한 파일에 실행함. 줄을 다른 카드로 끌어 놓으면 stage 또는 unstage
 // 줄을 누르면 변경 내용이 열림 (심플 화면의 변경 창과 체크, 끌기 로직은 같은 훅)
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { sortFiles, extOf, type SortKey, type SortState } from '../sort';
 import { lsGet, lsSet, type Git } from '../lib/git';
 import { cachedArgs, noPick, workArgs, unstageArgs, type Changes, type Entry, type Stat, type StatMap } from '../lib/changes';
@@ -18,9 +17,9 @@ import { useDragWidth } from '../ui/useDragWidth';
 import AmendCheck from '../ui/AmendCheck';
 import { useSlow } from '../ui/useSlow';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
-import { t, tc, tx } from '../i18n';
-import DiffPanel, { conflictData, diffData, keepDiff, newFileData, type DiffData } from './DiffPanel';
-import { previewKind, type Src } from './Preview';
+import { t, tc } from '../i18n';
+import DiffPanel, { conflictData, diffData, keepDiff, newFileData, sideNames, type DiffData } from './DiffPanel';
+import { previewOf } from './Preview';
 
 type Sel = { file: string; staged: boolean };
 type Item = { kind: 'row'; e: Entry } | { kind: 'ext'; text: string };
@@ -141,9 +140,10 @@ type Props = {
   onDiscard: (es: Entry[]) => void; // 체크한 파일의 변경 폐기 (확인은 받는 쪽에서)
   onDelete: (es: Entry[]) => void; // 체크한 파일을 디스크에서 삭제
   banner: ReactNode; // 멈춘 작업의 띠 (없으면 비어 있음)
+  rebase: boolean; // rebase 가 멈춰 있음 (충돌한 양쪽의 이름이 달라짐)
 };
 
-export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, canAmend, onAmend, onClose, onFileMenu, onLines, onDiscard, onDelete, banner }: Props) {
+export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, canAmend, onAmend, onClose, onFileMenu, onLines, onDiscard, onDelete, banner, rebase }: Props) {
   // commit 메시지 칸 높이: 메시지 줄의 위 경계를 끌어 조절 (기본 네 줄)
   const { width: msgH, handle: msgHandle } = useDragWidth('ga.msg.height', 98, 54, () => window.innerHeight - 320, 'top');
   const [sort, setSort] = useState<SortState>(loadSort);
@@ -256,27 +256,10 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
     await run(staged ? unstageArgs(st.map((e) => e.file), st) : ['add', '-A']);
   };
 
-  // 그림, HTML, PDF 미리보기: 무엇과 무엇을 나란히 볼지
-  // 커밋에 포함 = 마지막 커밋(HEAD) → 스테이징된 버전, 작업 중 = 스테이징된 버전 → 작업 폴더 파일
   const preview = useMemo(() => {
-    if (!sel) return undefined;
-    const kind = previewKind(sel.file);
-    const e = rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e;
-    if (!kind || !e) return undefined;
-    const f = sel.file;
-    const blob = (rev: string, rel = f) => () => invoke<ArrayBuffer>('git_blob', { repo, rev, rel });
-    const disk = () => invoke<ArrayBuffer>('read_repo_bytes', { repo, rel: f });
-    const srcs: Src[] = [];
-    if (sel.staged) {
-      if (e.code !== 'A') srcs.push({ label: t('이전 (마지막 commit)'), load: blob('HEAD', e.from ?? f) }); // 이름을 바꾼 파일은 마지막 commit 에 옛 이름으로 있음
-      if (e.code !== 'D') srcs.push({ label: t('지금 (commit에 포함)'), load: blob('') });
-    } else {
-      if (!e.untracked) srcs.push({ label: t('이전 (stage된 버전)'), load: blob('') });
-      if (e.code !== 'D') srcs.push({ label: t('지금 (작업 폴더)'), load: disk });
-    }
-    // HTML, PDF 는 한 화면이라 '지금' 쪽만 (지워진 파일이면 이전 쪽)
-    return { kind, srcs: kind === 'image' ? srcs : srcs.slice(-1), onError: (err: unknown) => tx(String(err)) };
-  }, [sel, rows, repo]);
+    const e = sel && rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e;
+    return e ? previewOf(repo, e, sel.staged, sideNames(rebase)) : undefined;
+  }, [sel, rows, repo, rebase]);
 
   return (
     <>

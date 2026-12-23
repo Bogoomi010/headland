@@ -292,7 +292,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
             onDoubleClick={() => { if (!w.cur && !w.prunable) onWorktree(w.path); }}
             onContextMenu={(e) => onMenu(e, 'worktree', w.path)}
           >
-            <span className={`max-w-[55%] flex-none truncate text-small text-gray ${w.prunable ? '@max-[240px]/rail:hidden' : '@max-[180px]/rail:hidden'}`} title={w.branch || w.head}>{w.branch || w.head.slice(0, 7)}</span>
+            <span className={`max-w-[55%] min-w-0 truncate text-small text-gray ${w.prunable ? '@max-[240px]/rail:hidden' : '@max-[180px]/rail:hidden'}`} title={w.branch || w.head}>{w.branch || w.head.slice(0, 7)}</span>
             {w.cur && <Badge variant="brand" className="flex-none @max-[240px]/rail:hidden">{t('현재')}</Badge>}
             {w.prunable && <Badge variant="neutral" className="flex-none text-silver" title={t('이 worktree 의 폴더가 없습니다. 우클릭 메뉴에서 기록을 정리할 수 있습니다.')}>{t('폴더 없음')}</Badge>}
           </Item>

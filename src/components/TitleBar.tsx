@@ -37,7 +37,7 @@ const win = (): Win | null => { try { return getCurrentWindow(); } catch { retur
 const AUTO_FETCH_MIN = [5, 10, 30];
 
 // authorMenu: 작성자 전환 메뉴 (App 이 만들어 넘김). autoMin: 자동 fetch 간격(분), 0 = 끔 (수동 fetch). onSshKeys: SSH 키 등록 창 열기
-export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: { authorMenu: ReactNode; autoMin: number; onAutoMin: (min: number) => void; onSshKeys: () => void }) {
+export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, okQuit }: { authorMenu: ReactNode; autoMin: number; onAutoMin: (min: number) => void; onSshKeys: () => void; okQuit: () => Promise<boolean> }) {
   const [maximized, setMaximized] = useState(false);
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(getTheme);
@@ -83,7 +83,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys }: 
     return () => removeEventListener('focus', look);
   }, []);
   const installUpdate = async () => {
-    if (!ready || installing) return;
+    if (!ready || installing || !(await okQuit())) return;
     setInstalling(true);
     try { await ready.install(); await relaunch(); } catch (e) { setInstalling(false); message(t('업데이트 실패: {e}', { e: String(e) }), { kind: 'error', okLabel: t('확인') }).catch(() => {}); }
   };

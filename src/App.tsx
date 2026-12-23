@@ -197,12 +197,24 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // worktree 목록. 실패(오래된 git 등)는 조용히 빈 목록
     const trees = async () => {
       const wt = await tryGit(here, ['worktree', 'list', '--porcelain']);
+      const list = wt.ok ? parseWorktrees(wt.out) : [];
+      // submodule 이나 --separate-git-dir 저장소는 본 worktree 자리에 작업 폴더가 아니라 git 폴더가 적힘: 작업 폴더로 바꾸고, 알 수 없으면 뺌
+      const main = list[0];
+      if (main?.main && !samePath(main.path, here)) {
+        const win = (s: string) => s.trim().replace(/\//g, '\\');
+        const top = await tryGit(main.path, ['rev-parse', '--show-toplevel']);
+        if (top.ok) main.path = win(top.out);
+        else if (/must be run in a work tree|cannot use bare repository/.test(top.err)) {
+          const dir = await tryGit(here, ['rev-parse', '--absolute-git-dir']);
+          if (dir.ok && samePath(win(dir.out), main.path)) main.path = here; else list.shift();
+        }
+      }
       // rebase 중이면 HEAD 가 분리돼 이름이 없음: rebase 하던 branch 로
-      return Promise.all((wt.ok ? parseWorktrees(wt.out) : []).map(async (w) => ({ ...w, branch: w.branch || (w.prunable ? '' : await invoke<string>('rebase_head', { repo: w.path }).catch(() => '')), cur: samePath(w.path, here) })));
+      return Promise.all(list.map(async (w) => ({ ...w, branch: w.branch || (w.prunable ? '' : await invoke<string>('rebase_head', { repo: w.path }).catch(() => '')), cur: samePath(w.path, here) })));
     };
     let worktrees = await trees();
     // 폴더를 옮긴 worktree 를 연 것: 목록에는 옛 자리가 없는 폴더로 남아 있음. 그대로 두면 기록 정리(prune)가 이 폴더의 stage 와 HEAD 까지 지움 (git 도 하루 지난 기록은 스스로 이렇게 고침)
-    if (worktrees.some((w) => w.prunable) && !worktrees.some((w) => w.cur) && (await tryGit(here, ['worktree', 'repair'])).ok) worktrees = await trees();
+    if (worktrees.length && !worktrees.some((w) => w.cur) && (await invoke<boolean>('repair_moved', { repo: here }).catch(() => false))) worktrees = await trees();
     // git remote 는 이름순: 고르지 않았을 때 쓰는 원격이 origin 이 되게 맨 앞에 놓음
     const names = lines(await git(['remote'], true)).sort((a, b) => Number(b === 'origin') - Number(a === 'origin'));
     if (live.current.repo !== here || !newest()) return;
@@ -315,7 +327,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const setRecent = (r: string[]) => { live.current.recent = r; setRecentState(r); saveRecent(r); };
 
   // 경로 검증 → 탭 추가/활성화 → 새로고침. 성공 여부 반환
-  const [top, setTop] = useState(true); // 섬 지도 대신 worktree 화면을 봄 (worktree 가 둘 이상일 때만 뜻이 있음)
+  // worktree 가 둘 이상인 저장소는 worktree 화면(TreeMap)부터 보임. 거기서 섬 지도로 들어간 저장소를 기억해, 탭을 오가도 보던 화면 그대로
+  const [mapOf, setMapOf] = useState<string[]>([]);
+  const top = !mapOf.includes(repo);
+  const setTop = useCallback((up: boolean, r = live.current.repo) => setMapOf((xs) => (up ? xs.filter((x) => x !== r) : xs.includes(r) ? xs : [...xs, r])), []);
   const topNow = useRef(false), treePaths = useRef<string[]>([]); // 지금 worktree 화면이 떠 있는지, 이 저장소의 worktree 폴더들
   const openTurn = useRef(0), openDone = useRef(0); // 여는 순번, 화면을 차지한 것 중 가장 나중 순번
   const openRepo = useCallback(async (path: string): Promise<boolean> => {
@@ -345,7 +360,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       // 앞 저장소의 목록을 비움: 새 저장소를 읽는 동안 남아 있으면 이름은 새 저장소인데 앞 저장소의 commit 과 파일에 작업하게 됨
       setCommits([]); setChanges(null); setStashes([]); setTags([]); setBranch(''); setHead(null); setOp(''); setRail({ local: [], remote: [], worktrees: [], names: [] });
     }
-    if (!samePath(prev, root)) { mapWant.current = null; if (treePaths.current.some((p) => samePath(p, root))) setTop(false); } // 같은 저장소의 다른 worktree 를 골라 열면 바로 그 섬 지도로
+    if (!samePath(prev, root)) { mapWant.current = null; if (treePaths.current.some((p) => samePath(p, root))) setTop(false, root); } // 같은 저장소의 다른 worktree 를 골라 열면 바로 그 섬 지도로
     live.current.repo = root;
     setRepo(root);
     setLoaded(false); // 섬 지도는 loaded 일 때만 그림: 새 저장소의 branch, HEAD 를 읽기 전에 앞 저장소 값으로 그리지 않게
@@ -364,7 +379,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setLimit(PAGE);
     await refresh();
     return true;
-  }, [refresh, setStatus]);
+  }, [refresh, setStatus, setTop]);
 
   // 열어 둔 저장소가 하나도 없을 때: 화면 전체가 저장소 열기
   const showStart = () => { live.current.repo = ''; setRepo(''); setSheet(null); saveActive(''); unwatch(); };
@@ -475,7 +490,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const mapCtl = useRef<MapCtl | null>(null);
   // 섬 지도의 한 단계 위: worktree 가 둘 이상이면 worktree 화면(TreeMap)부터. 거기서 branch, tag, commit 을 고르면 섬 지도로 들어가 지도가 다 읽힌 뒤에 그 칸으로 (mapWant)
   const mapWant = useRef<(() => void) | null>(null);
-  const onMap = (go: () => void) => { if (topNow.current) { mapWant.current = go; setTop(false); } else go(); };
+  const onMap = (go: () => void) => { if (mapCtl.current) go(); else { mapWant.current = go; setTop(false); } }; // 손잡이는 지도를 다 읽어야 생김
   const [railFind, setRailFind] = useState(''); // 브랜치 지도에서 찾는 글자 (섬 지도가 맞는 섬만 또렷하게)
   // 섬 지도의 tag: 불러온 히스토리에 있으면 거기서, 없으면 git 에 한 번 묻고 다시 읽을 때까지(tags 가 바뀔 때까지) 기억. 늦게 온 답은 마지막 click, 지금 hover 만 씀
   const tagAt = useMemo(() => new Map<string, Promise<string | null>>(), [tags]);
@@ -543,6 +558,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   })), [many, rail, changes, branch, headHash, op, others]);
   topNow.current = top && center === 'island' && loaded && allTrees.length > 1;
   treePaths.current = rail.worktrees.map((w) => w.path);
+  // worktree 가 하나뿐인 저장소에서 섬 지도를 보던 중에 터미널 등으로 하나 더 생겨도 보던 지도 그대로
+  const lone = loaded && rail.worktrees.length > 0 && allTrees.length < 2;
+  useEffect(() => { if (lone) setTop(false); }, [lone, repo, setTop]);
   const trees = useMemo(() => allTrees.filter((w) => w.files.length || w.op), [allTrees]);
   const [treeFor, setTreeFor] = useState<string | null>(null); // 읽기 전용으로 보는 다른 worktree 의 폴더
   useEffect(() => setTreeFor(null), [repo]);
@@ -719,6 +737,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setStatus((await unstagedSub(args)) || ok);
     return true;
   }, [gitHere, refresh, setStatus, work, unstagedSub]);
+  // 업데이트 설치는 앱을 껐다 켬: 쓰던 commit 메시지(다른 저장소의 것도)나 도는 작업이 있으면 먼저 물음
+  const okQuit = async () => {
+    const draft = (msg !== amendFill.current && msg.trim()) || [...drafts.current].some(([r, m]) => r !== repo && m.trim());
+    return !(draft || net || running.current.size) || askOk(t('업데이트를 설치하면 앱이 꺼졌다 켜집니다. 쓰던 commit 메시지는 사라지고, 진행 중인 작업은 멈춥니다.\n\n지금 설치할까요?'));
+  };
   const done = useCallback(async (m: string) => { await refresh(); if (m) setStatus(m); }, [refresh, setStatus]);
 
   type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' } | { k: 'reflog' } | { k: 'worktree'; branch: string };
@@ -1491,7 +1514,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           <button type="button" title={t('닫기')} aria-label={t('닫기')} onClick={() => { getCurrentWindow().close().catch(() => {}); }} className="col-start-3 grid h-full w-10 flex-none place-items-center text-gray transition-colors hover:bg-danger hover:text-white isle:text-(--on-sky)">✕</button>
         </div>
       )}
-      {!bar && <TitleBar authorMenu={<AuthorMenu view={view} repo={repo || null} repoAuthor={repoAuthor ?? null} authors={authors} repos={repoPaths} onView={switchAuthor} onChange={authorsChanged} />} autoMin={autoMin} onAutoMin={setAutoMin} onSshKeys={() => setSshDlg('')} />}
+      {!bar && <TitleBar authorMenu={<AuthorMenu view={view} repo={repo || null} repoAuthor={repoAuthor ?? null} authors={authors} repos={repoPaths} onView={switchAuthor} onChange={authorsChanged} />} autoMin={autoMin} onAutoMin={setAutoMin} onSshKeys={() => setSshDlg('')} okQuit={okQuit} />}
       {bar ? null : simple ? simpleTop : (
       <TopBar
         tabs={viewTabs}
@@ -1540,7 +1563,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
             {/* 저장소가 열리고 첫 읽기(branch, HEAD, ref)가 끝난 뒤에만: 시작 화면이나 실행 직후의 빈 저장소로 git 을 부르지 않게 */}
             {repo && !loaded && <main className="flex min-w-0 flex-1 items-center justify-center text-caption text-gray"><span className="ga-pill flex items-center gap-2 isle:px-3.5 isle:py-1.5"><span className="fx-spin text-brand" />{t('불러오는 중…')}</span></main>}
             {repo && loaded && topNow.current && <TreeMap git={git} stamp={refStamp} trees={allTrees} onEnter={(path) => (samePath(path, repo) ? setTop(false) : void openRepo(path))} />}
-            {repo && loaded && !topNow.current && <IslandMap key={repo} repo={repo} stamp={`${refStamp}\n${tags.join('\n')}`} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onFileMenu={commitFileMenu} onTints={(j) => { setTints(j); const go = mapWant.current; mapWant.current = null; go?.(); }} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} answer={answers} onBack={allTrees.length > 1 ? () => setTop(true) : undefined} />}
+            {repo && loaded && !topNow.current && <IslandMap key={repo} repo={repo} stamp={`${refStamp}\n${tags.join('\n')}`} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onFileMenu={commitFileMenu} onTints={(j) => { setTints(j); const go = mapWant.current; mapWant.current = null; go?.(); }} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} answer={answers} onBack={allTrees.length > 1 ? () => { mapWant.current = null; setTop(true); } : undefined} />}
           </div>
         </div>
         ) : (
@@ -1608,10 +1631,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         </div>
       )}
       {repo && sheet === 'changes' && simple && (
-        <SimpleChanges banner={opBand()} repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={gitWork} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} committing={committing} onClose={() => setLeaving(true)} leaving={leaving} onGone={() => { setLeaving(false); closeSheet(); }} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} resolveMenu={resolveMenu} onStash={stashFiles} onBlame={(file) => setBlame({ file, rev: '' })} />
+        <SimpleChanges banner={opBand()} rebase={op === 'rebase'} repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={gitWork} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} committing={committing} onClose={() => setLeaving(true)} leaving={leaving} onGone={() => { setLeaving(false); closeSheet(); }} onDiscard={discardFiles} onDelete={deleteFiles} onLines={pickLines} onIgnore={(es) => ignoreAll(es.map((x) => '/' + ignoreEsc(x.file)))} resolveMenu={resolveMenu} onStash={stashFiles} onBlame={(file) => setBlame({ file, rev: '' })} />
       )}
       {repo && sheet === 'changes' && !simple && (
-        <ChangesSheet banner={opBand()} repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={gitWork} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} committing={committing} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />
+        <ChangesSheet banner={opBand()} rebase={op === 'rebase'} repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={gitWork} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} committing={committing} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />
       )}
       {repo && sheet === 'stash' && (
         <StashSheet stashes={stashes} changeN={changeN} newN={changes?.unstaged.filter((e) => e.untracked).length ?? 0} blocked={stoppedMsg} git={gitHere} report={setStatus} onReload={reloadWork} onClose={closeSheet} />
@@ -1650,7 +1673,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       {repo && dlg?.k === 'ignore' && <IgnoreDialog repo={repo} exec={exec} done={done} onClose={closeDlg} />}
       {repo && dlg?.k === 'settings' && <RepoSettingsDialog repo={repo} exec={exec} known={[...authors.byRepo.values()]} onAuthor={reloadAuthors} onClose={closeDlg} />}
       {repo && dlg?.k === 'worktree' && (
-        <WorktreeDialog repo={repo} branch={dlg.branch} onClose={closeDlg} onDone={(p) => { closeDlg(); openRepo(p).then(() => setStatus(t('worktree 만듦: {path}', { path: p }))); }} />
+        <WorktreeDialog repo={repo} branch={dlg.branch} onClose={closeDlg} onDone={(p) => { closeDlg(); setTop(false, p); openRepo(p).then(() => setStatus(t('worktree 만듦: {path}', { path: p }))); }} />
       )}
       {repo && dlg?.k === 'rename' && (
         <PromptDialog

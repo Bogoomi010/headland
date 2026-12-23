@@ -1147,10 +1147,12 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const ring = useRef<((h: string | null) => void) | null>(null); // 기록 줄 hover 고리
   const lit = useRef<((i: number) => void) | null>(null); // 이름표 hover 섬 띠
   const ctlNow = useRef<MapCtl | null>(null); // 마지막으로 그린 상태의 손잡이 (앱의 ctl 은 이것을 부름)
+  const ready = !!data;
   useEffect(() => {
+    if (!ready) return;
     ctl.current = { go: (n) => ctlNow.current?.go(n) ?? false, peek: (n) => ctlNow.current?.peek(n), at: (h) => ctlNow.current?.at(h) ?? false, ring: (h) => ctlNow.current?.ring(h) };
     return () => { ctl.current = null; };
-  }, [ctl]);
+  }, [ctl, ready]);
   const box = useRef<HTMLDivElement>(null); // 지도 칸 (카드 자리의 기준)
   const edge = useRef({ cx: 0, cy: 0, raf: 0, el: null as SVGSVGElement | null }); // 끄는 포인터가 가장자리에 있으면 지도를 그쪽으로 흘림
   const tick = useRef(() => {});

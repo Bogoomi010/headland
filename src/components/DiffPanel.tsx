@@ -4,7 +4,7 @@
 // 부분 stage(onPick 을 받았을 때): 구간 머리의 버튼은 그 구간 전체, 통합 보기에서는 줄 번호 쪽을 눌러 고른 줄만
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import Preview, { type PreviewKind, type Src } from './Preview';
+import Preview, { type PreviewData } from './Preview';
 import { inlineMarks, parseDiff, TOO_BIG, toSplit, type DRow, type Entry, type InlineMark } from '../lib/changes';
 import { lsGet, lsSet, type Git } from '../lib/git';
 import { getTheme, type Theme } from '../lib/theme';
@@ -148,7 +148,7 @@ const Split = memo(function Split({ rows, hunkBtn }: { rows: DRow[]; hunkBtn?: P
 
 type Props = {
   file: string; staged: boolean; data: DiffData | null; onClose: () => void; tag?: { text: string; variant: BadgeVariant };
-  preview?: { kind: PreviewKind; srcs: Src[]; onError: (e: unknown) => string }; // 그림, HTML, PDF 미리보기
+  preview?: PreviewData; // 그림, HTML, PDF 미리보기
   modal?: boolean; // 심플 화면: 옆에 붙는 패널이 아니라 감싼 자리를 가득 채움 (너비 조절 없음)
   icon?: ReactNode; // 머리 줄 맨 앞 (모달에서는 배지 대신 파일 상태 아이콘)
   onPick?: (picked: number[], total: number, drop?: boolean) => void; // 부분 stage(staged 이면 unstage): 고른 줄의 번호(rows 기준)와 전체 줄 수. drop = stage 대신 그 줄의 변경을 폐기 (stage 안 된 쪽에서만)
@@ -167,9 +167,10 @@ export function DiffModal(props: Props) {
 export default function DiffPanel({ file, staged, data, onClose, tag, preview, modal, icon, onPick }: Props) {
   const key = `${staged ? 1 : 0}:${file}`;
   const d = data && data.key === key ? data : null;
-  // HTML 은 미리보기와 코드 변경을 탭으로, 그림과 PDF 는 미리보기만 (텍스트 diff 가 없음)
+  // HTML 과 SVG 는 미리보기와 코드 변경을 탭으로, 다른 그림과 PDF 는 미리보기만 (텍스트 diff 가 없음)
+  const tabs = preview?.kind === 'html' || (!!preview && /\.svg$/i.test(file));
   const [tab, setTab] = useState<'preview' | 'code'>('preview');
-  const showPreview = !!preview && (preview.kind !== 'html' || tab === 'preview');
+  const showPreview = !!preview && (!tabs || tab === 'preview');
   const [view, setView] = useState<View>(() => (lsGet('ga.diff.view') === 'split' ? 'split' : 'unified'));
   // 코드 패널만의 라이트, 다크 (처음엔 앱 테마를 따르고, 한 번 누르면 그 값을 저장)
   const [look, setLook] = useState<Theme>(() => { const v = lsGet('ga.diff.theme'); return v === 'light' || v === 'dark' ? v : getTheme(); });
@@ -257,7 +258,7 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
         <Button size="xs" title={look === 'dark' ? t('코드 화면을 밝게') : t('코드 화면을 어둡게')} onClick={flipLook}>{look === 'dark' ? '☀' : '☾'}</Button>
         <Button data-x="" size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
       </div>
-      {preview?.kind === 'html' && (
+      {tabs && (
         <div role="tablist" className="flex gap-1 border-b border-line px-3 pt-1.5">
           {(['preview', 'code'] as const).map((k) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
@@ -268,7 +269,7 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
         </div>
       )}
       <div data-scroll tabIndex={-1} className={`flex-1 font-mono text-small leading-5 outline-none isle:bg-(--fld) ${showPreview ? 'min-h-0 overflow-hidden' : 'overflow-auto'}`}>
-        {showPreview && preview && <Preview file={file} kind={preview.kind} srcs={preview.srcs} onError={preview.onError} />}
+        {showPreview && preview && <Preview file={file} {...preview} />}
         {!showPreview && data?.kind === 'msg' && <Msg text={data.text} />}
         {!showPreview && data?.kind === 'lines' && shown && (view === 'split'
           ? <Split rows={shown} hunkBtn={rows ? hunkBtn : undefined} />
