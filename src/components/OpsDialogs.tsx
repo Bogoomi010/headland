@@ -1,7 +1,7 @@
 // 툴바 동작 창: 병합 / 태그 / 폐기, 저장소 설정의 원격 탭
 import { useEffect, useState } from 'react';
 import type { Exec, Done } from './BranchDialog';
-import type { Entry } from '../lib/changes';
+import { goneOnDiscard, type Entry } from '../lib/changes';
 import { open } from '@tauri-apps/plugin-dialog';
 import { askOk, lines, lsGet, lsSet, tryGit } from '../lib/git';
 import { parentDir, repoName } from '../lib/repos';
@@ -89,7 +89,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
     const ref = locals.includes(src) && tags.includes(src) ? `refs/heads/${src}` : src;
     const top = async () => { const s = await tryGit(repo, ['rev-parse', '-q', '--verify', 'refs/stash']); return s.ok ? s.out.trim() : ''; };
     const before = await top();
-    const r = await tryGit(repo, ['merge', ...(squash ? ['--squash'] : noFF ? ['--no-ff'] : []), ref]);
+    const r = await tryGit(repo, ['merge', ...(squash ? ['--squash', '--ff'] : noFF ? ['--no-ff'] : []), ref]);
     setBusy(false);
     if (r.ok && (await top()) !== before) { await done(''); kept(); onClose(); return; }
     if (r.ok && /^Already up to date/m.test(r.out)) { setErr(t('이미 들어 있어 merge할 commit이 없습니다.')); return; }
@@ -178,8 +178,8 @@ export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { 
 }
 
 // ---------- 폐기 ----------
-// 추적 파일: HEAD 상태로 되돌림(스테이징 포함). 추적 안 된 파일, 스테이징된 새 파일(A): 디스크에서 삭제
-const isNew = (e: Entry) => e.untracked || e.code === 'A';
+// 추적 파일: HEAD 상태로 되돌림(스테이징 포함). 추적 안 된 파일, 스테이징된 새 파일(A): 디스크에서 삭제 (안에 다른 git 저장소가 있는 폴더는 지우지 않음)
+const isNew = (e: Entry) => goneOnDiscard([e], []).length > 0;
 export function DiscardDialog({ entries, onDiscard, onClose }: { entries: Entry[]; onDiscard: (es: Entry[]) => Promise<boolean>; onClose: () => void }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);

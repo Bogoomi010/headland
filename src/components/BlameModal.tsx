@@ -7,14 +7,14 @@ import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import ContextMenu from '../ui/ContextMenu';
 import PathLabel from '../ui/PathLabel';
-import { fmtDate, type Git } from '../lib/git';
+import { fmtDate, tryGit } from '../lib/git';
 import { parseBlame, TOO_BIG, type BlameRow } from '../lib/changes';
 import { t } from '../i18n';
 import LongList from '../ui/LongList';
 import Overlay from '../ui/Overlay';
 
 type Props = {
-  git: Git;
+  repo: string;
   file: string;
   rev: string; // 처음 볼 판. '' = 작업 폴더의 지금 내용
   loaded: (hash: string) => boolean; // 그 commit 이 지금 히스토리에 불려 와 있는지
@@ -26,17 +26,22 @@ const NONE = /^0+$/; // 아직 commit 하지 않은 줄
 
 const revLabel = (r: string) => (r ? r.slice(0, 7) : t('작업 폴더'));
 
-export default function BlameModal({ git, file: firstFile, rev: first, loaded, onPick, onClose }: Props) {
+export default function BlameModal({ repo, file: firstFile, rev: first, loaded, onPick, onClose }: Props) {
   const [revs, setRevs] = useState([{ rev: first, file: firstFile }]); // 따라온 판들 (마지막이 지금 보는 판). 판마다 파일 이름이 다를 수 있음
   const { rev, file } = revs[revs.length - 1];
   const [menu, setMenu] = useState<{ x: number; y: number; row: BlameRow } | null>(null);
+  const [noRevs, setNoRevs] = useState(''); // git 설정 blame.ignoreRevsFile 이 가리키는데 없는 파일: 이것 때문에 실패했을 때만
   const [raw, setRaw] = useState<string | null | undefined>(undefined); // undefined = 불러오는 중, null = 실패
   useEffect(() => {
     let live = true;
     setRaw(undefined);
-    git(['blame', '--porcelain', ...(rev ? [rev] : []), '--', file], true).then((out) => { if (live) setRaw(out); });
+    tryGit(repo, ['blame', '--porcelain', ...(rev ? [rev] : []), '--', file]).then((r) => {
+      if (!live) return;
+      setNoRevs(r.ok ? '' : /could not open object name list: (.+)/.exec(r.err)?.[1] ?? '');
+      setRaw(r.ok ? r.out : null);
+    });
     return () => { live = false; };
-  }, [git, file, rev]);
+  }, [repo, file, rev]);
   const rows = useMemo(() => (raw ? parseBlame(raw) : []), [raw]);
   // 묶음 번호의 홀짝으로 바탕을 번갈아 칠함
   const band = useMemo(() => { let k = 0; return rows.map((r) => (r.first ? ++k : k) % 2 === 0); }, [rows]);
@@ -53,7 +58,7 @@ export default function BlameModal({ git, file: firstFile, rev: first, loaded, o
         </div>
         <div data-scroll tabIndex={-1} className="flex-1 overflow-auto font-mono text-small leading-5 outline-none">
           {raw === undefined && <div className="px-4 py-3 font-sans text-gray">{t('불러오는 중…')}</div>}
-          {raw === null && <div className="px-4 py-3 font-sans text-gray">{t('이 파일은 blame 을 볼 수 없습니다. 새 파일이거나, 그 commit 에 없는 파일이거나, 바이너리입니다.')}</div>}
+          {raw === null && <div className="px-4 py-3 font-sans text-gray">{noRevs ? t('git 설정 blame.ignoreRevsFile 이 가리키는 파일이 이 저장소에 없어 blame 을 볼 수 없습니다: {f}', { f: noRevs }) : t('이 파일은 blame 을 볼 수 없습니다. 새 파일이거나, 그 commit 에 없는 파일이거나, 바이너리입니다.')}</div>}
           {raw === '' && <div className="px-4 py-3 font-sans text-gray">{t('빈 파일입니다.')}</div>}
           {raw === TOO_BIG && <div className="px-4 py-3 font-sans text-gray">{t('내용이 너무 커서 표시하지 않습니다 (20MB 넘음).')}</div>}
           {/* 5000줄씩 이어 그림 (그중 화면 밖 줄은 content-visibility 로 건너뜀) */}

@@ -11,9 +11,12 @@ pub struct SshKey {
     public: String, // 공개 키 한 줄 (서버에 붙여넣는 내용)
 }
 
-/// 사용자 폴더의 .ssh (ssh 가 키를 찾는 곳)
+/// 홈 폴더의 .ssh (ssh 가 키를 찾는 곳). Windows 의 git 은 HOME, HOMEDRIVE + HOMEPATH(있는 폴더일 때), USERPROFILE 순서로 홈을 정하고 함께 들어 있는 ssh 도 그것을 따름:
+/// 회사 PC 처럼 홈이 네트워크 드라이브로 정해져 있으면 USERPROFILE 에 만든 키를 찾지 못함
 fn ssh_dir() -> Result<PathBuf, String> {
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).ok_or("사용자 폴더를 찾지 못했습니다")?;
+    let var = |k| std::env::var_os(k).filter(|v| !v.is_empty());
+    let drive = || { let mut d = var("HOMEDRIVE")?; d.push(var("HOMEPATH")?); Some(d).filter(|d| Path::new(d).is_dir()) };
+    let home = var("HOME").or_else(drive).or_else(|| var("USERPROFILE")).ok_or("사용자 폴더를 찾지 못했습니다")?;
     Ok(PathBuf::from(home).join(".ssh"))
 }
 

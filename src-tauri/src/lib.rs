@@ -22,7 +22,7 @@ use std::os::windows::process::CommandExt;
 const ALLOWED: &[&str] = &[
     "status", "diff", "log", "show", "branch", "tag", "switch", "checkout", "add", "restore",
     "reset", "commit", "fetch", "pull", "push", "merge", "cherry-pick", "revert", "stash", "rev-parse",
-    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame", "worktree", "diff-tree",
+    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame", "worktree", "diff-tree", "update-index",
 ];
 
 /// 지정한 파일에만 쓰는 `<명령> <옵션> -- <경로...>` 형태만 허용.
@@ -114,6 +114,8 @@ fn validate(args: &[String]) -> Result<(), String> {
         "rebase" => validate_rebase(args),
         "rm" => validate_files_only(args, "--cached"),
         "worktree" => validate_worktree(args),
+        // submodule 충돌을 고른 쪽의 commit 으로 정할 때만
+        "update-index" if args.len() != 3 || args[1] != "--cacheinfo" || !args[2].starts_with("160000,") => Err("허용되지 않은 update-index 사용".into()),
         _ => Ok(()),
     }
 }
@@ -403,8 +405,17 @@ fn retarget_local_author(repo: &str, old: [&str; 2], new: Option<[&str; 2]>) -> 
     // 저장소 값이 하나라도 있고, 실제로 쓰이는 작성자(저장소 값, 없으면 전역 값)가 old 인 저장소.
     // 이름이나 이메일 하나만 저장소에 둔 경우도 포함: 화면의 작성자 줄은 실제로 쓰이는 짝이라, 저장소 값끼리만 견주면 수정, 삭제가 말없이 아무 일도 안 함
     let local = keys.map(|k| config_get(repo, &["--local"], k));
-    if local.iter().all(|v| v.is_empty()) || effective_author(repo).is_none_or(|e| e != old) {
+    if effective_author(repo).is_none_or(|e| e != old) {
         return Ok(false);
+    }
+    if local.iter().all(|v| v.is_empty()) {
+        // 전역 값을 따르는 저장소를 지우려는 것이면 할 일이 없음. 수정은 전역 값을 먼저 바꾸고 오므로, 아직 옛 작성자면 다른 설정 파일(includeIf 등)의 값임
+        if new.is_none() && keys.map(|k| global_config(&["--includes", "--get", k]).unwrap_or_default().trim().to_string()) == old {
+            return Ok(false);
+        }
+        let from = config_get(repo, &["--show-origin"], keys[1]);
+        let path = from.split('\t').next().unwrap_or("").trim_start_matches("file:").to_string();
+        return Err(format!("이 작성자는 다른 git 설정 파일에 있어 여기서 바꿀 수 없습니다. 그 파일을 직접 고치세요: {path}"));
     }
     for (i, key) in keys.iter().enumerate() {
         match new {
@@ -532,7 +543,7 @@ async fn git_blob(repo: String, rev: String, rel: String) -> Result<tauri::ipc::
 /// 호출마다 고정하는 git 설정.
 /// core.quotepath: 한글 경로 그대로 출력. safe.bareRepository=explicit: 받아 온 저장소 안에 심어 둔 bare 저장소 폴더를 저장소로 열지 않음 (그 안의 config 가 명령을 실행할 수 있음).
 /// 나머지는 사용자 설정이 출력 형식을 바꿔 화면이 읽지 못하게 되는 것: 서명 확인 줄(log.showSignature), 긴 ref 이름(log.decorate=full 이면 %D 가 refs/heads/… 로 나옴), 여러 칸으로 묶인 목록(column.ui=always 면 tag 목록이 한 줄로 나옴), 색 코드(color.*), diff 경로 앞머리(diff.noprefix, diff.mnemonicPrefix. 줄 단위 stage 의 패치도 a/ b/ 를 전제로 함).
-const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "log.decorate=short", "column.ui=never", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.context=3", "diff.interHunkContext=0"];
+const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "log.decorate=short", "column.ui=never", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.context=3", "diff.interHunkContext=0", "diff.submodule=short"];
 
 /// `--` 뒤 경로를 패턴이 아니라 글자 그대로 보게 함 (안 그러면 `r[1].txt` 를 폐기할 때 `r1.txt` 도 함께 폐기됨).
 /// 경로를 넘기는 호출에만 검: 경로 없는 `stash push -u` 는 이 설정이 있으면 새 파일을 작업 폴더에 남기고, check-ignore 는 실행을 거부함.
@@ -932,7 +943,7 @@ fn by_length(paths: &[String], max: usize) -> Vec<&[String]> {
 /// 화면이 부른 git 실행. `--` 뒤 경로가 많아 명령줄 한도(Windows 약 32000자)를 넘을 호출은 경로를 stdin 으로 넘김 (clean 은 stdin 을 받지 않아 나눠 실행).
 fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     let writes = match args[0].as_str() {
-        "add" | "restore" | "reset" | "commit" | "merge" | "cherry-pick" | "revert" | "rebase" | "rm" | "switch" | "checkout" => true,
+        "add" | "restore" | "reset" | "commit" | "merge" | "cherry-pick" | "revert" | "rebase" | "rm" | "switch" | "checkout" | "update-index" => true,
         "stash" => args.get(1).is_some_and(|a| a != "list"),
         _ => false,
     };
@@ -1640,6 +1651,7 @@ fn resolve_markers(src: &[u8], picks: &[u8]) -> Result<Vec<u8>, String> {
     let mark = |l: &[u8], c: u8| l.len() >= 7 && l[..7].iter().all(|&b| b == c) && l.get(7).is_none_or(|&b| b == b' ' || b == b'\r' || b == b'\n');
     let mut out = Vec::with_capacity(src.len());
     let (mut state, mut n) = (0u8, 0usize); // 0 = 충돌 밖, 1 = 위쪽, 2 = 원본, 3 = 아래쪽
+    let (mut top, bom): (bool, &[u8]) = (false, b"\xEF\xBB\xBF"); // top = 파일 맨 앞에서 시작한 충돌
     for l in src.split_inclusive(|&b| b == b'\n') {
         match state {
             0 if mark(l, b'<') => {
@@ -1647,6 +1659,7 @@ fn resolve_markers(src: &[u8], picks: &[u8]) -> Result<Vec<u8>, String> {
                     return Err(stale.into());
                 }
                 state = 1;
+                top = out.is_empty();
             }
             0 => out.extend_from_slice(l),
             1 if mark(l, b'|') => state = 2,
@@ -1657,7 +1670,8 @@ fn resolve_markers(src: &[u8], picks: &[u8]) -> Result<Vec<u8>, String> {
                 n += 1;
             }
             1 if picks[n] != 1 => out.extend_from_slice(l),
-            3 if picks[n] != 0 => out.extend_from_slice(l),
+            // 첫 줄의 충돌은 양쪽 줄에 모두 BOM 이 있음: 둘 다 쓸 때 파일 중간에 BOM 이 남지 않게
+            3 if picks[n] != 0 => out.extend_from_slice(if std::mem::take(&mut top) && !out.is_empty() { l.strip_prefix(bom).unwrap_or(l) } else { l }),
             _ => {}
         }
     }
@@ -1900,6 +1914,9 @@ mod tests {
         assert!(r(&[0, 0, 0]).is_err());
         assert!(r(&[0, 3]).is_err());
         assert!(resolve_markers(b"plain\n", &[]).is_err());
+        let bom = b"<<<<<<< a\n\xEF\xBB\xBFA\n=======\n\xEF\xBB\xBFB\n>>>>>>> b\nz\n"; // BOM 은 파일 맨 앞에만
+        assert_eq!(resolve_markers(bom, &[2]).unwrap(), b"\xEF\xBB\xBFA\nB\nz\n");
+        assert_eq!(resolve_markers(bom, &[1]).unwrap(), b"\xEF\xBB\xBFB\nz\n");
         assert!(resolve_markers(b"<<<<<<< HEAD\nA\n=======\nB\n", &[0]).is_err());
         assert!(resolve_markers(b"<<<<<<< HEAD\nTitle\n=======\n=======\nB\n>>>>>>> side\n", &[0]).is_err());
         // 바이트 그대로: UTF-8 이 아닌 글자(CP949 '한' = C7 D1)도 손대지 않음
@@ -2096,6 +2113,8 @@ mod tests {
     #[test]
     fn remote_clean_rebase_guards() {
         let v = |s: &str| validate(&s.split(' ').map(String::from).collect::<Vec<_>>());
+        assert!(v("update-index --cacheinfo 160000,abc,sub").is_ok());
+        assert!(v("update-index --cacheinfo 100644,abc,a.txt").is_err() && v("update-index --force-remove a.txt").is_err());
         assert!(v("switch --create feat HEAD").is_ok()); // 새 브랜치 만들기 (-c 는 막혀 있음)
         assert!(v("switch -c feat").is_err());
         assert!(v("remote -v").is_ok());
