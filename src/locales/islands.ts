@@ -34,7 +34,7 @@ export default {
     'branch 선': 'Branch lines',
     'merge 선': 'Merge lines',
     '칸 크기': 'Tile size',
-    'tag 깃발': 'tag flags',
+    'tag 깃발': 'Tag flags',
     '이 commit의 tag': 'Tags on this commit',
     '칸 크기를 1 아래로 줄이지 않기': 'Keep tile size at 1 or more',
     '선 굵기': 'Line width',

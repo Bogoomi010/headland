@@ -1706,8 +1706,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
             </>
           ) : <Badge variant="brand" className="flex-none">{curName}</Badge> /* HEAD 분리: "detached HEAD" 가 곧 표시 (현재 배지 없음) */}
         </button>
-        <span>branch <b className="font-semibold text-ink">{num(islands.length + flags.length)}</b></span>
-        <span>commit <b className="font-semibold text-ink">{num(commits.size)}</b></span>
+        <span>{t('branch')} <b className="font-semibold text-ink">{num(islands.length + flags.length)}</b></span>
+        <span>{t('commit')} <b className="font-semibold text-ink">{num(commits.size)}</b></span>
         {data.limited && <span className="text-silver">{t('최근 commit {n}개 기준', { n: MAX })}</span>}
       </>)}
 
@@ -1715,10 +1715,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         <Drawer open={!!island && !solo} side="left" max={drawerMax}>
           {island && (
             <>
-              <Head kind="branch" title={island.name} onClose={() => setSel(null)} />
+              <Head kind={t('branch')} title={island.name} onClose={() => setSel(null)} />
               {/* 갈라진 곳, 마지막 commit 을 누르면 그 칸으로 (갈라진 섬의 그 칸, 이 섬의 바닷가 칸) */}
               <Stats items={[
-                ['commit', num(island.commits.length)],
+                [t('commit'), num(island.commits.length)],
                 [t('갈라진 곳'), islands[island.parent] ? go(islands[island.parent].name, () => jump(islands[island.parent].commits[Math.min(island.fork, islands[island.parent].commits.length - 1)])) : '-'],
                 [t('마지막 commit'), go(fmtDate(commits.get(island.commits[newest(selI)])!.at), () => jump(island.commits[newest(selI)]))],
               ]} />
@@ -1894,13 +1894,13 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
         <Drawer open={!!picked} side="right" max={drawerMax}>
           {picked && spot && (
             <>
-              <Head kind="commit" title={picked.hash.slice(0, 8)} mono onClose={() => setPick(null)} />
+              <Head kind={t('commit')} title={picked.hash.slice(0, 8)} mono onClose={() => setPick(null)} />
               <Message key={picked.hash} git={git} hash={picked.hash} subject={picked.subject} />
               <Stats items={[
                 [t('작성자'), picked.author],
                 [t('날짜'), fmtDate(picked.at)],
-                ['branch', nameAt(spot[0], spot[1]).name],
-                ...(data.out ? [['push', !data.near.has(picked.hash) ? t('원격에만 있음') : data.out.has(picked.hash) ? t('됨') : t('안 됨')] as [string, ReactNode]] : []),
+                [t('branch'), nameAt(spot[0], spot[1]).name],
+                ...(data.out ? [[t('push'), !data.near.has(picked.hash) ? t('원격에만 있음') : data.out.has(picked.hash) ? t('됨') : t('안 됨')] as [string, ReactNode]] : []),
               ]} />
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <Files key={picked.hash} git={git} hash={picked.hash} onMenu={onFileMenu(picked.hash)} />
