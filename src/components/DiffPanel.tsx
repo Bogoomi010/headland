@@ -54,16 +54,23 @@ export function diffData(key: string, out: string, work = false): DiffData {
   return { key, kind: 'lines', rows: p.rows, note: '', whole: out.startsWith(UTF16), add: p.rows.filter((r) => r.t === 'add').length, del: p.rows.filter((r) => r.t === 'del').length };
 }
 // 충돌 파일은 HEAD 쪽 내용과 견줌: 그냥 diff 는 두 쪽을 한꺼번에 견준 다른 형식이라 줄이 어긋나 보임.
-// 견줄 것이 없으면(출력에 diff 가 없음) 그 까닭을 알림: 한쪽에 없는 파일이거나, 바이너리(UTF-16)라 git 이 충돌 표시를 넣지 못하고 HEAD 쪽 내용을 그대로 둔 파일
+// 견줄 것이 없으면(출력에 diff 가 없음) 그 까닭과 양쪽을 고르면 어떻게 되는지 알림: 한쪽에 없는 파일이거나, 바이너리(UTF-16)라 git 이 충돌 표시를 넣지 못하고 HEAD 쪽 내용을 그대로 둔 파일
 export async function conflictData(git: Git, key: string, { file, xy = '' }: Entry): Promise<DiffData | null> {
   const out = await git(['diff', '--ours', '--', file]);
   if (out === null) return null;
   if (out === TOO_BIG || out.includes('diff --git')) return diffData(key, out);
-  if (/DU|UA/.test(xy)) return { key, kind: 'msg', text: t('HEAD 쪽에는 없는 파일입니다 (지웠거나 이름을 바꿈). 작업 폴더에는 반대쪽 내용이 있습니다.') };
-  if (/UD|AU/.test(xy)) return { key, kind: 'msg', text: t('반대쪽에는 없는 파일입니다 (지웠거나 이름을 바꿈). 작업 폴더에는 HEAD 쪽 내용이 있습니다.') };
+  const { ours, theirs } = sideNames(!!(await git(['rev-parse', '-q', '--verify', 'REBASE_HEAD'], true)));
+  const gone = (now: string, other: string): DiffData => ({ key, kind: 'msg', text: t('한쪽에서 지웠거나 이름을 바꾼 파일입니다. 우클릭 메뉴의 충돌 해결에서 “{now}” 을(를) 고르면 지금 내용대로 남고, “{other}” 을(를) 고르면 이 파일이 지워집니다.', { now, other }) });
+  if (/DU|UA/.test(xy)) return gone(theirs, ours);
+  if (/UD|AU/.test(xy)) return gone(ours, theirs);
   const d = diffData(key, (await git(['diff', '-R', '--theirs', '--', file])) ?? '');
-  return d.kind === 'lines' ? { ...d, note: t('작업 폴더에는 HEAD 쪽 내용이 그대로 있습니다. 위에 보이는 것은 반대쪽을 고르면 바뀌는 줄입니다.') } : d;
+  return d.kind === 'lines' ? { ...d, note: t('우클릭 메뉴의 충돌 해결에서 “{other}” 을(를) 고르면 위와 같이 바뀝니다. 지금 파일은 “{now}” 을(를) 고른 내용과 같습니다.', { now: ours, other: theirs }) } : d;
 }
+// 충돌한 양쪽의 이름 (파일 메뉴의 충돌 해결과 위 안내가 같은 말을 씀)
+// rebase 중에는 git 의 ours, theirs 가 뒤바뀜: ours = 올라탈 쪽, theirs = 옮기고 있는 내 commit
+export const sideNames = (rebase: boolean) => (rebase
+  ? { ours: t('기준 쪽 사용 (올라탈 branch)'), theirs: t('내 commit 쪽 사용 (옮기는 commit)') }
+  : { ours: t('내 것 사용 (현재 branch)'), theirs: t('상대 것 사용 (가져온 변경)') });
 
 type View = 'unified' | 'split';
 // 한 번에 그리는 줄 수: 수만 줄짜리 변경을 통째로 그리면 화면이 한동안 멈춤. 나머지는 "더 보기"로 이어 그림
@@ -85,7 +92,7 @@ const lineText = (r: DRow, m?: InlineMark) => (m?.[2] ? <>{r.s}<span title={t('�
 // 부분 stage 용: 고른 줄(rows 의 번호), 줄 번호 쪽을 눌렀을 때, 구간 머리에 놓을 버튼
 type PickProps = { pick?: Set<number>; onLine?: (i: number, shift: boolean) => void; hunkBtn?: (i: number) => ReactNode };
 
-const Lines = memo(function Lines({ rows, note, pick, onLine, hunkBtn }: { rows: DRow[]; note: string } & PickProps) {
+const Lines = memo(function Lines({ rows, pick, onLine, hunkBtn }: { rows: DRow[] } & PickProps) {
   const marks = useMemo(() => inlineMarks(rows), [rows]);
   return (
     <div className="min-w-max">
@@ -111,13 +118,12 @@ const Lines = memo(function Lines({ rows, note, pick, onLine, hunkBtn }: { rows:
           </div>
         );
       })}
-      {note && <Msg text={note} />}
     </div>
   );
 });
 
 // 나란히: 왼쪽 = 이전(옛 줄 번호), 오른쪽 = 이후(새 줄 번호). 반쪽이 좁아 긴 줄은 접어서 보여 줌
-const Split = memo(function Split({ rows, note, hunkBtn }: { rows: DRow[]; note: string; hunkBtn?: PickProps['hunkBtn'] }) {
+const Split = memo(function Split({ rows, hunkBtn }: { rows: DRow[]; hunkBtn?: PickProps['hunkBtn'] }) {
   const sr = useMemo(() => toSplit(rows), [rows]);
   const marks = useMemo(() => inlineMarks(rows), [rows]);
   const side = (r: DRow | undefined, left: boolean) => {
@@ -131,13 +137,10 @@ const Split = memo(function Split({ rows, note, hunkBtn }: { rows: DRow[]; note:
     );
   };
   return (
-    <div>
-      <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_3.25rem_minmax(0,1fr)]">
-        {sr.map((x, i) => x.kind === 'full'
-          ? (x.row.t === 'hunk' ? <Hunk key={i} r={x.row} className="col-span-4" action={hunkBtn?.(rows.indexOf(x.row))} /> : <div key={i} className="col-span-4 min-h-5 px-3 whitespace-pre text-silver">{x.row.s}</div>)
-          : <Fragment key={i}>{side(x.l, true)}{side(x.r, false)}</Fragment>)}
-      </div>
-      {note && <Msg text={note} />}
+    <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_3.25rem_minmax(0,1fr)]">
+      {sr.map((x, i) => x.kind === 'full'
+        ? (x.row.t === 'hunk' ? <Hunk key={i} r={x.row} className="col-span-4" action={hunkBtn?.(rows.indexOf(x.row))} /> : <div key={i} className="col-span-4 min-h-5 px-3 whitespace-pre text-silver">{x.row.s}</div>)
+        : <Fragment key={i}>{side(x.l, true)}{side(x.r, false)}</Fragment>)}
     </div>
   );
 });
@@ -267,8 +270,9 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
         {showPreview && preview && <Preview file={file} kind={preview.kind} srcs={preview.srcs} onError={preview.onError} />}
         {!showPreview && data?.kind === 'msg' && <Msg text={data.text} />}
         {!showPreview && data?.kind === 'lines' && shown && (view === 'split'
-          ? <Split rows={shown} note={note} hunkBtn={rows ? hunkBtn : undefined} />
-          : <Lines rows={shown} note={note} pick={rows ? pick : undefined} onLine={rows ? onLine : undefined} hunkBtn={rows ? hunkBtn : undefined} />)}
+          ? <Split rows={shown} hunkBtn={rows ? hunkBtn : undefined} />
+          : <Lines rows={shown} pick={rows ? pick : undefined} onLine={rows ? onLine : undefined} hunkBtn={rows ? hunkBtn : undefined} />)}
+        {!showPreview && note && <Msg text={note} />}
         {!showPreview && all && shown && all.length > shown.length && (
           <div className="flex items-center justify-center gap-2.5 px-5 py-4 font-sans text-small text-gray">
             {t('전체 {total}줄 중 앞 {n}줄 표시', { total: all.length, n: shown.length })}

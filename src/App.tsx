@@ -40,6 +40,7 @@ import StartScreen from './components/StartScreen';
 import BlameModal from './components/BlameModal';
 import CompareModal from './components/CompareModal';
 import ConflictModal from './components/ConflictModal';
+import { sideNames } from './components/DiffPanel';
 import PushDialog from './components/PushDialog';
 import ReflogDialog from './components/ReflogDialog';
 import AskpassDialog from './components/AskpassDialog';
@@ -832,7 +833,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setMenu({ x: ev.clientX, y: ev.clientY, items });
   };
   // 충돌 파일을 한쪽 내용으로 정하고 stage (두 화면의 파일 메뉴 공통). 충돌 파일이 아니면 빈 목록
-  // rebase 중에는 git 의 ours, theirs 가 뒤바뀜: ours = 올라탈 쪽, theirs = 옮기고 있는 내 commit. 그래서 라벨을 따로 둠
   const resolveMenu = (f: string): MenuItem[] => {
     const xy = changes?.unstaged.find((e) => e.file === f)?.xy;
     if (!xy) return [];
@@ -850,9 +850,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     } });
     // 충돌 표시가 파일 안에 있는 것은 양쪽에 내용이 있을 때뿐
     const each: MenuItem = { label: t('구간별로 고르기…'), disabled: !(has.ours && has.theirs), onClick: () => setConflictFile(f) };
-    return [{ label: t('충돌 해결'), sub: op === 'rebase'
-      ? [each, pick('theirs', t('내 commit 쪽 사용 (옮기는 commit)')), pick('ours', t('기준 쪽 사용 (올라탈 branch)'))]
-      : [each, pick('ours', t('내 것 사용 (현재 branch)')), pick('theirs', t('상대 것 사용 (가져온 branch)'))] }];
+    const { ours, theirs } = sideNames(op === 'rebase'), a = pick('ours', ours), b = pick('theirs', theirs);
+    return [{ label: t('충돌 해결'), sub: [each, ...(op === 'rebase' ? [b, a] : [a, b])] }]; // 내 것이 먼저
   };
   // commit 상세의 파일 우클릭 메뉴 (히스토리의 상세 패널과 섬 지도의 commit 패널이 함께 씀)
   const commitFileMenu = (hash: string) => (ev: Pt, file: string) => setMenu({ x: ev.clientX, y: ev.clientY, items: [
