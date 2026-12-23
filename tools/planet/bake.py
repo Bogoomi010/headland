@@ -69,6 +69,34 @@ def load(path):
     return np.concatenate(tris), np.concatenate(uvs), np.asarray(Image.open(os.path.join(base, g['images'][0]['uri'])).convert('RGB'), float)
 
 
+def remake(put):
+    """모델을 이어진 조각으로 나눠 다시 맞춤: put(조각 번호) = (배율 xyz, 옮김 xyz) 또는 None(뺌). 끝나면 가운데로"""
+    def f(tri, uv):
+        _, ix = np.unique(np.round(tri.reshape(-1, 3), 3), axis=0, return_inverse=True); ix = ix.reshape(-1, 3); p = list(range(ix.max() + 1))
+        def top(a):
+            while p[a] != a: p[a] = p[p[a]]; a = p[a]
+            return a
+        for a, b, c in ix: p[top(a)] = top(b); p[top(b)] = top(c)
+        root = np.array([top(a) for a in ix[:, 0]]); T, U = [], []
+        for i, r in enumerate(np.unique(root)):
+            m = put(i)
+            if m: T.append(tri[root == r] * m[0] + m[1]); U.append(uv[root == r])
+        T = np.concatenate(T); q = T.reshape(-1, 3); T[:, :, [0, 2]] -= ((q.min(0) + q.max(0)) / 2)[[0, 2]]
+        return T, np.concatenate(U)
+    return f
+
+
+def smith(i):
+    """대장간을 한 채로: 작업장을 키우고 화덕은 그 뒤에 붙은 굴뚝으로, 모루와 연장은 문 앞에"""
+    if i == 2: return None
+    if i in (0, 1, 3, 4, 5, 6, 7, 8, 11, 14, 20, 21, 22): return (1.6, 1.45, 1.35), (0, 0, 0)
+    if i >= 26 and i not in (27, 29, 34): return (.72, 1.12, .72), (-.62, 0, -.62)
+    return (1.1, 1.1, 1.1), (-.12, 0, -.02)
+
+
+REMAKE = {'blacksmith': remake(smith)}                               # 팩의 모델이 한 칸에 두 채로 보이는 것
+
+
 class Mesh:
     """직접 만드는 모형: 삼각형과 면 색(PAL 의 이름). done() 은 load() 와 같은 꼴 (색 팔레트가 텍스처)"""
     def __init__(s): s.t, s.c = [], []
@@ -180,6 +208,7 @@ def snap(v):
 def bake(name, src):
     """그림 하나를 (그림 RGBA, 원점의 픽셀 자리, 색 입힐 면의 밝기 그림 또는 None) 으로: 면마다 텍스처 색 하나, 빛과 그림자(shadow map), 구석의 어두움, 깊이가 끊기는 곳의 선, 가는 외곽선."""
     tri, uv, tex = MESH[name]().done() if name in MESH else load(os.path.join(src, ART[name] + '.gltf')); nm = os.path.basename(ART.get(name, name)); tri = tri.copy()
+    if name in REMAKE: tri, uv = REMAKE[name](tri, uv)
     if name.startswith('cloud'): p = tri.reshape(-1, 3); tri -= (p.min(0) + p.max(0)) / 2
     y = tri[:, :, 1]; h = y.max()
     if nm.startswith('building_') and h > .5:                          # 건물은 지붕이 조금 큰 장난감 비율
@@ -236,5 +265,5 @@ if __name__ == '__main__':
         im, (ax, ay), tl = bake(name, src)
         im.save(os.path.join(dst, name + '.png'), optimize=True); art[name] = [im.width, im.height, round(float(ax), 1), round(float(ay), 1)]
         if tl: tl.save(os.path.join(dst, name + '_tint.png'), optimize=True); tints.append(name)
-    json.dump({'ppu': PPU, 'art': art, 'tint': tints}, open(os.path.join(dst, 'art.json'), 'w'), separators=(',', ':'))
+    json.dump({**old, 'ppu': PPU, 'art': art, 'tint': tints}, open(os.path.join(dst, 'art.json'), 'w'), separators=(',', ':'))
     print(len(art), 'sprites')

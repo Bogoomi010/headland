@@ -118,6 +118,13 @@ def fair():
     return m
 
 MINE = {f.__name__: f for f in (hall, fountain, cathedral, library, barn, bell, observatory, fair)}
+def range_(i):
+    """활터를 한 채로: 탑을 빼고, 탑에 걸린 과녁을 키워 집 벽 앞에 세움 (아래쪽은 앞 칸에 가려지므로 왼쪽에)"""
+    if i in (0, 1, 2, 3, 4, 5, 7, 12, 13, 14, 17, 18, 36, 40): return (1.12, 1.12, 1.12), (0, 0, -.1)       # 집
+    if i in (58, 60, 67, 72, 75, 77): return (1.5, 1.5, 1.5), (-1.32, -1.13, -.1)                             # 과녁
+    if i in (15, 16, *range(19, 30), 31, 34, 35, 38, 39, 41, 42, 48, 50, 51): return (1.1, 1.1, 1.1), (.12, 0, -.3)   # 화살 통, 창 걸이
+
+B.REMAKE['archery'] = B.remake(range_)
 PACK = {'barracks': 'barracks', 'archery': 'archeryrange', 'mine': 'mine', 'tower_b': 'tower_B'}
 B.MESH.update(MINE); B.ART.update({k: f'buildings/blue/building_{v}_blue' for k, v in PACK.items()})
 if __name__ == '__main__':
