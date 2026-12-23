@@ -467,7 +467,14 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
   // 제 모양에서 벗어난 칸이 절반을 넘으면(이웃이 자라 섬 자리를 덮음) 새 자리로.
   // ponytail: 먼저 있던 섬을 모름: 제 모양인 이웃이 자라 일그러진 섬의 씨앗 칸에 닿으면 일그러진 쪽이 새 자리로. 막으려면 지난번 칸을 place 에 넘겨 먼저 있던 땅을 비켜 자라게
   for (const [i, seed] of bent) {
-    const f = look(i), own = new Map(owner), free = new Set(solo(i, seed, f).map(cellKey)), got = room(seed) && far(MOAT_KEEP)(seed) ? grow(i, seed, f.n, f.shape, f.bay, own, far(MOAT_KEEP)) : [];
+    const f = look(i), free = new Set(solo(i, seed, f).map(cellKey));
+    // 제 모양 안에 통째로 들어온 작은 섬은 새 자리로 (그대로 두면 이 섬이 둘레를 감싸 호수 속 섬이 됨)
+    cells.forEach((cs, j) => {
+      if (!j || cs.length >= f.n || !cs.every((c) => [[0, 0], ...NEIGHBORS].every((d) => free.has(cellKey([c[0] + d[0], c[1] + d[1]]))))) return;
+      for (const c of cs) owner.delete(cellKey(c));
+      delete cells[j]; later.push(j);
+    });
+    const own = new Map(owner), got = room(seed) && far(MOAT_KEEP)(seed) ? grow(i, seed, f.n, f.shape, f.bay, own, far(MOAT_KEEP)) : [];
     if (got.length === f.n && got.filter((c) => !free.has(cellKey(c))).length <= Math.max(3, f.n / 2)) { cells[i] = got; for (const c of got) owner.set(cellKey(c), i); }
     else later.push(i);
   }

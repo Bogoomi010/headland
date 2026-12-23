@@ -349,6 +349,14 @@ assert.deepEqual(place(renames, (x) => seedAt(ren.get(x) ?? x)).cells[2], was[2]
   assert.notDeepEqual(keep(2)[1][0], at(2), '본섬과 바다 1 칸인 섬이 그대로');
   assert.ok(gap0(keep(2), 1) > 4);
 }
+// 본섬이 아닌 큰 섬이 자라도(기본 branch 가 아닌 곳에 commit 이 쌓임) 곁의 작은 섬을 둘러싸지 않음: 두 칸 떨어진 12칸 중 큰 섬 땅이 절반 이하. 다시 놓아도 그대로
+{
+  const grown = [{ ...mk(56, -1, 0), name: 'topic/a' }, { ...mk(252, 0, 3), name: 'main' }, { ...mk(1, 1, 20), name: 's/b2' }], seeds: Record<string, Cell> = { 'topic/a': [0, 0], main: [0, 10], 's/b2': [-2, 15] };
+  const g = place(grown, (x) => seeds[x.name]), round = g.cells[1].filter((c) => hd(c, g.cells[2][0]) === 2).length;
+  assert.ok(round <= 6, `작은 섬이 큰 섬에 둘러싸임 (12칸 중 ${round})`);
+  assert.deepEqual(g.cells[1][0], [0, 10], '큰 섬이 옮김');
+  assert.deepEqual(place(grown, (x) => g.cells[grown.indexOf(x)][0]).cells, g.cells, '다시 놓으니 옮김');
+}
 // merge 선의 바다 구간(seaSpans): 섬마다 끝 칸에서 다른 섬들의 첫 칸으로 가는 굽은 선(제 섬, 받는 섬, 사이의 다른 섬을 지남) 모두에서
 // (1) 그리는 구간 위의 점, (2) 배가 보이는 자리(길이 비율이 몸통 구간 안)의 몸통이 어느 섬의 칸에도 놓이지 않음. 그리고 지나는 다른 섬이 있으면 구간이 둘 이상으로 끊김
 {
