@@ -163,23 +163,26 @@ export function SeaDefs() {
 }
 
 // 섬 아래: 그림자, 얕은 바다, 물거품 (IslandMap 의 Shallows 자리). foam = 물거품을 그림, loop = 물거품이 섬 가운데(c = [x, y, 반지름])에서 조금 커졌다 돌아오며 옅어짐
-export const shore = (d: string, i: number, foam: boolean, loop: boolean, c: number[]) => (
-  <>
+// late = 새 칸이 늦게 솟으면(ms) 그때까지 옛 둘레(d)로 둠 (early: 그 안의 path 모두). gen(자료를 읽은 회차)이 key 라 장면마다 처음부터 돎
+export type Early = { d: string; ms: number; gen: number };
+export const early = (late?: Early) => late && { className: 'fx-shore', style: { ['--shore' as string]: `path("${late.d}")`, ['--late' as string]: `${late.ms}ms` } };
+export const shore = (d: string, i: number, foam: boolean, loop: boolean, c: number[], late?: Early) => (
+  <g key={late?.gen} {...early(late)}>
     <path d={d} transform={`translate(0 ${S * 0.7})`} fill="var(--sea-shade)" stroke="var(--sea-shade)" strokeWidth={S * 1.4} strokeLinejoin="round" opacity={0.28} />
     <path d={d} fill="var(--sea-shallow)" stroke="var(--sea-shallow)" strokeWidth={S * 2.8} strokeLinejoin="round" opacity={0.55} />
     {foam && <path d={d} fill="none" stroke="var(--sea-foam)" strokeWidth={S * 1.5} strokeLinejoin="round" opacity={0.7}
       {...(loop ? { 'data-m': 'foam', 'data-p': i % 4, 'data-v': `${c[0].toFixed(1)},${c[1].toFixed(1)},${Math.min(0.12, (S * 0.4) / c[2]).toFixed(4)}` } : {})} />}
-  </>
+  </g>
 );
 // 섬 땅: 굵은 남색 외곽선과 모래 띠 (IslandMap 의 절벽, 바탕 땅 자리). data-i 는 칸 사이를 눌렀을 때 그 섬으로
 export const lateBy = (ms: number) => ({ animationDelay: `${ms}ms`, animationFillMode: 'backwards' });
-// late = 늦게 솟는 칸들의 둘레와 그 시각(ms): 땅도 그 칸과 함께 나타남
-export const sand = (d: string, i: number, late?: { d: string; ms: number }) => (
+// late = 늦게 솟는 칸들의 둘레와 그 시각(ms): 땅도 그 칸과 함께 나타남. gen 이 key: 지난 장면의 요소를 이어 쓰면 이미 끝난 효과라 늦추지 못하고 바로 보임
+export const sand = (d: string, i: number, late?: { d: string; ms: number; gen?: number }) => (
   <>
     <path d={d} data-i={i} fill={INK} stroke={INK} strokeWidth={S * 0.95} strokeLinejoin="round" />
-    {late && <path d={late.d} data-i={i} fill={INK} stroke={INK} strokeWidth={S * 0.95} strokeLinejoin="round" className="fx-fade" style={lateBy(late.ms)} />}
+    {late && <path key={`ink${late.gen}`} d={late.d} data-i={i} fill={INK} stroke={INK} strokeWidth={S * 0.95} strokeLinejoin="round" className="fx-fade" style={lateBy(late.ms)} />}
     <path d={d} data-i={i} fill="var(--sea-sand)" stroke="var(--sea-sand)" strokeWidth={S * 0.45} strokeLinejoin="round" />
-    {late && <path d={late.d} data-i={i} fill="var(--sea-sand)" stroke="var(--sea-sand)" strokeWidth={S * 0.45} strokeLinejoin="round" className="fx-fade" style={lateBy(late.ms)} />}
+    {late && <path key={`sand${late.gen}`} d={late.d} data-i={i} fill="var(--sea-sand)" stroke="var(--sea-sand)" strokeWidth={S * 0.45} strokeLinejoin="round" className="fx-fade" style={lateBy(late.ms)} />}
   </>
 );
 // 칸의 빛 반사 (ty = 지도 세로 배율: 누운 칸에서는 반사도 같이 눌림)

@@ -26,7 +26,7 @@ import {
 import { t } from '../i18n';
 import { awake as awakeNow, calm as still, paintIsle, subscribeUi } from '../lib/uiMode';
 import Badge from '../ui/Badge';
-import { Boats, Lighthouse, MOOR, Reply, SEA_LOOP, SeaBack, SeaClouds, SeaDefs, Splashes, Trips, fog, gloss, lateBy, sand, shore, useSeaClock, useSeaMirror, type Splash } from './IslandSea';
+import { Boats, Lighthouse, MOOR, Reply, SEA_LOOP, SeaBack, SeaClouds, SeaDefs, Splashes, Trips, early, fog, gloss, lateBy, sand, shore, useSeaClock, useSeaMirror, type Early, type Splash } from './IslandSea';
 import { PX, PlanetDefs, town } from './IslandPlanet';
 import { TownLife } from './TownLife';
 import { SeaLife } from './SeaLife';
@@ -253,6 +253,11 @@ const fadeOf = (data: Data, i: number, dim: number | null, find: string) => {
   const isl = data.islands[i], off = dim !== null ? i === dim || !isl.local : !!find && !isl.name.toLowerCase().includes(find);
   return off ? (data.far[i] ? 0.18 : 0.3) : data.far[i] ? 0.45 : 1;
 };
+/** 장면에 맞춰 늦게 솟는 칸(late)이 있는 섬의, 그 칸들이 솟기 전 둘레와 솟는 시각 (IslandSea 의 early) */
+const earlyOf = (data: Data, i: number, late?: Map<string, number>): Early | undefined => {
+  const at = data.islands[i].commits.map((h) => late?.get(h)), ms = Math.min(...at.map((x) => x ?? Infinity));
+  return ms < Infinity ? { d: outline(data.cells[i].filter((_, k) => at[k] === undefined)), ms, gen: data.gen } : undefined;
+};
 /** 섬마다의 마을. HEAD(head), 깃발, tag 의 칸은 비우고, 밭은 칸을 다 덮으므로 push 안 한 칸에는 두지 않음 (점선 칸이 보이게, push 하면 생김) */
 const townsOf = ({ islands, commits, cells, flags, tags, out }: Data, head: string | null): Thing[][] => {
   const skip = new Set([...flags, ...tags].map((f) => islands[f.island].commits[f.index]));
@@ -272,12 +277,12 @@ const NO_TOWNS: Thing[][] = [];
 const Tiles = memo(function Tiles({ data, busy, dim, find, tile, sea, late, towns }: { data: Data; busy: Props['busy']; dim: number | null; find: string; tile: number; sea: boolean; late?: Map<string, number>; towns: Thing[][] }) {
   const under = sea ? 'var(--sea-shallow)' : 'var(--color-canvas)';
   return data.islands.map((isl, i) => {
-    const g = glideOf(data, i), o = fadeOf(data, i, dim, find), d = o < 1 ? outline(data.cells[i]) : '';
+    const g = glideOf(data, i), o = fadeOf(data, i, dim, find), d = o < 1 ? outline(data.cells[i]) : '', e = data.far[i] ? earlyOf(data, i, late) : undefined;
     return (
       <g key={isl.name + isl.local + g.key} style={{ ['--c' as string]: colorOf(isl), animationDelay: data.intro ? `${Math.min(i * 60, 700)}ms` : undefined, ...g.vars }}
         className={[data.intro && 'fx-isle', g.cls].filter(Boolean).join(' ')}>
         {d && (
-          <g fill={under} stroke={under} strokeWidth={S * (sea ? 0.95 : 0.5)} strokeLinejoin="round">
+          <g key={e?.gen} fill={under} stroke={under} strokeWidth={S * (sea ? 0.95 : 0.5)} strokeLinejoin="round" {...early(e)}>
             <path d={d} /><path d={d} transform={`translate(0 ${S * 0.3})`} />
           </g>
         )}
@@ -300,11 +305,11 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { 
   const base = 'color-mix(in srgb, var(--c) 16%, var(--color-canvas))';
   const cliff = `color-mix(in srgb, ${base} 82%, #000)`, d = bare ? '' : outline(cells);
   const pts = sea && !hide ? cells.map(xy) : null;
-  // 장면에 맞춰 늦게 솟는 칸은 그 둘레의 땅도 그때 나타남
-  const late = sea && sea.late?.size && !hide ? isl.commits.flatMap((h, k) => { const ms = sea.late!.get(h); return ms === undefined ? [] : [{ k, ms }]; }) : [], lateK = new Set(late.map((x) => x.k));
+  // 장면에 맞춰 늦게 솟는 칸은 그 둘레의 땅, 빛 반사, 마을도 그때 나타남
+  const late = sea &&sea.late?.size && !hide ? isl.commits.flatMap((h, k) => { const ms = sea.late!.get(h); return ms === undefined ? [] : [{ k, ms }]; }) : [], lateK = new Set(late.map((x) => x.k)), lateMs = Math.min(...late.map((x) => x.ms));
   return (
     <>
-      {d && sea && (late.length ? sand(outline(cells.filter((_, k) => !lateK.has(k))), i, { d: outline(late.map((x) => cells[x.k])), ms: Math.min(...late.map((x) => x.ms)) }) : sand(d, i))}
+      {d && sea && (late.length ? sand(outline(cells.filter((_, k) => !lateK.has(k))), i, { d: outline(late.map((x) => cells[x.k])), ms: lateMs, gen }) : sand(d, i))}
       {d && !sea && <path d={d} transform={`translate(0 ${S * 0.3})`} fill={cliff} stroke={cliff} strokeWidth={S * 0.5} strokeLinejoin="round" />}
       {d && !sea && <path d={d} data-i={i} fill={base} stroke={base} strokeWidth={S * 0.5} strokeLinejoin="round" />}
       {isl.commits.map((h, k) => {
@@ -323,8 +328,9 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { 
             strokeWidth={S * 0.16} strokeDasharray={`${S * 0.26} ${S * 0.2}`} className={cls} style={style} />
         );
       })}
-      {sea && pts && sea.shine && <g>{isl.commits.map((h, k) => (!out || out.has(h) ? <g key={h}>{gloss(pts[k][0], pts[k][1], tile, TY)}</g> : null))}</g>}
-      {sea && pts && sea.town && town(sea.town, pts, tile)}
+      {sea && pts && sea.shine && <g>{isl.commits.map((h, k) => (!out || out.has(h) ? <g key={h} {...(lateK.has(k) && { className: 'fx-fade', style: lateBy(lateMs) })}>{gloss(pts[k][0], pts[k][1], tile, TY)}</g> : null))}</g>}
+      {sea && pts && sea.town && town(sea.town.filter((x) => !lateK.has(x.k)), pts, tile)}
+      {sea && pts && sea.town && late.length > 0 && <g key={`town${gen}`} className="fx-fade" style={lateBy(lateMs)}>{town(sea.town.filter((x) => lateK.has(x.k)), pts, tile)}</g>}
       {sea && pts && fog(isl.commits.flatMap((h, k) => (sea.far || (isl.local && near && !near.has(h)) ? [{ h, at: pts[k] }] : [])), sea.loop, sea.late)}
     </>
   );
@@ -512,7 +518,7 @@ function Outline({ shape, api, width }: { shape: Shape; api: Api<number>; width:
 }
 // 섬 둘레의 얕은 바다: 바탕 땅보다 넓게 깐 옅은 띠 (지도처럼 보이게). 배치가 바뀔 때만 다시 그림
 // sea(카툰 바다)면 그림자, 얕은 바다, 물거품(foam 이면, 섬 가운데와 반지름을 줌) (IslandSea 의 shore)
-const Shallows = memo(function Shallows({ shape, data, sea, foam }: { shape: Shape; data: Data; sea: boolean; foam?: boolean }) {
+const Shallows = memo(function Shallows({ shape, data, sea, foam, late }: { shape: Shape; data: Data; sea: boolean; foam?: boolean; late?: Map<string, number> }) {
   return (
     <g fill="none" stroke="color-mix(in srgb, var(--color-tag) 7%, var(--color-canvas))" strokeWidth={S * 2.6} strokeLinejoin="round" pointerEvents="none">
       {shape.land.map((l, i) => {
@@ -520,7 +526,7 @@ const Shallows = memo(function Shallows({ shape, data, sea, foam }: { shape: Sha
         if (sea) {
           const ps = data.cells[i].map(xy), cx = ps.reduce((a, p) => a + p[0], 0) / ps.length, cy = ps.reduce((a, p) => a + p[1], 0) / ps.length;
           const c = [cx, cy, S + Math.max(...ps.map((p) => Math.hypot(p[0] - cx, p[1] - cy)))];
-          return <g key={i + g.key} className={cls} style={style}>{shore(l.hex, i, !!foam, data.islands.length <= SEA_LOOP && data.where.size <= ANIM, c)}</g>;
+          return <g key={i + g.key} className={cls} style={style}>{shore(l.hex, i, !!foam, data.islands.length <= SEA_LOOP && data.where.size <= ANIM, c, earlyOf(data, i, late))}</g>;
         }
         return <path key={i + g.key} d={l.hex} className={cls} style={style} />;
       })}
@@ -1592,7 +1598,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   // 멈춘 층을 함께 다시 칠하지 않게), 끄면 지도 svg 안에. 배, 비행기, 한 번짜리 장면, 구름은 지도 svg 위의 svg 하나에
   const wave = (still: boolean) => has('waves') && <SeaBack box={shape.box} pts={shape.pts} ar={seaAr} out={ZOOM_OUT * 1.6} still={still} />;
   const calm = wave(true), waves = wave(false);
-  const shallow = <Shallows shape={shape} data={data} sea={look.sea} foam={has('foam')} />;
+  const shallow = <Shallows shape={shape} data={data} sea={look.sea} foam={has('foam')} late={look.sea ? seaFx.current.late : undefined} />;
   const rims = (
     <>
       {/* 현재 branch 의 섬: 늘 깜빡이는 진한 보라 테두리. 바탕 땅에서 canvas 틈만큼 떨어뜨려, 안쪽의 고른 섬, 놓을 섬 띠와 함께 보임 */}

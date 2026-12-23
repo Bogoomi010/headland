@@ -151,6 +151,9 @@
 /* 새로 나타나는 표시(이름표, 현재 branch 테두리, 고른 섬 띠)가 스며듦 */
 @keyframes fx-fade { from { opacity: 0; } }
 .fx-fade { animation: fx-fade 240ms ease-out; }
+/* 카툰 바다에서 새 칸이 솟을 때까지 섬 둘레의 얕은 바다, 물거품을 옛 모양으로 (IslandSea 의 shore) */
+@keyframes fx-shore { from, to { d: var(--shore); } }
+.fx-shore path { animation: fx-shore var(--late); }
 /* 고른 칸의 테두리가 크게 나타나 제자리로 줄어듦 (눈이 그 칸을 찾게) */
 @keyframes fx-ping { from { transform: scale(2.2); opacity: 0; } 50% { opacity: 1; } }
 .fx-ping { transform-box: fill-box; transform-origin: center; animation: fx-ping 380ms cubic-bezier(0.2, 0.8, 0.3, 1); }
@@ -269,7 +272,7 @@ html.ghost-win, html.ghost-win body { background: transparent; }
   .transition-transform, [class*="transition-["] { transition: none; }
   .fx-spin { animation: none; border-right-color: currentColor; opacity: 0.6; }
   .fx-progress::after { animation: none; left: 0; width: 100%; opacity: 0.6; }
-  .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up, .fx-dock-in, .fx-land, .fx-tide, .fx-blink, .fx-isle, .fx-fade, .fx-ping, .fx-glide, .fx-fly, .fx-draw, .fx-lit, .fx-late, .fx-pin { animation-duration: 0s; animation-delay: 0s !important; }
+  .fx-toast, .fx-pop, .fx-bounce, .fx-roll-in, .fx-sheet-up, .fx-dock-in, .fx-land, .fx-tide, .fx-blink, .fx-isle, .fx-fade, .fx-shore path, .fx-ping, .fx-glide, .fx-fly, .fx-draw, .fx-lit, .fx-late, .fx-pin { animation-duration: 0s; animation-delay: 0s !important; }
   .fx-here, .fx-gone, .fx-out, .fx-unpin { animation-duration: 0s; animation-delay: 0s !important; }
   .fx-move, .fx-tile, .fx-op, .fx-path { transition: none; }
   .fx-return, .fx-sink { animation-duration: 1ms; }
