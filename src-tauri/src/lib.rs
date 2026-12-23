@@ -812,6 +812,20 @@ fn wait_lock(repo: &str) {
     }
 }
 
+/// 고른 파일의 index 항목 (`ls-files -s -z` 형식, update-index --index-info 에 그대로 넘길 수 있음)
+fn index_entries(repo: &str, paths: &[String]) -> Result<Vec<u8>, String> {
+    let all = git_in(repo, ["ls-files", "-s", "-z"]).output().map_err(|e| format!("git 실행 실패: {e}"))?.stdout;
+    let want: std::collections::HashSet<&[u8]> = paths.iter().map(|p| p.as_bytes()).collect();
+    let picked: Vec<&[u8]> = all.split_inclusive(|&b| b == 0).filter(|l| l.iter().position(|&b| b == b'\t').is_some_and(|t| want.contains(&l[t + 1..l.len() - 1]))).collect();
+    Ok(picked.concat())
+}
+
+/// index 가 기억하는 파일 크기를 지워 git 이 내용으로 다시 견주게 함. index 를 거치지 않고 파일을 되돌리면(stash_paths, apply_lines) autocrlf 가 LF 파일을 CRLF 로 써서 크기가 달라지는데,
+/// git 은 크기만 달라도 고친 파일로 봐서 바뀐 것 없는 파일이 변경 목록에 남고 stash pop, switch 가 거부됨
+fn forget_size(repo: &str, paths: &[String]) -> Result<(), String> {
+    feed(&mut git_in(repo, ["update-index", "-z", "--index-info"]), &index_entries(repo, paths)?).map(|_| ())
+}
+
 /// 고른 파일만 stash. git 의 `stash push -- <파일>` 은 stage 해 둔 다른 파일의 변경까지 stash 에 담고, stage 한 삭제를 고르면 stash 만 만들고 실패함.
 /// 그래서 마지막 commit 에 고른 파일의 stage 상태만 얹은 임시 index 로 stash 하고, 진짜 index 에서는 고른 파일만 되돌림
 fn stash_paths(repo: &str, head: &[String], paths: &[String]) -> Result<String, String> {
@@ -823,13 +837,11 @@ fn stash_paths(repo: &str, head: &[String], paths: &[String]) -> Result<String, 
     let run = || {
         let on_tmp = |args: &[&str]| { let mut c = git_in(repo, args); c.env("GIT_INDEX_FILE", &tmp); c };
         finish(on_tmp(&["read-tree", "HEAD"]))?;
-        let all = git_in(repo, ["ls-files", "-s", "-z"]).output().map_err(|e| format!("git 실행 실패: {e}"))?.stdout;
-        let want: std::collections::HashSet<&[u8]> = paths.iter().map(|p| p.as_bytes()).collect();
-        let picked: Vec<&[u8]> = all.split_inclusive(|&b| b == 0).filter(|l| l.iter().position(|&b| b == b'\t').is_some_and(|t| want.contains(&l[t + 1..l.len() - 1]))).collect();
-        piped(&mut on_tmp(&["update-index", "-z", "--index-info"]), &picked.concat())?;
+        piped(&mut on_tmp(&["update-index", "-z", "--index-info"]), &index_entries(repo, paths)?)?;
         let mut push = on_tmp(&[]);
         let out = piped(push.args(head).args(from_stdin), list.as_bytes())?;
         piped(git_in(repo, ["reset", "-q"]).args(from_stdin), list.as_bytes())?;
+        forget_size(repo, paths)?;
         Ok(out)
     };
     let out = run();
@@ -1566,7 +1578,12 @@ fn apply_lines(repo: &str, file: &str, staged: bool, discard: bool, picked: Vec<
     let mut child = cmd.arg("-").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(run)?;
     child.stdin.take().ok_or("git 실행 실패: stdin")?.write_all(&patch).map_err(run)?;
     let o = child.wait_with_output().map_err(run)?;
-    if o.status.success() { Ok(()) } else { Err(decode(&o.stderr)) }
+    if !o.status.success() { return Err(decode(&o.stderr)); }
+    // 모두 폐기해 남은 차이가 없을 때
+    if discard && literal(&mut git_in(repo, ["diff", "--quiet", "--", file])).status().is_ok_and(|s| s.success()) {
+        forget_size(repo, &[file.into()])?;
+    }
+    Ok(())
 }
 
 /// 코드 뷰에서 고른 줄만 stage(staged = false) 하거나 unstage(staged = true).
@@ -1924,6 +1941,12 @@ mod tests {
         std::fs::write(dir.join("f.txt"), nums("\r\n", &[(5, "a"), (6, "b"), (7, "c")])).unwrap();
         drop("f.txt", &["-6", "+b"]);
         assert_eq!(read("f.txt"), nums("\r\n", &[(5, "a"), (7, "c")]));
+        // LF 로 저장한 파일의 변경을 모두 폐기: 파일이 CRLF 로 돌아와도 고친 파일로 남지 않음
+        std::fs::write(dir.join("f.txt"), nums("\n", &[])).unwrap();
+        git(&["add", "."]);
+        std::fs::write(dir.join("f.txt"), nums("\n", &[(3, "three")])).unwrap();
+        drop("f.txt", &["-3", "+three"]);
+        assert_eq!(git(&["status", "--porcelain"]), "");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -2263,6 +2286,15 @@ mod tests {
             s.spawn(|| { std::thread::sleep(Duration::from_millis(300)); std::fs::remove_file(dir.join(".git/index.lock")).unwrap(); });
             run_git(&d, &["reset".into(), "-q".into()]).unwrap();
         });
+        // autocrlf 인데 LF 로 저장한 파일: stash 한 뒤 고친 파일로 남지 않아 다시 꺼낼 수 있음
+        git(&["add", "-A"]);
+        git(&["-c", "core.safecrlf=false", "commit", "-q", "-m", "all"]);
+        git(&["config", "core.autocrlf", "true"]);
+        write("part", "4\n");
+        git(&["stash", "push", "-u", "--", "part"]);
+        assert_eq!(git(&["status", "--porcelain"]), "");
+        git(&["stash", "pop"]);
+        assert_eq!(git(&["diff", "--name-only"]), "part\n");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
