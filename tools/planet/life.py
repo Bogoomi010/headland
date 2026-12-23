@@ -131,5 +131,5 @@ B.MESH.update(ALL); B.SKY = tuple(ALL)
 if __name__ == '__main__':
     dst = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'assets', 'life'); os.makedirs(dst, exist_ok=True); art = {}
     for n in ALL:
-        im, (ax, ay), _ = B.bake(n, ''); im.save(os.path.join(dst, n + '.png'), optimize=True); art[n] = [im.width, im.height, round(float(ax), 1), round(float(ay), 1)]
+        im, (ax, ay), _ = B.bake(n); im.save(os.path.join(dst, n + '.png'), optimize=True); art[n] = [im.width, im.height, round(float(ax), 1), round(float(ay), 1)]
     json.dump(art, open(os.path.join(dst, 'art.json'), 'w'), separators=(',', ':')); print(len(art), 'sprites')

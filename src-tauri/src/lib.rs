@@ -997,6 +997,17 @@ fn repo_state(repo: String) -> &'static str {
     op_state(&resolve_git_dir(Path::new(&repo)))
 }
 
+/// rebase 중인 branch 이름 (HEAD 가 분리돼 `worktree list` 에는 안 나옴). 아니면 빈 글.
+#[tauri::command]
+fn rebase_head(repo: String) -> String {
+    let git_dir = resolve_git_dir(Path::new(&repo));
+    ["rebase-merge/head-name", "rebase-apply/head-name"]
+        .iter()
+        .find_map(|f| std::fs::read(git_dir.join(f)).ok())
+        .and_then(|b| decode(&b).trim().strip_prefix("refs/heads/").map(str::to_string))
+        .unwrap_or_default()
+}
+
 /// merge --squash 뒤에 git 이 준비해 둔 commit 메시지 (.git/SQUASH_MSG, commit 하거나 취소하면 git 이 지움). 없으면 빈 글.
 #[tauri::command]
 fn squash_msg(repo: String) -> String {
@@ -1493,7 +1504,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, net_cancel, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, net_cancel, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, rebase_head, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

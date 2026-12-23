@@ -4,7 +4,7 @@ import type { Cell } from './islands';
 export const TILT = 0.669; // 지도를 내려다보는 각도 42도의 sin: 세로를 이만큼 눌러 그림 (구운 그림과 같은 각도, bake.py 의 PITCH)
 const HOMES = 6; // 섬지기의 첫 집은 먼저 온 HOMES 명까지 (큰 섬의 나머지 집은 아래 FILL)
 const BEACH = 3; // 바닷가(최근 칸)에는 마을 시설을 두지 않음 (집은 둠)
-const TEAMS = ['blue', 'red', 'yellow', 'green']; // 팩에 있는 지붕 색
+const TEAMS = ['blue', 'red', 'yellow', 'green']; // 지붕 색 (own.py 의 ROOFS)
 const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 const hash = (s: string) => [...s].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7);
 

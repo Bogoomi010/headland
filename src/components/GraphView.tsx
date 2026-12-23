@@ -99,7 +99,7 @@ const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint,
       <span data-subj className={`min-w-0 flex-1 truncate ${row.isMerge || soft ? 'text-gray' : ''}`}>{c.subject}</span>
       {c.author ? <Avatar name={c.author} /> : <span className="size-5 flex-none" />}
       {/* 커밋 안 한 변경 줄(작성자 없음)은 날짜 대신 '방금'. 글 칸이 좁으면(o.tight) 시각 칸을 숨겨 메시지에 자리를 줌 (시각은 상세 패널과 말풍선에 있음) */}
-      <span className={`${o.date ? 'w-27' : 'w-18.5'} flex-none text-right text-small text-silver ${o.tight ? 'hidden' : ''}`} title={o.date ? relTime(c.time) : c.hash.slice(0, 7)}>{o.date && c.author ? fmtDate(c.time, true) : relTime(c.time)}</span>
+      <span className={`${o.date ? 'w-27' : 'w-18.5'} flex-none text-right text-small text-silver ${o.tight ? 'hidden' : ''}`} title={o.date ? relTime(c.time) : c.hash.startsWith('WORK') ? undefined : c.hash.slice(0, 7)}>{o.date && c.author ? fmtDate(c.time, true) : relTime(c.time)}</span>
     </div>
   );
 });
@@ -253,7 +253,7 @@ export default function GraphView(p: Props) {
       if ((e.target instanceof Element && e.target.closest('input, textarea, select')) || document.querySelector('[role="dialog"], [role="menu"], [data-diff-modal], [data-diff-side]')) return;
       const i = rows.findIndex((r) => r.commit.hash === selected);
       let j = selected ? Math.min(rows.length - 1, Math.max(0, i + step)) : Math.max(0, rows.findIndex((r) => r.commit.hash === headRef.current));
-      if (marks?.get(rows[j]?.commit.hash) === 'w') j++;
+      while (marks?.get(rows[j]?.commit.hash) === 'w') j++;
       if (selected && i < 0 || j === i || j >= rows.length) return;
       e.preventDefault();
       onSelect(rows[j].commit.hash);

@@ -3,6 +3,10 @@ import type { LocalePart } from '../i18n';
 
 export default {
   en: {
+    '변경 {n}개': '{n} changes',
+    '충돌 {n}개': '{n} conflicts',
+    '{op} 중': '{op} in progress',
+    '변경이 없습니다': 'No changes',
     // 히스토리 줄 우클릭 메뉴
     '{cmd} 완료': '{cmd} done',
     'submodule 안의 변경은 여기서 폐기할 수 없습니다. 그 폴더를 저장소로 열어 폐기하세요.': 'Changes inside a submodule cannot be discarded here. Open that folder as a repository and discard them there.',
@@ -206,6 +210,10 @@ export default {
     'branch checkout': 'Checkout branch',
   },
   ja: {
+    '변경 {n}개': '変更 {n} 件',
+    '충돌 {n}개': '競合 {n} 件',
+    '{op} 중': '{op} 中',
+    '변경이 없습니다': '変更はありません',
     // 히스토리 줄 우클릭 메뉴
     '{cmd} 완료': '{cmd} 完了',
     'submodule 안의 변경은 여기서 폐기할 수 없습니다. 그 폴더를 저장소로 열어 폐기하세요.': 'submodule 内の変更はここでは破棄できません。そのフォルダーをリポジトリとして開いて破棄してください。',
@@ -409,6 +417,10 @@ export default {
     'branch checkout': 'branch を checkout',
   },
   zh: {
+    '변경 {n}개': '{n} 个更改',
+    '충돌 {n}개': '{n} 个冲突',
+    '{op} 중': '{op} 进行中',
+    '변경이 없습니다': '没有更改',
     // 히스토리 줄 우클릭 메뉴
     '{cmd} 완료': '{cmd} 完成',
     'submodule 안의 변경은 여기서 폐기할 수 없습니다. 그 폴더를 저장소로 열어 폐기하세요.': '无法在此丢弃 submodule 内的更改。请将该文件夹作为仓库打开后再丢弃。',

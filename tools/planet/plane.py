@@ -15,6 +15,6 @@ class Tilted:
 sheet = Image.new('RGBA', (C * N, C))
 for i in range(N):
     p = i / (N - 1); B.YAW = math.pi - math.radians(IN - 180 * p); roll = ROLL * min(1, p * 5, (1 - p) * 5)
-    B.MESH['plane'] = lambda: Tilted(math.radians(roll)); im, (x, y), _ = B.bake('plane', ''); sheet.paste(im, (round(C * i + C / 2 - x), round(C / 2 - y)))
+    B.MESH['plane'] = lambda: Tilted(math.radians(roll)); im, (x, y), _ = B.bake('plane'); sheet.paste(im, (round(C * i + C / 2 - x), round(C / 2 - y)))
 sheet = sheet.resize((CELL * N, CELL), Image.LANCZOS).quantize(256, method=Image.Quantize.FASTOCTREE)
 sheet.save(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'assets', 'life', 'plane.png'), optimize=True)

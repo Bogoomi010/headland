@@ -1,11 +1,10 @@
-# 큰 섬에만 생기는 건축물(src/planet.ts 의 GRAND, MORE)의 그림을 src/assets/planet 에 구워 art.json 에 더한다. bake.py 를 이름 없이 돌리면 art.json 이 새로 쓰이므로 그 뒤에 다시 돌린다.
-# 직접 만든 모형 여덟(마을회관, 분수, 대성당, 도서관, 헛간, 종탑, 천문대, 천막)과 KayKit 팩의 건물 넷. 빛, 각도, 외곽선은 bake.py 와 같다.
-# 사용: python -I tools/planet/town.py <팩의 Assets/gltf 폴더>
-import json, math, os, sys
+# 큰 섬에만 생기는 건축물 여덟(마을회관, 분수, 대성당, 도서관, 헛간, 종탑, 천문대, 천막)의 모형 (src/planet.ts 의 GRAND, MORE). 모두 직접 만든 것.
+# 굽는 것은 own.py (여기의 맞배지붕 gable 을 그쪽의 기와지붕으로 바꿔 씀)
+import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake as B
 
-B.PAL.update({'roof': (46, 134, 214), 'roofd': (36, 104, 176), 'plaster': (238, 222, 196), 'beam': (142, 86, 54), 'brick': (186, 98, 74), 'rock': (128, 132, 148), 'rockd': (100, 104, 122), 'gold': (246, 196, 72),
+B.PAL.update({'roof': (62, 104, 172), 'roofd': (48, 84, 146), 'plaster': (238, 222, 196), 'beam': (142, 86, 54), 'brick': (186, 98, 74), 'rock': (128, 132, 148), 'rockd': (100, 104, 122), 'gold': (246, 196, 72),
               'water': (104, 206, 240), 'teal': (74, 176, 164), 'pave': (206, 196, 180), 'barn': (200, 74, 62), 'hay': (240, 200, 104), 'clock': (255, 250, 232), 'plum': (146, 98, 190), 'leaf': (70, 156, 92)})
 B.KEYS[:] = list(B.PAL)
 M, ring = B.Mesh, B.ring
@@ -118,17 +117,3 @@ def fair():
     return m
 
 MINE = {f.__name__: f for f in (hall, fountain, cathedral, library, barn, bell, observatory, fair)}
-def range_(i):
-    """활터를 한 채로: 탑을 빼고, 탑에 걸린 과녁을 키워 집 벽 앞에 세움 (아래쪽은 앞 칸에 가려지므로 왼쪽에)"""
-    if i in (0, 1, 2, 3, 4, 5, 7, 12, 13, 14, 17, 18, 36, 40): return (1.12, 1.12, 1.12), (0, 0, -.1)       # 집
-    if i in (58, 60, 67, 72, 75, 77): return (1.5, 1.5, 1.5), (-1.32, -1.13, -.1)                             # 과녁
-    if i in (15, 16, *range(19, 30), 31, 34, 35, 38, 39, 41, 42, 48, 50, 51): return (1.1, 1.1, 1.1), (.12, 0, -.3)   # 화살 통, 창 걸이
-
-B.REMAKE['archery'] = B.remake(range_)
-PACK = {'barracks': 'barracks', 'archery': 'archeryrange', 'mine': 'mine', 'tower_b': 'tower_B'}
-B.MESH.update(MINE); B.ART.update({k: f'buildings/blue/building_{v}_blue' for k, v in PACK.items()})
-if __name__ == '__main__':
-    dst = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'assets', 'planet'); p = os.path.join(dst, 'art.json'); meta = json.load(open(p))
-    for k in [*MINE, *PACK]:
-        im, (x, y), _ = B.bake(k, sys.argv[1]); im.save(os.path.join(dst, k + '.png'), optimize=True); meta['art'][k] = [im.width, im.height, round(float(x), 1), round(float(y), 1)]
-    json.dump(meta, open(p, 'w'), separators=(',', ':')); print(len(meta['art']), 'sprites')

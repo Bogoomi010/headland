@@ -29,6 +29,8 @@ import IslandMap, { colorOf as isleColor, type BranchDrop, type MapCtl, type Map
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
 import BranchDialog from './components/BranchDialog';
+import TreeSheet from './components/TreeSheet';
+import { useOtherTrees, treeName, treeState, uniqueFiles, type Tree } from './lib/trees';
 import { MergeDialog, TagDialog, DiscardDialog, PullDialog, WorktreeDialog } from './components/OpsDialogs';
 import IgnoreDialog from './components/IgnoreDialog';
 import { RepoSettingsDialog } from './components/RepoSettings';
@@ -52,7 +54,8 @@ const PAGE = 400;
 // 브라우저 옵션: 메인 창과 다르면 WebView2 가 창을 만들지 못함 (Tauri 의 타입에는 없지만 창 설정으로 읽음). GPU 래스터를 끔: 섬 지도를 확대할 때 GPU 메모리가 300MB 쯤 덜 듦
 const BROWSER_ARGS = { additionalBrowserArgs: conf.windows[0].additionalBrowserArgs };
 const LOG_FMT = '--format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%at%x1e';
-const WORK = 'WORK'; // 심플 화면에서 '커밋 안 한 변경' 줄의 가짜 해시
+const WORK = 'WORK'; // '커밋 안 한 변경' 줄의 가짜 해시. 다른 worktree 의 줄은 'WORK:<폴더>'
+const isWork = (hash: string) => hash === WORK || hash.startsWith(WORK + ':');
 
 // simple: 설정 메뉴에서 고른 심플 화면(히스토리가 가운데, 조작은 위아래 테두리). 상태와 git 흐름은 노멀 화면과 같고 배치만 다름
 // dock: 탐색기 창에 붙어 있는 쪽. 좌우면 심플 화면 그대로 좁은 세로 패널, 위아래면 가로 띠(bar: 제목 줄과 위아래 조작 줄을 한 줄로 합침)
@@ -496,10 +499,27 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 불러온 commit 에 HEAD 표시가 있으면 그것(목록과 늘 맞음), 없으면 git 에 물은 값(HEAD 가 불러온 범위 밖)
   const headHash = useMemo(() => commits.find((c) => c.refs.includes('HEAD'))?.hash ?? head, [commits, head]);
   const changeN = useMemo(() => (changes ? new Set([...changes.staged, ...changes.unstaged].map((e) => e.file)).size : 0), [changes]);
-  // 심플 화면: 커밋 안 한 변경을 HEAD 위의 가짜 커밋 한 줄로 그림 (레인 배치는 layout 이 그대로 처리)
-  const viewCommits = useMemo<Commit[]>(() => (simple && changeN
-    ? [{ hash: WORK, parents: headHash ? [headHash] : [], refs: [], subject: t('commit 안 한 변경 {n}개', { n: changeN }), author: '', time: Date.now() / 1000 }, ...commits]
-    : commits), [simple, changeN, headHash, commits]);
+  // worktree 가 둘 이상이면 작업이 남은 worktree 마다 (지금 폴더 포함) 화면 종류와 상관없이 보임
+  const others = useOtherTrees(rail.worktrees);
+  const many = rail.worktrees.length > 1;
+  // 섬 지도는 할 일이 없는 worktree 도 대륙으로 그림 (allTrees). git 이 알려 준 목록이 먼저고, status 는 읽는 대로 채움
+  const allTrees = useMemo<Tree[]>(() => (!many ? [] : rail.worktrees.filter((w) => !w.prunable && w.head).map((w) => {
+    const mine: Tree | null = w.cur && changes ? { path: w.path, branch, head: headHash ?? '', op, files: uniqueFiles([...changes.staged, ...changes.unstaged]), conflicts: changes.conflicts.length, cur: true } : null;
+    const x: Tree = mine ?? others.find((o) => o.path === w.path) ?? { path: w.path, branch: w.branch, head: w.head, op: '', files: [], conflicts: 0, cur: w.cur, wait: true };
+    const track = rail.local.find((i) => i.name === x.branch)?.track;
+    return { ...x, ahead: track?.ahead, behind: track?.behind };
+  })), [many, rail, changes, branch, headHash, op, others]);
+  const trees = useMemo(() => allTrees.filter((w) => w.files.length || w.op), [allTrees]);
+  const [treeFor, setTreeFor] = useState<string | null>(null); // 읽기 전용으로 보는 다른 worktree 의 폴더
+  useEffect(() => setTreeFor(null), [repo]);
+  const openTree = (path: string) => (rail.worktrees.some((w) => w.cur && w.path === path) ? openSheet('changes') : setTreeFor(path));
+  // 커밋 안 한 변경을 그 HEAD 위의 가짜 커밋 한 줄로 그림 (레인 배치는 layout 이 그대로 처리). HEAD 가 불러온 범위 밖이면 부모 없는 줄
+  const viewCommits = useMemo<Commit[]>(() => {
+    const row = (hash: string, head: string | null, subject: string): Commit => ({ hash, parents: head && commits.some((c) => c.hash === head) ? [head] : [], refs: [], subject, author: '', time: Date.now() / 1000 });
+    const rows = many ? trees.map((w) => row(w.cur ? WORK : `${WORK}:${w.path}`, w.head, `worktree ${treeName(w.path)}: ${treeState(w)}`))
+      : simple && changeN ? [row(WORK, headHash, t('commit 안 한 변경 {n}개', { n: changeN }))] : [];
+    return rows.length ? [...rows, ...commits] : commits;
+  }, [many, trees, simple, changeN, headHash, commits]);
   const { rows, maxLanes } = useMemo(() => layout(viewCommits), [viewCommits]);
   // ref 색 = 그 ref 의 머리 커밋이 그려진 레인 색 (불러온 로그에 없으면 중립색)
   const refColor = useMemo(() => {
@@ -609,8 +629,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const upName = curTrack?.upstream && !curTrack.track.gone ? curTrack.upstream : '';
   const marks = useMemo(() => {
     const m = new Map<string, Mark>();
+    for (const c of viewCommits) if (isWork(c.hash)) m.set(c.hash, 'w');
     if (!simple) return m;
-    if (changeN) m.set(WORK, 'w');
     const up = upName ? commits.find((c) => c.refs.includes(upName))?.hash : undefined;
     if (headHash && up && up !== headHash) {
       const mine = reachable(commits, headHash), theirs = reachable(commits, up);
@@ -618,7 +638,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       for (const h of theirs) if (!mine.has(h)) m.set(h, 'i');
     }
     return m;
-  }, [simple, changeN, commits, headHash, upName]);
+  }, [simple, viewCommits, commits, headHash, upName]);
   // 탐색기에서 폴더를 창에 끌어다 놓으면 저장소로 엶 (여러 개면 첫째만)
   useEffect(() => {
     const un = getCurrentWebview().onDragDropEvent((e) => { if (e.payload.type === 'drop' && e.payload.paths[0] && !document.querySelector('[role="dialog"]') && !asking()) openRepo(e.payload.paths[0]); }); // 창이 떠 있으면 받지 않음: 확인을 기다리는 동작이 다른 저장소에서 실행되지 않게
@@ -1173,7 +1193,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       { label: t('SHA 복사'), onClick: () => copy(hash, t('SHA 복사됨: {hash}', { hash: h })) },
     ];
   };
-  const onCommitMenu = (ev: Pt, hash: string) => { if (hash !== WORK) setMenu({ x: ev.clientX, y: ev.clientY, items: commitItems(hash) }); };
+  const onCommitMenu = (ev: Pt, hash: string) => { if (!isWork(hash)) setMenu({ x: ev.clientX, y: ev.clientY, items: commitItems(hash) }); };
   // 원격 branch 를 따라가는 같은 이름의 로컬 branch 만들기 창 (branch 지도와 섬 지도의 double click)
   // 이미 로컬에 있으면 그 branch 로 전환
   const onTrackRemote = (r: string) => {
@@ -1270,7 +1290,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
 
   // ---------- 심플 화면 동작 ----------
   const [barHost, setBarHost] = useState<HTMLElement | null>(null); // 위 테두리에서 검색 묶음이 그려질 자리
-  const pickRow = (hash: string | null, scroll = false) => { if (hash === WORK) openSheet('changes'); else select(hash, scroll); };
+  const pickRow = (hash: string | null, scroll = false) => { if (hash === WORK) openSheet('changes'); else if (hash && isWork(hash)) setTreeFor(hash.slice(WORK.length + 1)); else select(hash, scroll); };
   // 새 파일도 함께 stash (이름 없이. 이름을 붙이려면 stash 창에서)
   const stashSimple = async () => {
     if (opBlocks()) return;
@@ -1457,7 +1477,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           <div className="flex min-h-0 flex-1">
             {/* 저장소가 열리고 첫 읽기(branch, HEAD, ref)가 끝난 뒤에만: 시작 화면이나 실행 직후의 빈 저장소로 git 을 부르지 않게 */}
             {repo && !loaded && <main className="flex min-w-0 flex-1 items-center justify-center text-caption text-gray"><span className="ga-pill flex items-center gap-2 isle:px-3.5 isle:py-1.5"><span className="fx-spin text-brand" />{t('불러오는 중…')}</span></main>}
-            {repo && loaded && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onFileMenu={commitFileMenu} onTints={setTints} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} answer={answers} />}
+            {repo && loaded && <IslandMap key={repo} repo={repo} stamp={refStamp} git={git} branch={branch} head={headHash} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onFileMenu={commitFileMenu} onTints={setTints} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} answer={answers} trees={allTrees} onTree={openTree} />}
           </div>
         </div>
         ) : (
@@ -1479,11 +1499,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           allBranches={allBranches}
           onScope={setScope}
           onMore={() => { if (live.current.limit > commits.length) return; live.current.limit += PAGE; setLimit(live.current.limit); loadLog(); }}
-          onSelect={simple ? pickRow : select}
+          onSelect={pickRow}
           onHover={hover}
           search={search}
           bar={simple ? barHost : undefined}
-          marks={simple ? marks : undefined}
+          marks={marks}
           onMenu={onCommitMenu}
           banner={opBanner}
           loading={!!repo && !loaded}
@@ -1506,6 +1526,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         </div>
         )}
       </div>
+      {treeFor && <TreeSheet key={treeFor} path={treeFor} tree={others.find((w) => w.path === treeFor)} onClose={() => setTreeFor(null)} onOpen={() => { setTreeFor(null); openRepo(treeFor); }} />}
       {bar ? null : simple && repo ? simpleBottom : line && (
         <footer className={`ga-pill truncate px-4 py-1.25 text-small text-gray isle:fixed isle:max-w-[60vw] isle:px-3 ${sheet ? 'isle:bottom-4.5 isle:left-3.5 isle:z-20' : `isle:right-3.5 isle:z-5 ${center === 'island' ? 'isle:bottom-14' : 'isle:bottom-4.5'}`}`}>{line}</footer>
       )}

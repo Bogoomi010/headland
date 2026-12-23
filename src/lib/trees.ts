@@ -1,0 +1,57 @@
+// 여러 worktree 의 commit 안 한 작업 (히스토리의 '작업 중' 줄, 섬 지도의 배지). 다른 worktree 는 git 읽기 명령으로만 봄:
+// 파일 감시가 그 폴더까지 미치지 않아 창이 보이는 동안 몇 초마다 다시 읽음 (GIT_OPTIONAL_LOCKS=0 이라 그쪽 index 를 잠그지 않음)
+import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { parseStatus, type Entry } from './changes';
+import { tryGit } from './git';
+import { t } from '../i18n';
+
+// ahead, behind = 따라가는 원격 branch 와의 차이, wait = 아직 status 를 읽지 못함. files: stage 여부를 합친 파일마다 한 줄. branch '' = HEAD 분리 (rebase 중이면 rebase 하던 branch 를 되찾음)
+export type Tree = { path: string; branch: string; head: string; op: string; files: Entry[]; conflicts: number; cur: boolean; ahead?: number; behind?: number; wait?: boolean };
+type Source = { path: string; branch: string; head: string; prunable: boolean; cur: boolean };
+const EVERY = 4000;
+
+export const treeName = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
+// git 이 주는 사실만: 변경 파일 수, 충돌 수, 멈춘 작업, 원격과의 차이
+export const treeState = (w: Tree) => [
+  w.files.length ? t('변경 {n}개', { n: w.files.length }) : '',
+  w.conflicts ? t('충돌 {n}개', { n: w.conflicts }) : '',
+  w.op ? t('{op} 중', { op: w.op }) : '',
+  [w.ahead && `↑${w.ahead}`, w.behind && `↓${w.behind}`].filter(Boolean).join(' '),
+].filter(Boolean).join(', ');
+
+export function uniqueFiles(es: Entry[]): Entry[] {
+  return [...new Map(es.map((e) => [e.file, e])).values()].sort((a, b) => a.file.localeCompare(b.file));
+}
+
+async function read(w: Source): Promise<Tree | null> {
+  const st = await tryGit(w.path, ['status', '--porcelain=v1', '-z', '-uall']);
+  if (!st.ok) return null; // 폴더가 없어짐, 읽을 수 없음
+  const s = parseStatus(st.out);
+  const op = await invoke<string>('repo_state', { repo: w.path }).catch(() => '');
+  const branch = w.branch || (op === 'rebase' ? await invoke<string>('rebase_head', { repo: w.path }).catch(() => '') : '');
+  return { path: w.path, branch, head: w.head, op, files: uniqueFiles([...s.staged, ...s.unstaged]), conflicts: s.conflicts.length, cur: w.cur };
+}
+
+// 지금 연 폴더가 아닌 worktree 들. 지금 폴더는 App 이 이미 읽은 것을 씀
+export function useOtherTrees(worktrees: Source[]): Tree[] {
+  const [trees, setTrees] = useState<Tree[]>([]);
+  const key = JSON.stringify(worktrees.filter((w) => !w.cur && !w.prunable));
+  useEffect(() => {
+    const list: Source[] = JSON.parse(key);
+    let live = true, timer = 0, was = '';
+    const tick = async () => {
+      if (!document.hidden) {
+        const got: Tree[] = [];
+        for (const w of list) { const x = await read(w); if (!live) return; if (x) got.push(x); }
+        const now = JSON.stringify(got);
+        if (now !== was) { was = now; setTrees(got); }
+      }
+      timer = window.setTimeout(tick, EVERY);
+    };
+    if (list.length) void tick(); else setTrees([]);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [key]);
+  // 저장소를 바꾼 직후에 앞 저장소의 것이 남지 않게
+  return trees.filter((x) => worktrees.some((w) => w.path === x.path && !w.cur));
+}
