@@ -32,7 +32,7 @@ export function useCommitSearch({ commits, rows, git, limit, allBranches, select
     return () => clearTimeout(t);
   }, [q, mode]);
 
-  const fileKey = mode !== 'text' && applied ? `${mode}|${allBranches ? 1 : 0}|${limit}|${applied}` : '';
+  const fileKey = mode !== 'text' && applied ? `${mode}|${allBranches ? 1 : 0}|${limit}|${commits.length ? 1 : 0}|${applied}` : ''; // commit 이 있는지: 저장소를 바꾸면 목록이 비었다가 차므로 앞 저장소의 결과를 쓰지 않음
   useEffect(() => {
     if (!fileKey) return;
     let live = true;

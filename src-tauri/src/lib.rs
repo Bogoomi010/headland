@@ -450,15 +450,14 @@ async fn edit_author(repos: Vec<String>, old_name: String, old_email: String, na
             }
         }
         // 저장소마다 git 을 여러 번 실행하므로 한꺼번에 돌림 (저장소가 많아도 기다림이 길어지지 않게)
-        // 같은 저장소가 두 번 들어오면(열린 탭이면서 최근 목록) 한 번만: 동시에 두 번 고치면 한쪽이 실패함
-        let mut once: Vec<&String> = Vec::new();
+        // 설정 파일이 같은 것(열린 탭이면서 최근 목록, 같은 저장소의 worktree 들)은 한 번만: 동시에 두 번 고치면 한쪽이 실패함
+        let mut once = std::collections::HashMap::new();
         for r in &repos {
-            if !once.iter().any(|o| o.eq_ignore_ascii_case(r)) {
-                once.push(r);
-            }
+            let dir = resolve_git_dir(Path::new(r));
+            once.entry(common_git_dir(&dir).unwrap_or(dir).to_string_lossy().replace('/', "\\").to_lowercase()).or_insert(r);
         }
         let failed = std::thread::scope(|s| {
-            let jobs: Vec<_> = once.iter().map(|r| s.spawn(move || retarget_local_author(r, old, new))).collect();
+            let jobs: Vec<_> = once.values().map(|r| s.spawn(move || retarget_local_author(r, old, new))).collect();
             jobs.into_iter().filter_map(|j| j.join().ok().and_then(|r| r.err())).next()
         });
         failed.map_or(Ok(()), Err)

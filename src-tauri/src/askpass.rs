@@ -92,6 +92,10 @@ pub fn never(cmd: &mut Command) {
 /// askpass 모드 (main 맨 앞): ssh 가 `bonsai.exe "<질문>"` 으로 실행했을 때. 그 밖에는 None 이라 앱이 그대로 뜸
 pub fn client() -> Option<i32> {
     let addr = std::env::var(ADDR).ok()?;
+    // 답을 받지 않는 알림(보안 키를 만지라는 말): 입력 창을 띄우면 끝난 뒤에도 남음
+    if std::env::var("SSH_ASKPASS_PROMPT").is_ok_and(|v| v == "none") {
+        return Some(0);
+    }
     let prompt = std::env::args().nth(1).unwrap_or_default();
     Some(match ask(&addr, &prompt) {
         Some(a) => { println!("{a}"); 0 }

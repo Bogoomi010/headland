@@ -1260,6 +1260,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
       const near = reached(list, commits, true) ?? new Set<string>(), far = islands.map((x) => !x.local && x.commits.some((h) => !near.has(h)));
       last.current = { commits, limited, islands, flags, tags, ...map, where, out, near, far, same: twins(commits), fresh, intro, moved, fly, kept, novel, gen: ++gen.current, gone, unpinned };
       for (const [x, o] of ren) setSel((s) => (s === o.name ? x.name : s)); // 고른 섬의 이름을 바꿔도 계속 고름
+      setDrag(null); // 끌던 섬의 번호는 앞 자료의 것: 섬이 줄었으면 없는 섬을 그리게 됨
       setData(last.current);
     });
     return () => { off = true; };

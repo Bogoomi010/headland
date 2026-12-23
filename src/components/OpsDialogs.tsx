@@ -143,21 +143,24 @@ export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { 
   const [push, setPush] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [made, setMade] = useState(''); // 만들었는데 push 가 실패한 tag: 다시 누르면 push 만 함
+  const onlyPush = !!made && name.trim() === made;
   const submit = async () => {
-    const e = branchNameError(name, tags); // 태그 이름 규칙은 브랜치와 같음
+    const e = onlyPush ? '' : branchNameError(name, tags); // 태그 이름 규칙은 브랜치와 같음
     if (e) return setErr(t(e.replace(/branch/g, 'tag'))); // i18n-ok: 한국어 키 안의 단어 바꾸기
     if (from === 'commit' && !target.trim()) return setErr(t('대상 commit을 입력하세요'));
     const n = fitCase(name.trim(), tags);
     setBusy(true);
     const at = target.trim();
     // 대상이 로컬 branch 이름이면 refs/heads/ 로 (이름이 같은 tag 가 있으면 git 이 경고만 하고 tag 쪽 commit 에 붙임)
-    let ok = await exec(['tag', ...(msg.trim() ? ['-a', '-m', msg.trim()] : []), n, ...(from === 'commit' ? [locals.includes(at) ? `refs/heads/${at}` : at] : [])], t('tag {n} 만듦', { n }));
+    let ok = onlyPush || await exec(['tag', ...(msg.trim() ? ['-a', '-m', msg.trim()] : []), n, ...(from === 'commit' ? [locals.includes(at) ? `refs/heads/${at}` : at] : [])], t('tag {n} 만듦', { n }));
+    if (ok) setMade(n);
     if (ok && push) ok = await exec(['push', remote, `refs/tags/${n}`], t('tag {n} push 완료', { n }));
     setBusy(false);
     if (ok) onClose();
   };
   return (
-    <Dialog title={t('tag')} pic="tag" onClose={onClose} onSubmit={submit} submitLabel={t('tag 만들기')} busy={busy}>
+    <Dialog title={t('tag')} pic="tag" onClose={onClose} onSubmit={submit} submitLabel={onlyPush && push ? t('push') : t('tag 만들기')} busy={busy}>
       <label className="text-small text-gray">{t('tag 이름')}
         <input autoFocus value={name} spellCheck={false} placeholder="v1.2.0" onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`} />
       </label>

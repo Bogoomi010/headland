@@ -90,7 +90,15 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
     } catch (e) { fail(e); }
   };
   // 지금 연 저장소의 작성자를 이 줄의 작성자로 정함. 전역 설정 줄이면 저장소 값을 지워 전역 설정을 따르게 함
-  const apply = (a: Author, isGlobal: boolean) => invoke('set_repo_identity', { repo, name: isGlobal ? '' : a.name, email: isGlobal ? '' : a.email }).then(() => { setErr(''); onChange(); }, fail);
+  const apply = async (a: Author, isGlobal: boolean) => {
+    try {
+      await invoke('set_repo_identity', { repo, name: isGlobal ? '' : a.name, email: isGlobal ? '' : a.email });
+      // 전역 설정이 폴더마다 다른 작성자를 쓰게 되어 있으면(includeIf) 저장소 값을 지우는 것만으로는 바뀌지 않음: 저장소에 적음
+      const [now] = isGlobal && a.name ? await invoke<([string, string] | null)[]>('repo_authors', { repos: [repo] }) : [null];
+      if (now && !same({ name: now[0], email: now[1] }, a)) await invoke('set_repo_identity', { repo, name: a.name, email: a.email });
+      setErr(''); onChange();
+    } catch (e) { fail(e); }
+  };
   // tag 가 있는 줄 = 전역 설정 줄: 수정만 되고 삭제는 없음 (git 의 전역 설정이라 목록에서 뺄 수 없음)
   const row = (a: Author, tag?: string) => {
     const on = same(a, cur);

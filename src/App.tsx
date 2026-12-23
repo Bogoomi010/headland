@@ -398,7 +398,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   useEffect(() => {
     const subs = [
       getCurrentWindow().onFocusChanged(({ payload: on }) => { if (on) emitTo('opener', 'opener-close').catch(() => {}); }),
-      listen<string>('opener-open', (e) => { if (!asking()) openRepo(e.payload); }),
+      // 창을 쓰는 중에 clone 이 끝났으면 목록에만 넣음: 열면 그 창의 동작이 새 저장소에 적용됨
+      listen<string>('opener-open', (e) => {
+        if (!document.querySelector('[role="dialog"]') && !asking()) return void openRepo(e.payload);
+        const name = repoName(e.payload);
+        if (!live.current.tabs.some((x) => samePath(x.path, e.payload))) setTabs([...live.current.tabs, { path: e.payload, name }]);
+        setStatus(t("'{name}' 저장소를 열린 목록에 넣었습니다. 쓰던 창을 닫은 뒤 저장소 단추에서 고르면 열립니다.", { name }));
+      }),
       // 붙어 있는 탐색기를 따라 여는 것: 창이 떠 있으면 받지 않음 (확인을 기다리는 동작이 다른 저장소에 적용되지 않게, 끌어다 놓기와 같음)
       listen<string>('dock-open', (e) => { if (!document.querySelector('[role="dialog"]') && !asking()) openRepo(e.payload); else invoke('dock_forget').catch(() => {}); }), // 받지 않았으면 Rust 쪽 기억을 지워, 그 저장소 안에서 폴더를 옮길 때 다시 열리게
       listen('opener-recent', () => { const r = loadRecent(); live.current.recent = r; setRecentState(r); }),
@@ -746,7 +752,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
 
   type Dlg = { k: 'branch'; tab: 'new' | 'delete'; from?: string; at?: string; name?: string } | { k: 'merge'; src: string } | { k: 'tag'; at?: string } | { k: 'discard' } | { k: 'ignore' } | { k: 'settings' } | { k: 'rename'; name: string } | { k: 'pull' } | { k: 'reflog' } | { k: 'worktree'; branch: string };
   const [dlg, setDlg] = useState<Dlg | null>(null);
-  const closeDlg = useCallback(() => setDlg(null), []);
+  const closeDlg = () => setDlg((d) => (d === dlg ? null : d)); // 제 창만 닫음: 실행 중에 닫은 창의 일이 끝났을 때, 그 뒤에 연 다른 창까지 닫지 않게
   const [blame, setBlame] = useState<{ file: string; rev: string } | null>(null); // rev '' = 작업 폴더의 지금 내용
   const [conflictFile, setConflictFile] = useState<string | null>(null); // 충돌 해결 창 (구간별로 고르기)
   const [cmp, setCmp] = useState<{ base: string; target: string } | null>(null); // 비교 창. target '' = 작업 폴더

@@ -215,10 +215,12 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           <span className="flex-1" />
           <Button data-x="" size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
+        {/* 낮은 창에 멈춘 작업의 띠까지 있으면 파일 목록이 눌려 없어짐: 목록은 두세 줄 높이를 지키고 이 안에서 스크롤 */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {banner}
         {/* 왼쪽 Unstaged, 오른쪽 Staged. 카드가 칸 높이를 다 채워 빈 곳에 놓아도 옮겨지고, 줄이 많으면 카드 안에서 스크롤 */}
         {/* 좁고 높은 창(slim-tall)은 위 Unstaged, 아래 Staged 로 쌓음: 나란히 두면 카드가 180px 라 파일 이름이 안 보임 */}
-        <div className={`flex min-h-0 flex-1 gap-1.5 bg-canvas p-2.5 isle:bg-transparent slim-tall:flex-col ${dragging ? 'cursor-grabbing' : ''}`}>
+        <div className={`flex min-h-40 max-[520px]:min-h-60 flex-1 gap-1.5 bg-canvas p-2.5 isle:bg-transparent slim-tall:flex-col ${dragging ? 'cursor-grabbing' : ''}`}>
           {!rows.length ? <div className="flex-1 px-2 py-6 text-center text-small text-gray">{t('변경된 파일이 없습니다.')}</div> : (
             <>
               {card(false)}
@@ -242,6 +244,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
             <AmendCheck on={amend} can={canAmend} onChange={onAmend} />
             <Button variant="primary" className="flex-1" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>{running ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedN })}</Button>
           </div>
+        </div>
         </div>
       </section>
       {dragLabel}
