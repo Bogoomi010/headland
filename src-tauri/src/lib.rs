@@ -557,6 +557,53 @@ fn git_command() -> Command {
     cmd
 }
 
+/// BOM 이 있는 UTF-16 을 글자로 (Visual Studio 가 만드는 .rc 등). 아니면 None
+fn utf16(b: &[u8]) -> Option<String> {
+    let unit = match b {
+        [0xff, 0xfe, ..] => u16::from_le_bytes,
+        [0xfe, 0xff, ..] => u16::from_be_bytes,
+        _ => return None,
+    };
+    Some(String::from_utf16_lossy(&b[2..].chunks_exact(2).map(|c| unit([c[0], c[1]])).collect::<Vec<_>>()))
+}
+
+/// git 이 textconv 로 실행한 경우(`bonsai.exe --utf16 <파일>`): UTF-16 파일을 UTF-8 로 적고 끝. UTF-16 이 아니면 실패로 끝내 git 도 실패하게 함.
+/// --utf16-lf 는 줄바꿈도 LF 로: blame 은 작업 폴더 쪽 글에만 autocrlf 를 적용해, CRLF 를 두면 모든 줄이 고친 줄로 나옴
+pub fn utf16_client() -> Option<i32> {
+    let mut args = std::env::args_os().skip(1);
+    let mode = args.next().filter(|m| m == "--utf16" || m == "--utf16-lf")?;
+    // 앞 두 바이트(BOM)부터 봄: 수백 MB 짜리 바이너리를 통째로 읽지 않게
+    let read = |p: std::ffi::OsString| {
+        let (mut f, mut b) = (std::fs::File::open(p).ok()?, vec![0; 2]);
+        f.read_exact(&mut b).ok()?;
+        utf16(&b)?;
+        f.read_to_end(&mut b).ok()?;
+        utf16(&b)
+    };
+    let text = args.next().and_then(read).map(|t| if mode == "--utf16" { t } else { t.replace("\r\n", "\n") });
+    Some(text.is_none_or(|t| std::io::stdout().write_all(t.as_bytes()).is_err()) as i32)
+}
+
+/// 글자로 바꿔 견준 UTF-16 파일의 diff 앞에 붙이는 표시: 화면이 줄, hunk 고르기를 뺌 (원본은 git 에게 바이너리라 일부만 stage 할 수 없음)
+const UTF16: &str = "\u{1}utf-16\n";
+
+/// git 은 UTF-16 파일을 바이너리로 다뤄 내용을 보여 주지 않음. 바이너리라고 나오면 글자로 바꿔 다시 시키고, UTF-16 이 아니어서 실패하면 처음 결과를 그대로 씀.
+/// 저장소의 .gitattributes 가 그 파일의 diff 를 정해 두었으면 그쪽이 이김
+fn utf16_again(kind: &str, out: String, mut cmd: Command) -> String {
+    let binary = |s: &str| if kind == "blame" { s.contains('\0') } else { s.lines().any(|l| l.starts_with("Binary files ") && l.ends_with(" differ")) };
+    if !matches!(kind, "diff" | "show" | "blame") || !binary(&out) { return out; }
+    let attr = std::env::temp_dir().join("bonsai-utf16.attributes");
+    let Ok(exe) = std::env::current_exe() else { return out };
+    if !attr.exists() && std::fs::write(&attr, "* diff=bonsai-utf16\n").is_err() { return out; }
+    let conv = format!("'{}' --utf16{}", exe.to_string_lossy().replace('\\', "/").replace('\'', r"'\''"), if kind == "blame" { "-lf" } else { "" });
+    cmd.env("GIT_CONFIG_COUNT", "2").env("GIT_CONFIG_KEY_0", "core.attributesFile").env("GIT_CONFIG_VALUE_0", &attr);
+    cmd.env("GIT_CONFIG_KEY_1", "diff.bonsai-utf16.textconv").env("GIT_CONFIG_VALUE_1", conv);
+    match finish_max(cmd, DIFF_MAX) {
+        Ok(s) if !binary(&s) => if kind == "blame" || s == TOO_BIG { s } else { format!("{UTF16}{s}") },
+        _ => out,
+    }
+}
+
 /// `git -C <폴더> <인자...>` 명령.
 fn git_in<S: AsRef<std::ffi::OsStr>>(dir: &str, args: impl IntoIterator<Item = S>) -> Command {
     let mut cmd = git_command();
@@ -576,8 +623,8 @@ fn git_in<S: AsRef<std::ffi::OsStr>>(dir: &str, args: impl IntoIterator<Item = S
 /// 줄 단위라서 CP949 → UTF-8 로 바뀐 파일의 diff 처럼 두 인코딩이 섞인 출력도 양쪽 다 읽힘.
 // ponytail: UTF-8 아니면 시스템 코드 페이지 하나로만 해석. 다른 나라 인코딩(Shift_JIS 등)까지 가려야 하면 chardetng + encoding_rs 로 교체
 fn decode(bytes: &[u8]) -> String {
-    if let Ok(s) = std::str::from_utf8(bytes) {
-        return s.to_owned();
+    if let Some(s) = std::str::from_utf8(bytes).ok().map(str::to_owned).or_else(|| utf16(bytes)) {
+        return s;
     }
     bytes
         .split_inclusive(|&b| b == b'\n')
@@ -825,7 +872,7 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
         cmd
     };
     if args.iter().map(|a| a.len() + 3).sum::<usize>() <= 20000 {
-        return end(git(&mut args.iter()));
+        return end(git(&mut args.iter())).map(|out| utf16_again(&args[0], out, git(&mut args.iter())));
     }
     let (head, paths) = (&args[..dd], &args[dd + 1..]);
     match head[0].as_str() {
@@ -1953,6 +2000,27 @@ mod tests {
             assert!(!in_git_dir(p), "{p}");
         }
         assert!(remove_files("C:\\r", &["./.git/HEAD".into()]).is_err());
+    }
+
+    #[test]
+    fn utf16_files_are_text() {
+        let le: Vec<u8> = [0xff, 0xfe].into_iter().chain("IDS_OK \"확인\"\r\n".encode_utf16().flat_map(u16::to_le_bytes)).collect();
+        let be: Vec<u8> = [0xfe, 0xff].into_iter().chain("가".encode_utf16().flat_map(u16::to_be_bytes)).collect();
+        assert_eq!(decode(&le), "IDS_OK \"확인\"\r\n");
+        assert_eq!(utf16(&be).unwrap(), "가");
+        assert_eq!(utf16(b"\x89PNG"), None);
+        // 바꾸지 못하면(여기서는 시험 실행 파일이 --utf16 을 모름) 처음 결과 그대로. 바이너리가 아니면 다시 시키지 않음
+        let dir = std::env::temp_dir().join(format!("ga_u16_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        finish(git_in(&d, ["init", "-q"])).unwrap();
+        std::fs::write(dir.join("a.rc"), &le).unwrap();
+        finish(git_in(&d, ["add", "a.rc"])).unwrap();
+        let out = run_git(&d, &["diff", "--cached", "--", "a.rc"].map(String::from)).unwrap();
+        assert!(out.starts_with("diff --git") && out.contains("Binary files /dev/null and b/a.rc differ"), "{out}");
+        assert_eq!(utf16_again("diff", "+Binary files a differ\n".into(), Command::new("없는 실행 파일")), "+Binary files a differ\n");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

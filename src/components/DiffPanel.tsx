@@ -5,7 +5,7 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import Preview, { type PreviewKind, type Src } from './Preview';
-import { inlineMarks, parseDiff, TOO_BIG, toSplit, type DRow, type InlineMark } from '../lib/changes';
+import { inlineMarks, parseDiff, TOO_BIG, toSplit, UTF16, type DRow, type InlineMark } from '../lib/changes';
 import { lsGet, lsSet } from '../lib/git';
 import { getTheme, type Theme } from '../lib/theme';
 import Badge, { type BadgeVariant } from '../ui/Badge';
@@ -17,7 +17,7 @@ import Overlay from '../ui/Overlay';
 
 export type DiffData =
   | { key: string; kind: 'msg'; text: string }
-  | { key: string; kind: 'lines'; rows: DRow[]; note: string; add: number; del: number };
+  | { key: string; kind: 'lines'; rows: DRow[]; note: string; add: number; del: number; whole?: boolean }; // whole: 파일 전체로만 stage 할 수 있음 (UTF-16)
 
 // 새로 읽은 변경 내용이 보던 것과 같으면 보던 것을 그대로 둠: 파일 감시의 새로고침(창을 다시 볼 때, 빌드가 파일을 쓰는 동안)마다
 // 새 배열이 오면 고른 줄이 풀리고 "더 보기"로 펼친 줄이 접힘
@@ -51,7 +51,7 @@ export function diffData(key: string, out: string, work = false): DiffData {
       : /^(new|deleted) file mode/m.test(out) ? t('빈 파일입니다.')
       : work ? t('줄바꿈 문자(CRLF, LF)처럼 commit에 남지 않는 차이만 있습니다. stage하면 목록에서 사라집니다.') : t('표시할 변경 내용이 없습니다.') };
   }
-  return { key, kind: 'lines', rows: p.rows, note: '', add: p.rows.filter((r) => r.t === 'add').length, del: p.rows.filter((r) => r.t === 'del').length };
+  return { key, kind: 'lines', rows: p.rows, note: '', whole: out.startsWith(UTF16), add: p.rows.filter((r) => r.t === 'add').length, del: p.rows.filter((r) => r.t === 'del').length };
 }
 
 type View = 'unified' | 'split';
@@ -161,7 +161,8 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
   const flipLook = () => { const n: Theme = look === 'dark' ? 'light' : 'dark'; setLook(n); lsSet('ga.diff.theme', n); };
   const pickView = (v: View) => { setView(v); lsSet('ga.diff.view', v); setPick(new Set()); };
   // 부분 stage: 고른 줄은 변경 내용이 새로 오면 풀림
-  const rows = onPick && data?.kind === 'lines' ? data.rows : null;
+  const rows = onPick && data?.kind === 'lines' && !data.whole ? data.rows : null;
+  const note = data?.kind !== 'lines' ? '' : onPick && data.whole ? t('UTF-16 파일은 줄이나 hunk로 나누지 못하고 파일 전체로만 stage할 수 있습니다.') : data.note;
   // 그릴 줄: 앞에서부터 cap 줄 (줄 번호는 전체와 같아서 줄 고르기, 구간 버튼은 그대로 맞음). 다른 변경 내용이 오면 한도는 처음으로
   const all = data?.kind === 'lines' ? data.rows : null;
   const [capFor, setCapFor] = useState<{ rows: DRow[] | null; n: number }>({ rows: null, n: CHUNK });
@@ -255,8 +256,8 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
         {showPreview && preview && <Preview file={file} kind={preview.kind} srcs={preview.srcs} onError={preview.onError} />}
         {!showPreview && data?.kind === 'msg' && <Msg text={data.text} />}
         {!showPreview && data?.kind === 'lines' && shown && (view === 'split'
-          ? <Split rows={shown} note={data.note} hunkBtn={rows ? hunkBtn : undefined} />
-          : <Lines rows={shown} note={data.note} pick={rows ? pick : undefined} onLine={rows ? onLine : undefined} hunkBtn={rows ? hunkBtn : undefined} />)}
+          ? <Split rows={shown} note={note} hunkBtn={rows ? hunkBtn : undefined} />
+          : <Lines rows={shown} note={note} pick={rows ? pick : undefined} onLine={rows ? onLine : undefined} hunkBtn={rows ? hunkBtn : undefined} />)}
         {!showPreview && all && shown && all.length > shown.length && (
           <div className="flex items-center justify-center gap-2.5 px-5 py-4 font-sans text-small text-gray">
             {t('전체 {total}줄 중 앞 {n}줄 표시', { total: all.length, n: shown.length })}
