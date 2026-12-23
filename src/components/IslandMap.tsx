@@ -12,7 +12,7 @@
 // 그리는 비용: 확대, 옮기기 중에는 다시 그리지 않고 그린 svg 를 transform 으로 합성만 함 (useZoom). 다시 그릴 때도 섬 둘레의 굵은 선은 칸마다가 아니라 섬 윤곽 하나로 (outline)
 // 글자, 선 굵기, 표시 점은 지도 크기, 확대와 상관없이 화면 px 로 그림 (useZoom 의 px. 움직이는 동안은 함께 커졌다가 멈추면 돌아옴)
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { fmtDate, laneVar, lines, lsGet, lsSet, type Git } from '../lib/git';
 import PathLabel from '../ui/PathLabel';
 import DiffPanel, { diffData, type DiffData } from './DiffPanel';
@@ -1112,6 +1112,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   const [data, setData] = useState<Data | null>(null);
   const [sel, setSel] = useState<string | null>(null); // 왼쪽 패널: 고른 섬(branch 이름)
   const [pick, setPick] = useState<string | null>(null); // 오른쪽 패널: 고른 commit
+  const [lid, setLid] = useState<HTMLDivElement | null>(null); // 이름표를 그리는 맨 위 층 (lift). div 인 까닭: portal 을 받은 svg 요소는 누르면 포커스 테두리가 생김
   const [drag, setDrag] = useState<(Grab & { x: number; y: number; over: number }) | null>(null); // 끄는 섬, 포인터 자리(지도 좌표), 그 아래 섬(-1 = 없음)
   const down = useRef<(Grab & { cx: number; cy: number }) | null>(null); // 누른 것과 누른 화면 자리
   const skip = useRef(false); // 끌어다 놓은 직후의 click 은 고르기로 치지 않음 (다음 누름에서 풀림)
@@ -1687,8 +1688,10 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
   // 겹친 svg 하나마다 창 크기의 메모리가 들어, 멈춘 그림은 하나로 (물결은 얕은 바다와 겹치지 않아 위에 두어도 같은 그림)
   const sheets = lap ? [<>{seas}{calm}</>, waves, shallow, rims] : [<>{seas}{calm}{shallow}</>, waves, rims];
   const over = (kids: ReactNode) => (
-    <svg data-sea-over="" viewBox={zoom.viewBox} preserveAspectRatio="xMidYMid meet" className="block size-full origin-top-left overflow-visible will-change-transform">{kids}</svg>
+    <svg data-sea-over="" viewBox={zoom.viewBox} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 size-full origin-top-left overflow-visible will-change-transform">{kids}</svg>
   );
+  // 카툰 바다의 이름표와 끌기 표시는 배와 구름에 가리지 않게 그 위의 층(lid)에 그림. React 의 이벤트는 portal 을 넘어 지도 svg 로 올라가므로 누르기, 끌기는 그대로
+  const lift = (kids: ReactNode) => (look.sea ? lid && createPortal(over(<g pointerEvents="auto" className="cursor-default">{kids}</g>), lid) : kids);
   const mergeLines = look.sea ? <g fill="none" strokeLinecap="round" pointerEvents="none">{mergeInner}</g> : mergeInner;
   return (
     <main className="flex min-w-0 flex-1 flex-col">
@@ -1841,7 +1844,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 )}
               </g>
               {/* 이름표는 아래쪽 범례 줄(약 34px)에는 놓지 않음 (범례에 가려지지 않게) */}
-              {look.names && <Labels data={data} shape={shape} px={px} view={[zoom.view[0], zoom.view[1], zoom.view[2], zoom.view[3] - u(34)]} cur={curI} sel={selI} spot={spotTag} onHover={(i) => lit.current?.(drag ? -1 : i)} find={find} was={labelWas} sea={look.sea} late={lateIsle} />}
+              {look.names && lift(<Labels data={data} shape={shape} px={px} view={[zoom.view[0], zoom.view[1], zoom.view[2], zoom.view[3] - u(34)]} cur={curI} sel={selI} spot={spotTag} onHover={(i) => lit.current?.(drag ? -1 : i)} find={find} was={labelWas} sea={look.sea} late={lateIsle} />)}
               {drop && cells[drop.i] && (
                 <g pointerEvents="none" className={drop.ok ? 'fx-sink' : 'fx-return'}
                   style={{ ['--x' as string]: `${drop.x}px`, ['--y' as string]: `${drop.y}px`, ['--s' as string]: drop.s, ['--nx' as string]: `${-drop.ox}px`, ['--ny' as string]: `${-drop.oy}px` }}
@@ -1850,7 +1853,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 </g>
               )}
               {/* 끌기 표시: 섬의 반투명한 사본이 포인터를 따라가고, 그 옆에 branch 이름과 지금 놓으면 할 일 (받는 섬 위면 보라) */}
-              {drag && (
+              {drag && lift(
                 <g pointerEvents="none" data-drag-ghost={islands[drag.i].name}>
                   <g transform={`translate(${drag.x} ${drag.y}) scale(${shrink(drag.i)}) translate(${-drag.ox} ${-drag.oy})`}><Ghost cells={cells[drag.i]} color={colorOf(islands[drag.i])} tile={look.tile} /></g>
                   {/* 범례, 위 줄과 같은 판 (ga-pill) */}
@@ -1881,6 +1884,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
             </div>
           )}
           {look.sea && islands.length > 0 && has('clouds') && <div className="pointer-events-none absolute inset-3">{over(<SeaClouds box={shape.box} o={Math.min(0.8, Math.max(0.25, Math.round((1.35 - S / zoom.px / 44) * 20) / 20))} />)}</div>}
+          {look.sea && islands.length > 0 && <div ref={setLid} className="pointer-events-none absolute inset-3 select-none" />}
           <Legend data={data} shape={shape} forks={look.forks} merges={look.merges} sea={look.sea} />
           <Card data={data} api={card} />
         </div>
