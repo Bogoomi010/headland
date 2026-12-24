@@ -39,6 +39,7 @@ const cases: [string, string][] = [
   ["error: short read while indexing nul\nerror: unable to index file 'nul'\nfatal: adding files failed", '장치 이름으로 쓰는 이름'],
   ["error: open(\"sub/aux.txt\"): No such file or directory\nerror: unable to index file 'sub/aux.txt'", '장치 이름으로 쓰는 이름'],
   ['warning: failed to remove nul: Permission denied', '장치 이름으로 쓰는 이름'],
+  ["git stash: fatal: Cannot lstat 'nul': No such file or directory", '장치 이름으로 쓰는 이름'],
   ["error: unable to index file 'src/nullable.ts'", ''],
   ['git stash 충돌\nAuto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt', 'stash를 꺼내다 충돌'],
   [' ! [rejected]        v1 -> v1 (already exists)\nerror: failed to push some refs\nhint: Updates were rejected because the tag already exists in the remote.', '원격의 tag를 옮기려면'],

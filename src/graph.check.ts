@@ -125,6 +125,24 @@ assert.notEqual(split[0].color, split[1].color);
   const c = at(['x', 'origin/x']);
   for (const refs of [['origin/x'], [], ['x'], ['origin/x'], ['x', 'origin/x']]) assert.equal(at(refs), c);
 }
+// 원격 branch 자리에서 갈라 만든 새 branch 가 먼저 나와도 그 아래 기록은 로컬 branch(dev)의 색과 이름 그대로
+{
+  const { rows } = layout([mk('F1', ['D0'], 's', ['fix']), mk('D1', ['D0'], 's', ['dev']), mk('D0', ['C0'], 's', ['origin/dev']), mk('C0', [])]);
+  assert.deepEqual([rows[2].color, rows[3].color, rows[2].edges[0].name], [rows[1].color, rows[1].color, 'dev']);
+}
+// feature/login 은 원격 이름이 아니므로 login 줄 아래에서도 제 색을 가짐
+{
+  const cs = [mk('L1', ['L0'], 's', ['login']), mk('L0', [], 's', ['feature/login'])];
+  assert.notEqual(layout(cs, undefined, new Set(['origin/login'])).rows[1].color, layout(cs, undefined, new Set()).rows[0].color);
+  assert.equal(layout(cs, undefined, new Set(['feature/login'])).rows[1].color, layout(cs).rows[0].color);
+}
+// branch 가 색(100)보다 많아도 하나 생겼다고 보던 색이 바뀌지 않음
+{
+  const keep = new Map<string, number>(), ns = Array.from({ length: 130 }, (_, i) => `t/${i}`).sort().reverse();
+  const at = (xs: string[]) => new Map(layout([...xs.map((n, i) => mk(`q${i}`, ['R'], 's', [n])), mk('R', [])], keep).rows.map((r) => [r.commit.refs[0], r.color]));
+  const was = at(ns), now = at(['a', ...ns, 'z']);
+  assert.deepEqual(ns.map((n) => now.get(n)), ns.map((n) => was.get(n)));
+}
 // commit 안 한 변경의 줄(ref 없는 첫 줄)은 그 branch 와 같은 색
 {
   const { rows } = layout([mk('work', ['A']), mk('B', ['R'], 's', ['x']), mk('A', ['R'], 's', ['main']), mk('R', [])]);

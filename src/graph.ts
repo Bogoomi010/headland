@@ -41,7 +41,8 @@ const TRUNKS = [/^([^/]+\/)?(main|master)$/, /^([^/]+\/)?(develop|trunk)$/]; // 
 // - 새 레인: 시작 커밋 해시로. 첫 부모로 이어지는 동안 유지
 // - 브랜치 머리 커밋: 그 브랜치 이름으로 새 색 → 한 줄기에 브랜치가 여럿 있어도 브랜치마다 다른 색
 // 고른 색이 다른 살아 있는 레인이나 다른 브랜치의 색과 비슷하면(색상 차이 50도, 안 되면 28도, 14도 안) 다음 색으로 비킴. 브랜치가 많아 자리가 없으면 나란한 레인끼리만 멀게, 그것도 안 되면 같은 색만 피함
-export function layout(commits: Commit[], keep = new Map<string, number>()): { rows: Row[]; maxLanes: number; laneName: Map<number, string> } {
+// remotes: 원격 branch 이름들 (없으면 이름의 모양으로만 봄: feature/login 이 login 의 원격으로 보일 수 있음)
+export function layout(commits: Commit[], keep = new Map<string, number>(), remotes?: Set<string>): { rows: Row[]; maxLanes: number; laneName: Map<number, string> } {
   const lanes: Lane[] = [];
   const rows: Row[] = [];
   const laneName = new Map<number, string>();
@@ -69,8 +70,9 @@ export function layout(commits: Commit[], keep = new Map<string, number>()): { r
   let maxLanes = 1;
   // git 은 HEAD 의 branch 를 맨 앞에 적음: 그대로 고르면 checkout 할 때마다 레인 색이 바뀜. 짧은 이름부터(로컬이 그 원격보다 먼저) 늘 같은 순서로
   const refsOf = (c: Commit) => c.refs.filter((n) => !n.endsWith('/HEAD')).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  const twin = (l: string, r: string) => r.endsWith('/' + l) && (!remotes || remotes.has(r)); // r 이 로컬 branch l 의 원격
   // 같은 줄의 위쪽에 로컬 branch 가 있는 원격(dev 아래의 origin/dev)은 줄을 이어받지 않음: 이어받으면 commit 할 때마다 그 아래 기록이 통째로 다른 색이 되었다가 push 하면 돌아옴
-  const heir = (now: string | undefined, next: string | null) => (next && !(now && next.endsWith('/' + now)) ? next : now);
+  const heir = (now: string | undefined, next: string | null) => (next && !(now && twin(now, next)) ? next : now);
   // 줄기(main 등)의 첫 부모 줄은 그 위의 branch 머리를 이어받음: 옛 commit 에서 갈라져 나간 branch 가 먼저 나와도, 갈라진 곳 아래의 기록이 그 branch 의 색과 이름을 갖지 않게
   const at = new Map(commits.map((c) => [c.hash, c])), trunkAt = new Map<string, string>();
   for (const re of TRUNKS) for (const c of commits) {
@@ -86,8 +88,7 @@ export function layout(commits: Commit[], keep = new Map<string, number>()): { r
   // branch 를 지우거나 새로 checkout 해 줄의 이름이 dev 와 origin/dev 사이에서 바뀌면 앞의 색을 이어 씀
   const names = new Set(owners.filter((x) => x !== null)), kin = (n: string) => { for (const [m, c] of keep) if (!names.has(m) && (m.endsWith('/' + n) || n.endsWith('/' + m))) return c; };
   for (const n of [...names].sort((a, b) => Number(keep.has(b)) - Number(keep.has(a)) || trunk(a) - trunk(b) || (a < b ? -1 : 1))) {
-    if (byName.size >= LANE_COLORS) break;
-    const k = keep.get(n) ?? kin(n), c = k !== undefined && far(k, [...byName.values()], 0) ? k : pick(n);
+    const k = keep.get(n) ?? kin(n), c = k !== undefined && (byName.size >= LANE_COLORS || far(k, [...byName.values()], 0)) ? k : pick(n); // 이름이 색보다 많으면 겹쳐도 보던 색 그대로
     byName.set(n, c);
     keep.set(n, c);
   }
@@ -99,6 +100,8 @@ export function layout(commits: Commit[], keep = new Map<string, number>()): { r
       const on = c.refs.length ? undefined : byName.get(ownerOf.get(c.parents[0]) ?? ''); // ref 없이 시작하는 줄은 commit 안 한 변경: 그 아래 branch 의 색
       lanes[lane] = { h: c.hash, child: '', color: on ?? newColor(c.hash) };
     }
+    // 이 자리의 원격 branch(origin/dev)에서 갈라 만든 새 branch 가 먼저 나와도, 함께 기다리던 dev 의 줄이면 그 색으로 이어 감
+    const owner = owners[ci], mate = owner ? lanes.find((l) => l.h === c.hash && l.name && byName.has(l.name) && twin(l.name, owner)) : undefined;
     // 같은 커밋을 기다리던 다른 레인은 여기로 합류: 직전 행의 선을 이 레인으로 돌려 끝맺음
     const prev = rows[rows.length - 1];
     lanes.forEach((l, j) => {
@@ -109,9 +112,9 @@ export function layout(commits: Commit[], keep = new Map<string, number>()): { r
       lanes[j] = { h: null, child: '', color: 0 };
     });
 
-    const owner = owners[ci];
     const above = lanes[lane].name; // merge 제목에서 온 이름은 branch 가 아님: 그 아래의 origin/dev 는 제 색을 가짐
-    if (owner && heir(above && byName.has(above) ? above : undefined, owner) === owner) { lanes[lane].name = owner; lanes[lane].color = nameColor(owner, lane); }
+    if (mate) { lanes[lane].name = mate.name; lanes[lane].color = mate.color; }
+    else if (owner && heir(above && byName.has(above) ? above : undefined, owner) === owner) { lanes[lane].name = owner; lanes[lane].color = nameColor(owner, lane); }
 
     const edges: Edge[] = [];
     lanes.forEach((l, i) => {

@@ -1194,6 +1194,10 @@ fn classify(git_dir: &Path, work_dir: &Path, p: &Path) -> Option<Kind> {
         return Some(Kind::Git);
     }
     let rel = p.strip_prefix(work_dir).unwrap_or(p);
+    // linked worktree 의 .git 파일: 지워지면 이 폴더는 더는 worktree 가 아님
+    if rel == Path::new(".git") {
+        return Some(Kind::Git);
+    }
     if rel.components().any(|c| matches!(c.as_os_str().to_str(), Some("node_modules" | ".git"))) {
         return None;
     }
@@ -1265,9 +1269,10 @@ fn op_state(git_dir: &Path) -> &'static str {
         "revert"
     } else {
         // 터미널에서 commit 여러 개를 옮기다 멈춘 것을 commit 으로 마치면 위의 표시는 없어져도 남은 순서가 있음
-        match std::fs::read_to_string(git_dir.join("sequencer/todo")) {
-            Ok(s) if s.starts_with("pick ") => "cherry-pick",
-            Ok(s) if s.starts_with("revert ") => "revert",
+        // 글자로 읽지 않음: 옛 인코딩의 제목이 섞여 있으면 UTF-8 이 아님
+        match std::fs::read(git_dir.join("sequencer/todo")) {
+            Ok(s) if s.starts_with(b"pick ") => "cherry-pick",
+            Ok(s) if s.starts_with(b"revert ") => "revert",
             _ => "",
         }
     }
@@ -2140,6 +2145,12 @@ mod tests {
         write("picked\n");
         assert!(git(&["commit", "-q", "-am", "picked"]));
         assert_eq!(state(), "cherry-pick");
+        // 옛 인코딩(CP949)의 제목이 섞여 UTF-8 이 아니어도 알아봄
+        let todo = dir.join(".git/sequencer/todo");
+        let was = std::fs::read(&todo).unwrap();
+        std::fs::write(&todo, [&was[..], &b"# \xb0\xa1\n"[..]].concat()).unwrap();
+        assert_eq!(state(), "cherry-pick");
+        std::fs::write(&todo, was).unwrap();
         assert!(git(&["cherry-pick", "--continue"]) && dir.join("g.txt").is_file());
         assert_eq!(state(), "");
         std::fs::remove_dir_all(&dir).unwrap();
@@ -2199,6 +2210,7 @@ mod tests {
         assert_eq!(c(".git/index.lock"), None);
         assert_eq!(c(".git"), None);
         assert_eq!(c(".git/logs/HEAD"), None);
+        assert_eq!(classify(Path::new("C:\\m\\.git\\worktrees\\r"), w, &w.join(".git")), Some(Kind::Git));
         assert_eq!(c("src/a.ts"), Some(Kind::Worktree));
         assert_eq!(c("node_modules/x/y.js"), None);
         assert!(shared(Path::new("refs/heads/x")) && shared(Path::new("packed-refs")) && shared(Path::new("config")));

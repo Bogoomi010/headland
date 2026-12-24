@@ -152,14 +152,16 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // calm: 연달아 읽어도 달라진 것(seen)이 없으면 2초, 4초에 한 번 (빌드가 무시된 폴더에 파일을 계속 쓰는 동안 git 을 쉬지 않고 실행하지 않게)
   const watch = useRef({ running: false, pending: null as 'git' | 'worktree' | null, last: 0, timer: 0, calm: 0, seen: '' });
   // 불러오는 동안 다른 저장소로 넘어갔으면(탭 전환) 늦게 도착한 결과를 버림: 안 그러면 새 저장소 화면에 이전 저장소의 파일, branch 가 덮어씌워짐
-  const loadChangesN = useCallback(async () => {
+  // auto: 파일 감시에 의한 것. 실패하면 오류 창 대신 폴더가 없어졌는지 봄 (setLost)
+  const loadChangesN = useCallback(async (auto = false) => {
     const r = live.current.repo;
     const newest = turn('changes');
     const [raw, numU, numS] = await Promise.all([
-      git(['status', '--porcelain=v1', '-z', '-uall']),
+      git(['status', '--porcelain=v1', '-z', '-uall'], auto),
       git(['diff', '--numstat', '-z'], true),
       git(['diff', '--cached', '--numstat', '-z'], true),
     ]);
+    if (raw === null && auto) setLost(r);
     if (raw === null || live.current.repo !== r) return 0;
     watch.current.seen = [raw, numU, numS].join('\0');
     const { staged, unstaged, conflicts } = parseStatus(raw);
@@ -184,7 +186,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const raw = await git(['stash', 'list', '--format=%gd%x1f%H%x1f%gs%x1f%at'], true);
     if (raw !== null && live.current.repo === r && newest()) setStashes(parseStashList(raw));
   }, [git]);
-  const reloadWork = useCallback(async () => { await Promise.all([loadChanges(), loadStashes()]); }, [loadChanges, loadStashes]);
+  const reloadWork = useCallback(async (auto = false) => { await Promise.all([loadChangesN(auto), loadStashes()]); }, [loadChangesN, loadStashes]);
 
   const loadRail = useCallback(async () => {
     // 이름은 refs/heads/ 뒤 그대로 (refname:short 는 같은 이름의 tag 가 있으면 heads/v1 로 바뀌어 branch --show-current 와 어긋남)
@@ -217,7 +219,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     };
     let worktrees = await trees();
     // 폴더를 옮긴 worktree 를 연 것: 목록에는 옛 자리가 없는 폴더로 남아 있음. 그대로 두면 기록 정리(prune)가 이 폴더의 stage 와 HEAD 까지 지움 (git 도 하루 지난 기록은 스스로 이렇게 고침)
-    if (worktrees.length && !worktrees.some((w) => w.cur) && (await invoke<boolean>('repair_moved', { repo: here }).catch(() => false))) worktrees = await trees();
+    // 고칠 것이 아니면 바깥 저장소의 하위 폴더가 된 것: 저장소 안쪽의 worktree 가 제거되고 빈 폴더만 남았는지 봄
+    if (worktrees.length && !worktrees.some((w) => w.cur && !w.prunable)) { if (await invoke<boolean>('repair_moved', { repo: here }).catch(() => false)) worktrees = await trees(); else setLost(here); }
     const [raw, rraw, rnames] = await asked;
     const local = lines(raw).map((l) => {
       const [name, up = '', track = '', worktree = ''] = l.split('\t');
@@ -304,7 +307,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const kind = w.pending, was = w.seen, chain = kind === 'worktree' && Date.now() - w.last < 1000 * 2 ** w.calm + 700; // chain: 앞 새로고침에 바로 이어짐
     w.pending = null;
     w.running = true;
-    (kind === 'git' ? refresh({ auto: true }) : reloadWork())
+    (kind === 'git' ? refresh({ auto: true }) : reloadWork(true))
       .catch(() => { /* 다음 이벤트에서 재시도 */ })
       .finally(() => { w.running = false; w.last = Date.now(); w.calm = chain && w.seen === was ? Math.min(w.calm + 1, 2) : 0; pump(); });
   }, [refresh, reloadWork]);
@@ -398,12 +401,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   useEffect(() => {
     if (!lost) return;
     const id = window.setTimeout(async () => {
-      const gone = await invoke('repo_root', { path: lost }).then(() => false, (e) => String(e).startsWith('폴더가 없습니다')); // i18n-ok: Rust 오류 문장과 맞춤
+      // 다른 프로그램이 쓰고 있어 빈 폴더만 남은 것도 없어진 것: 저장소가 아니거나, 바깥 저장소의 하위 폴더가 됨
+      const gone = await invoke<string>('repo_root', { path: lost }).then((r) => !samePath(r, lost), (e) => /^(폴더가 없습니다|git 저장소가 아닙니다)/.test(String(e))); // i18n-ok: Rust 오류 문장과 맞춤
       setLost('');
       if (!gone || !samePath(live.current.repo, lost)) return;
       const home = treePaths.current[0];
       if (!home || samePath(home, lost) || !(await openRepo(home))) showStart();
-      setStatus(t('보고 있던 폴더가 없어져 닫았습니다: {path}', { path: lost }), true);
+      setStatus(t('보고 있던 저장소가 없어져 닫았습니다: {path}', { path: lost }), true);
     }, 1500);
     return () => window.clearTimeout(id);
   }, [lost]);
@@ -610,10 +614,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     return rows.length ? [...rows, ...commits] : commits;
   }, [many, trees, simple, changeN, headHash, commits]);
   const hues = useRef(new Map<string, Map<string, number>>()); // 저장소(본 worktree)마다, branch 마다 앞서 그린 색
+  const far = useRef(remotes); far.current = remotes; // 히스토리는 늘 이것 뒤에 바뀜 (loadLog 의 after)
   const { rows, maxLanes } = useMemo(() => {
     const r = treePaths.current[0] ?? live.current.repo, kept = hues.current.get(r) ?? new Map<string, number>();
     hues.current.set(r, kept);
-    return layout(viewCommits, kept);
+    return layout(viewCommits, kept, far.current);
   }, [viewCommits]);
   // ref 색 = 그 ref 의 머리 커밋이 그려진 레인 색 (불러온 로그에 없으면 중립색)
   const refColor = useMemo(() => {
@@ -1120,6 +1125,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       const up = it?.upstream && !it.track.gone ? it.upstream : '';
       const isCur = name === branch;
       const away = !isCur && it?.worktree ? it.worktree : '';
+      const dead = rail.worktrees.some((w) => w.prunable && w.branch === name);
       const r = up ? splitRemote(up) : null;
       // tag 와 이름이 같은 branch: 이름만 넘기면 git 이 tag 쪽을 고르므로(merge, rebase, 비교) refs/heads/ 로 가리킴
       const ref = tags.includes(name) ? `refs/heads/${name}` : name;
@@ -1129,7 +1135,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('checkout {name}', { name }), disabled: isCur || !!away, onClick: () => doSwitch(name) },
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
         // 이미 어느 worktree 에서 checkout 중인 branch 는 git 이 거부함 (현재 branch 포함)
-        { label: t('{name} 을(를) 새 worktree 로 열기…', { name }), disabled: isCur || !!away, onClick: () => setDlg({ k: 'worktree', branch: name }) },
+        { label: t('{name} 을(를) 새 worktree 로 열기…', { name }), disabled: isCur || !!away || dead, title: dead ? t('이 branch를 쓰던 worktree의 폴더가 없습니다. branch 목록에서 그 worktree의 기록을 먼저 정리하세요.') : undefined, onClick: () => setDlg({ k: 'worktree', branch: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: name }); } },
         { label: t('현재 branch를 {name} 위로 rebase…', { name }), disabled: isCur || !branch, onClick: () => doRebase(ref) },
         { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: curRef, target: ref }) },
@@ -1308,8 +1314,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // 멈춰 있는 작업을 잇거나(continue), 지금 commit 을 건너뛰거나(skip), 그만둠(abort). 다시 충돌로 멈추면 git 원문을 보여 주고 띠는 남음
   const [opBusy, setOpBusy] = useState(false);
-  const msgWas = useRef(''); // 작업이 멈췄을 때 메시지 칸에 이미 있던 글
-  useEffect(() => { msgWas.current = msg; }, [op]);
+  const msgWas = useRef(new Map<string, string>()); // 저장소마다, 작업이 멈췄을 때 메시지 칸에 이미 있던 글
+  useEffect(() => { const m = msgWas.current; if (loaded && !op) m.delete(repo); else if (loaded && !m.has(repo)) m.set(repo, msg); }, [op, loaded, repo]);
   // 충돌 표시가 남은 파일이 있는지: 충돌을 고치지 않고 stage 하면 git 은 그 표시째로 commit 함. 남았으면 진행할지 물음
   // all: stage 하지 않은 파일도 봄 (멈춘 작업을 이어 갈 때: 해결했다고 stage 했다가 unstage 한 파일은 그 변경이 빠진 채 commit 됨)
   const markersOk = async (all: boolean) => {
@@ -1320,14 +1326,18 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const runOp = async (how: OpHow) => {
     if (!op) return;
     if (how === 'continue' && !(await markersOk(true))) return;
-    const ask = how === 'abort' ? t('{op} 을(를) 취소하고 시작하기 전 상태로 되돌릴까요?', { op }) : how === 'skip' ? t('지금 멈춘 commit을 건너뛸까요? 그 commit의 변경은 들어가지 않습니다.') : '';
-    if (ask && !(await askOk(`${ask}\n\ngit ${op} --${how}`))) return;
+    // commit 여러 개를 옮기다 멈춘 것을 commit 으로 마친 뒤: 멈춘 commit 은 없고 남은 순서만 있음. git 도 --abort 로 되돌리지 않고 순서만 버림
+    const between = (op === 'cherry-pick' || op === 'revert') && !(await gitHere(['rev-parse', '-q', '--verify', op === 'revert' ? 'REVERT_HEAD' : 'CHERRY_PICK_HEAD'], true))?.trim();
+    if (between && how === 'skip') return setStatus(t('지금 멈춘 commit이 없어 건너뛸 것이 없습니다. 계속을 누르면 남은 commit을 이어서 진행합니다.'), true);
+    const ask = how === 'abort' ? (between ? t('남은 commit을 진행하지 않고 여기서 마칠까요? 이미 만든 commit은 그대로 남습니다.') : t('{op} 을(를) 취소하고 시작하기 전 상태로 되돌릴까요?', { op })) : how === 'skip' ? t('지금 멈춘 commit을 건너뛸까요? 그 commit의 변경은 들어가지 않습니다.') : '';
+    const flag = between && how === 'abort' ? 'quit' : how;
+    if (ask && !(await askOk(`${ask}\n\ngit ${op} --${flag}`))) return;
     setOpBusy(true);
     setStatus(t('{cmd} 중...', { cmd: op }));
     const before = await stashTop();
     // 멈춘 동안 메시지를 적었으면 그 글로 commit (--continue 는 git 이 준비한 메시지만 씀). 멈추기 전부터 있던 글은 다른 commit 에 쓰려던 것이라 그대로 둠. rebase, am 은 옮기던 commit 의 메시지를 지킴
-    const own = how === 'continue' && ['merge', 'cherry-pick', 'revert'].includes(op) && msg !== msgWas.current ? msg.trimEnd() : '';
-    let r = await tryGit(repo, own ? ['commit', '-m', own] : [op, `--${how}`]);
+    const own = how === 'continue' && !between && ['merge', 'cherry-pick', 'revert'].includes(op) && msg !== (msgWas.current.get(repo) ?? '') ? msg.trimEnd() : '';
+    let r = await tryGit(repo, own ? ['commit', '-m', own] : [op, `--${flag}`]);
     if (own && r.ok) {
       setMsg('');
       if (await invoke<Op>('repo_state', { repo })) r = await tryGit(repo, [op, '--continue']); // commit 여러 개를 옮기던 중: 남은 순서
@@ -1346,7 +1356,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     }
     if (r.ok && sheet === 'changes') closeChanges(); // 끝났으면 빈 변경 창을 남기지 않음 (commit 한 뒤처럼)
     if (r.ok && (await stashTop()) !== before) setStatus(keptMsg(), true);
-    else if (r.ok) setStatus(how === 'abort' ? t('{cmd} 취소함', { cmd: op }) : how === 'skip' ? t('멈춘 commit을 건너뛰었습니다.') : t('{cmd} 완료', { cmd: op }));
+    else if (r.ok) setStatus(flag === 'quit' ? t('남은 commit을 진행하지 않고 마쳤습니다.') : how === 'abort' ? t('{cmd} 취소함', { cmd: op }) : how === 'skip' ? t('멈춘 commit을 건너뛰었습니다.') : t('{cmd} 완료', { cmd: op }));
     // rebase 는 commit 을 하나씩 옮김: 고른 것은 들어갔고 다음 commit 에서 또 멈춘 것이므로 실패라고 하지 않음
     else if ((op === 'rebase' || op === 'am') && /^CONFLICT/m.test(r.err)) setStatus(t('{cmd} 다음 commit에서 또 충돌: {err}', { cmd: op, err: r.err }), true);
     else setStatus(failText(`${op} --${how}`, r.err), true);

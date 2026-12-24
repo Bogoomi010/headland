@@ -21,7 +21,7 @@ type Props = {
 
 export default function CompareModal({ repo, git, base, target, fresh, nameOf, onClose }: Props) {
   const range = target ? [base, target] : [base];
-  const short = (r: string) => (/^[0-9a-f]{40,64}$/.test(r) ? nameOf(r) ?? r.slice(0, 7) : r); // 해시는 tag 나 branch 이름으로, 없으면 줄여서
+  const short = (r: string) => (/^[0-9a-f]{40,64}$/.test(r) ? nameOf(r) ?? r.slice(0, 7) : r.replace(/^refs\/(heads|tags)\//, '')); // 해시는 tag 나 branch 이름으로, 없으면 줄여서
   // 읽지 못했으면 오류 창이 이미 떴으니 이 창은 닫음 ("같음"으로 보이지 않게)
   const { files, cur, open, diff, preview } = useFileDiff(repo, git, between(base, target), (fs, go) => { if (!fs) onClose(); else if (fs.length) go(fs[0]); });
   const [only, setOnly] = useState(0); // base 에만 있는 commit 수: 두 끝을 그대로 견주므로 그 변경은 target 이 되돌린 것처럼 보임

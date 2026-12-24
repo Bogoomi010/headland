@@ -104,14 +104,19 @@ assert.deepEqual(flags, [
 }
 // 로컬 짝이 없는 원격 branch 는 줄기 길이대로 차지
 assert.equal(claim(parseRefs('refs/heads/idle\tc3\nrefs/remotes/origin/main\tc6'), commits).islands[0].name, 'origin/main');
-// 동료가 내 branch(추적함) 위에 쌓아 push 한 원격 branch 는 앞선 commit 만 제 섬으로 가짐. 그 원격 branch 가 내 줄기를 뿌리로 기억하고 있어도 같음
+// 동료가 내 branch 위에 쌓아 push 한 원격 branch 는 앞선 commit 만 제 섬으로 가짐: 내 섬은 뿌리를 기억함. 내 branch 를 원격에서 fast-forward 로 합친 것이면 원격 branch 의 기억이 길어 내 섬이 깃발이 됨
 {
   const rs = parseRefs('refs/heads/shop\tc3\t\torigin/shop\nrefs/remotes/origin/shop\tc3\nrefs/remotes/origin/coupon\tc6');
-  for (const kept of [undefined, (r: { name: string }) => (r.name === 'origin/coupon' ? 'c1' : undefined)]) {
-    const got = claim(rs, commits, [], kept).islands;
-    assert.deepEqual(got.map((x) => x.name), ['shop', 'origin/coupon']);
-    assert.equal(got[0].commits.pop(), 'c3');
-  }
+  const as = (m: Record<string, string>) => claim(rs, commits, [], (r) => m[r.name]).islands.map((x) => [x.name, x.commits[0]]);
+  assert.deepEqual(as({ shop: 'c1' }), [['shop', 'c1'], ['origin/coupon', 'c4']]);
+  assert.deepEqual(as({ shop: 'c1', 'origin/coupon': 'c4' }), [['shop', 'c1'], ['origin/coupon', 'c4']]);
+  assert.deepEqual(as({ shop: 'c3', 'origin/coupon': 'c1' }), [['origin/coupon', 'c1']]);
+}
+// 로컬에 없는 원격 branch 의 중간에서 갈라 만든 branch 는 push 해도 제 commit 만 가짐. 갈라 만들 때 붙은 upstream(origin/rel)은 공개된 것으로 치지 않음
+for (const [fork, up] of [['r3', 'origin/fix'], ['r9', 'origin/rel']]) {
+  const row = (h: string, p: string, i: number) => [h, p, i, 'kim', h].join('\x1f');
+  const hist = parseCommits([...Array.from({ length: 9 }, (_, i) => row(`r${i + 1}`, i ? `r${i}` : '', i)), row('f1', fork, 10), row('f2', 'f1', 11)].join('\n'));
+  assert.deepEqual(claim(parseRefs(`refs/heads/fix\tf2\t\t${up}\nrefs/remotes/origin/rel\tr9`), hist).islands.map((x) => [x.name, x.commits.length]), [['origin/rel', 9], ['fix', 2]]);
 }
 // 길이가 같으면 로컬 branch 가 섬을 가짐
 assert.equal(claim(parseRefs('refs/remotes/origin/x\tc3\nrefs/heads/x\tc3'), commits).islands[0].name, 'x');
