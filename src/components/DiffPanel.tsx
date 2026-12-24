@@ -246,9 +246,10 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
       className={`ga-code ${modal ? 'ga-plate relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface' : 'ga-plate relative flex h-full min-w-70 flex-none animate-slide flex-col border-l border-line bg-surface isle:overflow-hidden mid:absolute mid:inset-0 mid:z-10 mid:w-auto! mid:min-w-0 mid:[&>[role=separator]]:hidden'}`}
     >
       {!modal && handle}
-      <div className={`flex items-center gap-2.5 border-b border-line px-4 ${modal ? 'py-2.5' : 'py-3.5'}`}>
+      <div className={`flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-line px-4 ${modal ? 'py-2.5' : 'py-3.5'}`}>
         {icon}
-        <PathLabel path={file} />
+        {/* 자리가 모자라면 단추들이 다음 줄로 내려가 파일 이름이 한 글자로 줄지 않음 */}
+        <span className="flex min-w-32 flex-1"><PathLabel path={file} /></span>
         {/* 줄을 고르는 동안은 단추 둘이 더 들어옴: 파일 이름이 잘리지 않게 표시와 줄 수를 뺌 */}
         {!icon && !pick.size && <Badge variant={tag?.variant ?? (staged ? 'success' : 'warn')}>{tag?.text ?? (staged ? t('commit에 포함') : t('작업 중'))}</Badge>}
         {d?.kind === 'lines' && !pick.size && (d.add || d.del) ? (
@@ -275,7 +276,7 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
             {t('선택한 줄 폐기 ({n})', { n: pick.size })}
           </Button>
         )}
-        <Button size="xs" title={look === 'dark' ? t('코드 화면을 밝게') : t('코드 화면을 어둡게')} onClick={flipLook}>{look === 'dark' ? '☀' : '☾'}</Button>
+        <Button size="xs" className="ml-auto" title={look === 'dark' ? t('코드 화면을 밝게') : t('코드 화면을 어둡게')} onClick={flipLook}>{look === 'dark' ? '☀' : '☾'}</Button>
         <Button data-x="" size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
       </div>
       {tabs && (

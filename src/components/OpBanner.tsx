@@ -1,10 +1,10 @@
-// 멈춰 있는 작업(merge, rebase, cherry-pick, revert) 띠: 히스토리 위에 놓여 계속, 건너뛰기, 취소를 앱 안에서 함
+// 멈춰 있는 작업(merge, rebase, cherry-pick, revert, 터미널에서 한 am) 띠: 히스토리 위에 놓여 계속, 건너뛰기, 취소를 앱 안에서 함
 // 변경 창 안에도 같은 띠가 놓임(onChanges 없이): 시트가 히스토리 위의 띠를 가리므로 해결한 자리에서 바로 이어 감
 // 충돌이 남아 있으면 빨강 바탕에 계속이 잠기고, 모두 풀리면 초록 바탕으로 바뀜
 import Button from '../ui/Button';
 import { t } from '../i18n';
 
-export type Op = '' | 'merge' | 'rebase' | 'cherry-pick' | 'revert';
+export type Op = '' | 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'am';
 export type OpHow = 'continue' | 'skip' | 'abort';
 
 type Props = { op: Exclude<Op, ''>; squash?: boolean; conflicts: number; busy: boolean; onChanges?: () => void; onRun: (how: OpHow) => void };

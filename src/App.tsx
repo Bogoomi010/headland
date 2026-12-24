@@ -534,7 +534,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const jumpTo = (name: string) => {
     if (center === 'island' && name.startsWith('tag: ')) { void mapTag(name); return; }
     if (center === 'island') { onMap(() => { if (mapCtl.current && !mapCtl.current.go(name)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name })); }); return; }
-    const go = (hash: string) => setScrollReq((s) => ({ hash, n: (s?.n ?? 0) + 1, fx: true }));
+    const go = (hash: string) => { if (selectedHash) select(hash); setScrollReq((s) => ({ hash, n: (s?.n ?? 0) + 1, fx: true })); }; // 상세 패널이 열려 있으면 누른 것의 commit 으로 따라감
     const h = branchHead(name);
     if (h) return go(h);
     // 이름이 서로 같거나 '-' 로 시작해도 다른 ref 나 옵션으로 읽히지 않게 온전한 이름으로
@@ -634,9 +634,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (!search.matches.size && search.more) search.onStep(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 찾기가 끝나는 순간에만
   }, [search.active, search.busy]);
+  const [logN, setLogN] = useState(0); // 파일 기록을 본 횟수: 상세 패널을 새로 그려 펼쳐 둔 변경 내용을 닫음 (히스토리를 가리므로)
   const showFileLog = (file: string) => {
     modeWas.current ??= search.mode;
     firstLook.current = true;
+    setLogN((n) => n + 1);
     if (center === 'island') { setFileLog(true); setStatus(t('파일 기록입니다. Esc 를 누르면 섬 지도로 돌아갑니다.')); }
     search.onMode('file');
     search.onQ(file);
@@ -671,6 +673,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   }, [toast]);
   const netStop = useRef(false); // 진행 알림의 취소를 눌렀음 (명령을 시작하기 전, 자동 fetch 를 기다리는 동안에도 듣게)
   const netExec = async (kind: NetKind, args: string[], doing: string, ok: string, report?: Report) => {
+    let said = ok;
     if (netBusy.current) return false;
     netBusy.current = true;
     setToast(null);
@@ -680,10 +683,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     await autoRun.current; // 자동 fetch 가 돌고 있으면 끝난 뒤에 (같은 ref 를 동시에 잠그지 않게)
     if (netStop.current) setStatus(tx('취소했습니다')); // 기다리는 동안 취소를 누름(멈춘 자동 fetch 를 끝냄): 이 명령도 시작하지 않음 // i18n-ok
     if (netStop.current || live.current.repo !== from) { netBusy.current = false; setNet(null); return false; } // 기다리는 사이 저장소를 바꿨으면 그만둠: 확인한 push 가 다른 저장소에서 실행되지 않게
-    const res = await exec(args, ok, report);
+    const res = await exec(args, (out) => (said = /^Everything up-to-date/m.test(out) ? t('원격이 이미 최신이라 push할 것이 없습니다.') : ok), report);
     netBusy.current = false;
     setNet(null);
-    if (res) setToast({ text: ok, n: Date.now(), kind });
+    if (res) setToast({ text: said, n: Date.now(), kind });
     if (res && kind === 'fetch') setAnswers((n) => n + 1);
     return res;
   };
@@ -779,7 +782,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     return out;
   }, [gitHere, work, unstagedSub, setStatus, stageOk]);
   const running = useRef(new Set<string>()); // 도는 중인 명령: 버튼을 거듭 눌러 같은 명령이 겹치면 둘째는 버림
-  const exec = useCallback(async (args: string[], ok: string, report: Report = setStatus) => {
+  const exec = useCallback(async (args: string[], ok: string | ((out: string) => string), report: Report = setStatus) => {
     const id = args.join('\0');
     if (running.current.has(id)) return false;
     running.current.add(id);
@@ -789,7 +792,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (args[0] === 'stash' && /No local changes to save/i.test(out)) { await refresh(); setStatus(t('stash할 변경이 없습니다. submodule 의 변경은 stash에 담기지 않습니다.')); return false; } // git 은 성공으로 끝냄
     // 새로고침이 상태줄을 비우므로 결과 글은 새로고침 뒤에 띄움 (먼저 띄우면 같은 순간에 지워져 보이지 않음)
     await refresh();
-    setStatus((await unstagedSub(args)) || ok);
+    setStatus((await unstagedSub(args)) || (typeof ok === 'string' ? ok : ok(out)));
     return true;
   }, [repo, refresh, setStatus, work, unstagedSub]);
   const stage = async (files: string[], ok: string) => { const args = ['add', '--', ...files]; if (await stageOk(args)) await exec(args, ok); }; // 파일 메뉴의 stage
@@ -1087,6 +1090,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const same = rail.local.find((l) => l.name === splitRemote(r).branch);
     return !same || !same.upstream || same.upstream === r ? same : rail.local.find((l) => l.upstream === r) ?? same;
   };
+  // 로컬에 없는 원격 branch: 추적하는 로컬 branch 를 만들며 전환 (branch 메뉴와 commit 메뉴)
+  const trackItem = (name: string): MenuItem => {
+    const rb = splitRemote(name).branch, as = fitCase(rb, rail.local.map((l) => l.name));
+    return { label: t('{name} checkout (로컬 branch 만들기)', { name }), onClick: async () => { if (!opBlocks() && await askOk(t("'{name}' 을(를) 추적하는 로컬 branch '{local}' 를 만들고 전환할까요?\n\ngit switch --track {name}", { name, local: as }) + carried) && await orphanOk()) switchTo(name, as === rb ? ['--track', name] : ['--create', as, '--track', name]); } };
+  };
   // lead: 메뉴 맨 위에 덧붙일 항목 (지도 우클릭의 cherry-pick, branch 전환 목록)
   const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string, lead: MenuItem[] = []) => {
     const fetchItem = (remote: string): MenuItem => ({ label: t('fetch {remote}', { remote }), onClick: () => fetchFrom(remote) });
@@ -1177,9 +1185,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ];
     } else {
       const { remote: rn, branch: rb } = splitRemote(name);
-      const mine = localOf(name), as = fitCase(rb, rail.local.map((l) => l.name));
+      const mine = localOf(name);
       items = [
-        mine ? { label: t('checkout {name}', { name: mine.name }), disabled: mine.name === branch || !!mine.worktree, onClick: () => doSwitch(mine.name) } : { label: t('{name} checkout (로컬 branch 만들기)', { name }), onClick: async () => { if (!opBlocks() && await askOk(t("'{name}' 을(를) 추적하는 로컬 branch '{local}' 를 만들고 전환할까요?\n\ngit switch --track {name}", { name, local: as }) + carried) && await orphanOk()) switchTo(name, as === rb ? ['--track', name] : ['--create', as, '--track', name]); } },
+        mine ? { label: t('checkout {name}', { name: mine.name }), disabled: mine.name === branch || !!mine.worktree, onClick: () => doSwitch(mine.name) } : trackItem(name),
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: name }); } },
         { label: t('현재 branch를 {name} 위로 rebase…', { name }), disabled: !branch, onClick: () => doRebase(name) },
@@ -1311,7 +1319,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (r.ok && (await stashTop()) !== before) setStatus(keptMsg(), true);
     else if (r.ok) setStatus(how === 'abort' ? t('{cmd} 취소함', { cmd: op }) : how === 'skip' ? t('멈춘 commit을 건너뛰었습니다.') : t('{cmd} 완료', { cmd: op }));
     // rebase 는 commit 을 하나씩 옮김: 고른 것은 들어갔고 다음 commit 에서 또 멈춘 것이므로 실패라고 하지 않음
-    else if (op === 'rebase' && /^CONFLICT/m.test(r.err)) setStatus(t('{cmd} 다음 commit에서 또 충돌: {err}', { cmd: op, err: r.err }), true);
+    else if ((op === 'rebase' || op === 'am') && /^CONFLICT/m.test(r.err)) setStatus(t('{cmd} 다음 commit에서 또 충돌: {err}', { cmd: op, err: r.err }), true);
     else setStatus(failText(`${op} --${how}`, r.err), true);
     await refresh({ auto: true });
   };
@@ -1323,6 +1331,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const here = hash === headHash;
     const ask = (text: string, cmd: string) => askOk(`${text}\n\n${cmd}`);
     const heads = (c?.refs ?? []).filter((n) => n !== branch && rail.local.some((l) => l.name === n));
+    const far = (c?.refs ?? []).filter((n) => remotes.has(n) && !n.endsWith('/HEAD') && !localOf(n)).slice(0, 5); // 로컬에 없는 원격 branch
     const busy = (n: string) => !!rail.local.find((l) => l.name === n)?.worktree; // 다른 worktree 에서 checkout 중이면 git 이 전환을 거부함
     const reset = async (mode: 'soft' | 'mixed') => {
       if (opBlocks()) return;
@@ -1334,6 +1343,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       ...(heads.length > 5
         ? [{ label: t('branch checkout'), sub: heads.map((n): MenuItem => ({ label: n, disabled: busy(n), onClick: () => doSwitch(n) })) } as MenuItem]
         : heads.map((n): MenuItem => ({ label: t('checkout {name}', { name: n }), disabled: busy(n), onClick: () => doSwitch(n) }))),
+      ...far.map(trackItem),
       { label: t('이 commit을 checkout (HEAD 분리)'), disabled: here && !branch, onClick: async () => { if (!opBlocks() && await ask(t('branch 가 아니라 commit {hash} 을(를) checkout할까요? HEAD 가 분리됩니다.', { hash: h }), `git switch --detach ${h}`) && await orphanOk(hash)) switchTo(h, ['--detach', hash]); } },
       { label: t('현재 branch로 이 commit을 merge…'), disabled: here || !branch, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 을(를) 현재 branch({branch})로 merge할까요?', { hash: h, branch }), `git merge ${h}`)) runOrStop('merge', [hash]); } },
       { label: t('현재 branch를 이 commit 위로 rebase…'), disabled: here || !branch, onClick: () => doRebase(h) },
@@ -1444,7 +1454,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   const runCommit = async () => {
     const from = live.current.repo;
-    if (op === 'rebase') return setStatus(t('{what} 실패: {err}', { what: 'commit', err: t('rebase가 멈춰 있는 동안에는 commit 버튼 대신 화면 위쪽 띠의 계속을 누르세요. 여기서 commit하면 옮기던 commit의 작성자와 메시지가 바뀝니다.') }), true);
+    if (op === 'rebase' || op === 'am') return setStatus(t('{what} 실패: {err}', { what: 'commit', err: t('{op} 진행 중에는 commit 버튼 대신 화면 위쪽 띠의 계속을 누르세요. 여기서 commit하면 옮기던 commit의 작성자와 메시지가 바뀝니다.', { op }) }), true);
     // 이미 원격에 있는 commit 을 고치면 해시가 달라져 원격과 갈라짐
     if (amend && curTrack?.upstream && !curTrack.track.gone && curTrack.track.ahead === 0
       && !(await askOk(t('마지막 commit은 이미 {upstream} 에 있습니다. 수정하면 원격과 어긋나고, 다시 push하려면 강제 push가 필요합니다 (이 앱에는 강제 push가 없습니다).\n\n그래도 수정할까요?', { upstream: curTrack.upstream })))) return;
@@ -1693,7 +1703,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           {selected && !under && side.handle}
         <aside className={`h-full overflow-x-hidden overflow-y-auto bg-surface ${selected ? `${simple ? 'px-3' : 'px-4'} ${under ? 'border-t' : 'border-l'} border-line pt-3.5 pb-6` : ''}`}>
           {selected && (
-            <DetailPanel key={selected.hash} repo={repo} commit={selected} commits={commits} remotes={remotes} branch={branch} colorOf={colorOf} git={git} report={setStatus} onSelect={(h) => { if (h) void showCommit(h); else select(null); }} modal={simple || under}
+            <DetailPanel key={selected.hash + logN} repo={repo} commit={selected} commits={commits} remotes={remotes} branch={branch} colorOf={colorOf} git={git} report={setStatus} onSelect={(h) => { if (h) void showCommit(h); else select(null); }} modal={simple || under}
               onFileMenu={commitFileMenu(selected.hash)} />
           )}
         </aside>

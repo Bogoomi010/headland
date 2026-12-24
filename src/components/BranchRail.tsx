@@ -257,9 +257,9 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
               {gone && <Badge variant="neutral" className="text-silver" title={t('원격 branch({upstream})가 삭제됨 — merge가 끝났다면 로컬 branch 정리 후보', { upstream: it.upstream })}>{t('원격 삭제됨')}</Badge>}
               {/* 원격 추적 여부를 확실히: 추적 중 = 하늘색 구름 칩(이름이 다르면 원격 이름까지. 아주 좁으면 ↑↓ 수가 대신함), 추적 없음 = 점선 칩 안에 노트북 아이콘 (두 화면 모두 글자 없이, 뜻은 툴팁) */}
               {live ? (
-                <span title={t('원격 추적: {upstream}', { upstream: it.upstream })} className={`inline-flex h-4.5 max-w-28 min-w-0 shrink items-center gap-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-track)_16%,transparent)] px-1.5 text-[11px] leading-4.5 text-(--color-sky) isle:bg-transparent isle:px-0.5 isle:text-gray ${ahead && behind ? '@max-[280px]/rail:hidden' : ahead || behind ? '@max-[180px]/rail:hidden' : ''}`}>
+                <span title={t('원격 추적: {upstream}', { upstream: it.upstream })} className={`inline-flex h-4.5 max-w-28 min-w-0 shrink items-center gap-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-track)_16%,transparent)] px-1.5 text-[11px] leading-4.5 text-(--color-sky) isle:bg-transparent isle:px-0.5 isle:text-gray ${it.upstream.slice(it.upstream.indexOf('/') + 1) === it.name ? 'flex-wrap' : ''} ${ahead && behind ? '@max-[280px]/rail:hidden' : ahead || behind ? '@max-[180px]/rail:hidden' : ''}`}>
                   <CloudIcon size={11} />
-                  {/* 원격 이름이 같으면 '추적' 한 마디, 다르면 원격 이름. 심플 화면과 좁은 목록(280px 아래)은 '추적' 글자를 빼고 구름만 (툴팁에 원격 이름). 이름이 먼저 보이게 칩이 줄어듦 */}
+                  {/* 원격 이름이 같으면 '추적' 한 마디, 다르면 원격 이름. 심플 화면과 좁은 목록(280px 아래)은 '추적' 글자를 빼고 구름만 (툴팁에 원격 이름). '추적' 이 다 들어가지 않으면 다음 줄로 넘어가 보이지 않음(flex-wrap): 'T.' 처럼 잘려 남지 않게. 이름이 먼저 보이게 칩이 줄어듦 */}
                   {it.upstream.slice(it.upstream.indexOf('/') + 1) !== it.name ? <span className={`truncate ${current || ahead || behind ? '@max-[280px]/rail:hidden' : '@max-[200px]/rail:hidden'}`}>{it.upstream}</span> : !simple && <span className="truncate @max-[280px]/rail:hidden">{t('추적')}</span>}
                 </span>
               ) : !gone && (

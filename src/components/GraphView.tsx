@@ -97,7 +97,8 @@ const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint,
         {hasHead && !c.refs.includes(o.branch) && (
           <span className="flex-none rounded-full bg-neutral-subtle px-2 text-small leading-[18px] whitespace-nowrap text-warn">detached HEAD</span>
         )}
-        {refs.map((n) => <RefPill key={n} name={n} colorOf={o.colorOf} remotes={o.remotes} current={hasHead && n === o.branch} />)}
+        {/* 글 칸이 좁으면(o.tight) '현재' 표시를 빼고 이름을 보임: 현재 branch 는 큰 점과 왼쪽 목록으로 알 수 있음 */}
+        {refs.map((n) => <RefPill key={n} name={n} colorOf={o.colorOf} remotes={o.remotes} current={hasHead && n === o.branch && !o.tight} />)}
         {more.length > 0 && <span title={more.map((n) => n.replace(/^tag: /, '')).join(', ')} className="flex-none rounded-full bg-neutral-subtle px-1.5 text-small leading-[18px] text-gray">+{more.length}</span>}
       </span>
       <span data-subj className={`min-w-0 flex-1 truncate ${row.isMerge || soft ? 'text-gray' : ''}`}>{c.subject}</span>
@@ -196,6 +197,19 @@ export default function GraphView(p: Props) {
     scrolled.current = scrollReq.n;
     rowAt(i)?.scrollIntoView({ block: 'center', behavior: glide() });
   }, [scrollReq, rows]);
+
+  // 새로 찾은 것이 화면에 하나도 없으면(보이는 줄이 모두 흐림) 아래쪽 첫 일치로 한 번 옮김. 같은 검색어의 결과가 새로고침으로 다시 와도 옮기지 않음
+  const asked = `${search.mode}|${search.q.trim()}`, shownFor = useRef('');
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!search.active) shownFor.current = '';
+    if (!search.active || search.busy || !box || shownFor.current === asked) return;
+    shownFor.current = asked;
+    const top = box.scrollTop / ROW_H, hits = rows.flatMap((r, i) => (search.matches.has(r.commit.hash) ? [i] : []));
+    if (hits.some((i) => i >= top && i + 1 <= top + box.clientHeight / ROW_H)) return;
+    rowAt(hits.find((i) => i > top) ?? hits.pop() ?? -1)?.scrollIntoView({ block: 'center', behavior: glide() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 찾기가 끝나는 순간에만
+  }, [asked, search.active, search.busy]);
 
   // fx 이동: 스크롤이 멈춘 뒤 beam 1.4초 (이미 보이는 행이면 바로)
   useEffect(() => {
@@ -362,6 +376,8 @@ export default function GraphView(p: Props) {
     return () => document.removeEventListener('pointerdown', onDown);
   }, [sOpen]);
   const hint = search.mode === 'text' ? t('commit 검색 — 메시지, 작성자, 해시') : search.mode === 'file' ? t('파일 경로 — 예: src/App.tsx') : t('코드 — 이 글자를 넣거나 뺀 commit');
+  // Enter 가 할 일: 아직 가 보지 않은 일치가 있으면 그리로, 마지막 일치이거나 일치가 없으면 더 오래된 commit 에서 찾음
+  const found = !search.more ? undefined : search.order.length && search.order[search.order.length - 1] !== selected ? t('(불러온 {n}개 중, Enter 로 이동)', { n: p.count }) : t('(불러온 {n}개 중, Enter 로 더 찾기)', { n: p.count });
   const head = (
       <div ref={sbarRef} className={simple ? '@container/sbar relative flex min-w-0 flex-1 items-center gap-2' : '@container/top flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-4 py-2.5'}>
         {/* 범위 선택: 심플 화면에서는 위 띠의 branch 버튼 바로 오른쪽에 놓임 */}
@@ -398,15 +414,13 @@ export default function GraphView(p: Props) {
         >
           {search.busy && search.q.trim() && <span className={`flex-none text-small whitespace-nowrap text-gray [animation:fade_150ms_ease_300ms_backwards] ${NARROW(3)}`}>{t('찾는 중…')}</span>}
           {search.active && !search.busy && (
-            // 심플 화면의 위 띠는 한 줄이라 "(불러온 n개 중, ...)"은 툴팁으로만. 좁으면 그 글만 말줄임
-            <span className={`flex gap-1 overflow-hidden text-small whitespace-nowrap ${!simple && search.more ? 'min-w-0' : 'flex-none'} ${NARROW(3)}`} title={search.more ? t('(불러온 {n}개 중, Enter 로 더 찾기)', { n: p.count }) : undefined}>
-              <span className={`flex-none ${search.matches.size ? 'text-ink' : 'text-gray'}`}>{search.matches.size ? t('{n}개 일치', { n: search.matches.size }) : t('일치 없음')}</span>
-              {!simple && search.more && <span className="min-w-0 truncate text-gray">{t('(불러온 {n}개 중, Enter 로 더 찾기)', { n: p.count })}</span>}
-            </span>
+            <span className={`flex-none text-small whitespace-nowrap ${NARROW(3)} ${search.matches.size ? 'text-ink' : 'text-gray'}`} title={found}>{search.matches.size ? t('{n}개 일치', { n: search.matches.size }) : t('일치 없음')}</span>
           )}
+          {/* 심플 화면의 위 띠는 한 줄이라 툴팁으로만. 자리가 모자라면 검색 칸보다 먼저 줄어듦 */}
+          {search.active && !search.busy && !simple && found && <span className={`min-w-0 flex-[0_99_auto] truncate text-small text-gray ${NARROW(3)}`} title={found}>{found}</span>}
           <Button size="xs" className={simple ? '' : search.active ? NARROW(3) : '@max-[400px]/top:hidden'} title={t('이전 일치 (Shift+Enter)')} disabled={!search.order.length} onClick={() => search.onStep(-1)}>▲</Button>
           <Button size="xs" className={simple ? '' : search.active ? NARROW(3) : '@max-[400px]/top:hidden'} title={t('다음 일치 (Enter)')} disabled={!search.order.length && !search.more} onClick={() => search.onStep(1)}>▼</Button>
-          <div className={`relative flex min-w-24 flex-[1_99_10rem] items-center ${simple ? 'max-w-44 @max-[520px]/sbar:order-first @max-[520px]/sbar:w-72 @max-[520px]/sbar:max-w-none @max-[520px]/sbar:flex-none' : `max-w-85 ${NARROW(2)} @max-[400px]/top:basis-full`}`}>
+          <div className={`relative flex min-w-24 items-center ${simple ? 'flex-[1_1_10rem] max-w-44 @max-[520px]/sbar:order-first @max-[520px]/sbar:w-72 @max-[520px]/sbar:max-w-none @max-[520px]/sbar:flex-none' : `flex-[1_1_17rem] max-w-85 ${NARROW(2)} @max-[400px]/top:basis-full`}`}>
             <SearchIcon size={13} className="pointer-events-none absolute left-2.5 text-silver" />
             <input
               ref={searchRef}
@@ -502,7 +516,8 @@ export default function GraphView(p: Props) {
           {p.hasMore && !simple && <Button variant="outline" onClick={p.onMore}>{t('더 불러오기')}</Button>}
         </div>
       </div>
-      {focus && focus.hash === selected && (
+      {/* 좁으면 두 줄로 꺾여 아래쪽 commit 을 가리므로 보이지 않음 */}
+      {focus && focus.hash === selected && !o.tight && (
         <div className="pointer-events-none absolute right-[calc(var(--ga-side,0px)+1rem)] bottom-[calc(var(--ga-under,0px)+0.875rem)] rounded-card border border-line bg-surface/90 px-3 py-2 text-small text-ink shadow-subtle backdrop-blur-sm">
           {t('선택: {label}, 조상 {anc}, 자손 {desc}', { label: focus.label, anc: p.hasMore ? `${focus.anc}+` : focus.anc, desc: focus.desc })}
         </div>

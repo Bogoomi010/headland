@@ -22,7 +22,7 @@ use std::os::windows::process::CommandExt;
 const ALLOWED: &[&str] = &[
     "status", "diff", "log", "show", "branch", "tag", "switch", "checkout", "add", "restore",
     "reset", "commit", "fetch", "pull", "push", "merge", "cherry-pick", "revert", "stash", "rev-parse",
-    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame", "worktree", "diff-tree", "update-index",
+    "for-each-ref", "remote", "clean", "rebase", "rm", "ls-files", "check-ignore", "blame", "worktree", "diff-tree", "update-index", "am",
 ];
 
 /// 지정한 파일에만 쓰는 `<명령> <옵션> -- <경로...>` 형태만 허용.
@@ -112,6 +112,8 @@ fn validate(args: &[String]) -> Result<(), String> {
         "remote" => validate_remote(args),
         "clean" => validate_files_only(args, "-f"),
         "rebase" => validate_rebase(args),
+        // 멈춰 있는 것을 잇거나 그만둘 때만 (패치를 읽어 들이지 않음)
+        "am" if !matches!(args, [_, how] if matches!(how.as_str(), "--continue" | "--skip" | "--abort")) => Err(format!("허용되지 않은 git 명령: {}", args.join(" "))),
         "rm" => validate_files_only(args, "--cached"),
         "worktree" => validate_worktree(args),
         // submodule 충돌을 고른 쪽의 commit 으로 정할 때만
@@ -781,6 +783,8 @@ fn finish_net(mut cmd: Command, slot: usize) -> Result<String, String> {
     if canceled && !status.success() {
         return Err(CANCELED.into());
     }
+    // push 는 결과(Everything up-to-date)를 stderr 로만 알림
+    let stdout = if status.success() && stdout.is_empty() { stderr.clone() } else { stdout };
     done(std::process::Output { status, stdout, stderr })
 }
 
@@ -965,7 +969,7 @@ fn settled(turn: &Mutex<()>, read: impl Fn() -> Result<String, String>) -> Resul
 /// 화면이 부른 git 실행. `--` 뒤 경로가 많아 명령줄 한도(Windows 약 32000자)를 넘을 호출은 경로를 stdin 으로 넘김 (clean 은 stdin 을 받지 않아 나눠 실행).
 fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     let writes = match args[0].as_str() {
-        "add" | "restore" | "reset" | "commit" | "merge" | "cherry-pick" | "revert" | "rebase" | "rm" | "switch" | "checkout" | "update-index" => true,
+        "add" | "restore" | "reset" | "commit" | "merge" | "cherry-pick" | "revert" | "rebase" | "am" | "rm" | "switch" | "checkout" | "update-index" => true,
         "stash" => args.get(1).is_some_and(|a| a != "list"),
         _ => false,
     };
@@ -1230,9 +1234,10 @@ fn resolve_git_dir(work: &Path) -> PathBuf {
 }
 
 /// 끝나지 않고 멈춰 있는 작업 ("" = 없음). git status 가 보는 것과 같은 표시 파일로 판정.
-// ponytail: rebase-apply 는 git am 도 쓰지만 rebase 로 봄 (앱에서 am 을 하지 않음)
 fn op_state(git_dir: &Path) -> &'static str {
-    if git_dir.join("rebase-merge").is_dir() || git_dir.join("rebase-apply").is_dir() {
+    if git_dir.join("rebase-apply/applying").is_file() {
+        "am" // 터미널에서 한 git am (rebase 와 같은 폴더를 씀)
+    } else if git_dir.join("rebase-merge").is_dir() || git_dir.join("rebase-apply").is_dir() {
         "rebase"
     } else if git_dir.join("MERGE_HEAD").is_file() {
         "merge"
@@ -2094,6 +2099,15 @@ mod tests {
         // rebase 도 같은 식: 멈추면 rebase, --abort 뒤에는 없음
         assert!(!git(&["rebase", "HEAD~1", "side"]) || state() == "");
         if state() == "rebase" { assert!(git(&["rebase", "--abort"])); }
+        assert_eq!(state(), "");
+        // git am 은 rebase 와 같은 폴더를 쓰지만 rebase 로는 잇거나 그만둘 수 없음
+        assert!(git(&["switch", "-q", "main"]) && git(&["format-patch", "-1", "-q", "-o", "p", "side"]));
+        let patch = std::fs::read_dir(dir.join("p")).unwrap().next().unwrap().unwrap().path();
+        assert!(!git(&["am", "-3", &patch.to_string_lossy()]));
+        assert_eq!(state(), "am");
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(validate(&args(&["am", "x.patch"])).is_err() && validate(&args(&["am", "--abort", "x"])).is_err());
+        assert!(run_git(&d, &args(&["am", "--abort"])).is_ok());
         assert_eq!(state(), "");
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -49,7 +49,7 @@ export function layout(commits: Commit[], keep = new Map<string, number>()): { r
   const pick = (seed: string, self = -1) => {
     let h = 2166136261; // FNV-1a
     for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
-    const first = (h >>> 0) % LANE_COLORS, live = lanes.filter((l, i) => i !== self && l.h !== null).map((l) => l.color), all = [...live, ...(byName.size < LANE_COLORS ? byName.values() : [])];
+    const first = (h >>> 0) % LANE_COLORS, live = lanes.filter((l, i) => i !== self && l.h !== null).map((l) => l.color), all = [...live, ...(byName.size < LANE_COLORS ? new Set([...byName.values(), ...keep.values()]) : [])];
     const tries: [number[], number][] = [[all, 50], [all, 28], [all, 14], ...(live.length ? [[live, 28], [live, 14]] as [number[], number][] : []), [all, 0], [live, 0]];
     for (const [from, gap] of tries) for (let n = 0; n < LANE_COLORS; n++) if (far((first + n) % LANE_COLORS, from, gap)) return (first + n) % LANE_COLORS;
     return first;
@@ -69,21 +69,23 @@ export function layout(commits: Commit[], keep = new Map<string, number>()): { r
   let maxLanes = 1;
   // git 은 HEAD 의 branch 를 맨 앞에 적음: 그대로 고르면 checkout 할 때마다 레인 색이 바뀜. 짧은 이름부터(로컬이 그 원격보다 먼저) 늘 같은 순서로
   const refsOf = (c: Commit) => c.refs.filter((n) => !n.endsWith('/HEAD')).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  // 같은 줄의 위쪽에 로컬 branch 가 있는 원격(dev 아래의 origin/dev)은 줄을 이어받지 않음: 이어받으면 commit 할 때마다 그 아래 기록이 통째로 다른 색이 되었다가 push 하면 돌아옴
+  const heir = (now: string | undefined, next: string | null) => (next && !(now && next.endsWith('/' + now)) ? next : now);
   // 줄기(main 등)의 첫 부모 줄은 그 위의 branch 머리를 이어받음: 옛 commit 에서 갈라져 나간 branch 가 먼저 나와도, 갈라진 곳 아래의 기록이 그 branch 의 색과 이름을 갖지 않게
   const at = new Map(commits.map((c) => [c.hash, c])), trunkAt = new Map<string, string>();
   for (const re of TRUNKS) for (const c of commits) {
     if (!c.refs.some((n) => re.test(n))) continue;
     let name = '';
-    for (let x: Commit | undefined = c; x && !trunkAt.has(x.hash); x = at.get(x.parents[0])) { name = pickOwnerRef(refsOf(x)) ?? name; trunkAt.set(x.hash, name); }
+    for (let x: Commit | undefined = c; x && !trunkAt.has(x.hash); x = at.get(x.parents[0])) { name = heir(name, pickOwnerRef(refsOf(x))) ?? ''; trunkAt.set(x.hash, name); }
   }
   const owners = commits.map((c) => trunkAt.get(c.hash) ?? pickOwnerRef(refsOf(c)));
   const ownerOf = new Map(commits.map((c, i) => [c.hash, owners[i]]));
   // 겹친 색은 먼저 고른 쪽이 가지므로 이름순으로 미리 정해 둠: commit 해서 줄 순서가 바뀌어도 branch 의 색은 그대로. 줄기 branch 가 먼저: 새 branch 를 만들어도 main 의 색은 바뀌지 않게
-  // keep: 앞서 그린 색. 다른 branch 가 생기거나 없어져도 이미 보던 branch 의 색은 그대로 (비슷한 색이 된 것만 다시 고름)
+  // keep: 앞서 그린 색. 다른 branch 가 생기거나 없어져도 이미 보던 branch 의 색은 그대로. 비슷한 색인지는 새 이름을 고를 때만 봄: branch 가 25개를 넘으면 모두 멀 수는 없어, 다시 견주면 그릴 때마다 줄줄이 바뀜
   const trunk = (n: string) => (TRUNKS.some((re) => re.test(n)) ? 0 : 1);
   for (const n of [...new Set(owners.filter((x) => x !== null))].sort((a, b) => Number(keep.has(b)) - Number(keep.has(a)) || trunk(a) - trunk(b) || (a < b ? -1 : 1))) {
     if (byName.size >= LANE_COLORS) break;
-    const k = keep.get(n), c = k !== undefined && far(k, [...byName.values()], 14) ? k : pick(n);
+    const k = keep.get(n), c = k !== undefined && far(k, [...byName.values()], 0) ? k : pick(n);
     byName.set(n, c);
     keep.set(n, c);
   }
@@ -105,7 +107,7 @@ export function layout(commits: Commit[], keep = new Map<string, number>()): { r
     });
 
     const owner = owners[ci];
-    if (owner) { lanes[lane].name = owner; lanes[lane].color = nameColor(owner, lane); }
+    if (owner && heir(lanes[lane].name, owner) === owner) { lanes[lane].name = owner; lanes[lane].color = nameColor(owner, lane); }
 
     const edges: Edge[] = [];
     lanes.forEach((l, i) => {

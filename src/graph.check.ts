@@ -100,6 +100,19 @@ const kept = new Map<string, number>(), hueWith = (ns: string[]) => new Map(layo
 const first = hueWith(few), more = hueWith(['aaa', 'bbb', ...few, 'zzz']), less = hueWith(['release/1.1', 'zzz']);
 assert.deepEqual(few.map((n) => more.get(n)), few.map((n) => first.get(n)));
 assert.deepEqual([less.get('release/1.1'), less.get('zzz')], [first.get('release/1.1'), more.get('zzz')]);
+// branch 가 많아 색이 모두 멀 수 없어도, 더 불러오거나 branch 가 하나 생겼다고 보던 색이 바뀌지 않음
+const many = Array.from({ length: 60 }, (_, i) => `topic/${(i * 37) % 60}`), keep60 = new Map<string, number>();
+const hue60 = (ns: string[]) => new Map(layout([...ns.map((n, i) => mk(`m${i}`, ['R'], 's', [n])), mk('R', [])], keep60).rows.slice(0, ns.length).map((r) => [r.commit.refs[0], r.color]));
+hue60(many.slice(0, 20));
+const all60 = hue60(many), plus = hue60(['aaa', ...many]);
+assert.deepEqual(many.map((n) => plus.get(n)), many.map((n) => all60.get(n)));
+// 로컬이 원격보다 앞서도 그 아래 기록은 로컬 branch 의 색과 이름 그대로 (줄기든 아니든). 갈라진 원격은 저마다의 색
+for (const b of ['main', 'dev']) {
+  const up = layout([mk('L2', ['L1'], 's', [b]), mk('L1', ['L0'], 's', [`origin/${b}`]), mk('L0', [])]).rows;
+  assert.deepEqual([up[1].color, up[2].color, up[2].lane, up[1].edges[0].name], [up[0].color, up[0].color, 0, b]);
+}
+const split = layout([mk('A', ['R'], 's', ['dev']), mk('B', ['R'], 's', ['origin/dev']), mk('R', [])]).rows;
+assert.notEqual(split[0].color, split[1].color);
 // merge 선의 색은 합친 branch 머리의 색과 같음
 const mg = layout([mk('M', ['A', 'B'], 's', ['main']), mk('B', ['R'], 's', ['release/1.1']), mk('A', ['R']), mk('R', [])]).rows;
 assert.equal(mg[0].edges.find((e) => e.kind === 'merge')?.color, mg[1].color);
