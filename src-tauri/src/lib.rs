@@ -157,7 +157,25 @@ fn repo_file(repo: &str, rel: &str) -> Result<PathBuf, String> {
     if repo.trim().is_empty() || rel.is_empty() || rel.split(['/', '\\']).any(|c| c == "..") || rel.contains(':') || r.is_absolute() || rel.starts_with('/') || rel.starts_with('\\') {
         return Err("허용되지 않은 경로".into());
     }
-    Ok(Path::new(repo).join(r))
+    let p = Path::new(repo).join(r);
+    Ok(if rel.split(['/', '\\']).any(device_name) { verbatim(&p) } else { p })
+}
+
+/// Windows 가 장치로 읽는 이름 (nul, con.txt 등)이거나 끝의 점과 공백이 떨어져 나가는 이름. 셸에서 `> nul` 을 잘못 쓰면 이런 파일이 생김
+fn device_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_lowercase();
+    let port = |p: &str| stem.strip_prefix(p).is_some_and(|n| n.len() == 1 && n != "0" && n.as_bytes()[0].is_ascii_digit());
+    matches!(stem.as_str(), "con" | "prn" | "aux" | "nul") || port("com") || port("lpt") || name.ends_with(['.', ' '])
+}
+
+/// 이름을 풀이하지 않고 글자 그대로 여는 경로 (`\\?\`): 위와 같은 이름의 파일도 읽고 지울 수 있음
+fn verbatim(p: &Path) -> PathBuf {
+    let s = p.to_string_lossy().replace('/', "\\");
+    PathBuf::from(match s.strip_prefix("\\\\") {
+        Some(rest) if rest.starts_with("?\\") => s.clone(),
+        Some(unc) => format!("\\\\?\\UNC\\{unc}"),
+        None => format!("\\\\?\\{s}"),
+    })
 }
 
 /// 경로의 어느 단계든 .git 폴더인가. Windows 는 이름 끝의 점과 공백을 떼고, 8.3 짧은 이름(GIT~1)도 같은 폴더로 봄.
@@ -2155,6 +2173,10 @@ mod tests {
         // 있는 파일은 지우고, 이미 없는 파일은 넘어감
         remove_files(&d, &["a.txt".into(), "gone.txt".into()]).unwrap();
         assert!(!dir.join("a.txt").exists());
+        // 장치 이름의 파일도 지움
+        std::fs::write(repo_file(&d, "nul").unwrap(), "x").unwrap();
+        remove_files(&d, &["nul".into()]).unwrap();
+        assert!(!std::fs::read_dir(&dir).unwrap().any(|e| e.unwrap().file_name() == "nul"));
         // .git 안, 저장소 밖, 폴더는 거부
         assert!(remove_files(&d, &[".git/config".into()]).is_err());
         assert!(remove_files(&d, &["../x".into()]).is_err());
@@ -2529,6 +2551,9 @@ mod tests {
         assert!(repo_file("C:\\r", "/x").is_err());
         assert!(repo_file("C:\\r", "C:x").is_err()); // 드라이브 상대 경로
         assert!(repo_file("C:\\r", "a.txt:s").is_err());
+        for (rel, want) in [("nul", "\\\\?\\C:\\r\\nul"), ("a/AUX.txt", "\\\\?\\C:\\r\\a\\AUX.txt"), ("com1", "\\\\?\\C:\\r\\com1")] { assert_eq!(repo_file("C:/r", rel).unwrap().to_string_lossy(), want); }
+        for rel in ["null", "com", "com10", "console.log", "a/nul_x"] { assert!(!repo_file("C:/r", rel).unwrap().to_string_lossy().starts_with("\\\\?")); }
+        assert_eq!(verbatim(Path::new("//srv/share/r/nul")).to_string_lossy(), "\\\\?\\UNC\\srv\\share\\r\\nul");
         let dir = std::env::temp_dir().join(format!("ga_ignore_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let d = dir.to_string_lossy().to_string();

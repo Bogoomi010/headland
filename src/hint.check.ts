@@ -36,6 +36,10 @@ const cases: [string, string][] = [
   ['fatal: Cannot do a soft reset in the middle of a merge.', '충돌을 아직 해결하지 않은'],
   ['fatal: not a git repository: C:/old/r/.git/worktrees/w', 'git worktree repair <'],
   ["fatal: cannot remove a locked working tree, lock reason: USB\nuse 'remove -f -f' to override or unlock first", '잠겨 있는 worktree'],
+  ["error: short read while indexing nul\nerror: unable to index file 'nul'\nfatal: adding files failed", '장치 이름으로 쓰는 이름'],
+  ["error: open(\"sub/aux.txt\"): No such file or directory\nerror: unable to index file 'sub/aux.txt'", '장치 이름으로 쓰는 이름'],
+  ['warning: failed to remove nul: Permission denied', '장치 이름으로 쓰는 이름'],
+  ["error: unable to index file 'src/nullable.ts'", ''],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {
