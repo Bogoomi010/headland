@@ -3,6 +3,7 @@
 // 줄을 다른 카드(data-zone 이 s 또는 u 인 요소) 위에 놓으면 move (체크한 줄을 끌면 그 카드에서 체크한 것 전부)
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { Entry } from '../lib/changes';
+import { useEsc } from './useEsc';
 import { t } from '../i18n';
 
 // key: 카드까지 포함한 이름 ('s:파일' 또는 'u:파일'). 일부만 stage 된 파일은 두 카드에 모두 나옴
@@ -69,16 +70,18 @@ export function useFileChecks<R extends CheckRow>(rows: R[], move: (fromStaged: 
   // 줄 끌기: 6px 넘게 움직이면 시작. 다른 카드 위에서 놓으면 옮김. HTML 끌어 놓기는 Tauri 가 창 단위로 가로채므로 포인터 이벤트로 직접 처리
   // 체크박스와 data-nodrag 를 단 요소(줄 안의 버튼)에서는 시작하지 않음
   const [drag, setDrag] = useState<{ label: string; from: boolean; x: number; y: number; over: boolean | null } | null>(null);
+  const stop = useRef(() => {});
+  useEsc(() => stop.current(), !!drag); // 끄는 중의 Esc 는 끌기만 그만둠 (변경 창은 그대로)
   const dragged = useRef(false); // 끈 직후에 오는 줄 click 은 치지 않음 (줄을 누르면 변경 내용이 열리는 화면용)
   const onRowDown = (ev: RPointerEvent, r: R) => {
     if (ev.button !== 0 || (ev.target as Element).closest('input, [data-nodrag]')) return;
     const x0 = ev.clientX, y0 = ev.clientY;
     const files = (sel.has(r.key) ? checkedIn(r.staged) : [r]).map((x) => x.e.file);
     const label = files.length > 1 ? t('파일 {n}개', { n: files.length }) : baseName(files[0]);
-    let on = false;
+    let on = false, off = false; // off: Esc 로 그만둠
     const zoneAt = (e: PointerEvent) => { const z = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-zone]')?.dataset.zone; return z ? z === 's' : null; };
     const onMove = (e: PointerEvent) => {
-      if (!on && Math.hypot(e.clientX - x0, e.clientY - y0) < 6) return;
+      if (off || (!on && Math.hypot(e.clientX - x0, e.clientY - y0) < 6)) return;
       on = true;
       setDrag({ label, from: r.staged, x: e.clientX, y: e.clientY, over: zoneAt(e) });
     };
@@ -90,8 +93,9 @@ export function useFileChecks<R extends CheckRow>(rows: R[], move: (fromStaged: 
       if (!on) return;
       dragged.current = true;
       window.setTimeout(() => { dragged.current = false; }, 0);
-      if (e.type === 'pointerup' && zoneAt(e) === !r.staged) move(r.staged, files);
+      if (!off && e.type === 'pointerup' && zoneAt(e) === !r.staged) move(r.staged, files);
     };
+    stop.current = () => { off = true; setDrag(null); };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);

@@ -104,6 +104,15 @@ assert.deepEqual(flags, [
 }
 // 로컬 짝이 없는 원격 branch 는 줄기 길이대로 차지
 assert.equal(claim(parseRefs('refs/heads/idle\tc3\nrefs/remotes/origin/main\tc6'), commits).islands[0].name, 'origin/main');
+// 동료가 내 branch(추적함) 위에 쌓아 push 한 원격 branch 는 앞선 commit 만 제 섬으로 가짐. 그 원격 branch 가 내 줄기를 뿌리로 기억하고 있어도 같음
+{
+  const rs = parseRefs('refs/heads/shop\tc3\t\torigin/shop\nrefs/remotes/origin/shop\tc3\nrefs/remotes/origin/coupon\tc6');
+  for (const kept of [undefined, (r: { name: string }) => (r.name === 'origin/coupon' ? 'c1' : undefined)]) {
+    const got = claim(rs, commits, [], kept).islands;
+    assert.deepEqual(got.map((x) => x.name), ['shop', 'origin/coupon']);
+    assert.equal(got[0].commits.pop(), 'c3');
+  }
+}
 // 길이가 같으면 로컬 branch 가 섬을 가짐
 assert.equal(claim(parseRefs('refs/remotes/origin/x\tc3\nrefs/heads/x\tc3'), commits).islands[0].name, 'x');
 

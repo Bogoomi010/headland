@@ -107,7 +107,8 @@ export function layout(commits: Commit[], keep = new Map<string, number>()): { r
     });
 
     const owner = owners[ci];
-    if (owner && heir(lanes[lane].name, owner) === owner) { lanes[lane].name = owner; lanes[lane].color = nameColor(owner, lane); }
+    const above = lanes[lane].name; // merge 제목에서 온 이름은 branch 가 아님: 그 아래의 origin/dev 는 제 색을 가짐
+    if (owner && heir(above && byName.has(above) ? above : undefined, owner) === owner) { lanes[lane].name = owner; lanes[lane].color = nameColor(owner, lane); }
 
     const edges: Edge[] = [];
     lanes.forEach((l, i) => {

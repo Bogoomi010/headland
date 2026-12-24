@@ -40,6 +40,7 @@ const cases: [string, string][] = [
   ["error: open(\"sub/aux.txt\"): No such file or directory\nerror: unable to index file 'sub/aux.txt'", '장치 이름으로 쓰는 이름'],
   ['warning: failed to remove nul: Permission denied', '장치 이름으로 쓰는 이름'],
   ["error: unable to index file 'src/nullable.ts'", ''],
+  ['git stash 충돌\nAuto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt', 'stash를 꺼내다 충돌'],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {

@@ -129,7 +129,7 @@ export function ErrText({ text }: { text: string }) {
 export function ErrorDialog({ title, body: raw, hint: given, onClose, onSshKey }: { title: string; body: string; hint?: string; onClose: () => void; onSshKey?: (host: string) => void }) {
   const [copied, setCopied] = useState(false);
   const body = raw.replace(/[^\n]*\r(?!\n)/g, ''); // git 의 진행 표시는 CR 로 같은 줄을 덮어 씀: 터미널처럼 마지막 것만 남김
-  const hint = given || gitErrorHint(body, t);
+  const hint = given || gitErrorHint(`${title}\n${body}`, t); // 제목(git stash 충돌 등)까지 보고 고름
   const host = onSshKey ? deniedHost(body) : null;
   const copy = () => navigator.clipboard?.writeText(body).then(() => setCopied(true), () => {});
   return (

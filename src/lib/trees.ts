@@ -38,7 +38,8 @@ async function read(w: Source): Promise<Status> {
 }
 
 // 지금 연 폴더가 아닌 worktree 들. 지금 폴더는 App 이 이미 읽은 것을 씀
-export function useOtherTrees(worktrees: Source[]): Status[] {
+// reload: 읽기에 실패한 폴더가 생기면 부름 (밖에서 폴더를 지운 worktree 가 목록에서 빠지게)
+export function useOtherTrees(worktrees: Source[], reload: () => void): Status[] {
   const [trees, setTrees] = useState<Status[]>([]);
   const key = JSON.stringify(worktrees.filter((w) => !w.cur && !w.prunable));
   useEffect(() => {
@@ -50,7 +51,7 @@ export function useOtherTrees(worktrees: Source[]): Status[] {
         const got: Status[] = [];
         for (const w of list) { got.push(await read(w)); if (!live) return; }
         const now = JSON.stringify(got);
-        if (now !== was) { was = now; setTrees(got); }
+        if (now !== was) { was = now; setTrees(got); if (got.some((x) => x.err)) reload(); }
       }
       timer = window.setTimeout(tick, Math.max(EVERY, (Date.now() - t0) * 10)); // 큰 저장소라 status 가 오래 걸리면 그만큼 드물게
     };

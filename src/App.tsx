@@ -222,7 +222,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const local = lines(raw).map((l) => {
       const [name, up = '', track = '', worktree = ''] = l.split('\t');
       const upstream = up.startsWith('refs/remotes/') ? up.slice('refs/remotes/'.length) : '';
-      return { name, upstream, track: parseTrack(upstream ? track : ''), worktree: worktree.replace(/\//g, '\\') };
+      const wt = worktree.replace(/\//g, '\\');
+      return { name, upstream, track: parseTrack(upstream ? track : ''), worktree: worktrees.some((w) => w.prunable && samePath(w.path, wt)) ? '' : wt }; // 폴더가 없어진 worktree 는 열 수 없음: 전환할 때 그 기록을 정리함 (doSwitch)
     });
     // git remote 는 이름순: 고르지 않았을 때 쓰는 원격이 origin 이 되게 맨 앞에 놓음
     const remote = lines(rraw).map((l) => l.split('\t')[0]).filter((x) => !x.endsWith('/HEAD'));
@@ -249,6 +250,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   }, [setStatus]);
 
   // auto: 파일 감시에 의한 자동 새로고침 (상태줄, 워크플로 입력은 건드리지 않음)
+  const [lost, setLost] = useState(''); // 자동 새로고침이 읽지 못한 저장소 (폴더가 없어졌는지는 openRepo 아래에서 확인)
   const refresh = useCallback(async (opts?: { auto?: boolean }) => {
     const { repo: r } = live.current;
     if (!r) return;
@@ -257,7 +259,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (!auto) setStatus('');
     // 자동 새로고침(파일 감시, 실패한 작업 뒤)은 조용히: 바깥에서 저장소를 지우고 다시 만드는 중처럼 잠깐 실패하는 때에 오류 창을 띄우지 않고, 다음 감시 이벤트에서 다시 함
     const br = await git(['branch', '--show-current'], auto);
-    if ((br === null && auto) || live.current.repo !== r) return;
+    if (br === null && auto) return setLost(r);
+    if (live.current.repo !== r) return;
     const b = (br ?? '').trim();
     // 브랜치 전환 감지: 같은 저장소에서 이전 비어있지 않은 이름과 달라졌을 때만 (첫 로드, 탭 전환 제외)
     const pb = prevBranch.current;
@@ -391,6 +394,19 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
 
   // 열어 둔 저장소가 하나도 없을 때: 화면 전체가 저장소 열기
   const showStart = () => { live.current.repo = ''; setRepo(''); setSheet(null); saveActive(''); unwatch(); };
+  // 보고 있던 폴더를 밖에서 지움(터미널의 git worktree remove 등): 없는 폴더의 옛 화면을 남기지 않고 본 worktree 로, 없으면 시작 화면으로. 지웠다 다시 만드는 중일 수 있어 잠시 뒤에 확인
+  useEffect(() => {
+    if (!lost) return;
+    const id = window.setTimeout(async () => {
+      const gone = await invoke('repo_root', { path: lost }).then(() => false, (e) => String(e).startsWith('폴더가 없습니다')); // i18n-ok: Rust 오류 문장과 맞춤
+      setLost('');
+      if (!gone || !samePath(live.current.repo, lost)) return;
+      const home = treePaths.current[0];
+      if (!home || samePath(home, lost) || !(await openRepo(home))) showStart();
+      setStatus(t('보고 있던 폴더가 없어져 닫았습니다: {path}', { path: lost }), true);
+    }, 1500);
+    return () => window.clearTimeout(id);
+  }, [lost]);
   // 저장소 열기, clone: 저장소를 보는 중이면 보던 화면은 그대로 두고 따로 뜨는 창(OpenerWindow)을 엶. 메인 창 밖으로도 옮길 수 있음
   const [startClone, setStartClone] = useState(0); // 시작 화면에서 "+ clone" 을 누른 수: 바뀔 때마다 clone 칸을 펼친 채 다시 만듦
   const askOpen = async (clone = false) => {
@@ -569,7 +585,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const headHash = useMemo(() => commits.find((c) => c.refs.includes('HEAD'))?.hash ?? head, [commits, head]);
   const changeN = useMemo(() => (changes ? new Set([...changes.staged, ...changes.unstaged].map((e) => e.file)).size : 0), [changes]);
   // worktree 가 둘 이상이면 작업이 남은 worktree 마다 (지금 폴더 포함) 화면 종류와 상관없이 보임
-  const others = useOtherTrees(rail.worktrees);
+  const others = useOtherTrees(rail.worktrees, loadRail);
   const many = rail.worktrees.length > 1 && rail.worktrees.some((w) => w.cur);
   // worktree 화면(TreeMap)은 할 일이 없는 worktree 도 섬으로 그림 (allTrees). git 이 알려 준 목록이 먼저고, status 는 읽는 대로 채움
   const allTrees = useMemo<Tree[]>(() => (!many ? [] : rail.worktrees.filter((w) => !w.prunable && w.head).map((w, _, all) => {
@@ -593,9 +609,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       : simple && changeN ? [row(WORK, headHash, t('commit 안 한 변경 {n}개', { n: changeN }))] : [];
     return rows.length ? [...rows, ...commits] : commits;
   }, [many, trees, simple, changeN, headHash, commits]);
-  const hues = useRef(new Map<string, Map<string, number>>()); // 저장소마다, branch 마다 앞서 그린 색
+  const hues = useRef(new Map<string, Map<string, number>>()); // 저장소(본 worktree)마다, branch 마다 앞서 그린 색
   const { rows, maxLanes } = useMemo(() => {
-    const r = live.current.repo, kept = hues.current.get(r) ?? new Map<string, number>();
+    const r = treePaths.current[0] ?? live.current.repo, kept = hues.current.get(r) ?? new Map<string, number>();
     hues.current.set(r, kept);
     return layout(viewCommits, kept);
   }, [viewCommits]);
@@ -1109,7 +1125,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       const ref = tags.includes(name) ? `refs/heads/${name}` : name;
       items = [
         // 다른 worktree 에서 checkout 중인 branch 는 여기서 checkout 할 수 없음 (git 이 거부): 그 worktree 를 여는 항목을 대신 냄
-        ...(away ? [{ label: t('worktree 열기 ({path})', { path: away }), disabled: rail.worktrees.some((w) => w.prunable && samePath(w.path, away)), onClick: () => { openRepo(away); } } as MenuItem] : []),
+        ...(away ? [{ label: t('worktree 열기 ({path})', { path: away }), onClick: () => { openRepo(away); } } as MenuItem] : []),
         { label: t('checkout {name}', { name }), disabled: isCur || !!away, onClick: () => doSwitch(name) },
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
         // 이미 어느 worktree 에서 checkout 중인 branch 는 git 이 거부함 (현재 branch 포함)
@@ -1211,9 +1227,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       if (!toCur && !(await doSwitch(d.dst))) return;
       setDlg({ k: 'merge', src: d.src });
     };
-    const busyWt = !toCur && !!rail.local.find((l) => l.name === d.dst)?.worktree; // 다른 worktree 에서 checkout 중이면 git 이 전환을 거부함
-    setMenu({ x: e.clientX, y: e.clientY, items: [
-      { label: toCur ? t('현재 branch로 {name} merge', { name: d.src }) : t('{dst} checkout 후 {src} merge', { dst: d.dst, src: d.src }), disabled: busyWt, onClick: () => { void merge(); } },
+    const away = toCur ? '' : rail.local.find((l) => l.name === d.dst)?.worktree; // 다른 worktree 에서 checkout 중이면 여기서는 merge 할 수 없음: 그 worktree 를 여는 항목만
+    setMenu({ x: e.clientX, y: e.clientY, items: away ? [{ label: t('worktree 열기 ({path})', { path: away }), onClick: () => { openRepo(away); } }] : [
+      { label: toCur ? t('현재 branch로 {name} merge', { name: d.src }) : t('{dst} checkout 후 {src} merge', { dst: d.dst, src: d.src }), onClick: () => { void merge(); } },
       ...(toCur && d.hash ? [pickItem(d.hash)] : []),
     ] });
   };
@@ -1287,6 +1303,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // 멈춰 있는 작업을 잇거나(continue), 지금 commit 을 건너뛰거나(skip), 그만둠(abort). 다시 충돌로 멈추면 git 원문을 보여 주고 띠는 남음
   const [opBusy, setOpBusy] = useState(false);
+  const msgWas = useRef(''); // 작업이 멈췄을 때 메시지 칸에 이미 있던 글
+  useEffect(() => { msgWas.current = msg; }, [op]);
   // 충돌 표시가 남은 파일이 있는지: 충돌을 고치지 않고 stage 하면 git 은 그 표시째로 commit 함. 남았으면 진행할지 물음
   // all: stage 하지 않은 파일도 봄 (멈춘 작업을 이어 갈 때: 해결했다고 stage 했다가 unstage 한 파일은 그 변경이 빠진 채 commit 됨)
   const markersOk = async (all: boolean) => {
@@ -1302,7 +1320,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setOpBusy(true);
     setStatus(t('{cmd} 중...', { cmd: op }));
     const before = await stashTop();
-    const r = await tryGit(repo, [op, `--${how}`]);
+    // 멈춘 동안 메시지를 적었으면 그 글로 commit (--continue 는 git 이 준비한 메시지만 씀). 멈추기 전부터 있던 글은 다른 commit 에 쓰려던 것이라 그대로 둠. rebase, am 은 옮기던 commit 의 메시지를 지킴
+    const own = how === 'continue' && ['merge', 'cherry-pick', 'revert'].includes(op) && msg !== msgWas.current ? msg.trimEnd() : '';
+    let r = await tryGit(repo, own ? ['commit', '-m', own] : [op, `--${how}`]);
+    if (own && r.ok) {
+      setMsg('');
+      if (await invoke<Op>('repo_state', { repo })) r = await tryGit(repo, [op, '--continue']); // commit 여러 개를 옮기던 중: 남은 순서
+    }
     setOpBusy(false);
     // 해결한 결과가 지금 내용과 같아 commit 할 것이 없는 cherry-pick, revert: 계속으로는 끝나지 않으므로 건너뛰어 마침 (작업 중인 다른 변경은 그대로)
     // 단, 그 commit 이 건드린 파일에 stage 하지 않은 변경이 있으면 건너뛰지 않음: 해결해 놓고 unstage 만 한 것이라 건너뛰면 해결한 내용이 commit 없이 남음
@@ -1387,7 +1411,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // 다른 worktree 에서 쓰는 branch 는 git 이 전환을 거부함: 그 worktree 를 열지 물음
     const away = rail.local.find((l) => l.name === name)?.worktree;
     if (away) { if (await askOk(t("'{name}' branch는 다른 worktree에서 checkout 중입니다. 그 worktree를 열까요?\n\n{path}", { name, path: away }))) openRepo(away); return false; }
-    if (opBlocks() || !(await askOk(t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name }) + carried)) || !(await orphanOk())) return false;
+    const dead = rail.worktrees.find((w) => w.prunable && w.branch === name)?.path;
+    if (opBlocks() || !(await askOk((dead ? t("'{name}' branch를 쓰던 worktree의 폴더가 없습니다. 그 기록을 정리하고 전환할까요?\n폴더를 지운 것이 아니라 옮겼다면 정리하지 말고, 옮긴 폴더를 이 앱에서 여세요.\n\ngit worktree remove {path}\ngit switch {to}", { name, path: dead, to: name }) : t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name })) + carried)) || !(await orphanOk())) return false;
+    if (dead && (await git(['worktree', 'remove', dead])) === null) return false;
     return switchTo(name);
   };
   // 작업 중인 변경은 옮겨 간 branch 에도 그대로 있음 (git 의 동작): 물을 때 함께 알림
@@ -1758,7 +1784,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onPick={(hash) => { setBlame(null); closeSheet(); showCommit(hash); }} />
       )}
       {repo && conflictFile && (
-        <ConflictModal sides={sides} key={conflictFile} repo={repo} file={conflictFile} onClose={() => setConflictFile(null)}
+        <ConflictModal sides={sides} branch={branch} nameOf={(h) => commits.find((c) => c.hash === h)?.refs.find((n) => remotes.has(n))} key={conflictFile} repo={repo} file={conflictFile} onClose={() => setConflictFile(null)}
           onError={(m) => setStatus(t('{what} 실패: {err}', { what: t('충돌 해결'), err: m }), true)}
           onDone={() => { const f = conflictFile; setConflictFile(null); exec(['add', '--', f], t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) })); }} />
       )}

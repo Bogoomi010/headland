@@ -68,15 +68,16 @@ export function parseCommits(raw: string, none = ''): Map<string, ICommit> {
  *   1) first 에 적힌 순서 (원격 기본 branch 와 그 로컬 branch, 아니면 기억해 둔 본섬. mainOf 참고)
  *   2) 공개된 기록 먼저: upstream 을 추적하는 로컬 branch 와 로컬 짝이 없는 원격 branch 가, 추적하지 않는 로컬 branch
  *      (대개 새로 갈라 만든 것)보다 먼저
- *   3) 첫 부모 줄기가 긴 branch 먼저. 한 branch 의 끝이 다른 branch 의 첫 부모 줄기 위에 있으면 줄기가 긴 쪽(앞선 쪽)이
+ *   3) 로컬 branch(와 그 짝인 원격)가 로컬에 없는 원격 branch 보다 먼저: 동료가 내 branch 위에 새 branch 를 쌓아 push 해도 내 섬이 그대로 남음
+ *   4) 첫 부모 줄기가 긴 branch 먼저. 한 branch 의 끝이 다른 branch 의 첫 부모 줄기 위에 있으면 줄기가 긴 쪽(앞선 쪽)이
  *      함께 쓰는 기록을 갖고, 뒤처진 쪽은 자기 commit 이 없어 그 칸의 깃발이 됨. 옛 commit 에 멈춘 branch 가
  *      앞선 branch 의 처음 기록을 차지해 뿌리가 되는 일이 없게
- *   4) 로컬 먼저 (같은 commit 을 가리키는 origin/x 는 x 섬의 깃발), 그다음 이름 순
+ *   5) 로컬 먼저 (같은 commit 을 가리키는 origin/x 는 x 섬의 깃발), 그다음 이름 순
  * 이름이 같은 로컬 branch 가 있는 원격 branch(origin/x 와 x)는 그 로컬 branch 보다 먼저 차지하지 않음 (공개 여부도 로컬 짝을 따름):
  * 땅은 로컬 branch 것이고, 원격이 앞선 commit 만 따로 섬이 됨 (fetch 로 들어와 아직 pull 하지 않은 commit).
  * kept = 지난번 섬의 뿌리(가장 오래된 commit). first 다음으로, 뿌리가 아직 자기 줄기 위에 있는 branch 가 (top 먼저, 그다음 끝에서 뿌리까지 긴 것부터)
  * 뿌리까지만 먼저 차지: 줄기 길이가 바뀌거나 checkout 해도 함께 쓰는 기록이 이 섬 저 섬으로 옮겨 다니지 않게.
- * 로컬 짝이 있는 원격 branch, 끝이 다른 branch 의 줄기 위(그 끝보다 아래)에 있는 뒤처진 branch 는 기억을 쓰지 않음 (3)대로 깃발).
+ * 로컬 짝이 있는 원격 branch, 끝이 다른 branch 의 줄기 위(그 끝보다 아래)에 있는 뒤처진 branch 는 기억을 쓰지 않음 (4)대로 깃발). 3)의 원격 branch 가 로컬 branch 의 줄기를 뿌리로 기억하고 있으면 그것도 쓰지 않음.
  * 그다음 위 순서대로, 뿌리까지 차지한 branch 는 그 아래 주인 없는 commit 을 이어 차지하고(그 아래 섬의 branch 가 지워짐) 나머지는 끝에서부터.
  * 그래도 주인이 없는 commit(지워진 branch 에서 merge 로 들어옴)은 먼저 들여온 merge commit 의 섬이 가짐: 읽은 commit 은 모두 어느 섬의 칸이 됨.
  * 섬 순서는 갈라져 나온 섬이 늘 먼저 (place 가 부모 섬부터 놓음)
@@ -90,7 +91,7 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
   const order = refs.filter((r) => commits.has(r.tip)).map((r) => {
     const twin = r.local ? undefined : mine.get(r.name.replace(/^[^/]+\//, ''));
     return { r, twin: !!twin, pub: twin ? !!twin.tracked : !r.local || !!r.tracked, n: Math.min(len(r.tip), twin ? len(twin.tip) : Infinity) };
-  }).sort((a, b) => rank(a.r) - rank(b.r) || Number(b.pub) - Number(a.pub) || b.n - a.n || Number(b.r.local) - Number(a.r.local) || a.r.name.localeCompare(b.r.name));
+  }).sort((a, b) => rank(a.r) - rank(b.r) || Number(b.pub) - Number(a.pub) || Number(b.r.local || b.twin) - Number(a.r.local || a.twin) || b.n - a.n || Number(b.r.local) - Number(a.r.local) || a.r.name.localeCompare(b.r.name));
   const owner = new Map<string, number>(), chain = order.map((): string[] => []); // commit → order 번호, 차지한 commit (끝부터)
   const walk = (j: number, from: string | null, stop?: string) => {
     for (let h = from; h && commits.has(h) && !owner.has(h); h = commits.get(h)!.parent) { owner.set(h, j); chain[j].push(h); if (h === stop) return true; }
@@ -99,11 +100,12 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
   const span = (r: IRef, root: string) => { let n = 1; for (let h: string | null = r.tip; h && commits.has(h); h = commits.get(h)!.parent, n++) if (h === root) return n; return 0; };
   const all = order.map((_, j) => j), lead = all.filter((j) => rank(order[j].r) < first.length);
   lead.forEach((j) => walk(j, order[j].r.tip));
-  const under = new Set<string>(); // 로컬 짝이 있는 원격 branch 를 뺀 branch 들의 끝 아래 줄기
+  const under = new Set<string>(), own = new Set<string>(); // 로컬 짝이 있는 원격 branch 를 뺀 branch 들의 끝 아래 줄기, 공개된 로컬 branch 의 줄기
   for (const { r, twin } of order) if (!twin) for (let h = commits.get(r.tip)!.parent; h && commits.has(h) && !under.has(h); h = commits.get(h)!.parent) under.add(h);
+  for (const { r } of order) if (r.local && r.tracked) for (let h: string | null = r.tip; h && commits.has(h) && !own.has(h); h = commits.get(h)!.parent) own.add(h);
   const isTop = (j: number) => order[j].r.local && order[j].r.name === top;
   const mem = all.filter((j) => !lead.includes(j) && !order[j].twin && (isTop(j) || !under.has(order[j].r.tip)))
-    .flatMap((j) => { const root = kept?.(order[j].r), n = root ? span(order[j].r, root) : 0; return n ? [{ j, root: root!, n }] : []; })
+    .flatMap((j) => { const root = kept?.(order[j].r), n = root && (order[j].r.local || !own.has(root)) ? span(order[j].r, root) : 0; return n ? [{ j, root: root!, n }] : []; })
     .sort((a, b) => Number(isTop(b.j)) - Number(isTop(a.j)) || b.n - a.n || a.j - b.j);
   const ext = new Set(mem.filter(({ j, root }) => walk(j, order[j].r.tip, root)).map(({ j }) => j));
   const done = new Set([...lead, ...mem.map(({ j }) => j)]);

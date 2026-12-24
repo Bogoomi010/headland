@@ -31,6 +31,7 @@ export function gitErrorHint(msg: string, t: (ko: string) => string): string {
   if (/pathspec .* did not match/i.test(msg)) return t('그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).');
   if (/do not have the initial commit yet|does not have any commits yet|Not a valid object name HEAD/i.test(msg)) return t('아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.');
   if (/must be run in a work tree|cannot use bare repository/i.test(msg)) return t('작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.');
+  if (/^git stash\b[\s\S]*CONFLICT/.test(msg)) return `${t('stash를 꺼내다 충돌했습니다. 변경을 열어 충돌 파일(! 표시)을 우클릭하고 충돌 해결에서 고르세요.')} ${t('넣어 둔 변경은 stash 목록에 그대로 있습니다.')}`;
   if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경을 열어 충돌 파일(! 표시)을 우클릭하고 충돌 해결에서 고르세요. 멈춘 작업(merge, rebase, cherry-pick, revert)은 화면 위쪽 띠에서 계속하거나 취소할 수 있습니다.');
   // 아래 인증 안내의 'Permission denied' 보다 먼저: 파일을 못 쓴 오류에도 그 글자가 들어 있음
   if (/index\.lock|Another git process seems to be running/i.test(msg)) return t('다른 git 작업이 실행 중입니다. 끝난 뒤 다시 하세요. 실행 중인 git 이 없는데도 되풀이되면 저장소의 .git 폴더에 남은 index.lock 파일을 지우세요.');

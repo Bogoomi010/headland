@@ -113,6 +113,12 @@ for (const b of ['main', 'dev']) {
 }
 const split = layout([mk('A', ['R'], 's', ['dev']), mk('B', ['R'], 's', ['origin/dev']), mk('R', [])]).rows;
 assert.notEqual(split[0].color, split[1].color);
+// merge 제목에 남은 이름(dev)의 줄 아래에 있는 origin/dev 도 제 색을 가짐 (로컬 branch 가 있을 때만 그 줄을 이어받지 않음)
+{
+  const keep = new Map<string, number>();
+  const { rows } = layout([mk('M', ['A', 'B'], "Merge branch 'dev'", ['main']), mk('B', ['C']), mk('A', ['R']), mk('C', ['R'], 's', ['origin/dev']), mk('R', [])], keep);
+  assert.equal(rows[3].color, keep.get('origin/dev'));
+}
 // merge 선의 색은 합친 branch 머리의 색과 같음
 const mg = layout([mk('M', ['A', 'B'], 's', ['main']), mk('B', ['R'], 's', ['release/1.1']), mk('A', ['R']), mk('R', [])]).rows;
 assert.equal(mg[0].edges.find((e) => e.kind === 'merge')?.color, mg[1].color);
