@@ -862,10 +862,10 @@ export function carry(v: Box, o: Area, r: Area, a: number): Box {
 
 // 지도 설정 (IslandMap 의 Tune): gap = 섬 간격 배율(apart), join = 원격 branch 가 앞선 commit 을 로컬 섬에(claim),
 // names = branch 이름표, forks = branch 선 (갈라져 나온 칸과 섬을 잇는 다리와 그 칸의 고리), merges = merge 선, tile = 칸 크기 배율 (full = 1 아래로 줄이지 않기: 켜면 범위가 1~, 저장된 값도 1 로), line = 다리와 merge 선 굵기 배율. 수는 슬라이더 범위(LOOK_RANGE) 안
-// sea = 카툰 바다 보기 (IslandSea, 기본. 설정 판의 스위치는 반대인 "단순한 지도"), sky = 그 하늘 (낮, 노을, 밤), fps = 그 움직임의 FPS (0 = 화면 주사율, -1 = 멈춤), off = 끈 카툰 층 (SEA_LAYERS)
+// sea = 카툰 바다 보기 (IslandSea, 기본. 설정 판의 스위치는 반대인 "단순한 지도"), sky = 그 하늘 (낮, 노을, 밤), fps = 그 움직임의 FPS (0 = 화면 주사율, -1 = 멈춤), off = 끈 카툰 층 (SEA_LAYERS. film 은 그림이 아니라 따라가는 카메라: film.ts)
 export const SKIES = ['day', 'sunset', 'night'] as const;
 export const FPS = [-1, 15, 30, 60, 0] as const;
-export const SEA_LAYERS = ['waves', 'foam', 'clouds', 'decor', 'tags', 'beam', 'boats', 'trips', 'splash'] as const;
+export const SEA_LAYERS = ['film', 'waves', 'foam', 'clouds', 'decor', 'tags', 'beam', 'boats', 'trips', 'splash'] as const;
 export type SeaLayer = (typeof SEA_LAYERS)[number];
 export type Look = { gap: number; join: boolean; names: boolean; forks: boolean; merges: boolean; tile: number; full: boolean; line: number; sea: boolean; sky: (typeof SKIES)[number]; fps: (typeof FPS)[number]; off: SeaLayer[] };
 export const LOOK: Look = { gap: 1, join: false, names: true, forks: true, merges: true, tile: 1, full: false, line: 1, sea: true, sky: 'day', fps: 30, off: [] };

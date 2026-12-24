@@ -34,12 +34,12 @@ export function art(k: string) {
   );
 }
 
-// 섬 하나의 마을 list(village): pts = 칸의 지도 좌표, f = 칸 크기 배율. 화면 y 순(뒤에서 앞으로)으로 찍어 앞 칸의 그림이 뒤 칸의 그림을 가림. 풍차 날개와 굴뚝 연기는 TownLife
-export function town(list: Thing[], pts: number[][], f: number) {
+// 섬 하나의 마을 list(village): pts = 칸의 지도 좌표, f = 칸 크기 배율, i = 섬 순번 (data-town: 가까이서 보면 TownWind 가 이 그림을 가리고 대신 그림). 화면 y 순(뒤에서 앞으로)으로 찍어 앞 칸의 그림이 뒤 칸의 그림을 가림. 풍차 날개와 굴뚝 연기는 TownLife
+export function town(list: Thing[], pts: number[][], f: number, i: number) {
   if (!list.length) return null;
   const k = PX * f;
   return (
-    <g pointerEvents="none">
+    <g pointerEvents="none" data-town={i}>
       {[...list].sort((a, b) => pts[a.k][1] - pts[b.k][1] || pts[a.k][0] - pts[b.k][0]).map(({ k: j, art }) => {
         const [, , ox, oy] = ART[art], [x, y] = pts[j];
         return <use key={j} href={`#pl-${art}`} transform={`translate(${(x - ox * k).toFixed(1)} ${(y - oy * k).toFixed(1)}) scale(${k.toFixed(4)})`} />;
