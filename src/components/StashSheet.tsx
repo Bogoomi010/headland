@@ -26,6 +26,7 @@ type Props = {
   repo: string;
   stashes: Stash[];
   changeN: number;
+  inner: boolean; // 안에 다른 git 저장소가 있어 담지 못하는 폴더가 있음 (changeN 에는 없음)
   newN: number; // changeN 가운데 추적 안 된 파일
   blocked: string; // 비어 있지 않으면 새 stash 를 막고 이 글을 알림 (멈춘 merge 등이 있을 때)
   git: Git;
@@ -34,7 +35,7 @@ type Props = {
   onClose: () => void;
 };
 
-export default function StashSheet({ repo, stashes, changeN, newN, blocked, git, report, onReload, onClose }: Props) {
+export default function StashSheet({ repo, stashes, changeN, inner, newN, blocked, git, report, onReload, onClose }: Props) {
   const [selHash, setSelHash] = useState<string | null>(null); // 목록이 밀려도 같은 스태시를 가리키도록 해시로 기억
   const [files, setFiles] = useState<{ hash: string; list: SFile[] } | null>(null);
   const [file, setFile] = useState<string | null>(null);
@@ -148,7 +149,7 @@ export default function StashSheet({ repo, stashes, changeN, newN, blocked, git,
       <div className="flex-1 overflow-y-auto px-5 pt-3.5 pb-6">
         <div className="rounded-card border border-line bg-surface p-4 shadow-subtle">
           <h3 className="m-0 font-display text-body font-bold tracking-[-0.5px]">{t('새 stash')}</h3>
-          <div className="mt-0.5 text-small text-gray">{changeN ? t('현재 변경 {n}개 파일을 잠시 치워 둠', { n: saveN }) : t('변경된 파일이 없습니다.')}</div>
+          <div className="mt-0.5 text-small text-gray">{changeN ? t('현재 변경 {n}개 파일을 잠시 치워 둠', { n: saveN }) : inner ? t('안에 다른 git 저장소가 있는 폴더는 stash에 담을 수 없습니다.') : t('변경된 파일이 없습니다.')}</div>
           <input
             value={msg}
             placeholder={t('메시지 (선택)')}

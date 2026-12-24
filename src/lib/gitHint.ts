@@ -10,7 +10,7 @@ export function gitErrorHint(raw: string, t: (ko: string) => string): string {
     return t('commit 작성자의 이름과 이메일이 정해져 있지 않습니다. 화면 오른쪽 위의 작성자 단추를 눌러 작성자를 추가한 뒤 다시 하세요.');
   // 이때 git 이 함께 내는 'stash 하라'는 안내도 거부되므로 아래의 commit, stash 안내보다 먼저 둠
   if (/: needs merge$|because you have unmerged files|Cannot do a .* reset in the middle of a merge/im.test(msg)) return t('충돌을 아직 해결하지 않은 파일이 있어 할 수 없습니다. 변경을 열어 충돌 파일(! 표시)을 우클릭하고 충돌 해결에서 고른 뒤 다시 하세요.');
-  if (/untracked working tree files would be (overwritten|removed)|already exists, no checkout/i.test(msg))
+  if (/untracked working tree files would be (overwritten|removed)/i.test(msg))
     return t('추적하지 않는 같은 이름의 파일이 있습니다. 옮기거나 지운 뒤 다시 하세요.');
   if (/would be overwritten by (merge|checkout)|Please commit your changes or stash them/i.test(msg))
     return t('작업 중인 변경이 겹쳐서 멈췄습니다. 그 파일들을 commit하거나 stash(또는 폐기)한 뒤 다시 하세요.');
@@ -34,6 +34,8 @@ export function gitErrorHint(raw: string, t: (ko: string) => string): string {
   if (/must be run in a work tree|cannot use bare repository/i.test(msg)) return t('작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.');
   if (/^git stash\b[\s\S]*CONFLICT/.test(msg)) return `${t('stash를 꺼내다 충돌했습니다. 변경을 열어 충돌 파일(! 표시)을 우클릭하고 충돌 해결에서 고르세요.')} ${t('넣어 둔 변경은 stash 목록에 그대로 있습니다.')}`;
   if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경을 열어 충돌 파일(! 표시)을 우클릭하고 충돌 해결에서 고르세요. 멈춘 작업(merge, rebase, cherry-pick, revert)은 화면 위쪽 띠에서 계속하거나 취소할 수 있습니다.');
+  // stash 의 변경을 다 꺼낸 뒤 새 파일에서만 막힌 것 (충돌까지 났으면 위의 충돌 안내가 먼저)
+  if (/already exists, no checkout/i.test(msg)) return t('stash에 든 새 파일과 같은 이름의 파일이 이미 있어 그 파일은 꺼내지 못했습니다. 나머지 변경은 이미 꺼내졌을 수 있습니다. 다시 하려면 그 파일을 옮기거나 지우고, 꺼내진 변경은 폐기하세요. stash는 목록에 그대로 있습니다.');
   // 아래 인증 안내의 'Permission denied' 보다 먼저: 파일을 못 쓴 오류에도 그 글자가 들어 있음
   if (/index\.lock|Another git process seems to be running/i.test(msg)) return t('다른 git 작업이 실행 중입니다. 끝난 뒤 다시 하세요. 실행 중인 git 이 없는데도 되풀이되면 저장소의 .git 폴더에 남은 index.lock 파일을 지우세요.');
   if (/dubious ownership/i.test(msg)) return t('이 폴더의 소유자가 지금 Windows 사용자와 달라서 git 이 거부했습니다. 오류 내용에 적힌 git config --global --add safe.directory 명령을 터미널에서 한 번 실행하면 열립니다.');
@@ -48,9 +50,10 @@ export function gitErrorHint(raw: string, t: (ko: string) => string): string {
   if (/failed to sign the data|unable to sign the tag|failed to write commit object/i.test(msg)) return t('commit 서명에 실패했습니다. 서명에 쓰는 키(git 설정 user.signingkey)가 이 PC 에 있는지, 작성자 이메일의 키가 맞는지 확인하세요. 서명이 필요 없는 저장소라면 터미널에서 git config commit.gpgsign false 를 실행하면 됩니다.');
   if (/exceeds .*file size limit|Large files detected|HTTP 413|returned error: 413/i.test(msg))
     return t('서버가 받아 주는 크기보다 큰 파일이 commit에 들어 있습니다. 그 파일이 들어간 commit에서 빼야 push할 수 있습니다 (다음 commit에서 지우는 것으로는 빠지지 않습니다).');
+  if (/'refs\/remotes\/\S+' exists; cannot create '/i.test(msg)) return t('원격에서 지워진 branch의 옛 기록과 새 branch의 이름이 겹칩니다. fetch를 눌러 옛 기록을 정리한 뒤 다시 하세요.');
   if (/' exists; cannot create '|\(refname conflict\)|directory file conflict/i.test(msg)) return t('이름이 겹치는 branch나 tag가 있습니다. git은 feature 와 feature/x 처럼 한쪽이 다른 쪽의 폴더가 되는 이름을 함께 둘 수 없습니다. 다른 이름으로 하거나 있던 것을 먼저 지우세요.');
   if (/deletion of the current branch prohibited|refusing to delete the current branch|deleting the current branch is denied/i.test(msg)) return t('원격의 기본 branch라 지울 수 없습니다. 서버의 저장소 설정에서 기본 branch를 다른 것으로 바꾼 뒤 지우세요.');
-  if (/index file (smaller than expected|corrupt)|bad (index file sha1 )?signature 0x|bad index (file|version)/i.test(msg)) return t('저장소의 .git\\index 파일이 깨졌습니다 (PC가 갑자기 꺼졌을 때 생깁니다). 그 파일을 지운 뒤 터미널에서 git reset 을 실행하면 다시 만들어집니다. stage한 것만 풀리고 파일의 내용은 그대로입니다.');
+  if (/index file (smaller than expected|corrupt)|bad (index file sha1 )?signature 0x|bad index (file|version)/i.test(msg)) return t('저장소의 .git\\index 파일이 깨졌습니다 (PC가 갑자기 꺼졌을 때 생깁니다). 그 파일을 지운 뒤 터미널에서 git reset 을 실행하면 다시 만들어집니다. stage한 것만 풀리고 파일의 내용은 그대로입니다. 따로 만든 worktree의 index는 본 저장소의 .git\\worktrees\\<이름>\\index 입니다.');
   if (/remote rejected|hook declined/i.test(msg))
     return t('원격 서버의 규칙이 이 push를 받지 않았습니다. 오류 내용의 remote: 줄에 이유가 있습니다. 보호된 branch라면 새 branch로 push한 뒤 서버에서 merge를 요청하세요.');
   if (/REMOTE HOST IDENTIFICATION HAS CHANGED/i.test(msg))

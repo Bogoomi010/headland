@@ -51,7 +51,9 @@ const cases: [string, string][] = [
   [' ! [remote rejected] main (refusing to delete the current branch: refs/heads/main)', '원격의 기본 branch라'],
   ['fatal: .git/index: index file smaller than expected', 'index 파일이 깨졌습니다'],
   ['error: bad signature 0x67617262\nfatal: index file corrupt', 'index 파일이 깨졌습니다'],
-  ['u already exists, no checkout\nerror: could not restore untracked files from stash', '추적하지 않는 같은 이름의 파일'],
+  ['u already exists, no checkout\nerror: could not restore untracked files from stash', 'stash에 든 새 파일과 같은 이름'],
+  ['git stash apply\nCONFLICT (content): Merge conflict in a\nu already exists, no checkout', 'stash를 꺼내다 충돌했습니다'],
+  ["error: cannot lock ref 'refs/remotes/origin/feature/x': 'refs/remotes/origin/feature' exists; cannot create 'refs/remotes/origin/feature/x'", 'fetch를 눌러 옛 기록을 정리'],
   ["fatal: the requested upstream branch 'origin/none' does not exist\nhint: ... an upstream branch that already exists at the remote", ''],
   ['something else', ''],
 ];

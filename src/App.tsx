@@ -605,6 +605,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 불러온 commit 에 HEAD 표시가 있으면 그것(목록과 늘 맞음), 없으면 git 에 물은 값(HEAD 가 불러온 범위 밖)
   const headHash = useMemo(() => commits.find((c) => c.refs.includes('HEAD'))?.hash ?? head, [commits, head]);
   const changeN = useMemo(() => (changes ? new Set([...changes.staged, ...changes.unstaged].map((e) => e.file)).size : 0), [changes]);
+  const innerN = changes?.unstaged.filter(nested).length ?? 0; // stash 가 담지 못하는 폴더. 이것만 있으면 git 은 빈 stash 를 만듦
   // worktree 가 둘 이상이면 작업이 남은 worktree 마다 (지금 폴더 포함) 화면 종류와 상관없이 보임
   const others = useOtherTrees(rail.worktrees, loadRail);
   const many = rail.worktrees.length > 1 && rail.worktrees.some((w) => w.cur);
@@ -1365,7 +1366,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const own = how === 'continue' && !between && ['merge', 'cherry-pick', 'revert'].includes(op) && msg !== (msgWas.current.get(repo) ?? '') ? msg.trimEnd() : '';
     let r = await tryGit(repo, own ? ['commit', '-m', own] : [op, `--${flag}`]);
     if (own && r.ok) {
-      setMsg('');
+      if (live.current.repo === repo) setMsg(''); else drafts.current.delete(repo); // 도는 동안(느린 hook) 다른 저장소로 옮김: 그쪽의 쓰던 글은 그대로
       if (await invoke<Op>('repo_state', { repo })) r = await tryGit(repo, [op, '--continue']); // commit 여러 개를 옮기던 중: 남은 순서
     }
     setOpBusy(false);
@@ -1546,6 +1547,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const stashSimple = async () => {
     if (opBlocks()) return;
     if (!changeN) return setStatus(t('stash할 변경이 없습니다'));
+    if (changeN === innerN) return setStatus(t('안에 다른 git 저장소가 있는 폴더는 stash에 담을 수 없습니다.'), true);
     await exec(['stash', 'push', '-u'], t('stash 저장'));
   };
   const stashOp = async (op: 'apply' | 'drop', s: Stash) => {
@@ -1806,7 +1808,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <ChangesSheet banner={opBand()} sides={sides} repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={gitWork} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} committing={committing} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />
       )}
       {repo && sheet === 'stash' && (
-        <StashSheet repo={repo} stashes={stashes} changeN={changeN} newN={changes?.unstaged.filter((e) => e.untracked).length ?? 0} blocked={stoppedMsg} git={gitHere} report={setStatus} onReload={reloadWork} onClose={closeSheet} />
+        <StashSheet repo={repo} stashes={stashes} changeN={changeN - innerN} inner={innerN > 0} newN={(changes?.unstaged.filter((e) => e.untracked).length ?? 0) - innerN} blocked={stoppedMsg} git={gitHere} report={setStatus} onReload={reloadWork} onClose={closeSheet} />
       )}
       {pushTrack && (
         <PushDialog key={pushFor} local={pushFor} upstream={pushTrack.upstream} ahead={pushTrack.track.ahead} remoteBranches={rail.remote} remotes={rail.names} tags={tags} onCancel={closePush} onPush={doPush} />

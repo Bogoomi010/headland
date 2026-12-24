@@ -27,7 +27,10 @@ export const mergeNote = async (repo: string, onto: string) => {
 // ponytail: 원격 branch 가 옮겨 다닌 최근 50 자리(reflog)만 봄. 그보다 오래된 일은 알리지 않음
 const wasRemote = async (repo: string, upstream: string, ahead: number) => {
   const up = `refs/remotes/${upstream}`, old = await tryGit(repo, ['log', '-g', '-n', '50', '--format=%H', up, '--']);
-  const mine = old.ok ? await tryGit(repo, ['log', '--format=%h', 'HEAD', `^${up}`, ...lines(old.out).map((h) => `^${h}`), '--']) : old;
+  if (!old.ok) return 0;
+  const tips = lines(old.out), first = await tryGit(repo, ['rev-parse', '-q', '--verify', `${up}@{${tips.length}}`]); // 목록에는 옮겨 간 뒤의 자리만 있음: 맨 처음 옮기기 전의 자리(clone 한 그대로)는 따로 물음
+  if (first.ok && !/^0+$/.test(first.out.trim())) tips.push(first.out.trim());
+  const mine = await tryGit(repo, ['log', '--format=%h', 'HEAD', `^${up}`, ...tips.map((h) => `^${h}`), '--']);
   return mine.ok ? ahead - lines(mine.out).length : 0;
 };
 
