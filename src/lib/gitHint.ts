@@ -1,6 +1,7 @@
 // 자주 나는 git 오류 → 할 일 한 줄 (모르는 오류는 '')
 // 위에서부터 처음 맞는 것을 씀: git 은 HTTP 오류를 거의 모두 'unable to access' 로 시작하므로 뜻이 분명한 것을 먼저 둠
-export function gitErrorHint(msg: string, t: (ko: string) => string): string {
+export function gitErrorHint(raw: string, t: (ko: string) => string): string {
+  const msg = shown(raw, true); // git 의 도움말에 든 글자(already exists 등)로 다른 안내가 골라지지 않게
   if (/^program not found$/im.test(msg)) return t('이 PC 에서 git 을 찾지 못했습니다. Git for Windows(git-scm.com)를 설치한 뒤 앱을 껐다가 다시 켜세요.');
   if (/cannot change to .*No such file/i.test(msg)) return t('저장소 폴더를 찾을 수 없습니다. 폴더를 옮기거나 지웠는지, 드라이브나 네트워크 폴더의 연결이 끊겼는지 확인하세요.');
   // LFS 서버의 오류는 인증, 연결 문구를 함께 담고 있어 먼저 둠
@@ -9,7 +10,7 @@ export function gitErrorHint(msg: string, t: (ko: string) => string): string {
     return t('commit 작성자의 이름과 이메일이 정해져 있지 않습니다. 화면 오른쪽 위의 작성자 단추를 눌러 작성자를 추가한 뒤 다시 하세요.');
   // 이때 git 이 함께 내는 'stash 하라'는 안내도 거부되므로 아래의 commit, stash 안내보다 먼저 둠
   if (/: needs merge$|because you have unmerged files|Cannot do a .* reset in the middle of a merge/im.test(msg)) return t('충돌을 아직 해결하지 않은 파일이 있어 할 수 없습니다. 변경을 열어 충돌 파일(! 표시)을 우클릭하고 충돌 해결에서 고른 뒤 다시 하세요.');
-  if (/untracked working tree files would be (overwritten|removed)/i.test(msg))
+  if (/untracked working tree files would be (overwritten|removed)|already exists, no checkout/i.test(msg))
     return t('추적하지 않는 같은 이름의 파일이 있습니다. 옮기거나 지운 뒤 다시 하세요.');
   if (/would be overwritten by (merge|checkout)|Please commit your changes or stash them/i.test(msg))
     return t('작업 중인 변경이 겹쳐서 멈췄습니다. 그 파일들을 commit하거나 stash(또는 폐기)한 뒤 다시 하세요.');
@@ -47,6 +48,9 @@ export function gitErrorHint(msg: string, t: (ko: string) => string): string {
   if (/failed to sign the data|unable to sign the tag|failed to write commit object/i.test(msg)) return t('commit 서명에 실패했습니다. 서명에 쓰는 키(git 설정 user.signingkey)가 이 PC 에 있는지, 작성자 이메일의 키가 맞는지 확인하세요. 서명이 필요 없는 저장소라면 터미널에서 git config commit.gpgsign false 를 실행하면 됩니다.');
   if (/exceeds .*file size limit|Large files detected|HTTP 413|returned error: 413/i.test(msg))
     return t('서버가 받아 주는 크기보다 큰 파일이 commit에 들어 있습니다. 그 파일이 들어간 commit에서 빼야 push할 수 있습니다 (다음 commit에서 지우는 것으로는 빠지지 않습니다).');
+  if (/' exists; cannot create '|\(refname conflict\)|directory file conflict/i.test(msg)) return t('이름이 겹치는 branch나 tag가 있습니다. git은 feature 와 feature/x 처럼 한쪽이 다른 쪽의 폴더가 되는 이름을 함께 둘 수 없습니다. 다른 이름으로 하거나 있던 것을 먼저 지우세요.');
+  if (/deletion of the current branch prohibited|refusing to delete the current branch|deleting the current branch is denied/i.test(msg)) return t('원격의 기본 branch라 지울 수 없습니다. 서버의 저장소 설정에서 기본 branch를 다른 것으로 바꾼 뒤 지우세요.');
+  if (/index file (smaller than expected|corrupt)|bad (index file sha1 )?signature 0x|bad index (file|version)/i.test(msg)) return t('저장소의 .git\\index 파일이 깨졌습니다 (PC가 갑자기 꺼졌을 때 생깁니다). 그 파일을 지운 뒤 터미널에서 git reset 을 실행하면 다시 만들어집니다. stage한 것만 풀리고 파일의 내용은 그대로입니다.');
   if (/remote rejected|hook declined/i.test(msg))
     return t('원격 서버의 규칙이 이 push를 받지 않았습니다. 오류 내용의 remote: 줄에 이유가 있습니다. 보호된 branch라면 새 branch로 push한 뒤 서버에서 merge를 요청하세요.');
   if (/REMOTE HOST IDENTIFICATION HAS CHANGED/i.test(msg))
@@ -66,5 +70,5 @@ export function gitErrorHint(msg: string, t: (ko: string) => string): string {
   return '';
 }
 
-// 앱의 안내가 있을 때 보일 원문: git 이 덧붙이는 터미널용 도움말(hint: 줄)은 앱의 안내와 겹치므로 뺌
-export const noAdvice = (msg: string) => msg.replace(/^hint:.*(\n|$)/gm, '').trimEnd() || msg;
+// 창에 보일 원문: 파일마다 나오는 줄 끝 경고는 뺌 (수백 줄에 묻혀 진짜 오류가 보이지 않음). 앱의 안내가 있으면(hinted) 그와 겹치는 git 의 터미널용 도움말(hint: 줄)도 뺌
+export const shown = (msg: string, hinted: boolean) => msg.replace(hinted ? /^(hint:|warning: in the working copy of ).*(\n|$)/gm : /^warning: in the working copy of .*(\n|$)/gm, '').trimEnd() || msg;

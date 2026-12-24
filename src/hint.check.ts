@@ -1,6 +1,6 @@
 // 오류 안내: git 이 실제로 내는 문구가 맞는 안내로 가는지 (앞 규칙이 뒤 규칙의 문구를 가로채지 않는지)
 import assert from 'node:assert';
-import { gitErrorHint, noAdvice } from './lib/gitHint.ts';
+import { gitErrorHint, shown } from './lib/gitHint.ts';
 
 const http = (tail: string) => `fatal: unable to access 'https://git.example.com/a/b.git/': ${tail}`;
 const cases: [string, string][] = [
@@ -44,13 +44,24 @@ const cases: [string, string][] = [
   ['git stash 충돌\nAuto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt', 'stash를 꺼내다 충돌'],
   [' ! [rejected]        v1 -> v1 (already exists)\nerror: failed to push some refs\nhint: Updates were rejected because the tag already exists in the remote.', '원격의 tag를 옮기려면'],
   ["error: 'lib/' does not have a commit checked out\nerror: unable to index file 'lib/'\nfatal: adding files failed", 'commit이 하나도 없는 다른 git 저장소'],
+  ["fatal: cannot lock ref 'refs/heads/feature': 'refs/heads/feature/x' exists; cannot create 'refs/heads/feature'", '이름이 겹치는 branch'],
+  [' ! [remote rejected] feature -> feature (refname conflict)', '이름이 겹치는 branch'],
+  [' ! [remote rejected] feature -> feature (directory file conflict)', '이름이 겹치는 branch'],
+  [' ! [remote rejected] main (deletion of the current branch prohibited)', '원격의 기본 branch라'],
+  [' ! [remote rejected] main (refusing to delete the current branch: refs/heads/main)', '원격의 기본 branch라'],
+  ['fatal: .git/index: index file smaller than expected', 'index 파일이 깨졌습니다'],
+  ['error: bad signature 0x67617262\nfatal: index file corrupt', 'index 파일이 깨졌습니다'],
+  ['u already exists, no checkout\nerror: could not restore untracked files from stash', '추적하지 않는 같은 이름의 파일'],
+  ["fatal: the requested upstream branch 'origin/none' does not exist\nhint: ... an upstream branch that already exists at the remote", ''],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {
   const got = gitErrorHint(msg, (s) => s);
   assert.ok(want ? got.includes(want) : got === '', `${msg}\n-> ${got}`);
 }
-// 앱의 안내와 함께 보일 원문에는 git 의 터미널용 도움말이 없음. 도움말뿐인 원문은 그대로
-assert.equal(noAdvice('error: could not apply 1\nhint: run "git rebase --skip".\nhint: more\nCONFLICT a\nhint: last'), 'error: could not apply 1\nCONFLICT a');
-assert.equal(noAdvice('hint: only'), 'hint: only');
+// 앱의 안내와 함께 보일 원문에는 git 의 터미널용 도움말이 없음. 도움말뿐인 원문은 그대로. 줄 끝 경고는 늘 뺌
+const crlf = "warning: in the working copy of 'a', LF will be replaced by CRLF the next time Git touches it\n";
+assert.equal(shown('error: could not apply 1\nhint: run "git rebase --skip".\nhint: more\nCONFLICT a\nhint: last', true), 'error: could not apply 1\nCONFLICT a');
+assert.equal(shown(`${crlf}${crlf}lint 실패\nhint: x`, false), 'lint 실패\nhint: x');
+assert.equal(shown('hint: only', true), 'hint: only');
 console.log('hint ok');
