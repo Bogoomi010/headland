@@ -12,6 +12,7 @@ const inputCls = 'mt-1 w-full rounded-btn border border-line bg-surface px-2.5 p
 
 type Props = {
   recent: string[];
+  hidden?: boolean; // 보는 작성자 때문에 숨은 최근 저장소가 있음
   report: Report;
   onOpen: (path: string) => Promise<boolean>;
   onRemoveRecent: (path: string) => void;
@@ -20,7 +21,7 @@ type Props = {
   onHold?: (v: boolean) => void; // 폴더를 고르는 중이거나 clone 중 (그동안 창을 닫지 않게)
 };
 
-export default function StartScreen({ recent, report, onOpen, onRemoveRecent, clone: withClone = false, win, onHold }: Props) {
+export default function StartScreen({ recent, hidden, report, onOpen, onRemoveRecent, clone: withClone = false, win, onHold }: Props) {
   const [cloneOpen, setCloneOpen] = useState(withClone);
   const [url, setUrl] = useState('');
   const [parent, setParent] = useState(() => (recent[0] ? parentDir(recent[0]) : ''));
@@ -103,7 +104,7 @@ export default function StartScreen({ recent, report, onOpen, onRemoveRecent, cl
 
         <h3 className="mt-6 mb-1 font-display text-body font-bold">{t('최근 저장소')}</h3>
         {recent.length === 0 ? (
-          <div className="text-small text-gray">{t('최근 연 저장소가 없습니다')}</div>
+          <div className="text-small text-gray">{hidden ? t('지금 고른 작성자의 저장소가 없습니다. 작성자에서 전역 설정을 고르면 모두 보입니다.') : t('최근 연 저장소가 없습니다')}</div>
         ) : (
           <ul className="m-0 list-none p-0">
             {recent.map((p) => (

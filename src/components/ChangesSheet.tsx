@@ -354,7 +354,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
           {msgHandle}
           <textarea
             value={msg}
-            style={{ minHeight: msgH, maxHeight: `min(100vh - 320px, max(${msgH}px, 40vh))` }}
+            style={{ minHeight: `min(${msgH}px, max(54px, 100vh - 440px))`, maxHeight: `min(100vh - 320px, max(${msgH}px, 40vh))` }}
             placeholder={t('commit 메시지')}
             aria-label={t('commit 메시지')}
             onChange={(e) => onMsg(e.target.value)}

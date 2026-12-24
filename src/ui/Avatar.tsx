@@ -6,7 +6,7 @@ export default function Avatar({ name }: { name: string }) {
   return (
     <span
       title={name}
-      style={{ background: `hsl(${h} 45% 42% / 0.9)` }}
+      style={{ background: `hsl(${h} 45% 32%)` }}
       className="inline-grid size-5 flex-none place-items-center rounded-full text-[10px] font-bold text-white"
     >
       {ini.toUpperCase()}

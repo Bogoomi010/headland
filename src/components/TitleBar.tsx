@@ -8,7 +8,7 @@ import { ChevronIcon, DownloadIcon, ImageIcon, PinIcon, ResetIcon } from '../ui/
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
-import { calm, centerView, isSimple, restOn, setCenterView, setMotion, setRest, setSimple, subscribeUi } from '../lib/uiMode';
+import { calm, centerView, inSight, isSimple, restOn, setCenterView, setMotion, setRest, setSimple, subscribeUi } from '../lib/uiMode';
 import { getDim, hasBackground, setBackground, setDim } from '../lib/background';
 import { message, open as pickFile } from '@tauri-apps/plugin-dialog';
 import { LANGS, getLang, setLang, t, tx } from '../i18n';
@@ -262,7 +262,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
                 </button>
               </div>
               {langOpen && (
-                <ul role="listbox" aria-label={t('언어')} className="mt-2 overflow-hidden rounded-btn border border-line">
+                <ul ref={inSight} role="listbox" aria-label={t('언어')} className="mt-2 overflow-hidden rounded-btn border border-line">
                   {LANGS.map((l) => (
                     <li
                       key={l.key}

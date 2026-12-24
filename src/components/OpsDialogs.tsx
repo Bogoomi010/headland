@@ -23,15 +23,25 @@ export const mergeNote = async (repo: string, onto: string) => {
   return n ? t('내 commit에 merge commit이 {n}개 있습니다. rebase하면 merge commit은 없어지고 합쳐 둔 commit이 하나씩 다시 적용되어, 이미 해결한 충돌이 또 날 수 있습니다.', { n }) : '';
 };
 
+// 갈라진 내 commit 가운데 전에 원격에 있던 것의 수: 누가 강제 push 로 원격의 기록을 바꾸면 이미 push 한 commit 이 '내 commit' 으로 세어짐
+// ponytail: 원격 branch 가 옮겨 다닌 최근 50 자리(reflog)만 봄. 그보다 오래된 일은 알리지 않음
+const wasRemote = async (repo: string, upstream: string, ahead: number) => {
+  const up = `refs/remotes/${upstream}`, old = await tryGit(repo, ['log', '-g', '-n', '50', '--format=%H', up, '--']);
+  const mine = old.ok ? await tryGit(repo, ['log', '--format=%h', 'HEAD', `^${up}`, ...lines(old.out).map((h) => `^${h}`), '--']) : old;
+  return mine.ok ? ahead - lines(mine.out).length : 0;
+};
+
 // ---------- 갈라진 branch 의 pull ----------
 // 로컬과 원격에 서로 없는 commit 이 있으면 git 은 합치는 방법이 정해져 있지 않다며 pull 을 거부함. 그래서 여기서 고르게 함 (고른 값은 다음 기본값)
 export function PullDialog({ repo, upstream, ahead, behind, onPull, onClose }: { repo: string; upstream: string; ahead: number; behind: number; onPull: (how: 'merge' | 'rebase') => void; onClose: () => void }) {
   const [how, setHow] = useState<'merge' | 'rebase'>(() => (lsGet('ga.pull.how') === 'rebase' ? 'rebase' : 'merge'));
   const [note, setNote] = useState('');
-  useEffect(() => { mergeNote(repo, upstream).then(setNote); }, [repo, upstream]);
+  const [cut, setCut] = useState(0);
+  useEffect(() => { mergeNote(repo, upstream).then(setNote); wasRemote(repo, upstream, ahead).then(setCut); }, [repo, upstream, ahead]);
   return (
     <Dialog title={t('pull')} pic="pull" sub={upstream} onClose={onClose} onSubmit={() => { lsSet('ga.pull.how', how); onPull(how); }} submitLabel={`git pull ${how === 'rebase' ? '--rebase' : '--no-rebase'}`}>
       <div className="text-caption text-ink">{t('로컬과 원격이 갈라졌습니다 (내 commit {ahead}개, 원격 commit {behind}개). 합치는 방법을 고르세요.', { ahead, behind })}</div>
+      {cut > 0 && <div className="text-small text-warn">{t('내 commit 가운데 {n}개는 전에 원격에 있던 것입니다. 누군가 강제 push로 원격의 기록을 바꾼 것일 수 있습니다. 합치면 원격에서 뺀 commit이 다시 들어갈 수 있으니 먼저 확인하세요.', { n: cut })}</div>}
       <Choice on={how === 'merge'} title={t('merge')} onPick={() => setHow('merge')}>
         <div className="text-small text-gray">{t('원격 commit을 내 branch에 합칩니다. merge commit이 하나 생깁니다.')}</div>
       </Choice>

@@ -10,6 +10,7 @@ import { loadAuthors, sameAuthor as same, saveAuthors, uniqAuthors as uniq, type
 import { askOk } from '../lib/git';
 import { t, tx } from '../i18n';
 import { useEsc } from '../ui/useEsc';
+import { inSight } from '../lib/uiMode';
 
 type Props = {
   view: Author | null; // 지금 보는 작성자 (null = 정한 적 없음: 전역 설정 작성자로 봄)
@@ -139,7 +140,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
         <span className="hidden max-w-32 truncate text-small sm:inline">{now.name || t('(정해지지 않음)')}</span>
       </button>
       {open && (
-        <div role="menu" aria-label={t('commit 작성자')} className="absolute top-full right-0 z-21 flex w-72 flex-col slim:fixed slim:top-9 slim:right-3 slim:w-[min(18rem,calc(100vw-1.5rem))] gap-0.5 rounded-card border border-line bg-surface p-2 shadow-subtle">
+        <div role="menu" aria-label={t('commit 작성자')} className="absolute top-full right-0 z-21 flex max-h-[calc(100vh-3rem)] w-72 flex-col overflow-y-auto slim:fixed slim:top-9 slim:right-3 slim:w-[min(18rem,calc(100vw-1.5rem))] gap-0.5 rounded-card border border-line bg-surface p-2 shadow-subtle">
           <div className="px-2 pt-1 text-small text-gray">{t('작성자 전환')}</div>
           <div className="px-2 pb-1.5 text-small text-silver">{t('고른 작성자의 저장소만 보입니다. 전역 설정을 고르면 모두 보입니다. 폴더 버튼으로 열린 저장소의 작성자를 정합니다.')}</div>
           {row(global, t('전역 설정'))}
@@ -147,7 +148,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
           {/* 직접 추가한 작성자 + 저장소가 쓰고 있는 작성자 */}
           {uniq([...list, ...known.filter((k) => k.name && k.email)]).filter((a) => !same(a, global)).map((a) => row(a))}
           {form ? (
-            <form onSubmit={submit} className="mt-1.5 flex flex-col gap-1.5 border-t border-line px-1 pt-2.5">
+            <form ref={inSight} onSubmit={submit} className="mt-1.5 flex flex-col gap-1.5 border-t border-line px-1 pt-2.5">
               <div className="px-0.5 text-small text-gray">{form.old ? t('작성자 수정') : t('작성자 추가')}</div>
               <input autoFocus value={name} spellCheck={false} placeholder={t('이름')} aria-label={t('이름')} onChange={(e) => { setName(e.target.value); setErr(''); }} className={fieldCls} />
               <input value={email} spellCheck={false} placeholder={t('이메일')} aria-label={t('이메일')} onChange={(e) => { setEmail(e.target.value); setErr(''); }} className={fieldCls} />

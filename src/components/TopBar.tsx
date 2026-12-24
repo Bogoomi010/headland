@@ -24,7 +24,8 @@ type Props = {
   watching: boolean;
   onReload: () => void;
   onFetch: () => void;
-  track: { upstream: string; ahead: number; behind: number } | null; // 현재 브랜치 원격 추적 (분리된 HEAD 면 null)
+  track: { upstream: string; ahead: number; behind: number; gone: boolean } | null; // 현재 브랜치 원격 추적 (분리된 HEAD 면 null)
+  unborn: boolean; // 아직 commit 이 없는 저장소
   onPush: () => void;
   onPull: () => void;
   onSheet: (s: 'changes' | 'stash') => void;
@@ -158,7 +159,7 @@ function Tool({ icon, pic, label, title, onClick, disabled, busy, count = 0 }: {
   );
 }
 
-export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, track, onPush, onPull, onSheet, onAction, net }: Props) {
+export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, track, unborn, onPush, onPull, onSheet, onAction, net }: Props) {
   const bar = <i aria-hidden className="mx-1 h-9 w-px flex-none bg-line isle:mx-1.25 @max-[74rem]/top:isle:mx-0.75 isle:h-10 isle:w-0.5 isle:rounded-full @max-[74rem]/top:mx-0.5 @max-[74rem]/top:h-5" />;
   return (
     // 창이 좁아지면(@container/top): 74rem 아래는 버튼 이름을 빼고 아이콘만(이름은 툴팁), 44rem 아래는 현재 branch 알약도 뺌(branch 지도에 보임). 섬 테마는 단추가 커서 62rem 아래에서 더 좁히고 저장소 수도 뺌: 저장소와 branch 이름이 먼저 보이게
@@ -174,8 +175,8 @@ export default function TopBar({ tabs, active, cur,branchTick, branchFrom, chang
           {/* 실시간 감시가 켜져 있으면 자동 반영되므로 숨김. 감시 시작에 실패했을 때만 수동 새로고침 */}
           {!watching && <><Tool icon={<RefreshIcon />} label={t('새로고침')} title={t('실시간 감시가 꺼져 있어 직접 새로고침합니다')} onClick={onReload} />{bar}</>}
           <Tool pic="fetch" icon={<FetchIcon />} label={t('fetch')} busy={net === 'fetch'} disabled={!!net} title="git fetch --prune" onClick={onFetch} />
-          <Tool pic="pull" icon={<PullIcon />} label={t('pull')} count={track?.behind} busy={net === 'pull'} disabled={!!net || !track?.upstream} title={track?.upstream ? `git pull (${track.upstream})` : t('추적 중인 원격 branch가 없습니다')} onClick={onPull} />
-          <Tool pic="push" icon={<PushIcon />} label={t('push')} count={track?.ahead} busy={net === 'push'} disabled={!!net || !track} title={!track ? t('branch에 있을 때만 push 할 수 있습니다') : track.upstream ? `git push (${track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={onPush} />
+          <Tool pic="pull" icon={<PullIcon />} label={t('pull')} count={track?.behind} busy={net === 'pull'} disabled={!!net || !track?.upstream || track.gone} title={track?.gone ? t('원격 branch({upstream})가 삭제됨 — merge가 끝났다면 로컬 branch 정리 후보', { upstream: track.upstream }) : track?.upstream ? `git pull (${track.upstream})` : t('추적 중인 원격 branch가 없습니다')} onClick={onPull} />
+          <Tool pic="push" icon={<PushIcon />} label={t('push')} count={track?.ahead} busy={net === 'push'} disabled={!!net || !track} title={!track ? (unborn ? t('아직 commit이 없습니다. 첫 commit을 만든 뒤에 push할 수 있습니다') : t('branch에 있을 때만 push 할 수 있습니다')) : track.upstream ? `git push (${track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={onPush} />
           {bar}
           <Tool pic="changes" icon={<ChangesIcon />} label={t('변경')} count={changeN} title={t('변경사항: stage, diff, commit')} onClick={() => onSheet('changes')} />
           <Tool pic="stash" icon={<StashIcon />} label={t('stash')} count={stashN} title={t('stash 목록, apply, 새 stash')} onClick={() => onSheet('stash')} />

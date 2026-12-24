@@ -125,6 +125,9 @@ fn validate(args: &[String]) -> Result<(), String> {
 /// 저장소 폴더 확인 (탐색기, 터미널 열기 공통).
 fn existing_dir(path: &str) -> Result<&Path, String> {
     let p = Path::new(path);
+    if p.is_file() {
+        return Err(format!("폴더가 아니라 파일입니다: {path}"));
+    }
     if path.trim().is_empty() || !p.is_dir() {
         return Err(format!("폴더가 없습니다: {path}"));
     }
@@ -1283,6 +1286,13 @@ fn repo_state(repo: String) -> &'static str {
     op_state(&resolve_git_dir(Path::new(&repo)))
 }
 
+/// 멈춘 작업이 끝나면 git 이 다시 꺼낼 변경(autostash)이 있는지.
+#[tauri::command]
+fn autostash_held(repo: String) -> bool {
+    let git_dir = resolve_git_dir(Path::new(&repo));
+    ["rebase-merge/autostash", "rebase-apply/autostash", "MERGE_AUTOSTASH"].iter().any(|f| git_dir.join(f).is_file())
+}
+
 /// rebase 중인 branch 이름 (HEAD 가 분리돼 `worktree list` 에는 안 나옴). 아니면 빈 글.
 #[tauri::command]
 fn rebase_head(repo: String) -> String {
@@ -1843,7 +1853,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, net_cancel, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, rebase_head, repair_moved, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
+        .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, net_cancel, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, autostash_held, rebase_head, repair_moved, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

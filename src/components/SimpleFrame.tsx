@@ -148,7 +148,7 @@ export function SimpleTop(p: TopProps) {
           {br.on && <div className="fx-pop origin-top-left absolute top-full left-0 z-21 mt-1.5 flex max-h-[min(70vh,100vh-6rem)] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-subtle">{p.branches}</div>}
         </div>
       )}
-      <div ref={p.setBar} className="flex min-w-0 flex-1 items-center justify-end isle:h-9.5" />
+      {p.active && <div ref={p.setBar} className="flex min-w-0 flex-1 items-center justify-end isle:h-9.5" />}
       {p.active && (
         <>
           {BAR}
@@ -170,7 +170,8 @@ type BottomProps = {
   stashes: Stash[];
   onStashOp: (op: 'apply' | 'drop', s: Stash) => void;
   onStashSheet: () => void; // 스태시의 파일과 변경 내용 보기
-  track: { upstream: string; ahead: number; behind: number } | null; // 현재 브랜치 원격 추적 (분리된 HEAD 면 null)
+  track: { upstream: string; ahead: number; behind: number; gone: boolean } | null; // 현재 브랜치 원격 추적 (분리된 HEAD 면 null)
+  unborn: boolean; // 아직 commit 이 없는 저장소
   onPull: () => void;
   onPush: () => void;
   net: Net;
@@ -187,10 +188,10 @@ export function SimpleBottom(p: BottomProps) {
     // relative z-20 bg-canvas: 변경 창(z-10)이 이 줄 뒤에서 올라오게
     <footer className={`@container/bot relative z-20 flex isle:pointer-events-none isle:[&>*:not([data-status-line])]:pointer-events-auto min-w-0 items-center gap-2 bg-canvas px-3 py-3 isle:gap-2.25 isle:bg-transparent isle:px-3.5 ${p.down ? 'isle:pt-2.25 isle:pb-2.25' : 'isle:pt-2 isle:pb-4'}`}>
       <button type="button" data-act="changes" title={t('변경사항: stage, diff, commit')} onClick={p.onChanges} className={BTN}><Pic of="changes" /><ChangesIcon size={15} className="isle:hidden" /><span className={HIDE_BOT}>{t('변경')}</span>{p.changeN > 0 && <Roll n={p.changeN} />}</button>
-      <button type="button" data-act="pull" disabled={!!p.net || !p.track?.upstream} aria-busy={p.net === 'pull'} title={p.track?.upstream ? `git pull (${p.track.upstream})` : t('추적 중인 원격 branch가 없습니다')} onClick={p.onPull} className={PRIMARY}>
+      <button type="button" data-act="pull" disabled={!!p.net || !p.track?.upstream || p.track.gone} aria-busy={p.net === 'pull'} title={p.track?.gone ? t('원격 branch({upstream})가 삭제됨 — merge가 끝났다면 로컬 branch 정리 후보', { upstream: p.track.upstream }) : p.track?.upstream ? `git pull (${p.track.upstream})` : t('추적 중인 원격 branch가 없습니다')} onClick={p.onPull} className={PRIMARY}>
         <Pic of="pull" />{p.net === 'pull' ? <span className="fx-spin isle:hidden!" /> : <span className="flex isle:hidden"><Glyph mark="i" /></span>}<span className={HIDE_BOT}>{t('pull')}</span>{!!p.track?.behind && <span className="ga-count"><Roll n={p.track.behind} /></span>}
       </button>
-      <button type="button" data-act="push" disabled={!!p.net || !p.track} aria-busy={p.net === 'push'} title={!p.track ? t('branch에 있을 때만 push 할 수 있습니다') : p.track.upstream ? `git push (${p.track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={p.onPush} className={`ga-go ${PRIMARY}`}>
+      <button type="button" data-act="push" disabled={!!p.net || !p.track} aria-busy={p.net === 'push'} title={!p.track ? (p.unborn ? t('아직 commit이 없습니다. 첫 commit을 만든 뒤에 push할 수 있습니다') : t('branch에 있을 때만 push 할 수 있습니다')) : p.track.upstream ? `git push (${p.track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={p.onPush} className={`ga-go ${PRIMARY}`}>
         <Pic of="push" />{p.net === 'push' ? <span className="fx-spin isle:hidden!" /> : <span className="flex isle:hidden"><Glyph mark="u" /></span>}<span className={HIDE_BOT}>{t('push')}</span>{!!p.track?.ahead && <span className="ga-count"><Roll n={p.track.ahead} /></span>}
       </button>
       <span data-status-line className="min-w-0 flex-1 px-1 text-small leading-snug text-gray">{p.status && <span className="ga-pill line-clamp-2 break-words isle:w-fit isle:max-w-full isle:px-3 isle:py-1">{p.status}</span>}</span>

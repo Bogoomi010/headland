@@ -7,15 +7,15 @@ import { t } from '../i18n';
 export type Op = '' | 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'am';
 export type OpHow = 'continue' | 'skip' | 'abort';
 
-type Props = { op: Exclude<Op, ''>; squash?: boolean; conflicts: number; busy: boolean; onChanges?: () => void; onRun: (how: OpHow) => void };
+type Props = { op: Exclude<Op, ''>; squash?: boolean; held?: boolean; conflicts: number; busy: boolean; onChanges?: () => void; onRun: (how: OpHow) => void };
 
-// squash: merge --squash 의 충돌. 이을 것이 없어 취소만 있음
-export default function OpBanner({ op, squash, conflicts, busy, onChanges, onRun }: Props) {
+// squash: merge --squash 의 충돌. 이을 것이 없어 취소만 있음 / held: 잠시 넣어 둔 변경(autostash)이 있음. 그동안 변경 목록에 보이지 않아 잃은 줄 알기 쉬움
+export default function OpBanner({ op, squash, held, conflicts, busy, onChanges, onRun }: Props) {
   return (
     <div role="status" data-op={op} className={`flex flex-none flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-2 text-caption text-ink ga-plate isle:relative isle:z-4 isle:mb-3 ${conflicts ? 'bg-danger-subtle' : 'bg-success-subtle'}`}>
       <span className="min-w-0 flex-[1_1_14rem]">
         <b className="mr-2 whitespace-nowrap">{t('{op} 진행 중', { op: squash ? 'merge --squash' : op })}</b>
-        <span className="text-gray">{conflicts ? t('충돌 파일 {n}개를 해결한 뒤 stage하세요. 파일 우클릭 메뉴에 충돌 해결이 있습니다.', { n: conflicts }) : t('충돌이 남아 있지 않습니다. 계속을 누르면 이어서 진행합니다.')}</span>
+        <span className="text-gray">{conflicts ? t('충돌 파일 {n}개를 해결한 뒤 stage하세요. 파일 우클릭 메뉴에 충돌 해결이 있습니다.', { n: conflicts }) : t('충돌이 남아 있지 않습니다. 계속을 누르면 이어서 진행합니다.')}{held && ` ${t('잠시 넣어 둔 변경은 끝나거나 취소하면 돌아옵니다.')}`}</span>
       </span>
       <span className="flex flex-none flex-wrap items-center gap-1.5">
         {onChanges && <Button size="xs" variant="white" onClick={onChanges}>{t('변경 보기')}</Button>}

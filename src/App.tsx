@@ -14,7 +14,7 @@ import { parseStashList, type Stash } from './lib/stash';
 import { useCommitSearch } from './lib/useCommitSearch';
 import TitleBar from './components/TitleBar';
 import appIcon from '../src-tauri/icons/source/gitassist.svg?url';
-import Pic from './ui/Pic';
+import Pic, { type PicName } from './ui/Pic';
 import { centerView, subscribeUi, type DockSide } from './lib/uiMode';
 import AuthorMenu from './components/AuthorMenu';
 import { authorOf, inView, loadView, sameAuthor, saveView, useRepoAuthors, type Author } from './lib/authors';
@@ -48,7 +48,7 @@ import PushDialog from './components/PushDialog';
 import ReflogDialog from './components/ReflogDialog';
 import AskpassDialog from './components/AskpassDialog';
 import SshKeyDialog from './components/SshKeyDialog';
-import { parseTrack } from './track';
+import { neverPushed, parseTrack } from './track';
 import { branchNameError, fitCase, pushArgs, splitRemote } from './push';
 import { t, tx } from './i18n';
 
@@ -222,14 +222,14 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // 고칠 것이 아니면 바깥 저장소의 하위 폴더가 된 것: 저장소 안쪽의 worktree 가 제거되고 빈 폴더만 남았는지 봄
     if (worktrees.length && !worktrees.some((w) => w.cur && !w.prunable)) { if (await invoke<boolean>('repair_moved', { repo: here }).catch(() => false)) worktrees = await trees(); else setLost(here); }
     const [raw, rraw, rnames] = await asked;
+    const remote = lines(rraw).map((l) => l.split('\t')[0]).filter((x) => !x.endsWith('/HEAD'));
     const local = lines(raw).map((l) => {
       const [name, up = '', track = '', worktree = ''] = l.split('\t');
-      const upstream = up.startsWith('refs/remotes/') ? up.slice('refs/remotes/'.length) : '';
+      const said = up.startsWith('refs/remotes/') ? up.slice('refs/remotes/'.length) : '', upstream = neverPushed(said, parseTrack(track).gone, remote) ? '' : said;
       const wt = worktree.replace(/\//g, '\\');
       return { name, upstream, track: parseTrack(upstream ? track : ''), worktree: worktrees.some((w) => w.prunable && samePath(w.path, wt)) ? '' : wt }; // 폴더가 없어진 worktree 는 열 수 없음: 전환할 때 그 기록을 정리함 (doSwitch)
     });
     // git remote 는 이름순: 고르지 않았을 때 쓰는 원격이 origin 이 되게 맨 앞에 놓음
-    const remote = lines(rraw).map((l) => l.split('\t')[0]).filter((x) => !x.endsWith('/HEAD'));
     const names = lines(rnames).sort((a, b) => Number(b === 'origin') - Number(a === 'origin'));
     if (live.current.repo !== here || !newest()) return;
     setRemotes(new Set(remote));
@@ -253,6 +253,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   }, [setStatus]);
 
   // auto: 파일 감시에 의한 자동 새로고침 (상태줄, 워크플로 입력은 건드리지 않음)
+  const [held, setHeld] = useState(false); // 멈춘 작업이 끝나면 git 이 다시 꺼낼 변경(autostash)이 있음
   const [lost, setLost] = useState(''); // 자동 새로고침이 읽지 못한 저장소 (폴더가 없어졌는지는 openRepo 아래에서 확인)
   const refresh = useCallback(async (opts?: { auto?: boolean }) => {
     const { repo: r } = live.current;
@@ -275,7 +276,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const tagsNow = git(['tag', '--sort=-v:refname', '--sort=-creatordate'], auto).then((v) => { if (live.current.repo === r && newest()) setTags(lines(v)); });
     const railNow = loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요: 히스토리는 이것이 끝난 뒤에 넣음
     // 멈춘 작업의 띠는 충돌 목록을 읽은 뒤에: 먼저 띄우면 충돌이 남았는데도 잠깐 '남은 충돌이 없다'고 나옴
-    const [nStaged, hd] = await Promise.all([loadChangesN().then(async (n) => { const o = await opNow; if (live.current.repo === r) setOp(o); return n; }), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog(railNow), railNow, tagsNow]);
+    const [nStaged, hd] = await Promise.all([loadChangesN().then(async (n) => { const o = await opNow, kept = !!o && await invoke<boolean>('autostash_held', { repo: r }).catch(() => false); if (live.current.repo === r) { setOp(o); setHeld(kept); } return n; }), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog(railNow), railNow, tagsNow]);
     if (live.current.repo === r && newest()) setHead(hd?.trim() || null);
     // merge --squash 뒤: git 이 준비해 둔 메시지(가져온 commit 들의 목록)를 빈 commit 메시지 칸에 한 번만 채움.
     // stage 된 변경이 있을 때만: squash 를 폐기해도 git 은 .git/SQUASH_MSG 를 남겨 두므로, 그 뒤의 상관없는 commit 에 채워지지 않게
@@ -333,7 +334,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [view, setViewState] = useState<Author | null>(loadView);
   const setView = (a: Author) => { setViewState(a); saveView(a); };
   const repoAuthor = repo ? authorOf(authors, repo) : undefined;
-  useEffect(() => { if (repo && repoAuthor && !inView(authors, view, repo)) setView(repoAuthor); }, [repo, repoAuthor?.name, repoAuthor?.email, authors.global?.name, authors.global?.email]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (repo && repoAuthor && !inView(authors, view, repo)) { setView(repoAuthor); setToast({ text: t('이 저장소의 commit 작성자는 {name}입니다', { name: repoAuthor.name }), n: Date.now(), kind: 'changes' }); } }, [repo, repoAuthor?.name, repoAuthor?.email, authors.global?.name, authors.global?.email]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = (path: string) => inView(authors, view, path);
   const viewTabs = tabs.filter((x) => shown(x.path));
   const viewRecent = recent.filter(shown);
@@ -345,6 +346,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const top = !mapOf.includes(repo);
   const setTop = useCallback((up: boolean, r = live.current.repo) => setMapOf((xs) => (up ? xs.filter((x) => x !== r) : xs.includes(r) ? xs : [...xs, r])), []);
   const topNow = useRef(false), treePaths = useRef<string[]>([]); // 지금 worktree 화면이 떠 있는지, 이 저장소의 worktree 폴더들
+  // commit 메시지 초안은 저장소마다 따로: 다른 저장소나 시작 화면으로 넘어가면 쓰던 글을 그 저장소 몫으로 두고, 돌아오면 되살림 (안 그러면 A 에서 쓰던 메시지가 B 의 commit 에 들어감)
+  const swapMsg = useCallback((to: string) => {
+    const prev = live.current.repo, fill = amendFill.current; // amend 가 채운 메시지는 쓰던 글이 아님
+    setMsg((cur) => { if (prev) drafts.current.set(prev, cur === fill ? '' : cur); return drafts.current.get(to) ?? ''; });
+  }, []);
   const openTurn = useRef(0), openDone = useRef(0); // 여는 순번, 화면을 차지한 것 중 가장 나중 순번
   const openRepo = useCallback(async (path: string): Promise<boolean> => {
     const input = path.trim().replace(/^"(.*)"$/, '$1'); // 탐색기의 "경로로 복사"는 따옴표를 붙임
@@ -365,11 +371,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     }
     if (turn < openDone.current) return true; // 느린 폴더를 여는 사이에 다른 저장소를 열었음: 탭만 더하고 화면은 나중 것 그대로
     openDone.current = turn;
-    // commit 메시지 초안은 저장소마다 따로: 다른 저장소로 넘어가면 쓰던 글을 그 저장소 몫으로 두고, 돌아오면 되살림 (안 그러면 A 에서 쓰던 메시지가 B 의 commit 에 들어감)
     const prev = live.current.repo;
     if (!samePath(prev, root)) {
-      const fill = amendFill.current; // amend 가 채운 메시지는 쓰던 글이 아님
-      setMsg((cur) => { if (prev) drafts.current.set(prev, cur === fill ? '' : cur); return drafts.current.get(root) ?? ''; });
+      swapMsg(root);
       // 앞 저장소의 목록을 비움: 새 저장소를 읽는 동안 남아 있으면 이름은 새 저장소인데 앞 저장소의 commit 과 파일에 작업하게 됨
       setCommits([]); setChanges(null); setStashes([]); setTags([]); setBranch(''); setHead(null); setOp(''); setRail({ local: [], remote: [], worktrees: [], names: [] });
       setStatus(''); // 앞 저장소의 결과 글도
@@ -393,10 +397,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setLimit(PAGE);
     await refresh();
     return true;
-  }, [refresh, setStatus, setTop]);
+  }, [refresh, setStatus, setTop, swapMsg]);
 
   // 열어 둔 저장소가 하나도 없을 때: 화면 전체가 저장소 열기
-  const showStart = () => { live.current.repo = ''; setRepo(''); setSheet(null); saveActive(''); unwatch(); };
+  const showStart = () => { swapMsg(''); live.current.repo = ''; setRepo(''); setSheet(null); saveActive(''); unwatch(); };
   // 보고 있던 폴더를 밖에서 지움(터미널의 git worktree remove 등): 없는 폴더의 옛 화면을 남기지 않고 본 worktree 로, 없으면 시작 화면으로. 지웠다 다시 만드는 중일 수 있어 잠시 뒤에 확인
   useEffect(() => {
     if (!lost) return;
@@ -416,6 +420,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       setLost('');
       if (!samePath(live.current.repo, lost)) return;
       if (!gone) { if (cut) window.dispatchEvent(new Event('ga-refresh')); return; }
+      setTabs(live.current.tabs.filter((x) => !samePath(x.path, lost)));
       const home = treePaths.current[0];
       if (!home || samePath(home, lost) || !(await openRepo(home))) showStart();
       setStatus(t('보고 있던 저장소가 없어져 닫았습니다: {path}', { path: lost }), true);
@@ -698,7 +703,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [net, setNet] = useState<{ kind: NetKind; text: string } | null>(null);
   const netBusy = useRef(false);
   const [answers, setAnswers] = useState(0); // 성공한 fetch, pull 의 수 (섬 지도에서 origin 이 답하는 불빛)
-  const [toast, setToast] = useState<{ text: string; n: number; kind: 'fetch' | 'pull' | 'push' } | null>(null); // 완료 알림만 (실패는 오류 모달)
+  const [toast, setToast] = useState<{ text: string; n: number; kind: PicName } | null>(null); // 완료 알림만 (실패는 오류 모달)
   useEffect(() => {
     if (!toast) return;
     const id = window.setTimeout(() => setToast(null), 2200);
@@ -880,7 +885,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const before = await stashTop(); // 사용자 설정(rebase.autoStash)으로 넣어 둔 변경을 꺼내다 충돌하면 git 은 성공으로 끝내고 stash 에 남김
     let r = await tryGit(repo, ['rebase', onto]);
     const auto = ['rebase', '--autostash', onto]; // 작업 중인 변경 때문에 거부되면 pull 처럼 잠시 넣어 둘지 물음
-    if (!r.ok && /cannot rebase: /.test(r.err) && !/needs merge/.test(r.err) && await askOk(t('작업 중인 변경이 있어서 rebase하지 못했습니다.\n변경을 잠시 stash에 넣고 rebase한 뒤 다시 꺼낼까요?\n\ngit {cmd}', { cmd: auto.join(' ') }))) r = await tryGit(repo, auto);
+    if (!r.ok && /cannot rebase: /.test(r.err) && !/needs merge/.test(r.err)) {
+      if (!(await askOk(t('작업 중인 변경이 있어서 rebase하지 못했습니다.\n변경을 잠시 stash에 넣고 rebase한 뒤 다시 꺼낼까요?\n\ngit {cmd}', { cmd: auto.join(' ') })))) return setStatus('');
+      r = await tryGit(repo, auto);
+    }
     if (r.ok) { const kept = (await stashTop()) !== before; await refresh(); setStatus(kept ? keptMsg() : t('{onto} 위로 rebase 완료', { onto }), kept); return; }
     setStatus(failText('rebase', r.err), true);
     await refresh();
@@ -1051,7 +1059,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       }
     } });
     // 충돌 표시가 파일 안에 있는 것은 양쪽에 내용이 있을 때뿐
-    const each: MenuItem = { label: t('구간별로 고르기…'), disabled: !(has.ours && has.theirs), onClick: () => setConflictFile(f) };
+    const each: MenuItem = { label: t('구간별로 고르기…'), disabled: !(has.ours && has.theirs), title: has.ours && has.theirs ? undefined : t('한쪽에서 지운 파일이라 고를 구간이 없습니다'), onClick: () => setConflictFile(f) };
     const { ours, theirs } = sideNames(sides), a = pick('ours', ours), b = pick('theirs', theirs);
     return [{ label: t('충돌 해결'), sub: [each, ...(mineLast(sides) ? [b, a] : [a, b])] }]; // 내 것이 먼저
   };
@@ -1302,7 +1310,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const before = await stashTop(); // 넣어 둔 변경을 꺼내다 충돌하면 git 은 성공으로 끝내고 stash 에 남김 (아래의 --autostash 와 사용자 설정 pull.autostash 모두)
     let r = await tryGit(repo, ['pull', ...extra]);
     const auto = ['pull', ...extra, '--autostash'];
-    if (!r.ok && /Your local changes to the following files would be overwritten by merge|cannot pull with rebase/i.test(r.err) && await askOk(t('작업 중인 변경이 있어서 pull 하지 못했습니다.\n변경을 잠시 stash에 넣고 pull 한 뒤 다시 꺼낼까요?\n\ngit {cmd}', { cmd: auto.join(' ') }))) {
+    if (!r.ok && /Your local changes to the following files would be overwritten by merge|cannot pull with rebase/i.test(r.err)) {
+      if (!(await askOk(t('작업 중인 변경이 있어서 pull 하지 못했습니다.\n변경을 잠시 stash에 넣고 pull 한 뒤 다시 꺼낼까요?\n\ngit {cmd}', { cmd: auto.join(' ') })))) { netBusy.current = false; setNet(null); return refresh({ auto: true }); } // 그만둔 것은 실패가 아님
       r = await tryGit(repo, auto);
     }
     const kept = r.ok && (await stashTop()) !== before;
@@ -1564,7 +1573,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const stopSquash = async () => {
     if (await askOk(`${t('{op} 을(를) 취소하고 시작하기 전 상태로 되돌릴까요?', { op: 'merge --squash' })}\n\ngit reset --merge`)) await exec(['reset', '--merge'], t('merge 취소함'));
   };
-  const opBand = (onChanges?: () => void) => !op && stopped ? <OpBanner op="merge" squash conflicts={changes!.conflicts.length} busy={opBusy} onChanges={onChanges} onRun={stopSquash} /> : op && <OpBanner op={op} conflicts={changes?.conflicts.length ?? 0} busy={opBusy} onChanges={onChanges} onRun={runOp} />;
+  const opBand = (onChanges?: () => void) => !op && stopped ? <OpBanner op="merge" squash conflicts={changes!.conflicts.length} busy={opBusy} onChanges={onChanges} onRun={stopSquash} /> : op && <OpBanner op={op} held={held} conflicts={changes?.conflicts.length ?? 0} busy={opBusy} onChanges={onChanges} onRun={runOp} />;
   const opBanner = opBand(() => openSheet('changes'));
   const branchRail = (
     <BranchRail
@@ -1642,6 +1651,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onStashOp={stashOp}
           onStashSheet={() => openSheet('stash')}
           track={curTrack && { upstream: curTrack.upstream, ...curTrack.track }}
+          unborn={!!branch && !headHash}
           onPull={doPull}
           onPush={() => curTrack && openPush(branch)}
           net={net?.kind ?? null}
@@ -1688,6 +1698,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         onReload={() => refresh()}
         onFetch={doFetch}
         track={curTrack && { upstream: curTrack.upstream, ...curTrack.track }}
+        unborn={!!branch && !headHash}
         onPush={() => curTrack && openPush(branch)}
         onPull={doPull}
         onSheet={openSheet}
@@ -1700,6 +1711,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           key={startClone}
           clone={startClone > 0}
           recent={viewRecent}
+          hidden={viewRecent.length < recent.length}
           report={setStatus}
           onOpen={openRepo}
           onRemoveRecent={removeRecent}
@@ -1774,12 +1786,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <footer className={`ga-pill truncate px-4 py-1.25 text-small text-gray isle:fixed isle:max-w-[60vw] isle:px-3 ${sheet ? 'isle:bottom-4.5 isle:left-3.5 isle:z-20' : `isle:right-3.5 isle:z-5 ${center === 'island' ? 'isle:bottom-14' : 'isle:bottom-4.5'}`}`}>{line}</footer>
       )}
       {doing && !net && (
-        <div role="status" className="fx-toast fixed right-4 bottom-9 z-20 flex max-w-96 items-center gap-2 isle:right-auto isle:bottom-[calc(var(--ga-bottom)+60px)] isle:left-1/2 isle:-translate-x-1/2 isle:font-semibold rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">
+        <div role="status" className="fx-toast fixed right-4 bottom-[max(36px,calc(var(--ga-bottom)+8px))] z-20 flex max-w-96 items-center gap-2 isle:right-auto isle:bottom-[calc(var(--ga-bottom)+60px)] isle:left-1/2 isle:-translate-x-1/2 isle:font-semibold rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">
           <span className="fx-spin text-brand" /><span className="truncate">{doing}</span>
         </div>
       )}
       {(net || (toast && !doing)) && (
-        <div key={net ? 'net' : toast!.n} role="status" className="fx-toast fixed right-4 bottom-9 z-20 flex max-w-96 items-center gap-2 isle:right-auto isle:bottom-[calc(var(--ga-bottom)+60px)] isle:left-1/2 isle:-translate-x-1/2 isle:font-semibold rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">
+        <div key={net ? 'net' : toast!.n} role="status" className="fx-toast fixed right-4 bottom-[max(36px,calc(var(--ga-bottom)+8px))] z-20 flex max-w-96 items-center gap-2 isle:right-auto isle:bottom-[calc(var(--ga-bottom)+60px)] isle:left-1/2 isle:-translate-x-1/2 isle:font-semibold rounded-card border border-line bg-surface px-3.5 py-2.5 text-caption text-ink shadow-subtle">
           <Pic of={(net ?? toast!).kind} className={`isle:-my-1 isle:-ml-1 isle:size-7 ${net ? 'is-busy' : ''}`} />
           {net ? <span className="fx-spin text-brand isle:hidden!" /> : <span className="font-bold text-success isle:hidden">✓</span>}
           <span className="truncate">{(net ?? toast!).text}</span>
