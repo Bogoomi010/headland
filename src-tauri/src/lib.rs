@@ -948,6 +948,20 @@ fn by_length(paths: &[String], max: usize) -> Vec<&[String]> {
     out
 }
 
+/// 저절로 도는 status 가 파일을 쓰는 중(이 앱이나 다른 git 의 checkout)에 끼어들면 덜 쓰인 파일을 읽고 실패함: 그 작업이 끝나기를 기다렸다가 다시 읽음
+fn settled(turn: &Mutex<()>, read: impl Fn() -> Result<String, String>) -> Result<String, String> {
+    for _ in 0..10 {
+        match read() {
+            Err(e) if e.contains("while indexing") || e.contains("cannot hash") => {
+                drop(turn.lock().unwrap_or_else(|e| e.into_inner()));
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            r => return r,
+        }
+    }
+    read()
+}
+
 /// 화면이 부른 git 실행. `--` 뒤 경로가 많아 명령줄 한도(Windows 약 32000자)를 넘을 호출은 경로를 stdin 으로 넘김 (clean 은 stdin 을 받지 않아 나눠 실행).
 fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     let writes = match args[0].as_str() {
@@ -965,6 +979,9 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
     }
     if matches!(args[0].as_str(), "fetch" | "pull" | "push") {
         return finish_net(git_in(repo, args), 0);
+    }
+    if args[0] == "status" {
+        return settled(&turn, || finish(git_in(repo, args)));
     }
     let end = |cmd| if matches!(args[0].as_str(), "diff" | "show" | "blame") { finish_max(cmd, DIFF_MAX) } else { finish(cmd) };
     let Some(dd) = args.iter().position(|a| a == "--") else {
@@ -1801,6 +1818,14 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_waits_for_a_running_checkout() {
+        let n = std::cell::Cell::new(0);
+        let read = |until: i32, err: &str| { n.set(0); settled(&Mutex::new(()), || { n.set(n.get() + 1); if n.get() < until { Err(err.into()) } else { Ok("M a".into()) } }) };
+        assert_eq!(read(3, "error: short read while indexing t/a.sh"), Ok("M a".into())); // 덜 쓰인 파일: 다시 읽음
+        assert!(read(3, "fatal: not a git repository").is_err() && n.get() == 1); // 다른 까닭의 실패는 바로 알림
+    }
 
     #[test]
     fn effective_author_of_repo() {

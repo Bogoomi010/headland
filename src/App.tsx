@@ -6,7 +6,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { app as conf } from '../src-tauri/tauri.conf.json';
 import { LOG_FMT, parseLog, layout, reachable, descendants, type Commit } from './graph';
-import { runGit, tryGit, failText, lines, laneVar, lsGet, lsSet, askOk, asking, type Git, type Report } from './lib/git';
+import { runGit, tryGit, failText, lines, laneVar, lsGet, lsSet, askOk, asking, lostBy, type Git, type Report } from './lib/git';
 import { makeTurns } from './lib/turns';
 import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, type RepoTab } from './lib/repos';
 import { parseStatus, parseNumstat, parseWorktrees, treeName, ignoreEsc, extName, goneOnDiscard, unstageArgs, withFrom, type Changes, type Entry } from './lib/changes';
@@ -653,6 +653,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const openSheet = (s: 'changes' | 'stash') => { setLeaving(false); setSheet(s); if (s === 'changes') loadChanges(); else reloadWork(); };
   // 심플 화면 변경 창 닫기: 바로 없애지 않고 아래로 내려가는 연출(leaving)이 끝나면 닫음 (SimpleChanges 가 onGone 을 부름)
   const [leaving, setLeaving] = useState(false);
+  const closeChanges = () => { if (simple) setLeaving(true); else setSheet(null); };
   // 원격 작업 진행 표시: 버튼 스피너 + 상단 진행 줄 + 오른쪽 아래 알림(진행 → 완료/실패). 한 번에 하나만
   type NetKind = 'fetch' | 'pull' | 'push';
   const [net, setNet] = useState<{ kind: NetKind; text: string } | null>(null);
@@ -848,7 +849,15 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const it = rail.local.find((l) => l.name === name), left = (done: string) => (it?.upstream && !it.track.gone ? t('{done}. 원격의 {upstream} 은(는) 그대로 있습니다.', { done, upstream: it.upstream }) : done); // 지도와 목록에 원격 것이 남아 지워지지 않은 줄 알지 않게
     if (r.ok) return done(left(t('branch {name} 삭제', { name })));
     if (!/not fully merged/.test(r.err)) return setStatus(t('branch 삭제 실패: {err}', { err: r.err }), true);
-    if (await askOk(t("'{name}' 에 merge되지 않은 commit이 있습니다. 강제로 삭제할까요? (되돌리기 어려움)\n\ngit branch -D {name}", { name }))) await exec(['branch', '-D', name], left(t('branch {name} 강제 삭제', { name })));
+    const lost = await lostBy(repo, [name]), forced = t('branch {name} 강제 삭제', { name });
+    if (await askOk([t("'{name}' 에 merge되지 않은 commit이 있습니다. 강제로 삭제할까요?", { name }), lost.text, `git branch -D ${name}`].filter(Boolean).join('\n\n')))
+      await exec(['branch', '-D', name], lost.n && it?.upstream && !it.track.gone ? t('{done}. 원격의 {upstream} 에는 push한 commit까지만 있습니다.', { done: forced, upstream: it.upstream }) : left(forced));
+  };
+
+  // 이름을 바꿔도 원격 branch 의 이름은 그대로임을 함께 알림
+  const renamed = (old: string, to: string) => {
+    const up = rail.local.find((l) => l.name === old), done = t('{old} → {new} 이름 변경', { old, new: to });
+    return up?.upstream && !up.track.gone ? t('{done}. 원격 branch의 이름은 {upstream} 그대로입니다.', { done, upstream: up.upstream }) : done;
   };
 
   // 브랜치 우클릭 메뉴 (SourceTree 기준)
@@ -1163,7 +1172,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       const { remote: rn, branch: rb } = splitRemote(name);
       const mine = localOf(name), as = fitCase(rb, rail.local.map((l) => l.name));
       items = [
-        mine ? { label: t('checkout {name}', { name: mine.name }), disabled: mine.name === branch || !!mine.worktree, onClick: () => doSwitch(mine.name) } : { label: t('{name} checkout (로컬 branch 만들기)', { name }), onClick: async () => { if (!opBlocks() && await askOk(t("'{name}' 을(를) 추적하는 로컬 branch '{local}' 를 만들고 전환할까요?\n\ngit switch --track {name}", { name, local: as })) && await orphanOk()) switchTo(name, as === rb ? ['--track', name] : ['--create', as, '--track', name]); } },
+        mine ? { label: t('checkout {name}', { name: mine.name }), disabled: mine.name === branch || !!mine.worktree, onClick: () => doSwitch(mine.name) } : { label: t('{name} checkout (로컬 branch 만들기)', { name }), onClick: async () => { if (!opBlocks() && await askOk(t("'{name}' 을(를) 추적하는 로컬 branch '{local}' 를 만들고 전환할까요?\n\ngit switch --track {name}", { name, local: as }) + carried) && await orphanOk()) switchTo(name, as === rb ? ['--track', name] : ['--create', as, '--track', name]); } },
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: name }); } },
         { label: t('현재 branch를 {name} 위로 rebase…', { name }), disabled: !branch, onClick: () => doRebase(name) },
@@ -1291,6 +1300,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       await refresh({ auto: true });
       return setStatus(t('해결한 결과가 현재 내용과 같아 새 commit 없이 마쳤습니다.'));
     }
+    if (r.ok && sheet === 'changes') closeChanges(); // 끝났으면 빈 변경 창을 남기지 않음 (commit 한 뒤처럼)
     if (r.ok && (await stashTop()) !== before) setStatus(keptMsg(), true);
     else if (r.ok) setStatus(how === 'abort' ? t('{cmd} 취소함', { cmd: op }) : how === 'skip' ? t('멈춘 commit을 건너뛰었습니다.') : t('{cmd} 완료', { cmd: op }));
     // rebase 는 commit 을 하나씩 옮김: 고른 것은 들어갔고 다음 commit 에서 또 멈춘 것이므로 실패라고 하지 않음
@@ -1360,14 +1370,16 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     // 다른 worktree 에서 쓰는 branch 는 git 이 전환을 거부함: 그 worktree 를 열지 물음
     const away = rail.local.find((l) => l.name === name)?.worktree;
     if (away) { if (await askOk(t("'{name}' branch는 다른 worktree에서 checkout 중입니다. 그 worktree를 열까요?\n\n{path}", { name, path: away }))) openRepo(away); return false; }
-    if (opBlocks() || !(await askOk(t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name }))) || !(await orphanOk())) return false;
+    if (opBlocks() || !(await askOk(t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name }) + carried)) || !(await orphanOk())) return false;
     return switchTo(name);
   };
+  // 작업 중인 변경은 옮겨 간 branch 에도 그대로 있음 (git 의 동작): 물을 때 함께 알림
+  const carried = changeN ? `\n\n${t('commit하지 않은 변경 {n}개는 옮겨 간 branch로 따라갑니다.', { n: changeN })}` : '';
   // git switch 하나로 모음: branch 는 이름 그대로, tag 와 commit 은 ['--detach', …], 원격 branch 는 ['--track', …]. 전환했으면 true
-  const switchTo = async (name: string, args = [name]) => {
+  const switchTo = async (name: string, args = [name], told = '') => { // told: 끝난 뒤 알릴 글을 따로 줄 때
     const cmd = `git switch ${[...args.slice(0, -1), name].join(' ')}`;
     const made = args[0] === '--track' ? splitRemote(name).branch : args[0] === '--create' ? args[1] : ''; // 원격 branch 에서 새로 만든 로컬 branch
-    const said = made ? t('로컬 branch {local} 을(를) 만들고 checkout ({name} 추적)', { local: made, name }) : t('{name} checkout', { name });
+    const said = told || (made ? t('로컬 branch {local} 을(를) 만들고 checkout ({name} 추적)', { local: made, name }) : t('{name} checkout', { name }));
     const fail = (what: string, err: string) => { setStatus(t('{cmd} 실패: {err}', { cmd: what, err }), true); return false; };
     try {
       setDoing(cmd);
@@ -1434,7 +1446,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if ((await gitHere(['commit', ...(amend ? ['--amend'] : []), '-m', msg.replace(/\s+$/, '')])) === null) return;
     if (live.current.repo !== from) { drafts.current.delete(from); return; } // commit 이 도는 동안(느린 hook) 다른 저장소로 옮김: 그쪽의 쓰던 글과 창은 건드리지 않음
     setMsg('');
-    if (simple) setLeaving(true); else setSheet(null); // commit 이 되면 변경 창을 닫음 (실패하면 위에서 return 하므로 열린 채 오류를 봄)
+    closeChanges(); // commit 이 되면 변경 창을 닫음 (실패하면 위에서 return 하므로 열린 채 오류를 봄)
     const kept = before !== null && (await stashTop()) !== before;
     await refresh();
     if (kept) setStatus(keptMsg(), true);
@@ -1456,7 +1468,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (op === 'drop' && !(await askOk(`${t('stash {ref}을(를) 삭제할까요?', { ref: s.ref })}\n\n${s.subject}\n\n${t('삭제하면 되돌리기 어렵습니다.')}`))) return;
     // stash 는 번호(stash@{n})로 가리키는데, 목록을 그린 뒤 번호가 밀렸을 수 있음: 같은 stash 인지 먼저 확인
     if ((await gitHere(['rev-parse', '--verify', '-q', s.ref], true))?.trim() !== s.hash) { await refresh({ auto: true }); return setStatus(t('{what} 실패: {err}', { what: 'stash', err: t('stash 목록이 그사이 바뀌었습니다. 목록을 다시 불러왔으니 다시 고르세요.') }), true); }
-    exec(['stash', op, s.ref], t('완료: {cmd}', { cmd: `git stash ${op} ${s.ref}` }));
+    exec(['stash', op, s.ref], op === 'apply' ? t('stash를 적용했습니다. 목록에는 그대로 남아 있습니다.') : t('완료: {cmd}', { cmd: `git stash ${op} ${s.ref}` }));
   };
   // 가끔 쓰는 기능 모음 (위 테두리의 점 세 개)
   const onMore = (at: Pt) => setMenu({ x: at.clientX, y: at.clientY, items: [
@@ -1713,7 +1725,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <PushDialog key={pushFor} local={pushFor} upstream={pushTrack.upstream} ahead={pushTrack.track.ahead} remoteBranches={rail.remote} remotes={rail.names} tags={tags} onCancel={closePush} onPush={doPush} />
       )}
       {repo && dlg?.k === 'branch' && (
-        <BranchDialog tab={dlg.tab} repo={repo} branch={branch} locals={rail.local} remotes={rail.remote} startHash={dlg.at ?? selectedHash ?? ''} startRef={dlg.from} startName={dlg.name} exec={exec} done={done} report={setStatus} leaveOk={orphanOk} onClose={closeDlg} />
+        <BranchDialog tab={dlg.tab} repo={repo} branch={branch} locals={rail.local} remotes={rail.remote} startHash={dlg.at ?? selectedHash ?? ''} startRef={dlg.from} startName={dlg.name} exec={exec} switchTo={switchTo} done={done} report={setStatus} leaveOk={orphanOk} onClose={closeDlg} />
       )}
       {repo && dlg?.k === 'merge' && (
         <MergeDialog repo={repo} branch={branch} locals={rail.local.map((l) => l.name)} remotes={rail.remote} tags={tags} initial={dlg.src} exec={exec} done={done} report={setStatus} kept={() => setStatus(keptMsg(), true)} onClose={closeDlg} />
@@ -1754,7 +1766,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           validate={(v) => (v.trim() === dlg.name ? t('이름이 같습니다') : t(branchNameError(v, rail.local.map((l) => l.name).filter((n) => n !== dlg.name))))}
           submitLabel={t('이름 변경')}
           onClose={closeDlg}
-          onSubmit={async (v) => { const to = fitCase(v.trim(), rail.local.map((l) => l.name).filter((n) => n !== dlg.name)); if (await exec(['branch', to.toLowerCase() === dlg.name.toLowerCase() ? '-M' : '-m', dlg.name, to], t('{old} → {new} 이름 변경', { old: dlg.name, new: to }))) closeDlg(); }}
+          onSubmit={async (v) => { const to = fitCase(v.trim(), rail.local.map((l) => l.name).filter((n) => n !== dlg.name)); if (await exec(['branch', to.toLowerCase() === dlg.name.toLowerCase() ? '-M' : '-m', dlg.name, to], renamed(dlg.name, to))) closeDlg(); }}
         />
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />}

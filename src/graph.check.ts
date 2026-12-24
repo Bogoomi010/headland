@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { parseLog, layout, reachable, descendants, pickOwnerRef, type Commit, laneGap, links, nameAt, pillMax, hueOf } from './graph.ts';
+import { parseLog, layout, reachable, descendants, pickOwnerRef, type Commit, laneGap, links, nameAt, pillMax, hueOf, textLanes } from './graph.ts';
 
 const rec = (h: string, p: string, d: string, s: string) => `${h}\x1f${p}\x1f${d}\x1f${s}\x1f김\x1f1700000000\x1e\n`;
 const parsed = parseLog(rec('c3', 'c2', 'HEAD -> develop, tag: v1, origin/develop', '[A]_셋') + rec('c2', 'c1', '', '둘') + rec('c1', '', 'tag: v0', '하나'));
@@ -110,6 +110,15 @@ assert.deepEqual([...reachable(dia, 'M')].sort(), ['A', 'B', 'M', 'R']);
 assert.deepEqual([...descendants(dia, 'B')].sort(), ['B', 'M']);
 assert.deepEqual([...descendants(dia, 'R')].sort(), ['A', 'B', 'M', 'R']);
 // 레인 간격: 자리가 넉넉하면 18, 레인이 많으면 목록 너비의 40% 안에 들어오게(4 아래는 소수로), 너비를 모르면 18
+// 글이 시작하는 자리: 위쪽 줄은 제 둘레의 레인까지만 비우고, 선이 지나는 줄에서는 선보다 안쪽으로 오지 않음
+{
+  const c = (hash: string, ...parents: string[]): Commit => ({ hash, parents, refs: [], subject: '', author: '', time: 0 });
+  const top = Array.from({ length: 30 }, (_, i) => c(`t${i}`, `t${i + 1}`)), heads = Array.from({ length: 40 }, (_, i) => c(`h${i}`, 'end'));
+  const { rows, maxLanes } = layout([...top, c('t30', 'end'), ...heads, c('end')]), n = textLanes(rows, maxLanes);
+  assert.equal(n[0], 8);
+  assert.ok(maxLanes === 41 && n[60] === 41 && rows.every((r, i) => r.lane < n[i] && r.edges.every((e) => e.fromLane < n[i] && e.toLane < n[i])));
+  assert.deepEqual(textLanes(layout([c('a', 'b'), c('b')]).rows, 1), [1, 1]);
+}
 assert.equal(laneGap(1920, 5, 14), 18);
 assert.equal(laneGap(960, 18, 14), 18);
 assert.equal(laneGap(396, 18, 14), 7);

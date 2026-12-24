@@ -12,8 +12,10 @@ export type MenuItem =
 // 하위 메뉴의 자리: 부모 줄의 오른쪽, 넘치면 왼쪽, 창이 좁아 양옆에 다 없으면 부모 줄 바로 아래(없으면 위): 줄을 덮으면 누르려던 클릭이 하위 항목에 들어감. 아래로 넘치면 넘친 만큼 위로. 긴 메뉴가 스크롤돼도 잘리지 않게 창 기준(fixed)으로 놓음
 const fitSub = (el: HTMLDivElement | null) => {
   if (!el) return;
-  const at = el.parentElement!.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, right = window.innerWidth - 4, bottom = window.innerHeight - 4;
+  const at = el.parentElement!.getBoundingClientRect(), w = el.offsetWidth, right = window.innerWidth - 4, bottom = window.innerHeight - 4;
   const left = at.right + w > right, under = left && at.left - w < 4;
+  if (under) (el.firstElementChild as HTMLElement).style.maxHeight = `${Math.max(bottom - at.bottom, at.top - 4)}px`; // 부모 줄을 덮지 않게 남는 높이까지만
+  const h = el.offsetHeight;
   const x = under ? Math.min(at.left + 12, right - w) : left ? at.left - w : at.right, y = !under ? Math.min(at.top - 5, bottom - h) : at.bottom + h <= bottom ? at.bottom : at.top - h;
   Object.assign(el.style, { left: `${Math.max(4, x)}px`, top: `${Math.max(4, y)}px`, ...(left ? { paddingLeft: '0', paddingRight: '4px' } : {}) });
 };
@@ -58,7 +60,7 @@ function List({ items, onClose, onBack }: { items: MenuItem[]; onClose: () => vo
               {it.sub && <ChevronIcon size={11} className="text-gray" />}
             </button>
             {sub && open === i && (
-              <div ref={fitSub} className="fixed z-10 max-h-[60vh] overflow-y-auto pl-1">
+              <div ref={fitSub} className="fixed z-10 pl-1">
                 {it.sub!.length ? <List items={it.sub!} onClose={onClose} onBack={() => { row(i)?.querySelector('button')?.focus(); setOpen(-1); }} /> : <div className="rounded-card border border-line bg-surface px-3 py-2 text-small text-gray shadow-subtle">{t('항목 없음')}</div>}
               </div>
             )}

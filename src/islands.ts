@@ -670,10 +670,10 @@ export function mergeLinks(commits: Map<string, ICommit>, where: Map<string, [nu
 }
 
 export type Rect = { x: number; y: number; w: number; h: number };
-const AROUND = [-90, 90, 0, 180, -60, -120, 60, 120, -30, -150, 30, 150]; // 이름표 방향(도, y 아래로): 위, 아래, 오른쪽, 왼쪽, 그다음 비스듬히
+const AROUND = [-90, 90, 0, 180, -60, -120, 60, 120, -30, -150, 30, 150, -75, -105, 75, 105, -45, -135, 45, 135, -15, -165, 15, 165]; // 이름표 방향(도, y 아래로): 위, 아래, 오른쪽, 왼쪽, 그다음 비스듬히, 그 사이
 /**
  * 섬 하나의 이름표 후보 자리 (w x h 상자). pts = 그 섬의 칸 중심.
- * 1) 섬 가운데에서 12 방향(AROUND 순)으로, 상자가 지나갈 폭 안의 바닷가에서 gap 만큼 떨어진 바다 위 (섬이 들쭉날쭉해도 바로 옆 바닷가에 붙음).
+ * 1) 섬 가운데에서 24 방향(AROUND 순)으로, 상자가 지나갈 폭 안의 바닷가에서 gap 만큼 떨어진 바다 위 (섬이 들쭉날쭉해도 바로 옆 바닷가에 붙음).
  * 2) 마지막 수단: 섬 땅 위, 칸이 많은 가로줄 셋의 가운데 (이름표의 canvas 색 테두리로 읽힘. 자기 칸만 덮음)
  */
 export function labelCands(pts: { x: number; y: number }[], w: number, h: number, gap: number): Rect[] {
@@ -698,7 +698,7 @@ export function labelCands(pts: { x: number; y: number }[], w: number, h: number
  * 섬 이름표 배치 (좌표는 한 가지로만 주면 됨). 지금 보이는 범위(view)와 상자(box)가 겹치는 섬만 다룸.
  * 순서 = first(고른 섬, 현재 branch 의 섬), 그다음 commit 이 많은 섬부터. 섬마다 후보 자리(cands)를 앞에서부터 보고
  * view 안에 다 들어가고 이미 놓인 이름표와 겹치지 않는 첫 자리를 씀. 맞는 자리가 없으면 그 섬은 이름 없음.
- * tiles 를 주면 다른 섬의 칸(중심에서 r 안쪽)을 덮는 자리도 못 씀. first 만은 그런 자리밖에 없으면 가장 적게 덮는 자리에 그림.
+ * tiles 를 주면 다른 섬의 칸(중심에서 r 안쪽)을 덮는 자리와, 제 섬보다 다른 섬에 더 가까운 자리(그 섬의 이름으로 읽힘)도 못 씀. first 만은 그런 자리밖에 없으면 가장 적게 덮는 자리에 그림.
  * pref = 지난번에 고른 후보 번호: 아직 맞으면 그 자리를 먼저 봄 (확대, 옮기기 중에 이름표가 이쪽저쪽으로 뛰지 않게).
  * 섬 땅 위(labelCands 의 마지막 수단)는 예외: 바닷가 자리가 다시 비면 바닷가로 (패널을 닫거나 축소해 자리가 나면)
  * 반환: 섬 번호 → 고른 자리 (cands 의 그 객체)
@@ -713,9 +713,19 @@ export function layLabels(
   const live = new Set(items.map((_, i) => i).filter((i) => hit(items[i].box, view)));
   const head = [...new Set(first)].filter((i) => live.has(i));
   const rest = [...live].filter((i) => !head.includes(i)).sort((a, b) => size[b] - size[a] || a - b);
-  const near = tiles.filter((p) => p.x > view.x - r && p.x < view.x + view.w + r && p.y > view.y - r && p.y < view.y + view.h + r);
+  const m = r * 2, near = tiles.filter((p) => p.x > view.x - m && p.x < view.x + view.w + m && p.y > view.y - m && p.y < view.y + view.h + m);
   // 덮는 다른 칸 수. 해역 이름(i = -1)은 바다에 적힌 글자라 섬의 칸보다 가볍게 셈
   const covers = (i: number, b: Rect, on = i) => near.reduce((n, p) => n + (p.i !== i && p.i !== on && p.x > b.x - r && p.x < b.x + b.w + r && p.y > b.y - r && p.y < b.y + b.h + r ? (p.i === -1 ? 0.1 : 1) : 0), 0);
+  // 제 섬에 가장 가까운 자리인지 (제 칸이 보이지 않으면 견주지 않음)
+  const mine = (i: number, b: Rect, on = i) => {
+    let me = Infinity, other = Infinity;
+    for (const p of near) {
+      if (p.i === -1) continue;
+      const d = Math.hypot(Math.max(b.x - p.x, 0, p.x - b.x - b.w), Math.max(b.y - p.y, 0, p.y - b.y - b.h));
+      if (p.i === i || p.i === on) me = Math.min(me, d); else other = Math.min(other, d);
+    }
+    return me === Infinity || me < other;
+  };
   const least = (cs: Rect[], n: (c: Rect) => number) => cs.map((c) => [n(c), c] as const).reduce<readonly [number, Rect] | undefined>((a, b) => (!a || b[0] < a[0] ? b : a), undefined)?.[1];
   const out = new Map<number, Rect>();
   for (const i of [...head, ...rest]) {
@@ -723,14 +733,14 @@ export function layLabels(
     const { cands, pref, on } = items[i], p = pref !== undefined && pref < AROUND.length ? cands[pref] : undefined;
     const order = p ? [p, ...cands.filter((c) => c !== p)] : cands;
     // on = 이름표가 올라앉은 섬 (섬 없는 현재 branch 의 HEAD 칸): 바다 자리가 없으면 그 섬의 칸은 덮어도 됨 (이웃 섬 위에 얹혀 그 섬의 이름처럼 보이지 않게)
-    const b = order.find((c) => free(c) && !covers(i, c)) ?? (on !== undefined ? order.find((c) => free(c) && !covers(i, c, on)) : undefined) ?? (head.includes(i) ? least(order.filter(free), (c) => covers(i, c, on)) : undefined);
+    const b = order.find((c) => free(c) && !covers(i, c) && mine(i, c, on)) ?? (on !== undefined ? order.find((c) => free(c) && !covers(i, c, on)) : undefined) ?? (head.includes(i) ? least(order.filter(free), (c) => covers(i, c, on)) : undefined);
     if (b) out.set(i, b);
   }
   return out;
 }
 /**
  * 해역 이름 자리: 해역마다 후보 상자(cands, 앞이 먼저) 중 섬 칸(중심에서 r 안쪽)과 이미 놓인 해역 이름에 겹치지 않는 첫 자리. 놓는 순서 = 주어진 순서 (큰 해역을 먼저 줌).
- * 그런 자리가 없으면 해역 이름끼리만 안 겹치는 첫 자리, 그것도 없으면 첫 후보 (겹친 채로). 반환: 해역마다 고른 후보 번호
+ * 그런 자리가 없으면 해역 이름끼리는 안 겹치고 섬 칸을 가장 적게 덮는 자리, 그것도 없으면 첫 후보 (겹친 채로). 반환: 해역마다 고른 후보 번호
  * ponytail: 후보마다 모든 칸을 훑음 (해역 수 x 후보 수 x 칸 수). 칸이 수만 개면 칸을 격자에 나눠 담음
  */
 export function laySeaNames(cands: Rect[][], tiles: { x: number; y: number }[], r: number): number[] {
@@ -738,8 +748,8 @@ export function laySeaNames(cands: Rect[][], tiles: { x: number; y: number }[], 
   const put: Rect[] = [];
   return cands.map((cs) => {
     const apart = (c: Rect) => !put.some((p) => hit(p, c));
-    const dry = (c: Rect) => !tiles.some((p) => p.x > c.x - r && p.x < c.x + c.w + r && p.y > c.y - r && p.y < c.y + c.h + r);
-    const j = [cs.findIndex((c) => apart(c) && dry(c)), cs.findIndex(apart), 0].find((k) => k >= 0)!;
+    const wet = cs.map((c) => (apart(c) ? tiles.reduce((n, p) => n + (p.x > c.x - r && p.x < c.x + c.w + r && p.y > c.y - r && p.y < c.y + c.h + r ? 1 : 0), 0) : Infinity));
+    const j = Math.max(0, wet.indexOf(Math.min(...wet)));
     put.push(cs[j]);
     return j;
   });

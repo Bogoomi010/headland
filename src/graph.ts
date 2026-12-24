@@ -198,5 +198,11 @@ export const laneGap = (listW: number, lanes: number, pad: number) => {
   return listW > 0 ? Math.max(0, Math.min(18, gap < 4 ? gap : Math.floor(gap))) : 18;
 };
 
+/** 줄마다 글이 시작하는 레인 수: 그 둘레(앞뒤 10줄)에서 선이 지나는 데까지만 비움. 아래쪽에 레인이 많다고 위쪽 줄의 메시지까지 밀려나지 않게. 8개까지는 늘 비우고 4개씩 올려 글의 왼쪽 끝이 자주 어긋나지 않게 함 */
+export function textLanes(rows: Row[], maxLanes: number): number[] {
+  const used = rows.map((r) => r.edges.reduce((m, e) => Math.max(m, e.fromLane, e.toLane), r.lane) + 1);
+  return used.map((_, i) => Math.min(maxLanes, Math.max(8, Math.ceil(Math.max(...used.slice(Math.max(0, i - 10), i + 11)) / 4) * 4)));
+}
+
 /** 줄에 알약으로 보일 ref 개수: 글 칸(목록 너비에서 레인 칸을 뺀 것)이 좁을수록 적게. 넘는 것은 +N 으로 묶음 (전부는 말풍선과 상세 패널에) */
 export const pillMax = (textW: number) => (textW < 300 ? 1 : textW < 560 ? 2 : textW < 900 ? 3 : 4);

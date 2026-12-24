@@ -119,7 +119,7 @@ export default function StashSheet({ repo, stashes, changeN, newN, blocked, git,
     if (out !== null && out.includes('No local changes to save')) {
       report(t("저장할 변경이 없습니다. 추적 안 된 파일만 있다면 '추적 안 된 파일 포함'을 켜세요."), true);
     } else if (out !== null) {
-      report(t('완료: {cmd}', { cmd: cmdText(args) }));
+      report(args[1] === 'apply' ? t('stash를 적용했습니다. 목록에는 그대로 남아 있습니다.') : t('완료: {cmd}', { cmd: cmdText(args) }));
       if (clearSel) setSelHash(null);
     }
     await onReload(); // 충돌로 실패해도 작업 폴더는 바뀌었을 수 있으므로 항상 다시 읽음

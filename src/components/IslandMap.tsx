@@ -609,7 +609,7 @@ function Message({ git, hash, subject }: { git: Git; hash: string; subject: stri
   }, [git, hash, subject]);
   const title = msg.split('\n', 1)[0], body = msg.slice(title.length).trim();
   return (
-    <div className="max-h-[min(13.75rem,30vh)] flex-none overflow-y-auto border-b border-line px-3.5 py-2.5 text-caption break-words whitespace-pre-wrap text-ink select-text">
+    <div className="max-h-[max(min(13.75rem,30vh),45vh-7rem)] flex-none overflow-y-auto border-b border-line px-3.5 py-2.5 text-caption break-words whitespace-pre-wrap text-ink select-text">
       <div className="font-semibold">{title}</div>
       {body && <div className="mt-1.5">{body}</div>}
     </div>

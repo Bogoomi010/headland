@@ -81,7 +81,7 @@ export default function DetailPanel({ repo, commit: c, commits, remotes, branch,
         <span className="flex-1" />
         <Button size="xs" title={t('닫기 (Esc)')} onClick={() => onSelect(null)}>✕</Button>
       </div>
-      <div className="mb-3 max-h-55 overflow-y-auto break-words whitespace-pre-wrap">
+      <div className="mb-3 max-h-[max(13.75rem,45vh)] overflow-y-auto break-words whitespace-pre-wrap">
         <div className="font-display text-body font-semibold">{title}</div>
         {body && <div className="mt-1.5 text-caption">{body}</div>}
       </div>

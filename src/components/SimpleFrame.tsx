@@ -193,7 +193,7 @@ export function SimpleBottom(p: BottomProps) {
       <button type="button" data-act="push" disabled={!!p.net || !p.track} aria-busy={p.net === 'push'} title={!p.track ? t('branch에 있을 때만 push 할 수 있습니다') : p.track.upstream ? `git push (${p.track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={p.onPush} className={`ga-go ${PRIMARY}`}>
         <Pic of="push" />{p.net === 'push' ? <span className="fx-spin isle:hidden!" /> : <span className="flex isle:hidden"><Glyph mark="u" /></span>}<span className={HIDE_BOT}>{t('push')}</span>{!!p.track?.ahead && <span className="ga-count"><Roll n={p.track.ahead} /></span>}
       </button>
-      <span data-status-line className="min-w-0 flex-1 truncate px-1 text-small text-gray isle:overflow-visible">{p.status && <span className="ga-pill isle:inline-block isle:max-w-full isle:truncate isle:px-3 isle:py-1 isle:align-middle">{p.status}</span>}</span>
+      <span data-status-line className="min-w-0 flex-1 px-1 text-small leading-snug text-gray">{p.status && <span className="ga-pill line-clamp-2 break-words isle:w-fit isle:max-w-full isle:px-3 isle:py-1">{p.status}</span>}</span>
       <button type="button" data-act="stash" title="git stash push --include-untracked" onClick={p.onStash} className={BTN}><Pic of="stash" /><StashIcon size={15} className="isle:hidden" /><span className={HIDE_BOT}>{t('stash')}</span></button>
       <div ref={st.box} className="relative flex flex-none">
         <button type="button" data-act="stash-list" aria-haspopup="true" aria-expanded={st.on} title={t('stash 목록')} onClick={() => st.setOn((v) => !v)} className={BTN}><ListIcon size={15} /><span className={HIDE_BOT}>{t('stash 목록')}</span>{p.stashes.length > 0 && <Roll n={p.stashes.length} />}</button>
@@ -202,12 +202,14 @@ export function SimpleBottom(p: BottomProps) {
             {!p.stashes.length && <div className="px-2 py-3 text-center text-small text-gray">{t('stash가 없습니다.')}</div>}
             <div className="max-h-[50vh] overflow-y-auto">
               {p.stashes.map((s) => {
-                const { message, wip } = parseStashSubject(s.subject);
+                const { branch: from, message, wip } = parseStashSubject(s.subject);
                 return (
                   <div key={s.hash} onContextMenu={(ev) => openMenu(ev, [{ label: t('적용'), onClick: () => { st.setOn(false); p.onStashOp('apply', s); } }, { label: t('제거'), danger: true, onClick: () => { st.setOn(false); p.onStashOp('drop', s); } }])} className="flex items-center gap-2 rounded-chip px-2 py-1.5 hover:bg-fill">
                     <span className="flex-none font-mono text-small text-silver">{s.ref}</span>
-                    <span className="min-w-0 flex-1 truncate text-caption" title={s.subject}>{wip ? t('메시지 없음 (“{title}” 다음에 넣음)', { title: message }) : message || t('(메시지 없음)')}</span>
-                    <span className="flex-none text-small text-silver">{relTime(s.time)}</span>
+                    <span className="flex min-w-0 flex-1 flex-col" title={s.subject}>
+                      <span className="truncate text-caption">{wip ? t('메시지 없음 (“{title}” 다음에 넣음)', { title: message }) : message || t('(메시지 없음)')}</span>
+                      <span className="truncate text-small text-silver">{[from, relTime(s.time)].filter(Boolean).join(', ')}</span>
+                    </span>
                     {/* 적용: 작업 폴더에만 되살림 (stash 는 목록에 남고, 원격으로 나가는 것은 없음). 제거: 목록에서 지움 */}
                     <button type="button" data-btn="" data-size="xs" title={`git stash apply ${s.ref}`} className={`${SMALL} text-ink`} onClick={() => { st.setOn(false); p.onStashOp('apply', s); }}>{t('적용')}</button>
                     <button type="button" data-btn="danger" data-size="xs" title={`git stash drop ${s.ref}`} className={`${SMALL} text-danger`} onClick={() => { st.setOn(false); p.onStashOp('drop', s); }}>{t('제거')}</button>

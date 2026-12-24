@@ -3,7 +3,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Search } from '../lib/useCommitSearch';
-import { laneGap, links, nameAt, pillMax, type Edge, type Link, type Row } from '../graph';
+import { laneGap, links, nameAt, pillMax, textLanes, type Edge, type Link, type Row } from '../graph';
 import { fmtDate, laneVar, relTime } from '../lib/git';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
@@ -164,6 +164,7 @@ export default function GraphView(p: Props) {
   const [beam, setBeam] = useState<Beam | null>(null);
   const dimSet = beam?.chain ?? (search.active ? (search.matches.size ? search.matches : null) : focus?.set ?? null); // 찾은 것이 없으면 흐리게 하지 않음
   const lines = useMemo(() => links(rows), [rows]);
+  const pads = useMemo(() => textLanes(rows, maxLanes), [rows, maxLanes]);
   const paths = useMemo(() => lines.map((l) => linkPath(l, lw)), [lines, lw]);
   const { edgeDim, dotDim } = useMemo(() => {
     const set = dimSet;
@@ -281,7 +282,7 @@ export default function GraphView(p: Props) {
         const at = rowAt(i)!;
         at.scrollIntoView({ block: 'nearest' });
         const b = at.getBoundingClientRect();
-        return onMenu({ clientX: b.left + W, clientY: b.bottom }, rows[i].commit.hash);
+        return onMenu({ clientX: b.left + PAD * 2 + pads[i] * lw, clientY: b.bottom }, rows[i].commit.hash);
       }
       let j = selected ? Math.min(rows.length - 1, Math.max(0, i + step)) : Math.max(0, rows.findIndex((r) => r.commit.hash === headRef.current));
       while (marks?.get(rows[j]?.commit.hash) === 'w') j++;
@@ -292,7 +293,7 @@ export default function GraphView(p: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, rows, marks, onSelect, onMenu, W]);
+  }, [selected, rows, marks, onSelect, onMenu, pads, lw]);
 
   // Ctrl+F: 검색창으로 (시트가 열려 있으면 무시)
   useEffect(() => {
@@ -465,7 +466,7 @@ export default function GraphView(p: Props) {
             <div style={{ height: Math.min(win.from, rows.length) * ROW_H }} />
             <div ref={markRef} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-7.5 [overflow-anchor:none]" />
             {shown.map((r, n) => (
-              <GraphRow key={r.commit.hash} row={r} i={win.from + n} W={W} sel={r.commit.hash === selected} hit={search.active && search.matches.has(r.commit.hash)} dim={dotDim[win.from + n]} flash={r.commit.hash === beam?.hash ? beam.n : r.commit.hash === headHash ? flash : 0} tint={r.commit.hash === beam?.hash ? beam.tint : undefined} soft={marks?.get(r.commit.hash) === 'w' || marks?.get(r.commit.hash) === 'i'} o={o} />
+              <GraphRow key={r.commit.hash} row={r} i={win.from + n} W={PAD * 2 + pads[win.from + n] * lw} sel={r.commit.hash === selected} hit={search.active && search.matches.has(r.commit.hash)} dim={dotDim[win.from + n]} flash={r.commit.hash === beam?.hash ? beam.n : r.commit.hash === headHash ? flash : 0} tint={r.commit.hash === beam?.hash ? beam.tint : undefined} soft={marks?.get(r.commit.hash) === 'w' || marks?.get(r.commit.hash) === 'i'} o={o} />
             ))}
             <div style={{ height: Math.max(0, rows.length - win.to) * ROW_H }} />
           </div>

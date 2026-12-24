@@ -400,6 +400,7 @@ assert.deepEqual(place(renames, (x) => seedAt(ren.get(x) ?? x)).cells[2], was[2]
   const box = (x: number) => ({ x, y: 0, w: 10, h: 2 });
   assert.deepEqual(laySeaNames([[box(0)], [box(5), box(20)], [box(40), box(60)]], [{ x: 45, y: 1 }], 1), [0, 1, 1]);
   assert.deepEqual(laySeaNames([[box(0)], [box(0)]], [], 1), [0, 0]);
+  assert.deepEqual(laySeaNames([[box(0), box(20)]], [{ x: 2, y: 1 }, { x: 6, y: 1 }, { x: 25, y: 1 }], 1), [1]); // 다 덮이면 가장 적게 덮는 자리
 }
 // 새 섬은 부모 섬과 바다 한 칸 이상, 너무 멀지 않게 (갈라진 방향에 땅이 있으면 옆 방향으로)
 many.forEach((x, i) => {
@@ -445,11 +446,13 @@ assert.deepEqual(lay([one(0, 10, [0, -2], [95, 20])], [5], [0], view), []); // f
 assert.deepEqual(lay([one(0, 10, [0, 5], [40, 5]), one(30, 10, [30, 5])], [5, 9], [], view, [{ x: 3, y: 7, i: 1 }]), [[0, 40, 5], [1, 30, 5]]);
 assert.deepEqual(lay([one(0, 10, [0, 5]), one(30, 10, [30, 5])], [5, 9], [0], view, [{ x: 3, y: 7, i: 1 }]), [[0, 0, 5], [1, 30, 5]]);
 assert.deepEqual(lay([one(0, 10, [0, 5])], [5], [], view, [{ x: 12, y: 7, i: 1 }], 3), []);
+// 덮지 않아도 제 섬(0)보다 남의 섬(1)에 가까운 자리는 건너뜀: 그 섬의 이름으로 읽힘
+assert.deepEqual(lay([one(0, 10, [20, 5], [0, 25])], [5], [], view, [{ x: 5, y: 7, i: 0 }, { x: 33, y: 7, i: 1 }], 1), [[0, 0, 25]]);
 // pref(지난번 자리)가 아직 맞으면 앞 후보가 비어 있어도 그 자리, 안 맞으면 처음 순서대로
 assert.deepEqual(lay([{ ...one(0, 10, [0, 5], [0, 20]), pref: 1 }], [5], [], view), [[0, 0, 20]]);
 assert.deepEqual(lay([{ ...one(0, 10, [0, 5], [0, 98]), pref: 1 }], [5], [], view), [[0, 0, 5]]);
-// 섬 땅 위(13번째 후보부터)는 지난번 자리여도 바닷가가 비면 바닷가로
-assert.deepEqual(lay([{ ...one(0, 10, ...Array.from({ length: 12 }, (): [number, number] => [0, 5]), [0, 20]), pref: 12 }], [5], [], view), [[0, 0, 5]]);
+// 섬 땅 위(25번째 후보부터)는 지난번 자리여도 바닷가가 비면 바닷가로
+assert.deepEqual(lay([{ ...one(0, 10, ...Array.from({ length: 24 }, (): [number, number] => [0, 5]), [0, 20]), pref: 24 }], [5], [], view), [[0, 0, 5]]);
 assert.deepEqual(lay([one(200, 10, [50, 5]), one(40, 10, [50, 5])], [99, 1], [], view), [[1, 50, 5]]); // 범위 밖 섬은 자리를 막지 않음
 
 // first 는 다른 섬의 칸을 덮지 않는 자리를 먼저 찾고, 그런 자리가 없을 때만 덮음. first 가 아니면 못 씀
@@ -458,18 +461,18 @@ assert.deepEqual(lay([one(0, 10, [0, 5], [40, 5]), one(30, 10, [80, 5])], [5, 9]
 assert.deepEqual(lay([one(0, 10, [0, 5], [40, 5])], [5], [0], view, [{ x: 3, y: 7, i: 1 }, { x: 5, y: 7, i: 1 }, { x: 43, y: 7, i: 1 }]), [[0, 40, 5]]);
 // 섬 없는 현재 branch 의 이름표(on = 올라앉은 섬): 바다 자리가 없으면 이웃 섬 대신 올라앉은 섬의 칸을 덮음
 assert.deepEqual(lay([{ ...one(50, 50, [0, 5], [40, 5], [80, 5]), on: 2 }], [5], [0], view, [{ x: 3, y: 7, i: 1 }, { x: 43, y: 7, i: 2 }, { x: 83, y: 7, i: 1 }]), [[0, 40, 5]]);
-// 후보: 12 방향의 바다 위(첫째는 위, 섬 칸에서 gap 떨어짐), 그 뒤로 섬 땅 위 (칸이 많은 줄 셋까지, 가장 많은 줄 가운데부터)
+// 후보: 24 방향의 바다 위(첫째는 위, 섬 칸에서 gap 떨어짐), 그 뒤로 섬 땅 위 (칸이 많은 줄 셋까지, 가장 많은 줄 가운데부터)
 const land = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 40, y: 0 }, { x: 10, y: 16 }];
 const cs = labelCands(land, 30, 10, 5);
-assert.equal(cs.length, 14); // 줄이 둘뿐이라 땅 위 후보는 둘
+assert.equal(cs.length, 26); // 줄이 둘뿐이라 땅 위 후보는 둘
 assert.deepEqual([cs[0].y + cs[0].h, cs[1].y, cs[2].x, cs[3].x + cs[3].w].map((v) => Math.round(v)), [-5, 21, 45, -5]);
-assert.deepEqual([cs[12].x + 15, cs[12].y + 5], [20, 0]); // 가장 넓은 줄(y=0) 가운데
+assert.deepEqual([cs[24].x + 15, cs[24].y + 5], [20, 0]); // 가장 넓은 줄(y=0) 가운데
 // 들쭉날쭉한 섬: 멀리 뻗은 곶이 있어도 위 이름표는 가운데 바로 위 바닷가에 붙고(곶 끝 높이가 아니라), 어느 바다 자리도 자기 칸과 gap 안으로 겹치지 않음
 {
   const cape = [...Array.from({ length: 45 }, (_, j) => ({ x: (j % 9) * 20, y: Math.floor(j / 9) * 16 })), ...Array.from({ length: 10 }, (_, j) => ({ x: 160, y: -16 * (j + 1) }))];
   const c = labelCands(cape, 30, 10, 5);
   assert.equal(Math.round(c[0].y + c[0].h), -5);
-  for (const r of c.slice(0, 12)) for (const p of cape) assert.ok(p.x <= r.x - 5 + 1e-6 || p.x >= r.x + r.w + 5 - 1e-6 || p.y <= r.y - 5 + 1e-6 || p.y >= r.y + r.h + 5 - 1e-6);
+  for (const r of c.slice(0, 24)) for (const p of cape) assert.ok(p.x <= r.x - 5 + 1e-6 || p.x >= r.x + r.w + 5 - 1e-6 || p.y <= r.y - 5 + 1e-6 || p.y >= r.y + r.h + 5 - 1e-6);
 }
 // 붐비는 지도 (VM 시험 저장소의 섬 크기): 960x515 창의 맞춘 화면(지도 칸 930x370 px), 이름표 12px 에서 모든 섬에 이름이 붙음
 {

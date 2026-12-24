@@ -65,6 +65,7 @@ export default {
     // StashSheet
     "저장할 변경이 없습니다. 추적 안 된 파일만 있다면 '추적 안 된 파일 포함'을 켜세요.": "No local changes to save. If you only have untracked files, turn on 'Include untracked files'.",
     '완료: {cmd}': 'Done: {cmd}',
+    'stash를 적용했습니다. 목록에는 그대로 남아 있습니다.': 'Stash applied. It is still in the list.',
     '다음 명령을 실행할까요?': 'Run the following command?',
     'stash': 'Stash',
     '새 stash': 'New stash',
@@ -189,6 +190,7 @@ export default {
     'commit ({n}개 파일)': 'commit ({n} ファイル)',
     "저장할 변경이 없습니다. 추적 안 된 파일만 있다면 '추적 안 된 파일 포함'을 켜세요.": '保存する変更がありません。未追跡ファイルのみの場合は「未追跡ファイルを含める」をオンにしてください。',
     '완료: {cmd}': '完了: {cmd}',
+    'stash를 적용했습니다. 목록에는 그대로 남아 있습니다.': 'stash を適用しました。一覧にはそのまま残っています。',
     '다음 명령을 실행할까요?': '次のコマンドを実行しますか？',
     'stash': 'stash',
     '새 stash': '新しい stash',
@@ -311,6 +313,7 @@ export default {
     'commit ({n}개 파일)': 'commit ({n} 个文件)',
     "저장할 변경이 없습니다. 추적 안 된 파일만 있다면 '추적 안 된 파일 포함'을 켜세요.": '没有可保存的更改。如果只有未跟踪的文件，请勾选“包含未跟踪的文件”。',
     '완료: {cmd}': '完成：{cmd}',
+    'stash를 적용했습니다. 목록에는 그대로 남아 있습니다.': '已应用 stash，它仍保留在列表中。',
     '다음 명령을 실행할까요?': '要运行以下命令吗？',
     'stash': 'stash',
     '새 stash': '新建 stash',
