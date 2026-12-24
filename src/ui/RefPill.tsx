@@ -6,7 +6,7 @@ import { t } from '../i18n';
 
 type Props = { name: string; colorOf: (n: string) => string; remotes: Set<string>; current?: boolean };
 
-// 자리가 모자라면 줄어들며 이름을 말줄임 (아이콘과 '현재' 표시는 그대로). 여러 개면 긴 것이 더 많이 줄어듦
+// 자리가 모자라면 줄어들며 이름을 말줄임 (아이콘과 '현재' 표시는 그대로). 여러 개면 긴 것이 더 많이 줄어듦. 현재 branch 의 짧은 이름(main 등)은 줄지 않음
 const BASE = 'inline-flex max-w-55 min-w-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-small leading-[18px]';
 
 export default function RefPill({ name, colorOf, remotes, current = false }: Props) {
@@ -24,7 +24,7 @@ export default function RefPill({ name, colorOf, remotes, current = false }: Pro
     <span
       style={style}
       title={name + (remote ? ` (${t('원격')})` : '')}
-      className={`${BASE} ga-ink ${remote ? 'bg-[var(--pill-base,transparent)] ring-1 ring-[color-mix(in_srgb,var(--c)_55%,transparent)]' : 'bg-[color-mix(in_srgb,var(--c)_16%,var(--pill-base,transparent))]'}`}
+      className={`${BASE} ga-ink ${current && name.length < 12 ? 'flex-none' : ''} ${remote ? 'bg-[var(--pill-base,transparent)] ring-1 ring-[color-mix(in_srgb,var(--c)_55%,transparent)]' : 'bg-[color-mix(in_srgb,var(--c)_16%,var(--pill-base,transparent))]'}`}
     >
       {remote && <CloudIcon size={11} />}
       <span className="min-w-[2ch] truncate">{name}</span>

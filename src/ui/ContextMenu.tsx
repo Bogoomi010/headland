@@ -7,7 +7,7 @@ import { t } from '../i18n';
 
 export type MenuItem =
   | { sep: true }
-  | { label: string; onClick?: () => void; disabled?: boolean; danger?: boolean; sub?: MenuItem[] };
+  | { label: string; title?: string; onClick?: () => void; disabled?: boolean; danger?: boolean; sub?: MenuItem[] };
 
 // 하위 메뉴의 자리: 부모 줄의 오른쪽, 넘치면 왼쪽, 창이 좁아 양옆에 다 없으면 부모 줄 바로 아래(없으면 위): 줄을 덮으면 누르려던 클릭이 하위 항목에 들어감. 아래로 넘치면 넘친 만큼 위로. 긴 메뉴가 스크롤돼도 잘리지 않게 창 기준(fixed)으로 놓음
 const fitSub = (el: HTMLDivElement | null) => {
@@ -52,6 +52,7 @@ function List({ items, onClose, onBack }: { items: MenuItem[]; onClose: () => vo
               role="menuitem"
               aria-haspopup={it.sub ? 'menu' : undefined}
               disabled={it.disabled}
+              title={it.title}
               onClick={(e) => { if (it.sub) return e.detail ? setOpen(i) : enter(i); onClose(); it.onClick?.(); }}
               onFocus={() => { if (open !== i) setOpen(-1); }}
               className={`flex w-full items-center gap-2 rounded-chip px-2.5 py-1.5 text-left whitespace-nowrap outline-none transition-colors focus-visible:bg-fill disabled:cursor-default disabled:text-silver ${it.danger ? 'text-danger' : 'text-ink'} enabled:hover:bg-fill`}

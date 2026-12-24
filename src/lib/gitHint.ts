@@ -60,6 +60,7 @@ export function gitErrorHint(msg: string, t: (ko: string) => string): string {
   if (/Authentication failed|could not read Username|Permission denied|terminal prompts disabled/i.test(msg))
     return t('인증에 실패했습니다. 사용자 이름과 비밀번호(GitHub 처럼 비밀번호를 받지 않는 서버는 토큰)를 확인한 뒤 다시 하세요.');
   if (/Could not resolve host|unable to access|Connection (refused|timed out)/i.test(msg)) return t('원격 서버에 연결하지 못했습니다. 네트워크와 원격 주소를 확인하세요.');
+  if (/\[rejected\].*\(already exists\)/i.test(msg)) return t('원격에 같은 이름의 tag가 이미 있고 다른 commit을 가리킵니다. 원격의 tag를 옮기려면 tag 우클릭 메뉴에서 원격 서버의 tag를 먼저 삭제한 뒤 다시 push하세요.');
   if (/already exists/i.test(msg)) return t('같은 이름이 이미 있습니다. 다른 이름으로 하거나, 있던 것을 먼저 지우세요.');
   return '';
 }

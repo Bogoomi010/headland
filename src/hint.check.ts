@@ -41,6 +41,7 @@ const cases: [string, string][] = [
   ['warning: failed to remove nul: Permission denied', '장치 이름으로 쓰는 이름'],
   ["error: unable to index file 'src/nullable.ts'", ''],
   ['git stash 충돌\nAuto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt', 'stash를 꺼내다 충돌'],
+  [' ! [rejected]        v1 -> v1 (already exists)\nerror: failed to push some refs\nhint: Updates were rejected because the tag already exists in the remote.', '원격의 tag를 옮기려면'],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {

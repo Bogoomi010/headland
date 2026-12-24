@@ -83,9 +83,11 @@ export function layout(commits: Commit[], keep = new Map<string, number>()): { r
   // 겹친 색은 먼저 고른 쪽이 가지므로 이름순으로 미리 정해 둠: commit 해서 줄 순서가 바뀌어도 branch 의 색은 그대로. 줄기 branch 가 먼저: 새 branch 를 만들어도 main 의 색은 바뀌지 않게
   // keep: 앞서 그린 색. 다른 branch 가 생기거나 없어져도 이미 보던 branch 의 색은 그대로. 비슷한 색인지는 새 이름을 고를 때만 봄: branch 가 25개를 넘으면 모두 멀 수는 없어, 다시 견주면 그릴 때마다 줄줄이 바뀜
   const trunk = (n: string) => (TRUNKS.some((re) => re.test(n)) ? 0 : 1);
-  for (const n of [...new Set(owners.filter((x) => x !== null))].sort((a, b) => Number(keep.has(b)) - Number(keep.has(a)) || trunk(a) - trunk(b) || (a < b ? -1 : 1))) {
+  // branch 를 지우거나 새로 checkout 해 줄의 이름이 dev 와 origin/dev 사이에서 바뀌면 앞의 색을 이어 씀
+  const names = new Set(owners.filter((x) => x !== null)), kin = (n: string) => { for (const [m, c] of keep) if (!names.has(m) && (m.endsWith('/' + n) || n.endsWith('/' + m))) return c; };
+  for (const n of [...names].sort((a, b) => Number(keep.has(b)) - Number(keep.has(a)) || trunk(a) - trunk(b) || (a < b ? -1 : 1))) {
     if (byName.size >= LANE_COLORS) break;
-    const k = keep.get(n), c = k !== undefined && far(k, [...byName.values()], 0) ? k : pick(n);
+    const k = keep.get(n) ?? kin(n), c = k !== undefined && far(k, [...byName.values()], 0) ? k : pick(n);
     byName.set(n, c);
     keep.set(n, c);
   }
@@ -132,7 +134,7 @@ export function layout(commits: Commit[], keep = new Map<string, number>()): { r
       }
       const nm = n === 0 ? c.subject.match(MERGE_RE)?.[1] : undefined;
       const nl = freeSlot();
-      const col = byName.get(ownerOf.get(p) ?? '') ?? newColor(p); // 합친 commit 이 branch 머리면 그 branch 의 색 (아래에서 이어지는 줄과 같게)
+      const col = byName.get(ownerOf.get(p) ?? '') ?? keep.get(nm ?? '') ?? newColor(p); // 합친 commit 이 branch 머리면 그 branch 의 색 (아래에서 이어지는 줄과 같게), 지운 branch 면 있을 때의 색
       lanes[nl] = { h: p, child: c.hash, color: col, name: nm };
       if (nm) laneName.set(nl, nm);
       edges.push({ fromLane: lane, toLane: nl, color: col, kind: 'merge', hash: p, child: c.hash, name: nm });

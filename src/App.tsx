@@ -699,7 +699,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     await autoRun.current; // 자동 fetch 가 돌고 있으면 끝난 뒤에 (같은 ref 를 동시에 잠그지 않게)
     if (netStop.current) setStatus(tx('취소했습니다')); // 기다리는 동안 취소를 누름(멈춘 자동 fetch 를 끝냄): 이 명령도 시작하지 않음 // i18n-ok
     if (netStop.current || live.current.repo !== from) { netBusy.current = false; setNet(null); return false; } // 기다리는 사이 저장소를 바꿨으면 그만둠: 확인한 push 가 다른 저장소에서 실행되지 않게
-    const res = await exec(args, (out) => (said = /^Everything up-to-date/m.test(out) ? t('원격이 이미 최신이라 push할 것이 없습니다.') : ok), report);
+    const res = await exec(args, (out) => (said = /^Everything up-to-date/m.test(out) ? t('원격이 이미 최신이라 push할 것이 없습니다.') : /deleting a non-existent ref/.test(out) ? t('원격 {remote} 에는 그 이름이 없어 지울 것이 없습니다.', { remote: args[1] }) : ok), report);
     netBusy.current = false;
     setNet(null);
     if (res) setToast({ text: said, n: Date.now(), kind });
@@ -1187,10 +1187,15 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       // 원격 이름: 등록된 원격들 (하나도 없으면 origin 으로 봄)
       const rs = rail.names.length ? rail.names : ['origin'];
       const pushTag = async (remote: string) => { if (await askOk(`${t('tag {name} 을(를) {remote} 에 push할까요?', { name, remote })}\n\ngit push ${remote} ${ref}`)) netExec('push', ['push', remote, ref], t('{target}(으)로 push 중…', { target: `${remote}/${name}` }), t('push 완료')); };
-      const dropTag = async (remote: string) => { if (await askOk(`${t("원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.", { name, remote })}\n\ngit push ${remote} --delete ${ref}`)) netExec('push', ['push', remote, '--delete', ref], t('{target}(으)로 push 중…', { target: `${remote}/${name}` }), t('원격 서버에서 {name} 삭제함', { name: `tag ${name}` })); };
+      const dropTag = async (remote: string) => { if (await askOk(`${t("원격 서버 {remote} 에서 tag '{name}' 을(를) 삭제할까요?\n다른 사람에게도 바로 반영됩니다.", { name, remote })}\n\ngit push ${remote} --delete ${ref}`)) netExec('push', ['push', remote, '--delete', ref], t('{target}(으)로 push 중…', { target: `${remote}/${name}` }), t('원격 서버에서 {name} 삭제함', { name: `tag ${name} (${remote})` })); };
+      // 선택한 commit 과 비교: 옛것을 이전으로. 멀리 떨어진 두 tag 는 한 화면에 없어 줄 우클릭으로는 견주기 어려움
+      const cmpSel = async (s: Commit) => { const at = Number((await git(['show', '-s', '--format=%at', `${ref}^{commit}`]))?.trim()); if (at) setCmp(at < s.time ? { base: ref, target: s.hash } : { base: s.hash, target: ref }); };
       items = [
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
         { label: t('{name} checkout (HEAD 분리)', { name }), onClick: async () => { if (!opBlocks() && await askOk(`${t('branch 가 아니라 tag {name} 을(를) checkout할까요? HEAD 가 분리됩니다.', { name })}\n\ngit switch --detach ${ref}`) && await orphanOk() && await switchTo(name, ['--detach', ref])) jumpTo('tag: ' + name); } },
+        { sep: true },
+        { label: t('현재 branch와 {name} 비교', { name }), onClick: () => setCmp({ base: curRef, target: ref }) },
+        { label: t('선택한 commit과 비교'), disabled: !selected || selected.refs.includes('tag: ' + name), onClick: () => { void cmpSel(selected!); } },
         { sep: true },
         // 원격이 하나면 바로, 여럿이면 하위 메뉴에서 고름
         rs.length === 1 ? { label: t('{remote} 에 push', { remote: rs[0] }), onClick: () => pushTag(rs[0]) } : { label: t('push'), sub: rs.map((r): MenuItem => ({ label: r, onClick: () => pushTag(r) })) },
@@ -1386,7 +1391,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         const args = [...(n > 1 ? ['-m', '1'] : []), '--no-edit'];
         if (await ask(t('commit {hash} 의 변경을 되돌리는 새 commit을 만들까요?', { hash: h }) + (n > 1 ? `\n\n${t('merge로 들어온 변경을 모두 되돌립니다. 되돌린 뒤에는 같은 branch를 다시 merge해도 그 변경이 돌아오지 않습니다. 다시 넣으려면 새로 생긴 revert commit을 revert하세요.')}` : ''), `git revert ${args.join(' ')} ${h}`)) runOrStop('revert', [...args, hash]);
       } },
-      { label: t('이 commit을 cherry-pick'), disabled: here || !branch || merged, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h }), `git cherry-pick ${h}`)) runOrStop('cherry-pick', [hash]); } },
+      { label: t('이 commit을 cherry-pick'), disabled: here || !branch || merged, title: merged ? t('merge commit은 cherry-pick할 수 없습니다. 그 안에 든 commit을 하나씩 가져오세요.') : undefined, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h }), `git cherry-pick ${h}`)) runOrStop('cherry-pick', [hash]); } },
       { sep: true },
       // 옛 commit 을 이전, 새 commit 을 이후로 놓음: 이어진 commit 이면 조상이 이전, 갈라진 commit 이면 날짜로 (목록의 위아래는 서로 다른 branch 의 commit 끼리는 뜻이 없음)
       { label: t('선택한 commit과 비교'), disabled: !c || !selected || selected.hash === hash, onClick: () => { const s = selected!, old = reachable(commits, hash).has(s.hash) || (!reachable(commits, s.hash).has(hash) && s.time <= c!.time); setCmp(old ? { base: s.hash, target: hash } : { base: hash, target: s.hash }); } },

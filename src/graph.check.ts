@@ -119,6 +119,12 @@ assert.notEqual(split[0].color, split[1].color);
   const { rows } = layout([mk('M', ['A', 'B'], "Merge branch 'dev'", ['main']), mk('B', ['C']), mk('A', ['R']), mk('C', ['R'], 's', ['origin/dev']), mk('R', [])], keep);
   assert.equal(rows[3].color, keep.get('origin/dev'));
 }
+// 합친 branch 를 지워도 그 줄의 색은 그대로: 원격에 남아 있을 때(origin/x)도, 다 지웠을 때도. 원격 branch 를 checkout 해 로컬이 생겨도 같음
+{
+  const keep = new Map<string, number>(), at = (refs: string[]) => layout([mk('M', ['A', 'B'], "Merge branch 'x'", ['main']), mk('B', ['R'], 's', refs), mk('A', ['R']), mk('R', [])], keep).rows[1].color;
+  const c = at(['x', 'origin/x']);
+  for (const refs of [['origin/x'], [], ['x'], ['origin/x'], ['x', 'origin/x']]) assert.equal(at(refs), c);
+}
 // commit 안 한 변경의 줄(ref 없는 첫 줄)은 그 branch 와 같은 색
 {
   const { rows } = layout([mk('work', ['A']), mk('B', ['R'], 's', ['x']), mk('A', ['R'], 's', ['main']), mk('R', [])]);

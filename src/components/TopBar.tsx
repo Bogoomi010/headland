@@ -79,7 +79,7 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
       >
         <FolderIcon size={14} className="text-gray" />
         <span className="truncate">{curTab?.name ?? t('저장소 열기')}</span>
-        {tabs.length > 0 && <span className="flex-none rounded-full bg-fill px-1.5 text-small font-normal leading-4 text-gray @max-[34rem]/top:hidden">{tabs.length}</span>}
+        {tabs.length > 0 && <span className="flex-none rounded-full bg-fill px-1.5 text-small font-normal leading-4 text-gray @max-[34rem]/top:hidden @max-[62rem]/top:isle:hidden">{tabs.length}</span>}
         <ChevronIcon size={12} className={`text-gray transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />
       </button>
       {open && (
@@ -146,7 +146,7 @@ function Tool({ icon, pic, label, title, onClick, disabled, busy, count = 0 }: {
       aria-busy={busy}
       disabled={disabled && !busy}
       onClick={busy ? undefined : onClick}
-      className="relative flex min-w-13 flex-none flex-col items-center justify-center gap-1 rounded-btn px-1.5 py-1.5 @max-[74rem]/top:min-w-9 @max-[42rem]/top:min-w-8! @max-[42rem]/top:px-1! text-ink transition-colors enabled:hover:bg-fill enabled:active:bg-neutral-subtle disabled:cursor-default disabled:opacity-35 isle:min-w-12.25 @max-[74rem]/top:isle:min-w-10.5 @max-[74rem]/top:isle:px-1 @max-[50rem]/top:isle:min-w-9.5! @max-[50rem]/top:isle:px-0.5! isle:gap-0.5 isle:rounded-[10px] isle:py-0.5 isle:font-semibold isle:enabled:active:translate-y-0.5 isle:disabled:opacity-100 isle:disabled:*:not-[b]:opacity-42"
+      className="relative flex min-w-13 flex-none flex-col items-center justify-center gap-1 rounded-btn px-1.5 py-1.5 @max-[74rem]/top:min-w-9 @max-[42rem]/top:min-w-8! @max-[42rem]/top:px-1! text-ink transition-colors enabled:hover:bg-fill enabled:active:bg-neutral-subtle disabled:cursor-default disabled:opacity-35 isle:min-w-12.25 @max-[74rem]/top:isle:min-w-10.5 @max-[74rem]/top:isle:px-1 @max-[62rem]/top:isle:min-w-9.5! @max-[62rem]/top:isle:px-0.5! isle:gap-0.5 isle:rounded-[10px] isle:py-0.5 isle:font-semibold isle:enabled:active:translate-y-0.5 isle:disabled:opacity-100 isle:disabled:*:not-[b]:opacity-42"
     >
       {pic && <Pic of={pic} />}
       {busy ? <span className={`fx-spin text-brand ${pic ? 'isle:hidden!' : ''}`} style={{ width: 18, height: 18 }} /> : <span className={`text-brand isle:text-ink ${pic ? 'isle:hidden' : 'isle:mt-1.5 isle:mb-1.25 @max-[74rem]/top:isle:my-1.75'}`}>{icon}</span>}
@@ -161,7 +161,7 @@ function Tool({ icon, pic, label, title, onClick, disabled, busy, count = 0 }: {
 export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, track, onPush, onPull, onSheet, onAction, net }: Props) {
   const bar = <i aria-hidden className="mx-1 h-9 w-px flex-none bg-line isle:mx-1.25 @max-[74rem]/top:isle:mx-0.75 isle:h-10 isle:w-0.5 isle:rounded-full @max-[74rem]/top:mx-0.5 @max-[74rem]/top:h-5" />;
   return (
-    // 창이 좁아지면(@container/top): 74rem 아래는 버튼 이름을 빼고 아이콘만(이름은 툴팁), 44rem 아래는 현재 branch 알약도 뺌(branch 지도에 보임)
+    // 창이 좁아지면(@container/top): 74rem 아래는 버튼 이름을 빼고 아이콘만(이름은 툴팁), 44rem 아래는 현재 branch 알약도 뺌(branch 지도에 보임). 섬 테마는 단추가 커서 62rem 아래에서 더 좁히고 저장소 수도 뺌: 저장소와 branch 이름이 먼저 보이게
     // 그래도 모자라면 저장소 버튼이 먼저 줄고, 마지막에는 버튼들이 두 줄로 접힘: 어느 너비에서도 모든 버튼이 눌림
     <header className="@container/top relative flex min-h-16 isle:pointer-events-none isle:[&>*:not(:empty)]:pointer-events-auto min-w-0 items-stretch gap-3.5 border-b border-line bg-surface px-4 mid:gap-1.5 mid:px-3 isle:z-5 isle:gap-2 isle:border-0 isle:bg-transparent isle:px-3.5 isle:pt-1 isle:pb-3.5 isle:has-[[role=menu]]:z-21">
       {net && <div aria-hidden className="fx-progress" />}
