@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bonsai 액자 구조 시안</title>
+<title>Headland 액자 구조 시안</title>
 <style>
 :root{--brand:#7132f5;--brand-subtle:rgba(133,91,251,.16);--ink:#101114;--gray:#686b82;--silver:#9497a9;--line:#dedee5;--surface:#fff;--frame:#eeeef3;--page:#e2e2e9;--fill:rgba(148,151,169,.1);--success:#149e61;--warn:#b76e00;--danger:#d92d4b;--add:rgba(20,158,97,.1);--del:rgba(217,45,75,.08);--ls:68%;--ll:46%}
 [data-theme=dark]{--brand:#8b5cff;--brand-subtle:rgba(139,92,255,.22);--ink:#ececf1;--gray:#a3a6b8;--silver:#6f7286;--line:#2a2c36;--surface:#16171d;--frame:#0d0e12;--page:#050608;--fill:rgba(148,151,169,.12);--success:#2fbf7f;--warn:#f0a020;--danger:#f2546e;--add:rgba(47,191,127,.12);--del:rgba(242,84,110,.12);--ls:78%;--ll:64%}
@@ -161,7 +161,7 @@ function topBand(){
   const search=S.v==='search'
     ?`<input class="in" id="q" style="width:190px" value="${esc(S.q)}" placeholder="검색어">${seg(['내용','파일'],S.mode,'mode')}<span class="mu" id="hits"></span>`
     :`<button class="b gh" data-go="search">${ic('search')}검색 <span class="mu">Ctrl+F</span></button>`;
-  return `<div class="tb"><span class="logo">Bonsai</span>
+  return `<div class="tb"><span class="logo">Headland</span>
   <button class="b" data-go="repo">${ic('folder')}repo_gitassist <span class="mu">3</span>${ic('chev')}</button>
   <button class="b" data-go="branch">${ic('branch')}main${ic('chev')}</button>
   <span class="grow"></span>${search}<span class="vr"></span><span class="mu">${S.v==='fetch'?'fetch 중':S.note}</span>
@@ -270,11 +270,11 @@ const V=[
 function render(){
   const cur=V.find(v=>v[1]===S.v)||V[0];
   const ae=document.activeElement,fid=ae&&ae.id,pos=ae&&ae.selectionStart;
-  let g='';$('nav').innerHTML=`<div style="padding:4px 8px 8px"><b>Bonsai 액자 구조 시안</b><div class="mu">화면 ${V.length}개</div></div>`+V.map(v=>(v[0]!==g?(g=v[0],`<h2>${g}</h2>`):'')+`<button class="${v[1]===cur[1]?'on':''}" data-go="${v[1]}">${v[2]}</button>`).join('');
+  let g='';$('nav').innerHTML=`<div style="padding:4px 8px 8px"><b>Headland 액자 구조 시안</b><div class="mu">화면 ${V.length}개</div></div>`+V.map(v=>(v[0]!==g?(g=v[0],`<h2>${g}</h2>`):'')+`<button class="${v[1]===cur[1]?'on':''}" data-go="${v[1]}">${v[2]}</button>`).join('');
   $('ttl').textContent=cur[2];$('where').textContent='자리: '+cur[3];
   $('notes').innerHTML=cur[4].map(n=>`<li>${n}</li>`).join('');
   if(S.v==='start'){
-    $('win').innerHTML=`<div class="tb"><span class="logo">Bonsai</span><span class="grow"></span><button class="b gh" data-go="appset">${ic('gear')}</button><span class="wc"><span>─</span><span>□</span><span>✕</span></span></div>
+    $('win').innerHTML=`<div class="tb"><span class="logo">Headland</span><span class="grow"></span><button class="b gh" data-go="appset">${ic('gear')}</button><span class="wc"><span>─</span><span>□</span><span>✕</span></span></div>
     <div class="mid" style="margin-bottom:12px"><div class="pic" style="display:flex;align-items:center;justify-content:center"><div style="width:420px"><h3 style="margin:0 0 4px;font-size:18px">저장소 열기</h3><div class="mu" style="margin-bottom:14px">폴더를 고르거나 주소로 클론하세요</div>
     <div style="display:flex;gap:8px;margin-bottom:16px"><button class="b pri" data-go="main">${ic('folder')}폴더 열기</button><button class="b" data-go="clone">${ic('plus')}클론</button></div>
     <div class="cap" style="padding-left:0">최근 저장소</div><div class="box">${['D:/Repos/repo_gitassist','D:/work/tools','D:/work/site'].map(p=>`<div class="fr" data-go="main" style="cursor:pointer"><span class="mono msg">${p}</span><span class="mu">제거</span></div>`).join('')}</div>

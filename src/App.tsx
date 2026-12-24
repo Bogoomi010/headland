@@ -13,7 +13,7 @@ import { parseStatus, parseNumstat, parseWorktrees, treeName, ignoreEsc, extName
 import { parseStashList, type Stash } from './lib/stash';
 import { useCommitSearch } from './lib/useCommitSearch';
 import TitleBar from './components/TitleBar';
-import appIcon from '../src-tauri/icons/source/gitassist.svg?url';
+import appIcon from '../src-tauri/icons/source/headland-small.png';
 import Pic, { type PicName } from './ui/Pic';
 import { centerView, subscribeUi, type DockSide } from './lib/uiMode';
 import AuthorMenu from './components/AuthorMenu';
@@ -1685,7 +1685,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         // 가로 띠: 왼쪽 손잡이를 끌어 옮기면 탐색기 창에서 떨어짐
         // 두 줄일 때: 윗줄은 손잡이와 위 조작, 아랫줄은 아래 조작과 닫기
         <div className={`min-w-0 bg-canvas isle:bg-transparent ${barTwo ? 'grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] grid-rows-[48px_56px]' : 'flex items-center'}`}>
-          <div data-tauri-drag-region title="Bonsai" className="grid h-full w-10 flex-none place-items-center">
+          <div data-tauri-drag-region title="Headland" className="grid h-full w-10 flex-none place-items-center">
             <img src={appIcon} alt="" width={16} height={16} draggable={false} className="pointer-events-none" />
           </div>
           <div className={barTwo ? 'col-span-2 min-w-0' : 'min-w-0 flex-1'}>{simpleTop}</div>

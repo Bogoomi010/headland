@@ -5,7 +5,7 @@ use std::time::Duration;
 
 struct Provider {
     name: &'static str,
-    /// 서비스에 등록한 Bonsai 앱의 ID (비밀 아님). 비어 있으면 그 서비스는 로그인 등록을 보이지 않음
+    /// 서비스에 등록한 Headland 앱의 ID (비밀 아님). 비어 있으면 그 서비스는 로그인 등록을 보이지 않음
     client_id: &'static str,
     code_url: &'static str,
     token_url: &'static str,
@@ -83,8 +83,8 @@ pub async fn key_login_poll(host: String, device_code: String, key: String) -> R
         Ok(token) => token,
         Err(wait) => return Ok(wait),
     };
-    // 키 이름: 공개 키의 설명 칸(보통 사용자@PC), 없으면 Bonsai
-    let title = key.split_whitespace().nth(2).unwrap_or("Bonsai");
+    // 키 이름: 공개 키의 설명 칸(보통 사용자@PC), 없으면 Headland
+    let title = key.split_whitespace().nth(2).unwrap_or("Headland");
     let res = client()?.post(p.keys_url).bearer_auth(&token).header("Accept", "application/json").json(&serde_json::json!({ "title": title, "key": key })).send().await.map_err(net)?;
     let status = res.status();
     if status.is_success() {
@@ -126,7 +126,7 @@ fn client() -> Result<reqwest::Client, String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
-    reqwest::Client::builder().user_agent("Bonsai").timeout(Duration::from_secs(20)).build().map_err(net)
+    reqwest::Client::builder().user_agent("Headland").timeout(Duration::from_secs(20)).build().map_err(net)
 }
 
 fn net(e: reqwest::Error) -> String {

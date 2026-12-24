@@ -1,7 +1,7 @@
 // 커스텀 제목 표시줄: 드래그 영역, 창 고정(항상 위), 설정 메뉴(다크 모드), 창 컨트롤
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import appIcon from '../../src-tauri/icons/source/gitassist.svg?url';
+import appIcon from '../../src-tauri/icons/source/headland-small.png';
 import Switch from '../ui/Switch';
 import { fieldCls } from '../ui/Dialog';
 import { ChevronIcon, DownloadIcon, ImageIcon, PinIcon, ResetIcon } from '../ui/icons';
@@ -120,7 +120,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
   return (
     <div data-tauri-drag-region data-title-bar="" className="flex h-9 min-w-0 select-none items-center border-b border-line bg-surface pl-3 isle:relative isle:z-10 isle:border-0 isle:bg-transparent isle:pl-3.5 isle:has-[[aria-expanded=true]]:z-21">
       <img src={appIcon} alt="" width={16} height={16} draggable={false} data-tauri-drag-region className="pointer-events-none mr-2 flex-none" />
-      <span data-tauri-drag-region className="font-display text-[12.5px] font-semibold">Bonsai</span>
+      <span data-tauri-drag-region className="font-display text-[12.5px] font-semibold">Headland</span>
       <span data-tauri-drag-region className="flex-1 self-stretch" />
       {ready && (
         <button

@@ -1,6 +1,6 @@
-//! ssh 가 키 passphrase, 처음 보는 서버 확인을 물을 때 (git 이 HTTPS 사용자 이름, 비밀번호를 물을 때도) Bonsai 안의 입력 창으로 묻기.
-//! git 을 실행할 때 SSH_ASKPASS 에 bonsai.exe 자신을 넣음. ssh 가 그걸 실행하면 main 의 askpass 모드(`client`)가
-//! 켜져 있는 Bonsai 에 127.0.0.1 TCP 로 질문을 넘기고, 받은 답을 stdout 에 씀. 숨은 콘솔에서 영원히 기다리는 일이 없어짐.
+//! ssh 가 키 passphrase, 처음 보는 서버 확인을 물을 때 (git 이 HTTPS 사용자 이름, 비밀번호를 물을 때도) Headland 안의 입력 창으로 묻기.
+//! git 을 실행할 때 SSH_ASKPASS 에 headland.exe 자신을 넣음. ssh 가 그걸 실행하면 main 의 askpass 모드(`client`)가
+//! 켜져 있는 Headland 에 127.0.0.1 TCP 로 질문을 넘기고, 받은 답을 stdout 에 씀. 숨은 콘솔에서 영원히 기다리는 일이 없어짐.
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::Command;
@@ -9,10 +9,10 @@ use std::sync::{mpsc, Mutex, OnceLock};
 
 use tauri::{AppHandle, Emitter};
 
-const ADDR: &str = "BONSAI_ASKPASS_ADDR";
-const TOKEN: &str = "BONSAI_ASKPASS_TOKEN";
+const ADDR: &str = "HEADLAND_ASKPASS_ADDR";
+const TOKEN: &str = "HEADLAND_ASKPASS_TOKEN";
 /// 묻지 않고 바로 실패하게 할 때 넣는 없는 프로그램 이름
-const NONE: &str = "bonsai-no-askpass";
+const NONE: &str = "headland-no-askpass";
 
 static SERVER: OnceLock<(String, String)> = OnceLock::new(); // (주소, 토큰)
 static WAITING: Mutex<Vec<(u64, mpsc::Sender<Option<String>>)>> = Mutex::new(Vec::new());
@@ -72,7 +72,7 @@ fn reply(id: u64, answer: Option<String>) {
     }
 }
 
-/// 모든 git 호출: 물을 일이 생기면 Bonsai 입력 창으로. 사용자가 직접 정한 SSH_ASKPASS 가 있으면 그대로 둠
+/// 모든 git 호출: 물을 일이 생기면 Headland 입력 창으로. 사용자가 직접 정한 SSH_ASKPASS 가 있으면 그대로 둠
 pub fn env(cmd: &mut Command) {
     if std::env::var_os("SSH_ASKPASS").is_some() {
         return;
@@ -89,7 +89,7 @@ pub fn never(cmd: &mut Command) {
     cmd.env("SSH_ASKPASS", NONE).env("SSH_ASKPASS_REQUIRE", "force").env_remove(ADDR).env_remove(TOKEN);
 }
 
-/// askpass 모드 (main 맨 앞): ssh 가 `bonsai.exe "<질문>"` 으로 실행했을 때. 그 밖에는 None 이라 앱이 그대로 뜸
+/// askpass 모드 (main 맨 앞): ssh 가 `headland.exe "<질문>"` 으로 실행했을 때. 그 밖에는 None 이라 앱이 그대로 뜸
 pub fn client() -> Option<i32> {
     let addr = std::env::var(ADDR).ok()?;
     // 답을 받지 않는 알림(보안 키를 만지라는 말): 입력 창을 띄우면 끝난 뒤에도 남음

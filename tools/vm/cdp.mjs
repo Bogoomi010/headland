@@ -1,4 +1,4 @@
-// 시험용 VM 에서 도는 Bonsai 의 웹뷰에 CDP 로 붙어 인자를 차례로 처리 (호스트에서 돌림).
+// 시험용 VM 에서 도는 Headland 의 웹뷰에 CDP 로 붙어 인자를 차례로 처리 (호스트에서 돌림).
 // 사용: CDP_HOST=<게스트 IP>:9223 node cdp.mjs '<JS 식>' 'shot:<png>' 'move:x,y' 'key:F5' 'size:400,760' ...
 // 기본은 메인 창. CDP_WIN=ghost 처럼 주면 그 창(?win=ghost).
 import { writeFileSync } from 'node:fs';

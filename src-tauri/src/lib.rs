@@ -450,7 +450,7 @@ fn retarget_local_author(repo: &str, old: [&str; 2], new: Option<[&str; 2]>) -> 
     Ok(true)
 }
 
-/// 작성자 수정, 삭제. repos 는 Bonsai 가 아는 저장소(열어 둔 것, 최근 것)이고 그 밖의 저장소는 건드리지 않음.
+/// 작성자 수정, 삭제. repos 는 Headland 가 아는 저장소(열어 둔 것, 최근 것)이고 그 밖의 저장소는 건드리지 않음.
 /// 수정(새 이름, 이메일): 전역 설정이 그 작성자면 전역을, 저장소 값이 그 작성자인 저장소는 저장소 값을 새 값으로 바꿈.
 /// 삭제(새 값이 둘 다 빈 글): 저장소 값이 그 작성자인 저장소의 값을 지워 전역 설정을 따르게 함. 전역 설정은 건드리지 않음
 #[tauri::command]
@@ -591,7 +591,7 @@ fn git_command() -> Command {
     }
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
-    // ssh 가 키 passphrase 등을 숨은 콘솔에서 묻고 영원히 기다리지 않게 Bonsai 입력 창으로 묻게 함
+    // ssh 가 키 passphrase 등을 숨은 콘솔에서 묻고 영원히 기다리지 않게 Headland 입력 창으로 묻게 함
     askpass::env(&mut cmd);
     cmd
 }
@@ -606,7 +606,7 @@ fn utf16(b: &[u8]) -> Option<String> {
     Some(String::from_utf16_lossy(&b[2..].chunks_exact(2).map(|c| unit([c[0], c[1]])).collect::<Vec<_>>()))
 }
 
-/// git 이 textconv 로 실행한 경우(`bonsai.exe --utf16 <파일>`): UTF-16 파일을 UTF-8 로 적고 끝. UTF-16 이 아니면 실패로 끝내 git 도 실패하게 함.
+/// git 이 textconv 로 실행한 경우(`headland.exe --utf16 <파일>`): UTF-16 파일을 UTF-8 로 적고 끝. UTF-16 이 아니면 실패로 끝내 git 도 실패하게 함.
 /// --utf16-lf 는 줄바꿈도 LF 로: blame 은 작업 폴더 쪽 글에만 autocrlf 를 적용해, CRLF 를 두면 모든 줄이 고친 줄로 나옴
 pub fn utf16_client() -> Option<i32> {
     let mut args = std::env::args_os().skip(1);
@@ -628,12 +628,12 @@ pub fn utf16_client() -> Option<i32> {
 fn utf16_again(kind: &str, out: String, mut cmd: Command) -> String {
     let binary = |s: &str| if kind == "blame" { s.contains('\0') } else { s.lines().any(|l| l.starts_with("Binary files ") && l.ends_with(" differ")) };
     if !matches!(kind, "diff" | "show" | "blame") || !binary(&out) { return out; }
-    let attr = std::env::temp_dir().join("bonsai-utf16.attributes");
+    let attr = std::env::temp_dir().join("headland-utf16.attributes");
     let Ok(exe) = std::env::current_exe() else { return out };
-    if !attr.exists() && std::fs::write(&attr, "* diff=bonsai-utf16\n").is_err() { return out; }
+    if !attr.exists() && std::fs::write(&attr, "* diff=headland-utf16\n").is_err() { return out; }
     let conv = format!("'{}' --utf16{}", exe.to_string_lossy().replace('\\', "/").replace('\'', r"'\''"), if kind == "blame" { "-lf" } else { "" });
     cmd.env("GIT_CONFIG_COUNT", "2").env("GIT_CONFIG_KEY_0", "core.attributesFile").env("GIT_CONFIG_VALUE_0", &attr);
-    cmd.env("GIT_CONFIG_KEY_1", "diff.bonsai-utf16.textconv").env("GIT_CONFIG_VALUE_1", conv);
+    cmd.env("GIT_CONFIG_KEY_1", "diff.headland-utf16.textconv").env("GIT_CONFIG_VALUE_1", conv);
     match finish_max(cmd, DIFF_MAX) {
         Ok(s) if !binary(&s) => s,
         _ => out,
@@ -868,7 +868,7 @@ fn forget_size(repo: &str, paths: &[String]) -> Result<(), String> {
 /// 그래서 마지막 commit 에 고른 파일의 stage 상태만 얹은 임시 index 로 stash 하고, 진짜 index 에서는 고른 파일만 되돌림
 fn stash_paths(repo: &str, head: &[String], paths: &[String]) -> Result<String, String> {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let tmp = std::env::temp_dir().join(format!("bonsai_index_{}_{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let tmp = std::env::temp_dir().join(format!("headland_index_{}_{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let piped = |cmd: &mut Command, input: &[u8]| feed(literal(cmd), input);
     let from_stdin = ["--pathspec-from-file=-", "--pathspec-file-nul"];
     let list = paths.join("\0");
@@ -1824,7 +1824,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(WatchState(Mutex::new(None)))
         .plugin(tauri_plugin_dialog::init())
-        // 자동 업데이트: 켤 때 bonsai-releases 의 latest.json 확인 (App.tsx), 설치 뒤 다시 켜기
+        // 자동 업데이트: 켤 때 headland-releases 의 latest.json 확인 (App.tsx), 설치 뒤 다시 켜기
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {

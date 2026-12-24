@@ -17,7 +17,7 @@ type Props = {
   repo: string | null; // 지금 연 저장소 (없으면 null): 줄의 폴더 버튼이 이 저장소의 작성자를 정함
   repoAuthor: Author | null; // 지금 연 저장소가 commit 에 쓰는 작성자 (저장소를 안 열었으면 null)
   authors: RepoAuthors; // 저장소별 작성자와 전역 작성자
-  repos: string[]; // Bonsai 가 아는 저장소 (열어 둔 것, 최근 것): 수정, 삭제가 닿는 범위
+  repos: string[]; // Headland 가 아는 저장소 (열어 둔 것, 최근 것): 수정, 삭제가 닿는 범위
   onView: (a: Author) => void;
   // git 설정을 바꿈: 저장소별 작성자를 다시 읽어야 함. old 를 now 로 고쳤거나(now 가 null 이면 삭제) 전역만 바꿨으면 둘 다 없음
   onChange: (old?: Author, now?: Author | null) => void;

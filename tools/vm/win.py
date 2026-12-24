@@ -1,8 +1,8 @@
 # 시험용 VM 안에서 창을 다루는 도우미 (Win32). VM 의 바탕 화면에서 돌림: vm.ps1 run 'python\python.exe win.py <명령> ...'
-#   info                         Bonsai 창, 탐색기 창들, 작업 영역, 커서
+#   info                         Headland 창, 탐색기 창들, 작업 영역, 커서
 #   open <폴더>                  탐색기 창을 열고 새 창의 핸들을 돌려줌
 #   place <hwnd> x y w h         창을 그 자리에 (창 좌표)
-#   rects <탐색기 hwnd>          Bonsai 창과 그 탐색기 창의 자리, 최소화 여부, 미리 보기 창
+#   rects <탐색기 hwnd>          Headland 창과 그 탐색기 창의 자리, 최소화 여부, 미리 보기 창
 #   top x y                      그 점에서 맨 앞에 있는 창
 #   drag x1 y1 x2 y2 [머무는 초] 왼쪽 버튼으로 끌어서, 놓기 전(held)과 놓은 뒤(dropped)의 상태를 돌려줌
 #   sys <hwnd> min|restore|close 최소화, 되돌리기, 닫기
@@ -42,7 +42,7 @@ def rect(h, visible=True):  # visible: 눈에 보이는 테두리 (보이지 않
 
 def through(h): return bool(u.GetWindowLongW(h, -20) & 0x20)  # 클릭이 통과하는 창 (WS_EX_TRANSPARENT)
 
-def tauri(ghost):  # Bonsai 의 메인 창, 또는 미리 보기 창
+def tauri(ghost):  # Headland 의 메인 창, 또는 미리 보기 창
     for h in tops():
         if cls(h) == 'Tauri Window' and through(h) == ghost and (ghost or u.IsWindowVisible(h)): return h
     return 0
@@ -54,7 +54,7 @@ def cursor():
 
 def state(ex=0):
     b, g = tauri(False), tauri(True)
-    return {'bonsai': b, 'bonsai_rect': rect(b) if b else None, 'bonsai_min': bool(b and u.IsIconic(b)),
+    return {'headland': b, 'headland_rect': rect(b) if b else None, 'headland_min': bool(b and u.IsIconic(b)),
             'ghost_visible': bool(g and u.IsWindowVisible(g)), 'ghost_rect': rect(g, False) if g else None,
             'explorer_rect': rect(ex) if ex and u.IsWindow(ex) else None, 'explorer_min': bool(ex and u.IsWindow(ex) and u.IsIconic(ex))}
 
@@ -97,7 +97,7 @@ elif cmd == 'dlg':
     def info(h): return {'hwnd': h, 'class': cls(h), 'title': title(h), 'enabled': bool(u.IsWindowEnabled(h))} if h else None
     ds = [h for h in tops() if cls(h) == '#32770' and u.IsWindowVisible(h)]
     out = {'dialogs': [{**info(h), 'rect': rect(h), 'owner': info(u.GetWindow(h, 4))} for h in ds], 'foreground': info(u.GetForegroundWindow()),
-           'bonsai': [info(h) for h in tops() if cls(h) == 'Tauri Window' and u.IsWindowVisible(h)]}
+           'headland': [info(h) for h in tops() if cls(h) == 'Tauri Window' and u.IsWindowVisible(h)]}
 elif cmd == 'click':
     u.SetCursorPos(int(a[0]), int(a[1])); time.sleep(0.15)
     u.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.08); u.mouse_event(0x0004, 0, 0, 0, 0); time.sleep(0.5)

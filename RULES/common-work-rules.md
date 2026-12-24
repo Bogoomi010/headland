@@ -9,7 +9,7 @@
 - 사용자가 말한 것만 만든다. 편의라고 생각해 버튼, 토글, 보조 표시를 덧붙이지 않는다. 필요해 보이면 답변에서 한 줄로만 제안한다.
   - 기존 화면의 기능을 새 화면으로 옮길 때도 요청된 것만 옮긴다. 무언가를 뺐으면 무엇을 뺐는지 알린다.
 - UI 의 분류, 라벨, 경고는 git 이 직접 주는 정보(ref 종류, upstream 추적, 이름의 `/` 폴더 구조)로만 만든다. 팀 규칙이나 특정 branch 전략을 해석한 묶음("임시", "이전 규칙" 등)은 넣지 않는다. 넣고 싶으면 먼저 제안하고 승인받는다.
-- 특정 회사, 팀의 규칙 기능(커밋 형식 검사, 이름별 색, 전용 워크플로, develop 비교 등)은 다시 넣지 않는다. Bonsai 는 범용 git 클라이언트다.
+- 특정 회사, 팀의 규칙 기능(커밋 형식 검사, 이름별 색, 전용 워크플로, develop 비교 등)은 다시 넣지 않는다. Headland 는 범용 git 클라이언트다.
 
 ## 파일과 글
 
@@ -19,6 +19,6 @@
 
 ## git
 
-- 이 레포와 `Bogoomi010/bonsai-releases` 의 commit 작성자는 `Bogoomi010 <kbk980130@gmail.com>` 이다. 레포 `--local` 설정으로 둔다 (전역 설정은 회사 계정). 회사 계정으로 commit 하지 않는다.
+- 이 레포와 `Bogoomi010/headland-releases` 의 commit 작성자는 `Bogoomi010 <kbk980130@gmail.com>` 이다. 레포 `--local` 설정으로 둔다 (전역 설정은 회사 계정). 회사 계정으로 commit 하지 않는다.
 - commit 메시지, PR 본문에 `Co-Authored-By` 나 `Generated with Claude Code` 같은 attribution 줄을 넣지 않는다.
 - push 여부는 묻지 않는다 (질문, 버튼 모두). push 는 사용자가 정한다.

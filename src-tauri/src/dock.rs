@@ -1,8 +1,8 @@
-//! 탐색기 창에 붙기: Bonsai 창을 끌어 탐색기 폴더 창 위나 바로 옆에 놓으면 (어느 폴더를 보고 있든) 창의 가까운 변에 붙음.
+//! 탐색기 창에 붙기: Headland 창을 끌어 탐색기 폴더 창 위나 바로 옆에 놓으면 (어느 폴더를 보고 있든) 창의 가까운 변에 붙음.
 //! 끄는 동안에는 놓으면 붙을 자리를 미리 보기 창으로 보여 줌.
 //! 탐색기 창이 git 저장소 안의 폴더를 보고 있으면 그 저장소를 엶. 붙은 뒤 탐색기에서 다른 저장소의 폴더로 옮겨도 따라 엶.
 //! 좌우에 붙으면 세로 패널(탐색기 창과 같은 높이), 위아래에 붙으면 가로 띠(탐색기 창과 같은 너비)가 됨.
-//! 붙어 있는 동안 탐색기 창을 따라 움직이고(자리, 크기, 최소화, 앞뒤 순서), Bonsai 창을 끌어 다른 곳에 놓으면 떨어져 원래 크기로 돌아감.
+//! 붙어 있는 동안 탐색기 창을 따라 움직이고(자리, 크기, 최소화, 앞뒤 순서), Headland 창을 끌어 다른 곳에 놓으면 떨어져 원래 크기로 돌아감.
 //! 모든 상태와 훅 콜백은 메인 스레드(창 메시지 루프)에서만 다룸. 탐색기 폴더 읽기와 git 확인만 따로 스레드에서 함.
 
 use std::cell::{Cell, RefCell};
@@ -35,7 +35,7 @@ const MIN_DOCKED: [(f64, f64); 2] = [(360.0, 100.0), (200.0, 100.0)];
 const MIN_FREE: (f64, f64) = (360.0, 360.0);
 /// 놓은 자리에서 붙을 자리로 미끄러져 들어가는 시간. styles.css 의 fx-dock 과 같게.
 const GLIDE: Duration = Duration::from_millis(240);
-/// Bonsai 창이 탐색기 창 가장자리에 이만큼 안으로 다가오면 (커서가 탐색기 창 밖에 있어도) 붙음.
+/// Headland 창이 탐색기 창 가장자리에 이만큼 안으로 다가오면 (커서가 탐색기 창 밖에 있어도) 붙음.
 const NEAR: i32 = 24;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -106,7 +106,7 @@ fn make_ghost(app: &tauri::AppHandle) {
     let Ok(b) = tauri::WebviewWindowBuilder::new(app, "ghost", tauri::WebviewUrl::App("index.html?win=ghost".into())).parent(&main) else { return };
     // 자료 폴더가 같은 창끼리 브라우저 옵션이 다르면 WebView2 가 창을 만들지 못함: 메인 창(tauri.conf.json)과 같게
     let args = app.config().app.windows.first().and_then(|w| w.additional_browser_args.clone()).unwrap_or_default();
-    if let Ok(w) = b.additional_browser_args(&args).title("Bonsai").transparent(true).decorations(false).shadow(false).resizable(false).skip_taskbar(true).focused(false).visible(false).build() {
+    if let Ok(w) = b.additional_browser_args(&args).title("Headland").transparent(true).decorations(false).shadow(false).resizable(false).skip_taskbar(true).focused(false).visible(false).build() {
         let _ = w.set_ignore_cursor_events(true);
     }
 }
@@ -132,7 +132,7 @@ unsafe extern "system" fn on_own(_: HWINEVENTHOOK, event: u32, hwnd: HWND, id_ob
     match event {
         EVENT_SYSTEM_MOVESIZESTART => DRAG.set(win_rect(ours)),
         EVENT_SYSTEM_MOVESIZEEND => on_drop(),
-        // Bonsai 를 앞으로 꺼내면 붙은 탐색기 창도 바로 뒤로 따라옴
+        // Headland 를 앞으로 꺼내면 붙은 탐색기 창도 바로 뒤로 따라옴
         EVENT_SYSTEM_FOREGROUND => if let Some(d) = DOCK.get() { stack(ours, d.explorer) },
         // 끄는 중: 지금 놓으면 붙을 자리를 미리 보여 줌.
         // 끌거나 크기를 조절하는 중이 아닌데 자리가 바뀜(최대화했다 되돌림 등): 붙은 자리로 다시 맞춤
@@ -141,8 +141,8 @@ unsafe extern "system" fn on_own(_: HWINEVENTHOOK, event: u32, hwnd: HWND, id_ob
     }
 }
 
-/// 붙은 탐색기 창이 최소화된 동안 Bonsai 만 다시 꺼냄(작업 표시줄, 시작 메뉴): 탐색기 창도 같이 꺼냄.
-/// 이것이 없으면 sync 가 탐색기 창을 따라 Bonsai 를 도로 최소화해서, 잠깐 보였다가 사라짐.
+/// 붙은 탐색기 창이 최소화된 동안 Headland 만 다시 꺼냄(작업 표시줄, 시작 메뉴): 탐색기 창도 같이 꺼냄.
+/// 이것이 없으면 sync 가 탐색기 창을 따라 Headland 를 도로 최소화해서, 잠깐 보였다가 사라짐.
 fn wake() {
     let Some(d) = DOCK.get() else { return };
     let ours = MAIN.get();
@@ -215,7 +215,7 @@ fn set_min(size: (f64, f64)) {
 }
 
 /// 화면에 실제로 보이는 다른 프로그램의 창을 앞에 있는 것부터.
-/// 건너뜀: Bonsai 자신의 창, 숨은 창, 클릭이 통과하는 덧씌움 창, 다른 가상 데스크톱 등에 가려진(cloaked) 창
+/// 건너뜀: Headland 자신의 창, 숨은 창, 클릭이 통과하는 덧씌움 창, 다른 가상 데스크톱 등에 가려진(cloaked) 창
 fn tops() -> impl Iterator<Item = HWND> {
     let pid = std::process::id();
     // SAFETY: 창 핸들을 읽기만 함
@@ -241,7 +241,7 @@ fn clamp(pt: POINT, r: &RECT) -> POINT {
     POINT { x: pt.x.clamp(r.left, (r.right - 1).max(r.left)), y: pt.y.clamp(r.top, (r.bottom - 1).max(r.top)) }
 }
 
-/// 끌고 온 Bonsai 창(ours: 보이는 테두리)을 놓으면 붙을 탐색기 폴더 창: 커서 아래의 창, 없으면 Bonsai 창이 n 픽셀 안으로 다가간 창.
+/// 끌고 온 Headland 창(ours: 보이는 테두리)을 놓으면 붙을 탐색기 폴더 창: 커서 아래의 창, 없으면 Headland 창이 n 픽셀 안으로 다가간 창.
 /// 커서에서 가장 가까운 쪽이 다른 창에 가려진 탐색기 창은 치지 않음: 보이지 않는 창에 붙지 않게.
 fn explorer_near(pt: POINT, ours: &RECT, n: i32) -> Option<HWND> {
     explorer_at(pt).or_else(|| {
@@ -459,7 +459,7 @@ fn sync() {
             DOCK.set(Some(d));
             let _ = ShowWindow(ours, SW_SHOWNOACTIVATE);
         }
-        // 탐색기 창이 최대화되면 옆자리가 없음: 제자리에 둠. Bonsai 가 최소화, 최대화된 동안도 건드리지 않음
+        // 탐색기 창이 최대화되면 옆자리가 없음: 제자리에 둠. Headland 가 최소화, 최대화된 동안도 건드리지 않음
         if IsZoomed(d.explorer).as_bool() || IsIconic(ours).as_bool() || IsZoomed(ours).as_bool() { return; }
     }
     let (Some(e), Some(f), Some(r)) = (frame(d.explorer), frame(ours), win_rect(ours)) else { return };
@@ -547,7 +547,7 @@ mod tests {
         assert_eq!(side(&rc(0, 0, 1501, 1040), 1400, 500), None);
         // 최대화(작업 영역을 꽉 채움): 붙지 않음
         assert_eq!(side(&WORK, 960, 500), None);
-        // 커서가 탐색기 창 밖(Bonsai 창을 옆에 가져다 댐): 커서가 넘어간 쪽
+        // 커서가 탐색기 창 밖(Headland 창을 옆에 가져다 댐): 커서가 넘어간 쪽
         assert_eq!(side(&ex, 1400, 550), Some(Side::Right));
         assert_eq!(side(&ex, 1000, 900), Some(Side::Bottom));
         // 왼쪽에 둘째 모니터가 있어 좌표가 음수인 작업 영역

@@ -1,8 +1,8 @@
-# v* 태그를 push 하면 Windows 에서 빌드하고, 공개 레포 bonsai-releases 에 릴리스(설치 파일, .sig, latest.json)를 올림.
+# v* 태그를 push 하면 Windows 에서 빌드하고, 공개 레포 headland-releases 에 릴리스(설치 파일, .sig, latest.json)를 올림.
 # 앱은 releases/latest/download/latest.json 을 보고 업데이트함 (tauri.conf.json 의 plugins.updater).
 # 필요한 secret (이 레포 Settings > Secrets and variables > Actions):
 #   TAURI_SIGNING_PRIVATE_KEY  업데이트 서명 개인키 내용
-#   RELEASES_TOKEN             bonsai-releases 에만 Contents 쓰기 권한을 준 fine-grained 토큰 (기본 GITHUB_TOKEN 은 다른 레포에 못 씀)
+#   RELEASES_TOKEN             headland-releases 에만 Contents 쓰기 권한을 준 fine-grained 토큰 (기본 GITHUB_TOKEN 은 다른 레포에 못 씀)
 name: release
 
 on:
@@ -29,17 +29,17 @@ jobs:
         shell: bash
         run: |
           f="release-notes/${GITHUB_REF_NAME}.md"
-          { echo 'body<<NOTES_EOF'; if [ -f "$f" ]; then cat "$f"; else echo "Bonsai ${GITHUB_REF_NAME}"; fi; echo 'NOTES_EOF'; } >> "$GITHUB_OUTPUT"
+          { echo 'body<<NOTES_EOF'; if [ -f "$f" ]; then cat "$f"; else echo "Headland ${GITHUB_REF_NAME}"; fi; echo 'NOTES_EOF'; } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:
           owner: Bogoomi010
-          repo: bonsai-releases
+          repo: headland-releases
           releaseCommitish: main
           tagName: ${{ github.ref_name }}
-          releaseName: Bonsai ${{ github.ref_name }}
+          releaseName: Headland ${{ github.ref_name }}
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
@@ -48,5 +48,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ steps.notes.outputs.body }}
-        run: gh release create "$GITHUB_REF_NAME" --title "Bonsai $GITHUB_REF_NAME" --notes "$NOTES"
+        run: gh release create "$GITHUB_REF_NAME" --title "Headland $GITHUB_REF_NAME" --notes "$NOTES"
 

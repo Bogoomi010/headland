@@ -725,6 +725,27 @@ __metadata:
   languageName: node
   linkType: hard
 
+"headland@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "headland@workspace:."
+  dependencies:
+    "@tailwindcss/vite": "npm:^4.3.5"
+    "@tauri-apps/api": "npm:^2"
+    "@tauri-apps/cli": "npm:^2"
+    "@tauri-apps/plugin-dialog": "npm:^2"
+    "@tauri-apps/plugin-process": "npm:~2"
+    "@tauri-apps/plugin-updater": "npm:~2"
+    "@types/react": "npm:^19.3.0"
+    "@types/react-dom": "npm:^19.3.0"
+    "@vitejs/plugin-react": "npm:^6.3.0"
+    react: "npm:^19.3.1"
+    react-dom: "npm:^19.3.1"
+    tailwindcss: "npm:^4.3.5"
+    typescript: "npm:~6.0.3"
+    vite: "npm:^8.0.16"
+  languageName: unknown
+  linkType: soft
+
 "isexe@npm:^4.0.0":
   version: 4.0.0
   resolution: "isexe@npm:4.0.0"
@@ -975,27 +996,6 @@ __metadata:
   checksum: 10c0/f0ed036d1223562c09c8347858ca712733ea6e27a30db709ee9c3f3f176d3e9e767afce735d59956addf3d030102e256bba82dea635fc1bdb0e01107e98fef10
   languageName: node
   linkType: hard
-
-"repo_gitassist@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "repo_gitassist@workspace:."
-  dependencies:
-    "@tailwindcss/vite": "npm:^4.3.5"
-    "@tauri-apps/api": "npm:^2"
-    "@tauri-apps/cli": "npm:^2"
-    "@tauri-apps/plugin-dialog": "npm:^2"
-    "@tauri-apps/plugin-process": "npm:~2"
-    "@tauri-apps/plugin-updater": "npm:~2"
-    "@types/react": "npm:^19.3.0"
-    "@types/react-dom": "npm:^19.3.0"
-    "@vitejs/plugin-react": "npm:^6.3.0"
-    react: "npm:^19.3.1"
-    react-dom: "npm:^19.3.1"
-    tailwindcss: "npm:^4.3.5"
-    typescript: "npm:~6.0.3"
-    vite: "npm:^8.0.16"
-  languageName: unknown
-  linkType: soft
 
 "rolldown@npm:~1.2.18":
   version: 1.2.19

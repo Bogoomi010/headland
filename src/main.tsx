@@ -72,8 +72,8 @@ function Root() {
   );
 }
 
-// 붙을 자리 미리 보기 창 (dock.rs 가 ?win=ghost 로 만들어 숨겨 두고, Bonsai 창을 끄는 동안 붙을 자리에 띄움).
-// 투명한 창 전체가 "놓으면 Bonsai 가 차지할 자리" 이고, 탐색기 창과 맞닿을 변은 빛 띠 (styles.css 의 dock-ghost)
+// 붙을 자리 미리 보기 창 (dock.rs 가 ?win=ghost 로 만들어 숨겨 두고, Headland 창을 끄는 동안 붙을 자리에 띄움).
+// 투명한 창 전체가 "놓으면 Headland 가 차지할 자리" 이고, 탐색기 창과 맞닿을 변은 빛 띠 (styles.css 의 dock-ghost)
 function Ghost() {
   const [side, setSide] = useState<DockSide>('');
   useEffect(() => {
@@ -97,12 +97,12 @@ function Ghost() {
 // 문서 제목은 창마다 다르게: 작업 관리자의 WebView2 렌더러 프로세스 이름이 이 제목을 따름 (네이티브 창 제목은 창을 만들 때 정한 그대로)
 const win = new URLSearchParams(location.search).get('win');
 if (win === 'ghost') {
-  document.title = `Bonsai: ${t('붙을 자리 미리 보기')}`;
+  document.title = `Headland: ${t('붙을 자리 미리 보기')}`;
   document.documentElement.classList.add('ghost-win');
   createRoot(document.getElementById('root')!).render(<Ghost />);
 } else if (win === 'opener') {
   // 따로 뜨는 저장소 열기 창 (메인 창이 ?win=opener 로 엶): 화면 종류, 배경 그림, 설치 뒤 되돌리기는 메인 창의 일이라 하지 않음
-  document.title = `Bonsai: ${t('저장소 열기')}`;
+  document.title = `Headland: ${t('저장소 열기')}`;
   createRoot(document.getElementById('root')!).render(<Guard><OpenerWindow /></Guard>);
 } else {
   // 설치 직후의 설정 되돌리기는 화면이 값을 읽기 전에 끝내야 해서 함께 기다림
