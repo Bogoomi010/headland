@@ -23,6 +23,7 @@
   html:lang(ja) body { word-break: auto-phrase; line-break: strict; } /* 일본어는 문절 사이에서 (줄이 ー 로 시작하거나 낱말 가운데서 끊기지 않게) */
   button:not(:disabled) { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 1px; border-radius: 6px; }
+  svg :focus:not(:focus-visible) { outline: none; } /* WebView 기본은 SVG 안을 마우스로 눌러도 테두리를 그림 */
   /* 사용자 배경 그림(lib/background.ts): 히스토리 영역 뒤에 깔고, 글자가 읽히게 테마 바탕색을 반투명으로 덮음 (--ga-bg-dim: 설정의 투명도) */
   /* 덮는 색은 :root 에서 계산: .ga-bg 는 글자색 자동 전환으로 반대 테마 색을 쓸 수 있어, 거기서 계산하면 덮는 색까지 뒤집힘 */
   :root[data-bg] { --ga-veil: color-mix(in srgb, var(--color-surface) var(--ga-bg-dim, 20%), transparent); }

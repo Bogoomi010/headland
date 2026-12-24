@@ -79,15 +79,15 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
     return got;
   }, [pathKey, themeN]);
   const pickTheme = useCallback((path: string, k: Theme) => { keepThemes(new Map([[path, k]])); setThemeN((n) => n + 1); }, []);
-  const [picking, setPicking] = useState(false); // 테마 판
-  const askTheme = (path: string) => { setThemeFor(path); setPicking(true); };
+  const [picking, setPicking] = useState<'left' | 'right' | false>(false); // 테마 판을 놓은 쪽: 테마를 고를 땅의 반대쪽 (바뀌는 모습이 보이게)
+  const askTheme = (path: string) => { const l = map.lands.find((x) => x.path === path); setThemeFor(path); setPicking(l && l.x > zoom.view[0] + zoom.view[2] / 2 ? 'left' : 'right'); };
   useEffect(() => {
     if (!picking) return;
     const onDown = (e: Event) => { if (!panel.current?.contains(e.target as Node)) setPicking(false); };
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
   }, [picking]);
-  useEsc(() => setPicking(false), picking);
+  useEsc(() => setPicking(false), !!picking);
 
   const [raw, setRaw] = useState('');
   useEffect(() => { let live = true; void git(REF_ARGS, true).then((r) => { if (live && r !== null) setRaw(r); }); return () => { live = false; }; }, [git, stamp]);
@@ -176,7 +176,7 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
           {look.sea && <div ref={setLid} className="pointer-events-none absolute inset-3 select-none" />}
         </div>
         {picking && (
-          <div ref={panel} className="fx-fade absolute top-0 right-0 bottom-2 z-10 flex flex-col items-end">
+          <div ref={panel} className={`fx-fade absolute top-0 bottom-2 z-10 flex flex-col ${picking === 'left' ? 'left-0 items-start' : 'right-0 items-end'}`}>
             <div role="group" aria-label={t('worktree 테마')} className="min-h-0 w-56 overflow-y-auto rounded-card border border-line bg-surface py-1.5 shadow-subtle"><ThemePicker themes={themes} open={themeFor} setOpen={setThemeFor} onPick={pickTheme} /></div>
           </div>
         )}

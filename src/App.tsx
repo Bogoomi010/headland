@@ -1167,7 +1167,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: curRef, target: ref }) },
         { sep: true },
         { ...fetchItem(r?.remote ?? rail.names[0] ?? 'origin'), disabled: !rail.names.length }, // 등록된 원격이 없으면 받아 올 곳이 없음
-        { label: up ? t('pull {upstream} (추적됨)', { upstream: up }) : t('pull (추적 중인 원격 없음)'), disabled: !up || !isCur, onClick: doPull },
+        { label: up ? t('pull {upstream} (추적됨)', { upstream: up }) : t('pull (추적 중인 원격 없음)'), disabled: !up || !isCur, title: up && !isCur ? t('현재 branch만 pull할 수 있습니다. 먼저 이 branch로 전환하세요.') : undefined, onClick: doPull },
         { label: up ? t('{upstream}(으)로 push (추적됨)', { upstream: up }) : t('push (추적 중인 원격 없음)'), disabled: !up, onClick: async () => { if (r && await askOk(t('{name} → {upstream}(으)로 push 할까요?\n\ngit push {remote} {name}:{branch}', { name, upstream: up, remote: r.remote, branch: r.branch }))) doPush(pushArgs(name, { kind: 'pick', remoteBranch: up }, r.remote, tags)); } },
         { label: t('push…'), onClick: () => openPush(name) },
         { label: t('원격 branch 추적'), sub: [
@@ -1265,14 +1265,18 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       setDlg({ k: 'merge', src: d.src });
     };
     const away = toCur ? '' : rail.local.find((l) => l.name === d.dst)?.worktree; // 다른 worktree 에서 checkout 중이면 여기서는 merge 할 수 없음: 그 worktree 를 여는 항목만
-    setMenu({ x: e.clientX, y: e.clientY, items: away ? [{ label: t('worktree 열기 ({path})', { path: away }), onClick: () => { openRepo(away); } }] : [
+    setMenu({ x: e.clientX, y: e.clientY, items: away ? [{ label: t('{name}: 다른 worktree에서 쓰는 중이라 여기서 merge할 수 없음', { name: d.dst }), disabled: true, onClick: () => {} }, { label: t('worktree 열기 ({path})', { path: away }), onClick: () => { openRepo(away); } }] : [
       { label: toCur ? t('현재 branch로 {name} merge', { name: d.src }) : t('{dst} checkout 후 {src} merge', { dst: d.dst, src: d.src }), onClick: () => { void merge(); } },
       ...(toCur && d.hash ? [pickItem(d.hash)] : []),
     ] });
   };
   // 지도 우클릭: 섬 위면 그 칸의 commit 메뉴(하위 메뉴, 히스토리의 줄 메뉴와 같음)와 그 branch 의 메뉴. 그 밖에는 로컬 branch 로 전환하는 목록 + 현재 branch 의 메뉴 (HEAD 가 분리돼 있으면 전환 목록만)
   const onMapMenu = (e: Pt, ref?: MapRef) => {
-    if (ref) return onBranchMenu(e, ref.local ? 'local' : 'remote', ref.name, [{ label: `commit ${ref.hash.slice(0, 7)}`, sub: commitItems(ref.hash) }, { sep: true }]);
+    if (ref) {
+      const items = commitItems(ref.hash, ref.sel);
+      if (!ref.name) return setMenu({ x: e.clientX, y: e.clientY, items }); // 분리된 HEAD: branch 의 메뉴가 없음
+      return onBranchMenu(e, ref.local ? 'local' : 'remote', ref.name, [{ label: `commit ${ref.hash.slice(0, 7)}`, sub: items }, { sep: true }]);
+    }
     const sw: MenuItem = { label: t('checkout'), sub: rail.local.map((l) => ({ label: l.name === branch ? `${l.name}  ✓` : l.name, disabled: l.name === branch || !!l.worktree, onClick: () => doSwitch(l.name) })) };
     if (!rail.local.length) return;
     if (branch) onBranchMenu(e, 'local', branch, [sw, { sep: true }]);
@@ -1391,7 +1395,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // 히스토리 줄 우클릭 메뉴 (SourceTree 메뉴에서 이 앱이 허용하는 명령만. reset --hard, 대화형 rebase, 패치, 아카이브는 없음)
   // 섬 지도의 칸은 불러온 히스토리 밖의 commit 일 수 있음(c 없음): 그때는 히스토리가 있어야 하는 항목만 끔
-  const commitItems = (hash: string): MenuItem[] => {
+  const commitItems = (hash: string, sel: string | null = selected?.hash ?? null): MenuItem[] => { // sel: 비교할 고른 commit (지도에서는 지도에서 고른 칸)
     const c = commits.find((x) => x.hash === hash);
     const h = hash.slice(0, 10);
     const here = hash === headHash;
@@ -1404,6 +1408,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       if (await ask(t('현재 branch({branch})를 commit {hash} (으)로 reset할까요?\n이 commit 뒤의 commit은 branch에서 빠지고, 그 변경은 파일에 남습니다. 이미 push한 commit이면 원격과 어긋납니다.', { branch, hash: h }), `git reset --${mode} ${h}`)) exec(['reset', `--${mode}`, hash], t('{hash} (으)로 reset 완료', { hash: h }));
     };
     const merged = (c?.parents.length ?? 1) > 1;
+    const loose = branch ? undefined : stoppedMsg || t('HEAD가 분리되어 있어 할 수 없습니다. 먼저 branch로 전환하거나 새 branch를 만드세요.');
     return [
       // 이 commit 에 로컬 branch 가 많으면 메뉴가 화면을 넘치므로 하위 메뉴로 묶음
       ...(heads.length > 5
@@ -1411,13 +1416,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         : heads.map((n): MenuItem => ({ label: t('checkout {name}', { name: n }), disabled: busy(n), onClick: () => doSwitch(n) }))),
       ...far.map(trackItem),
       { label: t('이 commit을 checkout (HEAD 분리)'), disabled: here && !branch, onClick: async () => { if (!opBlocks() && await ask(t('branch 가 아니라 commit {hash} 을(를) checkout할까요? HEAD 가 분리됩니다.', { hash: h }), `git switch --detach ${h}`) && await orphanOk(hash)) switchTo(h, ['--detach', hash]); } },
-      { label: t('현재 branch로 이 commit을 merge…'), disabled: here || !branch, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 을(를) 현재 branch({branch})로 merge할까요?', { hash: h, branch }), `git merge ${h}`)) runOrStop('merge', [hash]); } },
-      { label: t('현재 branch를 이 commit 위로 rebase…'), disabled: here || !branch, onClick: () => doRebase(h) },
+      { label: t('현재 branch로 이 commit을 merge…'), disabled: here || !branch, title: loose, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 을(를) 현재 branch({branch})로 merge할까요?', { hash: h, branch }), `git merge ${h}`)) runOrStop('merge', [hash]); } },
+      { label: t('현재 branch를 이 commit 위로 rebase…'), disabled: here || !branch, title: loose, onClick: () => doRebase(h) },
       { sep: true },
       { label: t('여기에 tag…'), onClick: () => setDlg({ k: 'tag', at: hash }) },
       { label: t('여기에서 새 branch…'), onClick: () => setDlg({ k: 'branch', tab: 'new', at: hash }) },
       { sep: true },
-      { label: t('현재 branch를 이 commit으로 reset'), disabled: here || !branch, sub: [
+      { label: t('현재 branch를 이 commit으로 reset'), disabled: here || !branch, title: loose, sub: [
         { label: t('soft: 변경을 stage한 채로 남김'), onClick: () => reset('soft') },
         { label: t('mixed: 변경을 작업 폴더에 남김'), onClick: () => reset('mixed') },
       ] },
@@ -1428,10 +1433,14 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         const args = [...(n > 1 ? ['-m', '1'] : []), '--no-edit'];
         if (await ask(t('commit {hash} 의 변경을 되돌리는 새 commit을 만들까요?', { hash: h }) + (n > 1 ? `\n\n${t('merge로 들어온 변경을 모두 되돌립니다. 되돌린 뒤에는 같은 branch를 다시 merge해도 그 변경이 돌아오지 않습니다. 다시 넣으려면 새로 생긴 revert commit을 revert하세요.')}` : ''), `git revert ${args.join(' ')} ${h}`)) runOrStop('revert', [...args, hash]);
       } },
-      { label: t('이 commit을 cherry-pick'), disabled: here || !branch || merged, title: merged ? t('merge commit은 cherry-pick할 수 없습니다. 그 안에 든 commit을 하나씩 가져오세요.') : undefined, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h }), `git cherry-pick ${h}`)) runOrStop('cherry-pick', [hash]); } },
+      { label: t('이 commit을 cherry-pick'), disabled: here || !branch || merged, title: merged ? t('merge commit은 cherry-pick할 수 없습니다. 그 안에 든 commit을 하나씩 가져오세요.') : loose, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h }), `git cherry-pick ${h}`)) runOrStop('cherry-pick', [hash]); } },
       { sep: true },
       // 옛 commit 을 이전, 새 commit 을 이후로 놓음: 이어진 commit 이면 조상이 이전, 갈라진 commit 이면 날짜로 (목록의 위아래는 서로 다른 branch 의 commit 끼리는 뜻이 없음)
-      { label: t('선택한 commit과 비교'), disabled: !c || !selected || selected.hash === hash, onClick: () => { const s = selected!, old = reachable(commits, hash).has(s.hash) || (!reachable(commits, s.hash).has(hash) && s.time <= c!.time); setCmp(old ? { base: s.hash, target: hash } : { base: hash, target: s.hash }); } },
+      { label: t('선택한 commit과 비교'), disabled: !sel || sel === hash, title: !sel || sel === hash ? t('먼저 비교할 다른 commit을 고르세요') : undefined, onClick: async () => {
+        const s = sel!, had = commits.find((x) => x.hash === s);
+        const [a, b] = had && c ? [had.time, c.time] : ((await git(['show', '-s', '--format=%ct', s, hash])) ?? '').trim().split('\n').map(Number); // 불러온 히스토리 밖이면 날짜를 물어봄
+        setCmp(reachable(commits, hash).has(s) || (!reachable(commits, s).has(hash) && a <= b) ? { base: s, target: hash } : { base: hash, target: s });
+      } },
       { label: t('작업 폴더와 비교'), onClick: () => setCmp({ base: hash, target: '' }) },
       { sep: true },
       { label: t('SHA 복사'), onClick: () => copy(hash, t('SHA 복사됨: {hash}', { hash: h })) },

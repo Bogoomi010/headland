@@ -72,6 +72,7 @@ export function parseCommits(raw: string, none = ''): Map<string, ICommit> {
  *      함께 쓰는 기록을 갖고, 뒤처진 쪽은 자기 commit 이 없어 그 칸의 깃발이 됨. 옛 commit 에 멈춘 branch 가
  *      앞선 branch 의 처음 기록을 차지해 뿌리가 되는 일이 없게
  *   4) 로컬 먼저 (같은 commit 을 가리키는 origin/x 는 x 섬의 깃발), 그다음 이름 순
+ * 분리된 HEAD(LONE)는 맨 나중이고 뿌리 기억도 쓰지 않음: 제 commit 만 가지고 branch 의 기록을 가져가지 않음
  * 이름이 같은 로컬 branch 가 있는 원격 branch(origin/x 와 x)는 그 로컬 branch 보다 먼저 차지하지 않음 (공개 여부도 로컬 짝을 따름):
  * 땅은 로컬 branch 것이고, 원격이 앞선 commit 만 따로 섬이 됨 (fetch 로 들어와 아직 pull 하지 않은 commit).
  * kept = 지난번 섬의 뿌리(가장 오래된 commit). first 다음으로, 뿌리가 아직 자기 줄기 위에 있는 branch 가 (top 먼저, 그다음 끝에서 뿌리까지 긴 것부터)
@@ -87,11 +88,11 @@ export function parseCommits(raw: string, none = ''): Map<string, ICommit> {
 export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string[] = [], kept?: (r: IRef) => string | undefined, top?: string, join = false): { islands: Island[]; flags: Flag[] } {
   const rank = (r: IRef) => { const i = first.indexOf(r.name); return i < 0 ? first.length : i; };
   const len = (h: string | null) => { let n = 0; for (; h && commits.has(h); h = commits.get(h)!.parent) n++; return n; };
-  const mine = new Map(refs.filter((r) => r.local && commits.has(r.tip)).map((r) => [r.name, r]));
+  const mine = new Map(refs.filter((r) => r.local && r.name !== LONE && commits.has(r.tip)).map((r) => [r.name, r]));
   const order = refs.filter((r) => commits.has(r.tip)).map((r) => {
     const twin = r.local ? undefined : mine.get(r.name.replace(/^[^/]+\//, ''));
     return { r, twin: !!twin, pub: twin ? !!twin.tracked : !r.local || !!r.tracked, n: Math.min(len(r.tip), twin ? len(twin.tip) : Infinity) };
-  }).sort((a, b) => rank(a.r) - rank(b.r) || Number(b.pub) - Number(a.pub) || b.n - a.n || Number(b.r.local) - Number(a.r.local) || a.r.name.localeCompare(b.r.name));
+  }).sort((a, b) => rank(a.r) - rank(b.r) || Number(a.r.name === LONE) - Number(b.r.name === LONE) || Number(b.pub) - Number(a.pub) || b.n - a.n || Number(b.r.local) - Number(a.r.local) || a.r.name.localeCompare(b.r.name));
   const owner = new Map<string, number>(), chain = order.map((): string[] => []); // commit → order 번호, 차지한 commit (끝부터)
   const walk = (j: number, from: string | null, stop?: string) => {
     for (let h = from; h && commits.has(h) && !owner.has(h); h = commits.get(h)!.parent) { owner.set(h, j); chain[j].push(h); if (h === stop) return true; }
@@ -102,9 +103,9 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
   lead.forEach((j) => walk(j, order[j].r.tip));
   // 끝보다 아래에 있는 줄기: 로컬 branch 들의 것, 로컬 짝이 없는 원격 branch 까지 더한 것
   const stems = (rs: IRef[]) => { const s = new Set<string>(); for (const r of rs) for (let h = commits.get(r.tip)!.parent; h && commits.has(h) && !s.has(h); h = commits.get(h)!.parent) s.add(h); return s; };
-  const underMine = stems([...mine.values()]), under = stems(order.filter((o) => !o.twin).map((o) => o.r));
+  const underMine = stems([...mine.values()]), under = stems(order.filter((o) => !o.twin && o.r.name !== LONE).map((o) => o.r));
   const isTop = (j: number) => order[j].r.local && order[j].r.name === top;
-  const mem = all.filter((j) => !lead.includes(j) && !order[j].twin && (isTop(j) || !(order[j].r.local ? underMine : under).has(order[j].r.tip)))
+  const mem = all.filter((j) => !lead.includes(j) && !order[j].twin && order[j].r.name !== LONE && (isTop(j) || !(order[j].r.local ? underMine : under).has(order[j].r.tip)))
     .flatMap((j) => { const root = kept?.(order[j].r), n = root ? span(order[j].r, root) : 0; return n ? [{ j, root: root!, n }] : []; })
     .sort((a, b) => Number(isTop(b.j)) - Number(isTop(a.j)) || b.n - a.n || a.j - b.j);
   const ext = new Set(mem.filter(({ j, root }) => walk(j, order[j].r.tip, root)).map(({ j }) => j));
@@ -236,6 +237,11 @@ export function reached(refs: IRef[], commits: Map<string, ICommit>, local: bool
   }
   return out;
 }
+
+/** HEAD 가 분리된 채 만든 commit 은 어느 branch 에도 없음: git 에 없는 이름의 로컬 branch 하나로 여겨 섬으로 보임 (branch 이름에는 빈칸이 없어 겹치지 않음). 어느 branch 에서든 닿으면 null */
+export const LONE = 'detached HEAD';
+export const loneHead = (refs: IRef[], commits: Map<string, ICommit>, head: string): IRef | null =>
+  !commits.has(head) || [true, false].some((local) => reached(refs, commits, local)?.has(head)) ? null : { name: LONE, local: true, tip: head };
 
 /**
  * 작성자, 작성 시각, 제목이 같은데 hash 가 다른 commit 묶음 (cherry-pick 이나 rebase 로 옮겨진 같은 변경).

@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qLen, seaSpans, hullSpans, laySeaNames, portAt, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
+import { LONE, loneHead, carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qLen, seaSpans, hullSpans, laySeaNames, portAt, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -173,6 +173,12 @@ assert.deepEqual(led.islands.map((x) => [x.name, x.parent, x.fork, x.commits.len
   const see = (got: ReturnType<typeof claim>) => [...got.islands.map((x) => `${x.name}:${x.commits.join('')}<${x.parent}.${x.fork}`), ...got.flags.map((f) => `${f.name}@${f.island}`)];
   const run = (branch: string, m: Record<string, string>, ...l: string[]) => see(claimHere(R(...l), H, ['main'], branch, (r) => m[r.name]));
   const xy = ['refs/heads/x\tx2', 'refs/heads/y\ty2'];
+  // 분리된 HEAD 에서 만든 commit(y3)은 따로 섬으로, branch 에서 닿는 HEAD 는 섬을 만들지 않음
+  assert.equal(loneHead(R(...xy), H, 'y1'), null);
+  assert.equal(loneHead(R(...xy), H, 'none'), null);
+  assert.deepEqual(see(claimHere([...R(...xy), loneHead(R(...xy), H, 'y3')!], H, ['main'], '')), ['main:m1m2m3<-1.0', 'x:s1s2s3x1x2<0.2', 'y:y1y2<1.2', `${LONE}:y3<2.1`]);
+  // 분리된 HEAD 가 뿌리를 기억하고 있어도(그 자리에 만든 y 의 뿌리) y 의 기록은 y 의 것
+  assert.deepEqual(run('', { y: 'y1', [LONE]: 'y1' }, ...xy, `refs/heads/${LONE}\ty3`).slice(2), ['y:y1y2<1.2', `${LONE}:y3<2.1`]);
   // 읽는 범위 밖의 오래된 현재 branch (따로 읽어 더한 o1, 부모 o0 은 목록에 없음)도 다리 없는 섬으로 나옴
   const O = new Map([...parseCommits('o1\x1fo0\x1f0\x1fkim\x1fo1'), ...H]);
   assert.deepEqual(see(claimHere(R('refs/heads/o\to1', 'refs/remotes/origin/o\to1'), O, ['main'], 'o')).sort(), ['main:m1m2m3<-1.0', 'o:o1<-1.0', 'origin/o@1']);
