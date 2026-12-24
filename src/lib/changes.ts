@@ -2,6 +2,7 @@
 // xy: 충돌 파일만. git status 의 두 글자 (UU = 양쪽이 고침, UD = 상대가 지움, DU = 내가 지움, AA = 양쪽이 추가 …)
 // from: stage 된 이름 변경(R)의 옛 경로
 export type Entry = { file: string; code: string; untracked: boolean; xy?: string; from?: string };
+export const nested = (x: Entry) => x.untracked && x.file.endsWith('/'); // 안에 다른 git 저장소나 worktree 가 있는 새 폴더: git 은 안의 파일 대신 '이름/' 하나로 알림
 // 줄, hunk 를 골라 다룰 수 없는 파일: 새 파일과 충돌(파일 전체로만 다룸), stage 된 이름 변경(새 경로만 풀면 옛 경로의 삭제가 stage 에 남음),
 // stage 된 삭제(index 에 파일이 없어 일부만 되살릴 수 없음)
 export const noPick = (e: Entry | undefined, staged: boolean) => !e || e.untracked || /[?U]/.test(e.code) || (staged && (!!e.from || e.code === 'D'));

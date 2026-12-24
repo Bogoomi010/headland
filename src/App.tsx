@@ -9,7 +9,7 @@ import { LOG_FMT, parseLog, layout, reachable, descendants, type Commit } from '
 import { ALL_REFS, runGit, tryGit, failText, lines, laneVar, lsGet, lsSet, askOk, asking, lostBy, type Git, type Report } from './lib/git';
 import { makeTurns } from './lib/turns';
 import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, type RepoTab } from './lib/repos';
-import { parseStatus, parseNumstat, parseWorktrees, treeName, ignoreEsc, extName, goneOnDiscard, unstageArgs, withFrom, type Changes, type Entry } from './lib/changes';
+import { parseStatus, parseNumstat, parseWorktrees, treeName, ignoreEsc, extName, goneOnDiscard, unstageArgs, withFrom, nested, type Changes, type Entry } from './lib/changes';
 import { parseStashList, type Stash } from './lib/stash';
 import { useCommitSearch } from './lib/useCommitSearch';
 import TitleBar from './components/TitleBar';
@@ -400,16 +400,28 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 보고 있던 폴더를 밖에서 지움(터미널의 git worktree remove 등): 없는 폴더의 옛 화면을 남기지 않고 본 worktree 로, 없으면 시작 화면으로. 지웠다 다시 만드는 중일 수 있어 잠시 뒤에 확인
   useEffect(() => {
     if (!lost) return;
-    const id = window.setTimeout(async () => {
+    let id = 0, off = false, cut = false;
+    const look = async () => {
       // 다른 프로그램이 쓰고 있어 빈 폴더만 남은 것도 없어진 것: 저장소가 아니거나, 바깥 저장소의 하위 폴더가 됨
-      const gone = await invoke<string>('repo_root', { path: lost }).then((r) => !samePath(r, lost), (e) => /^(폴더가 없습니다|git 저장소가 아닙니다)/.test(String(e))); // i18n-ok: Rust 오류 문장과 맞춤
+      const none = (e: unknown) => String(e).startsWith('폴더가 없습니다'); // i18n-ok: Rust 오류 문장과 맞춤
+      const gone = await invoke<string>('repo_root', { path: lost }).then((r) => !samePath(r, lost), (e) => none(e) || String(e).startsWith('git 저장소가 아닙니다')); // i18n-ok: 위와 같음
+      if (off) return;
+      // 드라이브나 공유 폴더째로 없으면 연결이 끊긴 것(절전에서 깨어난 직후 등): 닫지 않고, 돌아오면 감시까지 다시 시작
+      const drive = /^([a-z]:|\\\\[^\\]+\\[^\\]+)/i.exec(lost)?.[0];
+      if (gone && drive && samePath(live.current.repo, lost) && await invoke('repo_root', { path: `${drive}\\` }).then(() => false, none)) {
+        cut = true;
+        if (!off) id = window.setTimeout(look, 5000);
+        return;
+      }
       setLost('');
-      if (!gone || !samePath(live.current.repo, lost)) return;
+      if (!samePath(live.current.repo, lost)) return;
+      if (!gone) { if (cut) window.dispatchEvent(new Event('ga-refresh')); return; }
       const home = treePaths.current[0];
       if (!home || samePath(home, lost) || !(await openRepo(home))) showStart();
       setStatus(t('보고 있던 저장소가 없어져 닫았습니다: {path}', { path: lost }), true);
-    }, 1500);
-    return () => window.clearTimeout(id);
+    };
+    id = window.setTimeout(look, 1500);
+    return () => { off = true; window.clearTimeout(id); };
   }, [lost]);
   // 저장소 열기, clone: 저장소를 보는 중이면 보던 화면은 그대로 두고 따로 뜨는 창(OpenerWindow)을 엶. 메인 창 밖으로도 옮길 수 있음
   const [startClone, setStartClone] = useState(0); // 시작 화면에서 "+ clone" 을 누른 수: 바뀔 때마다 clone 칸을 펼친 채 다시 만듦
@@ -789,12 +801,15 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     return left.length ? t('submodule 안의 변경은 그 저장소를 열어 commit하세요: {f}', { f: left.join(', ') }) : '';
   }, [gitHere]);
   // 충돌 표시가 남은 파일을 stage 하면 git 은 해결한 것으로 쳐서 충돌 해결 메뉴가 사라짐: 먼저 물음
-  const conflicts = changes?.conflicts;
+  // 안에 다른 git 저장소나 worktree 가 있는 새 폴더('이름/' 으로 나옴)는 stage 하면 commit 번호만 담김: 이것도 먼저 물음 (git 은 경고만 하고 담음)
+  const conflicts = changes?.conflicts, unstaged = changes?.unstaged;
   const stageOk = useCallback(async (args: string[]) => {
-    const all = args[1] !== '--', left = args[0] === 'add' ? (conflicts ?? []).filter((f) => all || args.includes(f, 2)) : [];
+    const all = args[1] !== '--', inner = args[0] === 'add' ? (unstaged ?? []).filter((x) => nested(x) && (all || args.includes(x.file, 2))).map((x) => x.file) : [];
+    if (inner.length && !(await askOk(`${t('안에 다른 git 저장소나 worktree가 있는 폴더입니다. stage하면 안의 파일은 담기지 않고 그 저장소의 commit 번호만 들어갑니다. 그래도 stage할까요?\n빼고 stage하려면 취소하고 그 폴더를 .gitignore에 추가하세요.')}\n\n${list(inner)}`))) return false;
+    const left = args[0] === 'add' ? (conflicts ?? []).filter((f) => all || args.includes(f, 2)) : [];
     const marked = left.length ? lines(await gitHere(['diff', '--name-only', '-G^(<<<<<<<|>>>>>>>)( |$)', '--', ...left], true)) : [];
     return !marked.length || askOk(`${t('충돌 표시(<<<<<<<, >>>>>>>)가 남아 있는 파일입니다. stage하면 해결한 것으로 처리되어 충돌 해결 메뉴에서 고를 수 없게 됩니다. 그래도 stage할까요?')}\n\n${list([...new Set(marked)])}`);
-  }, [gitHere, conflicts]);
+  }, [gitHere, conflicts, unstaged]);
   const gitWork = useCallback<Git>(async (args, quiet) => {
     if (!['add', 'reset', 'rm'].includes(args[0])) return gitHere(args, quiet);
     if (!(await stageOk(args))) return null;
@@ -920,8 +935,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 폐기 실행 (묻는 것은 부른 쪽이): 추적 파일은 마지막 commit 상태로(stage 포함), 새 파일은 디스크에서 삭제 (폐기 창, 여러 파일 메뉴, 심플 변경 창 공통)
   const discardRun = async (es: Entry[]) => {
     // 안에 다른 git 저장소가 있는 새 폴더('이름/' 으로 나옴)는 git clean 이 지우지 않고도 성공으로 끝냄: 빼고 따로 알림
-    const nested = es.filter((x) => x.untracked && x.file.endsWith('/')).map((x) => x.file);
-    const untracked = es.filter((x) => x.untracked && !x.file.endsWith('/')).map((x) => x.file);
+    const kept = es.filter(nested).map((x) => x.file);
+    const untracked = es.filter((x) => x.untracked && !nested(x)).map((x) => x.file);
     // 마지막 commit 에 없는 파일의 충돌(DU, UA, DD)은 git restore 가 거부하고 다른 파일까지 되돌리지 않음: 빼고 따로 알림
     const stuck = es.filter((x) => ['DU', 'UA', 'DD'].includes(x.xy ?? '')).map((x) => x.file);
     const tracked = es.filter((x) => !x.untracked && !stuck.includes(x.file)).map((x) => x.file);
@@ -940,8 +955,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (untracked.length && (await gitHere(['clean', '-f', '--', ...untracked])) === null) { await refresh({ auto: true }); return false; }
     // 폐기해도 남는 것: 안쪽이 바뀐 submodule (git restore 는 submodule 안의 파일을 건드리지 않음)
     const inner = tracked.length ? ((await gitHere(['diff', '--name-only', '-z', 'HEAD', '--', ...tracked], true)) ?? '').split('\0').filter(Boolean) : [];
-    await done(t('변경 {n}개 폐기', { n: es.length - stuck.length - inner.length - nested.length }));
-    if (nested.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git clean', err: `${t('안에 다른 git 저장소가 있는 폴더는 폐기하지 않았습니다. 필요 없으면 탐색기에서 지우세요.')}\n\n${list(nested)}` }), true);
+    await done(t('변경 {n}개 폐기', { n: es.length - stuck.length - inner.length - kept.length }));
+    if (kept.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git clean', err: `${t('안에 다른 git 저장소가 있는 폴더는 폐기하지 않았습니다. 필요 없으면 탐색기에서 지우세요.')}\n\n${list(kept)}` }), true);
     if (inner.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('submodule 안의 변경은 여기서 폐기할 수 없습니다. 그 폴더를 저장소로 열어 폐기하세요.')}\n\n${list(inner)}` }), true);
     if (stuck.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.', { n: stuck.length })}\n\n${list(stuck)}` }), true);
     return true;
@@ -976,9 +991,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // 고른 파일만 stash (새 파일 포함). 그 파일의 stage 한 변경과 안 한 변경이 함께 들어감
   // 이름을 바꿔 stage 한 파일은 옛 경로도 함께 넘김 (안 그러면 옛 이름의 삭제가 stage 된 채 남음)
-  const stashFiles = (es: Entry[]) => {
+  const stashFiles = (picked: Entry[]) => {
     if (opBlocks()) return;
-    const files = byFile(es).map((x) => x.file), all = byFile([...(changes?.staged ?? []), ...(changes?.unstaged ?? [])]).length;
+    const es = picked.filter((x) => !nested(x)); // git 은 담지 않으면서 빈 stash 를 만듦
+    if (!es.length) return setStatus(t('안에 다른 git 저장소가 있는 폴더는 stash에 담을 수 없습니다.'), true);
+    const files = byFile(es).map((x) => x.file), all = byFile([...(changes?.staged ?? []), ...(changes?.unstaged ?? [])]).filter((x) => !nested(x)).length;
     return exec(['stash', 'push', '-u', ...(files.length === all ? [] : ['--', ...withFrom(files, changes?.staged ?? [])])], t('stash 저장')); // 모두 골랐으면 경로 없이 (파일이 많아도 됨)
   };
   // 여러 파일 선택 메뉴: 선택 전체에 할 수 있는 것만 (열기, 탐색기, 충돌 해결, 기록은 한 파일 전용)

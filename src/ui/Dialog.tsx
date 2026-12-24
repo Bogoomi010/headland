@@ -4,7 +4,7 @@ import Button from './Button';
 import Pic, { type PicName } from './Pic';
 import { t } from '../i18n';
 import type { Report } from '../lib/git';
-import { gitErrorHint } from '../lib/gitHint';
+import { gitErrorHint, noAdvice } from '../lib/gitHint';
 import { deniedHost } from '../sshkey';
 import { useEsc, useTrap } from './useEsc';
 
@@ -119,7 +119,7 @@ export function ErrText({ text }: { text: string }) {
   return (
     <div className="max-h-40 flex-none overflow-y-auto text-small whitespace-pre-wrap break-words text-danger">
       {hint && <div className="mb-1.5 rounded-btn bg-warn-subtle px-2.5 py-1.5 text-ink">{hint}</div>}
-      {text}
+      {hint ? noAdvice(text) : text}
     </div>
   );
 }
@@ -136,7 +136,7 @@ export function ErrorDialog({ title, body: raw, hint: given, onClose, onSshKey }
     <Dialog title={title} width={640} onClose={onClose} onSubmit={onClose} submitLabel={t('확인')} noCancel
       extra={<span className="flex gap-2"><Button size="xs" onClick={copy}>{copied ? t('복사됨') : t('오류 내용 복사')}</Button>{host !== null && <Button size="xs" variant="subtle" onClick={() => onSshKey!(host)}>{t('SSH 키 등록')}</Button>}</span>}>
       {hint && <div className="rounded-btn bg-warn-subtle px-3 py-2 text-caption text-ink">{hint}</div>}
-      <pre className="m-0 max-h-80 min-h-0 overflow-auto rounded-btn bg-canvas px-3 py-2.5 font-mono text-small whitespace-pre-wrap break-all text-danger">{body}</pre>
+      <pre className="m-0 max-h-80 min-h-0 overflow-auto rounded-btn bg-canvas px-3 py-2.5 font-mono text-small whitespace-pre-wrap break-all text-danger">{hint ? noAdvice(body) : body}</pre>
     </Dialog>
   );
 }

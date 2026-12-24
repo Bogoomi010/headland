@@ -1,6 +1,6 @@
 // 오류 안내: git 이 실제로 내는 문구가 맞는 안내로 가는지 (앞 규칙이 뒤 규칙의 문구를 가로채지 않는지)
 import assert from 'node:assert';
-import { gitErrorHint } from './lib/gitHint.ts';
+import { gitErrorHint, noAdvice } from './lib/gitHint.ts';
 
 const http = (tail: string) => `fatal: unable to access 'https://git.example.com/a/b.git/': ${tail}`;
 const cases: [string, string][] = [
@@ -43,10 +43,14 @@ const cases: [string, string][] = [
   ["error: unable to index file 'src/nullable.ts'", ''],
   ['git stash 충돌\nAuto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt', 'stash를 꺼내다 충돌'],
   [' ! [rejected]        v1 -> v1 (already exists)\nerror: failed to push some refs\nhint: Updates were rejected because the tag already exists in the remote.', '원격의 tag를 옮기려면'],
+  ["error: 'lib/' does not have a commit checked out\nerror: unable to index file 'lib/'\nfatal: adding files failed", 'commit이 하나도 없는 다른 git 저장소'],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {
   const got = gitErrorHint(msg, (s) => s);
   assert.ok(want ? got.includes(want) : got === '', `${msg}\n-> ${got}`);
 }
+// 앱의 안내와 함께 보일 원문에는 git 의 터미널용 도움말이 없음. 도움말뿐인 원문은 그대로
+assert.equal(noAdvice('error: could not apply 1\nhint: run "git rebase --skip".\nhint: more\nCONFLICT a\nhint: last'), 'error: could not apply 1\nCONFLICT a');
+assert.equal(noAdvice('hint: only'), 'hint: only');
 console.log('hint ok');

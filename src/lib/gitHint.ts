@@ -39,6 +39,7 @@ export function gitErrorHint(msg: string, t: (ko: string) => string): string {
   if (/cannot switch branch (while|in the middle)/i.test(msg)) return t('merge나 rebase 같은 작업이 멈춰 있는 동안에는 branch를 전환할 수 없습니다. 화면 위쪽 띠에서 계속하거나 취소한 뒤 다시 하세요.');
   if (/refusing to merge unrelated histories/i.test(msg)) return t('두 쪽에 공통 조상 commit이 없습니다 (서로 다른 저장소에서 시작한 기록). 이 앱에서는 합칠 수 없습니다.');
   if (/(index file '|indexing |remove |lstat ')(\S*\/)?(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.[^\s'/]*)?(['\s:]|$)/im.test(msg)) return t('Windows가 장치 이름으로 쓰는 이름(nul, con, aux 등)의 파일이 있어 git이 담지 못했습니다. 명령을 잘못 적어 생긴 파일일 때가 많습니다. 변경에서 그 파일을 우클릭해 파일 삭제로 지운 뒤 다시 하세요.');
+  if (/does not have a commit checked out/i.test(msg)) return t('안에 commit이 하나도 없는 다른 git 저장소가 있는 폴더라 담을 수 없습니다. 그 저장소가 필요 없으면 폴더 안의 .git 폴더를 지우고, 따로 쓰는 저장소면 .gitignore에 추가한 뒤 다시 하세요.');
   if (/invalid path '/i.test(msg)) return t('Windows 에서 쓸 수 없는 이름의 파일이 저장소에 있습니다 (오류 내용의 invalid path). 이 PC 에서는 그 파일을 꺼낼 수 없으니, 다른 운영체제에서 이름을 바꾼 commit을 원격에 올린 뒤 다시 하세요.');
   if (/Filename too long/i.test(msg)) return t('경로가 Windows 의 길이 제한(260자)을 넘습니다. 저장소를 더 짧은 경로로 옮기거나, 터미널에서 git config --global core.longpaths true 를 실행하세요.');
   if (/unable to unlink|Unlink of file|unable to (create|write) file|failed to delete|Device or resource busy/i.test(msg)) return t('다른 프로그램이 파일을 쓰고 있어 바꾸지 못했습니다. 그 파일을 연 프로그램(편집기, 실행 중인 빌드 등)을 닫은 뒤 다시 하세요.');
@@ -64,3 +65,6 @@ export function gitErrorHint(msg: string, t: (ko: string) => string): string {
   if (/already exists/i.test(msg)) return t('같은 이름이 이미 있습니다. 다른 이름으로 하거나, 있던 것을 먼저 지우세요.');
   return '';
 }
+
+// 앱의 안내가 있을 때 보일 원문: git 이 덧붙이는 터미널용 도움말(hint: 줄)은 앱의 안내와 겹치므로 뺌
+export const noAdvice = (msg: string) => msg.replace(/^hint:.*(\n|$)/gm, '').trimEnd() || msg;

@@ -1790,7 +1790,7 @@ fn remove_files(repo: &str, files: &[String]) -> Result<(), String> {
         }
         let p = repo_file(repo, f)?;
         if p.symlink_metadata().is_ok_and(|m| m.is_dir()) {
-            return Err(format!("submodule 폴더는 여기서 삭제할 수 없습니다: {f}"));
+            return Err(format!("안에 다른 git 저장소가 있는 폴더는 여기서 삭제할 수 없습니다: {f}"));
         }
         paths.push(p);
     }
