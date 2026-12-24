@@ -19,7 +19,8 @@
   html:lang(en) { --ga-font: "Segoe UI"; }
   html:lang(ja) { --ga-font: "Segoe UI", "Yu Gothic UI"; }
   html:lang(zh) { --ga-font: "Segoe UI", "Microsoft YaHei UI"; }
-  html:lang(ko) body { word-break: keep-all; overflow-wrap: break-word; } /* 한글은 낱말 사이에서 줄을 바꿈 (띄어쓰기가 없는 일본어, 중국어는 그대로) */
+  html:lang(ko) body { word-break: keep-all; overflow-wrap: break-word; } /* 한글은 낱말 사이에서 줄을 바꿈 */
+  html:lang(ja) body { word-break: auto-phrase; line-break: strict; } /* 일본어는 문절 사이에서 (줄이 ー 로 시작하거나 낱말 가운데서 끊기지 않게) */
   button:not(:disabled) { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 1px; border-radius: 6px; }
   /* 사용자 배경 그림(lib/background.ts): 히스토리 영역 뒤에 깔고, 글자가 읽히게 테마 바탕색을 반투명으로 덮음 (--ga-bg-dim: 설정의 투명도) */

@@ -208,7 +208,7 @@ export default {
     '지도에 표시할 branch가 없습니다': '没有可在地图上显示的 branch',
     'push 안 한 commit': '未 push 的 commit',
     '원격에만 있는 commit': '仅在远程的 commit',
-    '같은 변경': '相同变更',
+    '같은 변경': '相同更改',
     'merge로 들어온 commit': '通过 merge 进入的 commit',
     '작성자, 시각, 제목이 같은 commit': '作者、时间、标题相同的 commit',
     '됨': '是',
