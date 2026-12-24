@@ -524,6 +524,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     else onMap(() => { if (mapCtl.current && !mapCtl.current.at(h)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name })); });
   };
   const mapPeek = (name: string | null) => {
+    if (tagSeq.current.peek === name) return;
     tagSeq.current.peek = name;
     if (!name?.startsWith('tag: ')) return mapCtl.current?.peek(name);
     const r = live.current.repo;
@@ -592,7 +593,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       : simple && changeN ? [row(WORK, headHash, t('commit 안 한 변경 {n}개', { n: changeN }))] : [];
     return rows.length ? [...rows, ...commits] : commits;
   }, [many, trees, simple, changeN, headHash, commits]);
-  const { rows, maxLanes } = useMemo(() => layout(viewCommits), [viewCommits]);
+  const hues = useRef(new Map<string, number>()); // branch 마다 앞서 그린 색
+  const { rows, maxLanes } = useMemo(() => layout(viewCommits, hues.current), [viewCommits]);
   // ref 색 = 그 ref 의 머리 커밋이 그려진 레인 색 (불러온 로그에 없으면 중립색)
   const refColor = useMemo(() => {
     const m = new Map<string, string>();
@@ -1335,8 +1337,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       } },
       { label: t('이 commit을 cherry-pick'), disabled: here || !branch || merged, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h }), `git cherry-pick ${h}`)) runOrStop('cherry-pick', [hash]); } },
       { sep: true },
-      // 목록은 새 것이 위: 아래쪽(옛) commit 을 이전, 위쪽 commit 을 이후로 놓음
-      { label: t('선택한 commit과 비교'), disabled: !c || !selected || selected.hash === hash, onClick: () => { const [a, b] = [selected!.hash, hash].sort((x, y) => commits.findIndex((k) => k.hash === y) - commits.findIndex((k) => k.hash === x)); setCmp({ base: a, target: b }); } },
+      // 옛 commit 을 이전, 새 commit 을 이후로 놓음: 이어진 commit 이면 조상이 이전, 갈라진 commit 이면 날짜로 (목록의 위아래는 서로 다른 branch 의 commit 끼리는 뜻이 없음)
+      { label: t('선택한 commit과 비교'), disabled: !c || !selected || selected.hash === hash, onClick: () => { const s = selected!, old = reachable(commits, hash).has(s.hash) || (!reachable(commits, s.hash).has(hash) && s.time <= c!.time); setCmp(old ? { base: s.hash, target: hash } : { base: hash, target: s.hash }); } },
       { label: t('작업 폴더와 비교'), onClick: () => setCmp({ base: hash, target: '' }) },
       { sep: true },
       { label: t('SHA 복사'), onClick: () => copy(hash, t('SHA 복사됨: {hash}', { hash: h })) },
@@ -1672,7 +1674,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           {selected && !under && side.handle}
         <aside className={`h-full overflow-x-hidden overflow-y-auto bg-surface ${selected ? `${simple ? 'px-3' : 'px-4'} ${under ? 'border-t' : 'border-l'} border-line pt-3.5 pb-6` : ''}`}>
           {selected && (
-            <DetailPanel key={selected.hash} commit={selected} commits={commits} remotes={remotes} branch={branch} colorOf={colorOf} git={git} report={setStatus} onSelect={(h) => { if (h) void showCommit(h); else select(null); }} modal={simple || under}
+            <DetailPanel key={selected.hash} repo={repo} commit={selected} commits={commits} remotes={remotes} branch={branch} colorOf={colorOf} git={git} report={setStatus} onSelect={(h) => { if (h) void showCommit(h); else select(null); }} modal={simple || under}
               onFileMenu={commitFileMenu(selected.hash)} />
           )}
         </aside>
@@ -1705,7 +1707,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <ChangesSheet banner={opBand()} sides={sides} repo={repo} changes={changes} msg={msg} onMsg={setMsg} git={gitWork} onReload={loadChanges} onCommit={doCommit} amend={amend} canAmend={canAmend} onAmend={setAmend} committing={committing} onClose={closeSheet} onFileMenu={onFileMenu} onLines={pickLines} onDiscard={discardFiles} onDelete={deleteFiles} />
       )}
       {repo && sheet === 'stash' && (
-        <StashSheet stashes={stashes} changeN={changeN} newN={changes?.unstaged.filter((e) => e.untracked).length ?? 0} blocked={stoppedMsg} git={gitHere} report={setStatus} onReload={reloadWork} onClose={closeSheet} />
+        <StashSheet repo={repo} stashes={stashes} changeN={changeN} newN={changes?.unstaged.filter((e) => e.untracked).length ?? 0} blocked={stoppedMsg} git={gitHere} report={setStatus} onReload={reloadWork} onClose={closeSheet} />
       )}
       {pushTrack && (
         <PushDialog key={pushFor} local={pushFor} upstream={pushTrack.upstream} ahead={pushTrack.track.ahead} remoteBranches={rail.remote} remotes={rail.names} tags={tags} onCancel={closePush} onPush={doPush} />
@@ -1731,7 +1733,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onError={(m) => setStatus(t('{what} 실패: {err}', { what: t('충돌 해결'), err: m }), true)}
           onDone={() => { const f = conflictFile; setConflictFile(null); exec(['add', '--', f], t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) })); }} />
       )}
-      {repo && cmp && <CompareModal key={`${cmp.base}:${cmp.target}`} git={git} base={cmp.base} target={cmp.target} onClose={() => setCmp(null)} />}
+      {repo && cmp && <CompareModal key={`${cmp.base}:${cmp.target}`} repo={repo} git={git} base={cmp.base} target={cmp.target} fresh={changes?.unstaged.filter((e) => e.untracked).length ?? 0}
+        nameOf={(h) => { const r = commits.find((c) => c.hash === h)?.refs.filter((n) => n !== 'HEAD' && !n.endsWith('/HEAD')) ?? []; return (r.find((n) => n.startsWith('tag: ')) ?? r[0])?.replace('tag: ', ''); }} onClose={() => setCmp(null)} />}
       {repo && dlg?.k === 'reflog' && (
         <ReflogDialog git={git} loaded={(h) => commits.length >= limit || commits.some((c) => c.hash === h)} onClose={closeDlg}
           onBranch={(hash) => setDlg({ k: 'branch', tab: 'new', at: hash })}

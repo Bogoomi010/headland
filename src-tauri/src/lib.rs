@@ -527,7 +527,8 @@ async fn read_repo_bytes(repo: String, rel: String) -> Result<tauri::ipc::Respon
 #[tauri::command]
 async fn git_blob(repo: String, rev: String, rel: String) -> Result<tauri::ipc::Response, String> {
     blocking(move || {
-        if !matches!(rev.as_str(), "HEAD" | "" | ":2" | ":3") {
+        // commit 이나 branch 이름도 받음 (commit 상세와 비교 창의 그림). 옵션으로 읽히거나 뒤의 경로를 바꿀 수 있는 것은 거부
+        if !matches!(rev.as_str(), ":2" | ":3") && (rev.starts_with('-') || rev.contains(':')) {
             return Err(format!("허용되지 않은 git 명령: {rev}"));
         }
         repo_file(&repo, &rel)?; // 경로 검사만 (상위, 절대 경로 거부)
@@ -545,7 +546,8 @@ async fn git_blob(repo: String, rev: String, rel: String) -> Result<tauri::ipc::
 /// 호출마다 고정하는 git 설정.
 /// core.quotepath: 한글 경로 그대로 출력. safe.bareRepository=explicit: 받아 온 저장소 안에 심어 둔 bare 저장소 폴더를 저장소로 열지 않음 (그 안의 config 가 명령을 실행할 수 있음).
 /// 나머지는 사용자 설정이 출력 형식을 바꿔 화면이 읽지 못하게 되는 것: 서명 확인 줄(log.showSignature), 긴 ref 이름(log.decorate=full 이면 %D 가 refs/heads/… 로 나옴), 여러 칸으로 묶인 목록(column.ui=always 면 tag 목록이 한 줄로 나옴), 색 코드(color.*), diff 경로 앞머리(diff.noprefix, diff.mnemonicPrefix. 줄 단위 stage 의 패치도 a/ b/ 를 전제로 함).
-const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "log.decorate=short", "column.ui=never", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.context=3", "diff.interHunkContext=0", "diff.submodule=short"];
+/// versionsort.suffix: tag 를 최신 버전부터 늘어놓을 때 v1.2.0-rc1 이 v1.2.0 보다 옛것으로 (기본은 거꾸로).
+const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "log.decorate=short", "column.ui=never", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.context=3", "diff.interHunkContext=0", "diff.submodule=short", "versionsort.suffix=-"];
 
 /// `--` 뒤 경로를 패턴이 아니라 글자 그대로 보게 함 (안 그러면 `r[1].txt` 를 폐기할 때 `r1.txt` 도 함께 폐기됨).
 /// 경로를 넘기는 호출에만 검: 경로 없는 `stash push -u` 는 이 설정이 있으면 새 파일을 작업 폴더에 남기고, check-ignore 는 실행을 거부함.
@@ -882,18 +884,22 @@ const SEARCH_MAX: u64 = 5 << 20;
 
 /// 히스토리의 코드 검색: 준 commit 중 term 의 개수가 달라진(넣거나 뺀) 것. git 의 -S 와 같은 규칙인데, -S 는 UTF-8 글자로만 찾아 CP949, UTF-16 파일을 놓치고
 /// 큰 바이너리까지 다 읽어 느리므로, 바뀐 파일의 내용을 cat-file 로 이어 받아 세 인코딩으로 직접 셈. 내용이 이 PC 에 없는 저장소(부분 clone)면 None
+/// merge commit 은 모든 부모와 개수가 다를 때만 (충돌을 손으로 풀며 넣거나 뺀 것. 합친 branch 에서 온 것은 그 branch 의 commit 이 나옴)
 fn code_search(repo: &str, term: &str, hashes: &str) -> Result<Option<String>, String> {
-    let raw = feed(&mut git_in(repo, ["diff-tree", "--stdin", "--root", "-r", "-M", "--raw", "--no-abbrev", "--format=%H"]), hashes.as_bytes())?;
-    // commit 마다 (옛 파일, 새 파일) 짝. submodule(160000)은 뺌
+    let raw = feed(&mut git_in(repo, ["diff-tree", "--stdin", "--root", "-r", "-M", "-c", "--raw", "--no-abbrev", "--format=%H"]), hashes.as_bytes())?;
+    // commit 마다 (부모들의 파일, 새 파일). 줄 앞의 ':' 는 부모 수만큼. submodule(160000)은 뺌
     let none = |id: &str| id.bytes().all(|b| b == b'0');
     let (mut pairs, mut at, mut ids, mut seen) = (Vec::new(), "", String::new(), std::collections::HashSet::new());
     for l in raw.lines() {
-        let Some(l) = l.strip_prefix(':') else { if !l.is_empty() { at = l; } continue };
-        let f: Vec<&str> = l.splitn(5, ' ').collect();
-        if f.len() < 5 || f[0] == "160000" || f[1] == "160000" || f[2] == f[3] { continue; }
-        pairs.push((at, f[2], f[3]));
+        let n = l.bytes().take_while(|b| *b == b':').count();
+        if n == 0 { if !l.is_empty() { at = l; } continue; }
+        let f: Vec<&str> = l[n..].splitn(2 * n + 3, ' ').collect();
+        if f.len() < 2 * n + 3 || f[..=n].contains(&"160000") { continue; }
+        let (old, new) = (f[n + 1..=2 * n].to_vec(), f[2 * n + 1]);
+        if old.contains(&new) { continue; }
         // 기록에 나온 순서 그대로: 같은 파일의 이웃한 판을 이어 읽어야 git 이 빨리 풂
-        for id in [f[3], f[2]] { if !none(id) && seen.insert(id) { ids += id; ids.push('\n'); } }
+        for &id in std::iter::once(&new).chain(&old) { if !none(id) && seen.insert(id) { ids += id; ids.push('\n'); } }
+        pairs.push((at, old, new));
     }
     let sizes = feed(git_in(repo, ["cat-file", "--batch-check=%(objectname) %(objectsize)", "--buffer"]).env("GIT_NO_LAZY_FETCH", "1"), ids.as_bytes())?;
     if sizes.lines().any(|l| l.ends_with(" missing")) { return Ok(None); }
@@ -923,7 +929,7 @@ fn code_search(repo: &str, term: &str, hashes: &str) -> Result<Option<String>, S
     let counts = counts?;
     // 한쪽이라도 읽지 않은(너무 큰) 파일은 견주지 않음
     let count = |id: &str| if none(id) { Some(0) } else { counts.get(id).copied() };
-    let mut hits: Vec<&str> = pairs.iter().filter(|(_, a, b)| matches!((count(a), count(b)), (Some(x), Some(y)) if x != y)).map(|p| p.0).collect();
+    let mut hits: Vec<&str> = pairs.iter().filter(|(_, old, new)| count(new).is_some_and(|y| old.iter().all(|a| count(a).is_some_and(|x| x != y)))).map(|p| p.0).collect();
     hits.dedup();
     Ok(Some(hits.into_iter().flat_map(|h| [h, "\n"]).collect()))
 }
@@ -2299,6 +2305,17 @@ mod tests {
         let new = finish(git_in(&d, ["rev-parse", "HEAD"])).unwrap();
         assert_eq!(hits("-Sneedle", &format!("{new}{all}")), new);
         assert_eq!(hits("-Sneedle", &all), "");
+        // merge: 충돌을 손으로 풀며 넣은 글자는 나오고, 합친 branch 에서 온 글자는 그 branch 의 commit 만 나옴
+        let run = |s: &str| run_git(&d, &s.split(' ').map(String::from).collect::<Vec<_>>()).unwrap();
+        let write = |s: &str| { std::fs::write(dir.join("code.txt"), s).unwrap(); run("add code.txt"); };
+        let main = finish(git_in(&d, ["branch", "--show-current"])).unwrap();
+        run("switch -q -c side"); write("needle\nside\n"); run("commit -q -m side");
+        run(&format!("switch -q {}", main.trim())); write("needle\nmine\n"); run("commit -q -m mine");
+        let _ = run_git(&d, &["merge", "-q", "side"].map(String::from));
+        write("needle\nmine\nside\nbyhand\n"); run("commit -q -m merged");
+        let three = finish(git_in(&d, ["log", "-3", "--format=%H"])).unwrap();
+        let of = |s: &str| finish(git_in(&d, ["log", "-1", "--format=%s", hits(s, &three).trim()])).unwrap();
+        assert_eq!((of("-Sbyhand"), of("-Sside")), ("merged\n".into(), "side\n".into()));
         // 글자는 UTF-16, 시스템 코드 페이지(CP949)로 적힌 파일에서도 찾음. 인코딩만 바꾼 commit 은 개수가 같아 나오지 않음
         let put = |bytes: &[u8]| {
             std::fs::write(dir.join("res.rc"), bytes).unwrap();

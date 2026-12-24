@@ -1,11 +1,12 @@
 // 다른 worktree 의 commit 안 한 작업 보기 (읽기 전용): 그 폴더를 checkout 하거나 고치지 않고 파일 목록과 변경 내용만
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
 import Overlay from '../ui/Overlay';
 import { arrowRows } from '../ui/arrowRows';
 import LongList from '../ui/LongList';
 import DiffPanel, { diffData, keepDiff, newFileData, type DiffData } from './DiffPanel';
+import { revPreview } from './Preview';
 import { tryGit } from '../lib/git';
 import { gitErrorHint } from '../lib/gitHint';
 import { treeName } from '../lib/changes';
@@ -39,6 +40,8 @@ export default function TreeSheet({ path, tree, onOpen, onClose }: { path: strin
     const id = window.setInterval(() => { if (!document.hidden) void read(); }, 4000);
     return () => { live = false; window.clearInterval(id); };
   }, [path, cur, untracked, from, base]);
+  const code = entry?.code; // 새 파일과 지운 파일은 있는 쪽만
+  const preview = useMemo(() => (cur ? revPreview(path, { file: cur, from }, 'HEAD', '', untracked || code === 'A' || base === EMPTY ? 'new file mode' : code === 'D' ? 'deleted file mode' : '') : undefined), [path, cur, from, untracked, code, base]);
   return (
     <Overlay onClose={onClose} className="gap-2.5">
       <section role="dialog" aria-modal="true" aria-label={name} className="flex h-full w-72 flex-none flex-col overflow-hidden rounded-card border border-line bg-surface mid:w-52">
@@ -55,13 +58,13 @@ export default function TreeSheet({ path, tree, onOpen, onClose }: { path: strin
           <LongList items={files} row={(f, i) => (
             <button key={f.file} type="button" data-row autoFocus={i === 0} onClick={() => setPicked(f.file)} className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur === f.file ? 'bg-fill' : ''}`}>
               <span className={`w-3 flex-none text-center font-mono text-micro ${f.code === 'U' ? 'text-danger' : 'text-gray'}`}>{f.code}</span>
-              <PathLabel path={f.file} />
+              <PathLabel path={f.file} from={f.from} />
             </button>
           )} />
         </div>
         <div className="border-t border-line p-2"><Button size="xs" onClick={onOpen}>{t('worktree 열기')}</Button></div>
       </section>
-      {cur && <DiffPanel file={cur} staged={false} data={diff} tag={{ text: name, variant: 'neutral' }} onClose={onClose} modal />}
+      {cur && <DiffPanel file={cur} staged={false} data={diff} preview={preview} tag={{ text: name, variant: 'neutral' }} onClose={onClose} modal />}
     </Overlay>
   );
 }

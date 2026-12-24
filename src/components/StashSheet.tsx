@@ -1,7 +1,7 @@
 // 스태시 시트: 새 스태시 저장, 목록, 선택한 스태시의 파일/변경 내용, 적용, 꺼내기, 삭제
 import { useEffect, useRef, useState } from 'react';
 import { askOk, lines, relTime, type Git, type Report } from '../lib/git';
-import { parseNumstat, type Stat } from '../lib/changes';
+import { numRows, type Stat } from '../lib/changes';
 import { parseStashSubject, type Stash } from '../lib/stash';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
@@ -15,13 +15,15 @@ import { t } from '../i18n';
 import { StatCell, statusLabel } from './ChangesSheet';
 import StatusIcon from '../ui/StatusIcon';
 import DiffPanel, { diffData, textData, type DiffData } from './DiffPanel';
+import { revPreview, type PreviewData } from './Preview';
 
-type SFile = { file: string; stat: Stat | undefined; untracked: boolean; code: string };
+type SFile = { file: string; from?: string; stat: Stat | undefined; untracked: boolean; code: string };
 
 const quote = (a: string) => (/[\s()"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
 const cmdText = (args: string[]) => 'git ' + args.map(quote).join(' ');
 
 type Props = {
+  repo: string;
   stashes: Stash[];
   changeN: number;
   newN: number; // changeN 가운데 추적 안 된 파일
@@ -32,11 +34,12 @@ type Props = {
   onClose: () => void;
 };
 
-export default function StashSheet({ stashes, changeN, newN, blocked, git, report, onReload, onClose }: Props) {
+export default function StashSheet({ repo, stashes, changeN, newN, blocked, git, report, onReload, onClose }: Props) {
   const [selHash, setSelHash] = useState<string | null>(null); // 목록이 밀려도 같은 스태시를 가리키도록 해시로 기억
   const [files, setFiles] = useState<{ hash: string; list: SFile[] } | null>(null);
   const [file, setFile] = useState<string | null>(null);
   const [diff, setDiff] = useState<DiffData | null>(null);
+  const [preview, setPreview] = useState<PreviewData>();
   const [msg, setMsg] = useState('');
   const [untracked, setUntracked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -55,10 +58,10 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
     const { hash } = entry;
     (async () => {
       const g = gitRef.current;
-      const num = await g(['diff', '--numstat', '-z', `${hash}^1`, hash]);
+      const num = await g(['diff', '-M', '--numstat', '-z', `${hash}^1`, hash]);
       if (num === null) return;
       const st = ((await g(['diff', '--name-status', '--no-renames', '-z', `${hash}^1`, hash])) ?? '').split('\0'); // 상태, 경로가 번갈아 나옴
-      const list: SFile[] = [...parseNumstat(num)].map(([f, stat]) => ({ file: f, stat, untracked: false, code: st[st.findIndex((x, i) => i % 2 && x === f) - 1] ?? 'M' }));
+      const list: SFile[] = numRows(num).map((r) => ({ file: r.file, from: r.from, stat: r.bin ? 'bin' : r, untracked: false, code: r.from ? 'R' : st[st.findIndex((x, i) => i % 2 && x === r.file) - 1] ?? 'M' }));
       if ((await g(['rev-parse', '--verify', '-q', `${hash}^3`], true)) !== null) {
         const names = await g(['show', '--name-only', '--format=', `${hash}^3`]);
         for (const f of lines(names)) list.push({ file: f, stat: undefined, untracked: true, code: '?' });
@@ -76,13 +79,16 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
   const cur = files && files.hash === selHash ? files.list.find((x) => x.file === file) ?? null : null;
   useEffect(() => {
     setDiff(null);
+    setPreview(undefined);
     if (!cur || !selHash) return;
     let live = true;
     const key = `0:${cur.file}`;
     (async () => {
       // 추적 안 된 파일은 ^3 에 통째로 들어 있음 (전체를 추가 줄로)
-      const out = await gitRef.current(cur.untracked ? ['show', `${selHash}^3:${cur.file}`] : ['diff', `${selHash}^1`, selHash, '--', cur.file]);
-      if (live && out !== null) setDiff(cur.untracked ? textData(key, out) : diffData(key, out));
+      const out = await gitRef.current(cur.untracked ? ['show', `${selHash}^3:${cur.file}`] : ['diff', '-M', `${selHash}^1`, selHash, '--', cur.file, ...(cur.from ? [cur.from] : [])]);
+      if (!live || out === null) return;
+      setDiff(cur.untracked ? textData(key, out) : diffData(key, out));
+      setPreview(cur.untracked ? revPreview(repo, cur, '', `${selHash}^3`, 'new file mode') : revPreview(repo, cur, `${selHash}^1`, selHash, out));
     })();
     return () => { live = false; };
   }, [cur?.file, cur?.untracked, selHash]);
@@ -137,7 +143,7 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
       title={t('stash')}
       pic="stash"
       onClose={onClose}
-      left={file && cur && <DiffPanel file={file} staged={false} data={diff} tag={{ text: cur.untracked ? t('새 파일') : t('stash'), variant: cur.untracked ? 'success' : 'brand' }} onClose={() => setFile(null)} />}
+      left={file && cur && <DiffPanel file={file} staged={false} data={diff} preview={preview} tag={{ text: cur.untracked ? t('새 파일') : t('stash'), variant: cur.untracked ? 'success' : 'brand' }} onClose={() => setFile(null)} />}
     >
       <div className="flex-1 overflow-y-auto px-5 pt-3.5 pb-6">
         <div className="rounded-card border border-line bg-surface p-4 shadow-subtle">
@@ -211,7 +217,7 @@ export default function StashSheet({ stashes, changeN, newN, blocked, git, repor
                           className={`flex cursor-pointer items-center gap-2 rounded-chip px-2 py-1 transition-colors ${file === f.file ? 'bg-brand-subtle shadow-[inset_2px_0_0_var(--color-brand)]' : 'hover:bg-fill'}`}
                         >
                           <StatusIcon code={f.code} label={statusLabel(f.code)} />
-                          <PathLabel path={f.file} />
+                          <PathLabel path={f.file} from={f.from} />
                           <StatCell st={f.stat} />
                         </div>
                       )} />}

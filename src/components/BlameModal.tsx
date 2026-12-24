@@ -24,7 +24,7 @@ type Props = {
 
 const NONE = /^0+$/; // 아직 commit 하지 않은 줄
 
-const revLabel = (r: string) => (r ? r.slice(0, 7) : t('작업 폴더'));
+const revLabel = (r: string) => (r ? r.slice(0, 7) + (r.endsWith('^') ? '^' : '') : t('작업 폴더'));
 
 export default function BlameModal({ repo, file: firstFile, rev: first, onPick, onClose }: Props) {
   const [revs, setRevs] = useState([{ rev: first, file: firstFile }]); // 따라온 판들 (마지막이 지금 보는 판). 판마다 파일 이름이 다를 수 있음
@@ -37,6 +37,7 @@ export default function BlameModal({ repo, file: firstFile, rev: first, onPick, 
     setRaw(undefined);
     tryGit(repo, ['blame', '--porcelain', ...(rev ? [rev] : []), '--', file]).then((r) => {
       if (!live) return;
+      if (!r.ok && /no such path/.test(r.err) && rev && !rev.endsWith('^')) return setRevs([{ rev: `${rev}^`, file }]); // 그 commit 이 지운 파일: 지우기 직전의 내용으로
       setNoRevs(r.ok ? '' : /could not open object name list: (.+)/.exec(r.err)?.[1] ?? '');
       setRaw(r.ok ? r.out : null);
     });

@@ -13,10 +13,10 @@
 // 글자, 선 굵기, 표시 점은 지도 크기, 확대와 상관없이 화면 px 로 그림 (useZoom 의 px. 움직이는 동안은 함께 커졌다가 멈추면 돌아옴)
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { fmtDate, laneVar, lines, lsGet, lsSet, type Git } from '../lib/git';
-import PathLabel from '../ui/PathLabel';
+import { fmtDate, laneVar, lsGet, lsSet, type Git } from '../lib/git';
 import LongList from '../ui/LongList';
-import DiffPanel, { diffData, type DiffData } from './DiffPanel';
+import DiffPanel from './DiffPanel';
+import { FileName, ofCommit, useFileDiff } from './fileDiff';
 import Switch from '../ui/Switch';
 import { useDragWidth } from '../ui/useDragWidth';
 import { useEsc } from '../ui/useEsc';
@@ -617,10 +617,8 @@ function Message({ git, hash, subject }: { git: Git; hash: string; subject: stri
 }
 
 // commit 이 바꾼 파일 목록(노멀 화면의 상세와 같은 git 명령). 파일을 누르면 코드 변경 창이 뜸. 부모가 key={hash} 로 부르므로 commit 이 바뀌면 새로 시작
-function Files({ git, hash, onMenu }: { git: Git; hash: string; onMenu: (e: MouseEvent, file: string) => void }) {
-  const [files, setFiles] = useState<{ file: string; a: string; d: string }[] | null>(null);
-  const [cur, setCur] = useState<string | null>(null);
-  const [diff, setDiff] = useState<DiffData | null>(null);
+function Files({ repo, git, hash, onMenu }: { repo: string; git: Git; hash: string; onMenu: (e: MouseEvent, file: string) => void }) {
+  const { files, cur, open, diff, preview } = useFileDiff(repo, git, ofCommit(hash));
   const [box, setBox] = useState<CSSProperties | null>(null); // 코드 변경 패널이 덮을 자리: 지도 영역 중 이 패널 왼쪽 (좁은 창이면 이 패널까지)
   const root = useRef<HTMLDivElement>(null);
   const fit = () => {
@@ -632,11 +630,7 @@ function Files({ git, hash, onMenu }: { git: Git; hash: string; onMenu: (e: Mous
     const l = root.current?.closest('main')?.querySelector('aside'), whole = end - m.left, beside = whole - (l && l !== root.current?.closest('aside') && l.parentElement!.offsetWidth ? l.parentElement!.offsetWidth + 12 : 0);
     setBox({ top: a.top, bottom: innerHeight - a.bottom, left: m.left, right: innerWidth - end, ['--whole' as string]: `${whole}px`, ['--beside' as string]: `${beside}px` });
   };
-  const open = (file: string) => {
-    if (cur === file) return setCur(null);
-    fit();
-    setCur(file);
-  };
+  const close = () => void open(null);
   // 열린 동안 이 패널의 너비를 끌어 바꾸거나 창 크기가 바뀌면 코드 변경 패널도 따라 붙음
   useEffect(() => {
     const a = cur && root.current?.closest('aside');
@@ -646,38 +640,20 @@ function Files({ git, hash, onMenu }: { git: Git; hash: string; onMenu: (e: Mous
     window.addEventListener('resize', fit);
     return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
   }, [cur]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEsc(() => setCur(null), !!cur); // 변경 내용 패널 먼저 닫음
-  useEffect(() => {
-    let live = true;
-    git(['show', '--numstat', '--no-renames', '--format=', '--diff-merges=first-parent', hash]).then((out) => {
-      if (live && out !== null) setFiles(lines(out).map((l) => l.split('\t')).filter((p) => p.length >= 3).map(([a, d, ...rest]) => ({ file: rest.join('\t'), a, d })));
-    });
-    return () => { live = false; };
-  }, [git, hash]);
-  useEffect(() => {
-    if (!cur) return;
-    let live = true;
-    setDiff(null);
-    git(['show', '--format=', '--diff-merges=first-parent', hash, '--', cur]).then((out) => { if (live && out !== null) setDiff(diffData(`0:${cur}`, out)); });
-    return () => { live = false; };
-  }, [git, hash, cur]);
+  useEsc(close, !!cur); // 변경 내용 패널 먼저 닫음
   if (!files) return null;
   return (
     <div ref={root} className="px-2 py-2.5">
       <div className="px-1.5 pb-1 text-small font-semibold text-gray">{t('변경 파일 {n}개', { n: files.length })}</div>
-      <LongList items={files} row={(f) => {
-        const add = Number(f.a) || 0, del = Number(f.d) || 0;
-        return (
-          <button key={f.file} type="button" onClick={() => open(f.file)} onContextMenu={(e) => { e.preventDefault(); onMenu(e, f.file); }} className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur === f.file ? 'bg-fill' : ''}`}>
-            <PathLabel path={f.file} />
-            <span className="flex-none font-mono text-micro text-gray">{f.a === '-' ? 'bin' : `+${add} −${del}`}</span>
-          </button>
-        );
-      }} />
+      <LongList items={files} row={(f) => (
+        <button key={f.file} type="button" onClick={() => { fit(); void open(cur?.file === f.file ? null : f); }} onContextMenu={(e) => { e.preventDefault(); onMenu(e, f.file); }} className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur?.file === f.file ? 'bg-fill' : ''}`}>
+          <FileName r={f} />
+        </button>
+      )} />
       {cur && box && (
         // data-diff-side: 떠 있는 동안 지도의 화살표 이동을 멈춤. 패널 밖의 지도 자리를 누르면 닫힘
-        <div data-diff-side style={box} className="fixed z-20 flex justify-end" onClick={(e) => { if (e.target === e.currentTarget) setCur(null); }}>
-          <DiffPanel file={cur} staged={false} data={diff} tag={{ text: hash.slice(0, 7), variant: 'neutral' }} onClose={() => setCur(null)} />
+        <div data-diff-side style={box} className="fixed z-20 flex justify-end" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+          <DiffPanel file={cur.file} staged={false} data={diff} preview={preview} tag={{ text: hash.slice(0, 7), variant: 'neutral' }} onClose={close} />
         </div>
       )}
     </div>
@@ -1922,7 +1898,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 ...(data.out ? [[t('push'), !data.near.has(picked.hash) ? t('원격에만 있음') : data.out.has(picked.hash) ? t('됨') : t('안 됨')] as [string, ReactNode]] : []),
               ]} />
               <div className="min-h-0 flex-1 overflow-y-auto">
-                <Files key={picked.hash} git={git} hash={picked.hash} onMenu={onFileMenu(picked.hash)} />
+                <Files key={picked.hash} repo={repo} git={git} hash={picked.hash} onMenu={onFileMenu(picked.hash)} />
                 {data.tags.some((x) => x.island === spot[0] && x.index === spot[1]) && (
                   <div className="px-3.5 py-2.5">
                     <div className="pb-1 text-small font-semibold text-gray">{t('이 commit의 tag')}</div>

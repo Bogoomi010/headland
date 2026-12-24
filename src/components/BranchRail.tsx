@@ -72,7 +72,7 @@ function Item({ title, name, depth, current, flash = 0, color, hollow, glyph, on
       onClick={(e) => { if (e.detail) e.currentTarget.blur(); onClick(); }}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu && ((e) => { e.preventDefault(); onContextMenu(e); })}
-      onMouseEnter={() => onHover?.(true)}
+      onMouseMove={() => onHover?.(true)} // 마우스를 움직였을 때만: 창이 닫히거나 목록이 밀려 가만히 있던 마우스 아래에 온 것만으로 히스토리가 흐려지지 않게
       onMouseLeave={() => onHover?.(false)}
       className={`${ROW} ${current ? "relative bg-[color-mix(in_srgb,var(--c)_12%,transparent)] before:absolute before:inset-y-0.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand before:content-['']" : ''}`}
     >
@@ -228,7 +228,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
   const tagsHit = tags.filter(hit);
   const localTree = buildTree(locals, (i) => i.name);
   const remoteTree = buildTree(remotes, (r) => r);
-  const tagTree = buildTree(tagsHit, (t) => t);
+  const tagTree = buildTree(tagsHit, (t) => t, true); // 최신 버전부터 (git 이 준 순서)
 
   const localList = renderTree('local', localTree, 0, (n, depth) => {
           const it = n.item;

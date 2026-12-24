@@ -1,4 +1,4 @@
-// 그래프 커밋 검색 상태: 내용(메시지, 작성자, 해시)은 불러온 커밋에서, 파일과 코드는 git log 로 찾음. layout 은 다시 하지 않음
+// 그래프 커밋 검색 상태: 내용(메시지, 작성자, 해시)은 불러온 커밋에서(본문은 처음 검색할 때 한 번에 읽어 둠), 파일과 코드는 git log 로 찾음. layout 은 다시 하지 않음
 // 불러온 것의 마지막 일치에서 다음으로 가면(Enter, ▼) 더 오래된 commit 에서 이어 찾고, 찾은 자리까지 불러옴
 // 코드: 그 글자의 개수가 달라진(넣거나 뺀) commit. 불러온 commit 만 넘기면 Rust 의 code_search 가 바뀐 파일을 읽어 직접 셈(git 의 -S 는 CP949, UTF-16 파일의 글자를 찾지 못하고 큰 저장소에서 느림)
 // ponytail: 불러온 commit 의 변경 내용을 모두 훑어 몇 초 걸릴 수 있음. 입력이 멈추고 0.5초 뒤에 한 번만 실행. 더 느리면 Enter 로만 찾게 바꿀 것
@@ -20,6 +20,9 @@ export type Search = {
   onMode: (m: SearchMode) => void;
   onStep: (dir: 1 | -1) => void;
 };
+
+const BODY = '--format=%H%x1f%b%x1e';
+const readBodies = (raw: string | null) => (raw ?? '').split('\x1e').map((r) => r.trimStart().split('\x1f')).filter((r) => r.length > 1).map(([h, b]) => [h, b.toLowerCase()] as const);
 
 type In = { repo: string; commits: Commit[]; rows: Row[]; git: Git; limit: number; allBranches: boolean; selected: string | null; select: (hash: string, scroll: boolean) => void; reach: (hash: string, name: string) => Promise<boolean> };
 
@@ -45,10 +48,12 @@ export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, 
     const path = applied.replace(/"/g, '').split(String.fromCharCode(92)).join('/').replace(/^\/+/, '');
     const glob = /[*?]/.test(path);
     // 조용히: 저장소 밖을 가리키는 경로(치는 도중의 ../ 등)는 오류 창 없이 일치 없음으로
-    const log = (p: string, ...follow: string[]) => git(['log', ...all, '--topo-order', '--format=%H', ...max, ...follow, '--', p], true);
+    const log = (p: string, ...opt: string[]) => git(['log', ...all, '--topo-order', ...max, ...opt, '--', p], true);
+    // --follow 는 merge 를 빼므로, 두 부모와 모두 달라진 파일이 있는 merge(충돌을 손으로 푼 것)는 이름을 함께 받아 가려냄
+    const own = glob ? '' : await log(path, '--follow', '--diff-merges=combined', '--name-only', '--format=%x1e%H');
+    const hit = (own ?? '').split('\x1e').map(lines).filter((r) => r.length > 1).map((r) => r[0]);
     // 그 경로의 파일이 없으면 이름의 일부로 보고 한 번 더 찾음 (파일 이름만 쳐도 나오게)
-    const out = glob ? '' : await log(path, '--follow');
-    return lines(out || await log(`:(top,icase)${glob ? path : `*${path}*`}`));
+    return hit.length ? hit : lines(await log(`:(top,icase)${glob ? path : `*${path}*`}`, '--format=%H'));
   };
   // 이미 본 commit 은 다시 읽지 않음: 더 불러오거나 새로고침해도 새로 온 것만
   const code = useRef({ q: '', seen: new Set<string>(), hit: new Set<string>() });
@@ -70,12 +75,24 @@ export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, 
     return () => { live = false; };
   }, [fileKey, commits]);
 
+  // 메시지 본문 (해시 → 소문자 글). 저장소를 바꿔도 해시가 같으면 같은 글이라 비우지 않음
+  const [bodies, setBodies] = useState(new Map<string, string>());
+  const unread = useMemo(() => mode === 'text' && !!applied && commits.some((c) => !bodies.has(c.hash)), [mode, !applied, commits, bodies]);
+  useEffect(() => {
+    if (!unread) return;
+    let live = true;
+    git(['log', ...all, '--topo-order', '-n', String(limit), BODY], true).then((raw) => {
+      if (live) setBodies((m) => new Map([...commits.map((c) => [c.hash, ''] as const), ...m, ...readBodies(raw)])); // 읽지 못한 commit 도 읽은 것으로 (되풀이해 읽지 않게)
+    });
+    return () => { live = false; };
+  }, [unread, commits]);
+
   const matches = useMemo(() => {
     if (!applied) return new Set<string>();
-    if (mode === 'text') return matchCommits(commits, applied);
+    if (mode === 'text') return matchCommits(commits, applied, bodies);
     const hit = fileHits?.key === fileKey ? fileHits.hashes : undefined; // 옛 검색어의 결과는 쓰지 않음
     return new Set(hit ? commits.filter((c) => hit.has(c.hash)).map((c) => c.hash) : []);
-  }, [commits, applied, mode, fileHits, fileKey]);
+  }, [commits, applied, mode, fileHits, fileKey, bodies]);
   const order = useMemo(() => rows.filter((r) => matches.has(r.commit.hash)).map((r) => r.commit.hash), [rows, matches]);
 
   // 불러온 것보다 오래된 commit 의 첫 일치 ('' = 없음)
@@ -88,7 +105,7 @@ export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, 
   const further = async (): Promise<string> => {
     const rest = ['log', ...all, '--topo-order', `--skip=${commits.length}`];
     if (mode === 'text') {
-      const old = parseLog((await git([...rest, LOG_FMT], true)) ?? ''), hit = matchCommits(old, applied);
+      const old = parseLog((await git([...rest, LOG_FMT], true)) ?? ''), hit = matchCommits(old, applied, new Map(readBodies(await git([...rest, BODY], true))));
       return old.find((c) => hit.has(c.hash))?.hash ?? '';
     }
     if (mode === 'file') { const have = new Set(commits.map((c) => c.hash)); return (await fileLog([])).find((h) => !have.has(h)) ?? ''; }
@@ -120,7 +137,7 @@ export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, 
   return {
     q, mode, matches, order, more, onStep,
     active: !!applied,
-    busy: going === key || q.trim() !== applied || (!!fileKey && fileHits?.key !== fileKey),
+    busy: going === key || unread || q.trim() !== applied || (!!fileKey && fileHits?.key !== fileKey),
     onQ: setQ,
     onMode: (m: SearchMode) => { if (m !== mode) { setMode(m); setApplied(''); } }, // 친 글은 두고 새 대상에서 다시 찾음 (위의 타이머)
   };

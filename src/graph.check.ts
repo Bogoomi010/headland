@@ -91,6 +91,15 @@ const cols = (ns: string[]) => new Map(layout([...ns.map((n, i) => mk(`f${i}`, [
 const fc = [...cols(few).values()].map(hueOf);
 fc.forEach((x, i) => fc.slice(i + 1).forEach((y) => { const d = Math.abs(x - y); assert.ok(Math.min(d, 360 - d) >= 14); }));
 assert.equal(cols([...few, 'aaa', 'bbb', 'ccc', 'develop']).get('main'), cols(few).get('main'));
+// 줄기의 옛 commit 에서 갈라진 release 가 위에 먼저 나와도, 갈라진 곳 아래는 main 의 색과 이름
+const rel = layout([mk('X1', ['O2'], 's', ['release/1.3']), mk('N2', ['N1'], 's', ['main']), mk('N1', ['O2']), mk('O2', ['O1']), mk('O1', [])]).rows;
+assert.deepEqual(rel.map((r) => r.color === rel[1].color), [false, true, true, true, true]);
+assert.equal(rel[3].edges[0].name, 'main');
+// 앞서 그린 색(keep)을 주면 다른 branch 가 생기거나 없어져도 색은 그대로
+const kept = new Map<string, number>(), hueWith = (ns: string[]) => new Map(layout([...ns.map((n, i) => mk(`f${i}`, ['R'], 's', [n])), mk('R', [])], kept).rows.slice(0, ns.length).map((r) => [r.commit.refs[0], r.color]));
+const first = hueWith(few), more = hueWith(['aaa', 'bbb', ...few, 'zzz']), less = hueWith(['release/1.1', 'zzz']);
+assert.deepEqual(few.map((n) => more.get(n)), few.map((n) => first.get(n)));
+assert.deepEqual([less.get('release/1.1'), less.get('zzz')], [first.get('release/1.1'), more.get('zzz')]);
 // merge 선의 색은 합친 branch 머리의 색과 같음
 const mg = layout([mk('M', ['A', 'B'], 's', ['main']), mk('B', ['R'], 's', ['release/1.1']), mk('A', ['R']), mk('R', [])]).rows;
 assert.equal(mg[0].edges.find((e) => e.kind === 'merge')?.color, mg[1].color);

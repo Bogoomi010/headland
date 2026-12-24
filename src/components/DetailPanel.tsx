@@ -1,19 +1,18 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import type { Commit } from '../graph';
-import { fmtDate, lines, type Git, type Report } from '../lib/git';
+import { fmtDate, type Git, type Report } from '../lib/git';
 import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
-import PathLabel from '../ui/PathLabel';
 import LongList from '../ui/LongList';
 import { arrowRows } from '../ui/arrowRows';
 import RefPill from '../ui/RefPill';
-import DiffPanel, { DiffModal, diffData, type DiffData } from './DiffPanel';
+import DiffPanel, { DiffModal } from './DiffPanel';
+import { FileName, ofCommit, useFileDiff } from './fileDiff';
 import { t } from '../i18n';
 import { useEsc } from '../ui/useEsc';
 
-type FileRow = { file: string; a: string; d: string; add: number; del: number };
-
 type Props = {
+  repo: string;
   commit: Commit;
   commits: Commit[];
   remotes: Set<string>;
@@ -41,38 +40,25 @@ function Relation({ label, hashes, onSelect }: { label: string; hashes: string[]
 }
 
 // 부모 쪽에서 key={hash} 로 호출하므로 커밋이 바뀌면 상태가 새로 시작된다
-export default function DetailPanel({ commit: c, commits, remotes, branch, colorOf, git, report, onSelect, onFileMenu, modal }: Props) {
+export default function DetailPanel({ repo, commit: c, commits, remotes, branch, colorOf, git, report, onSelect, onFileMenu, modal }: Props) {
   const [msg, setMsg] = useState(c.subject);
-  const [files, setFiles] = useState<FileRow[] | null>(null);
-  const [cur, setCur] = useState<string | null>(null);
-  const [diff, setDiff] = useState<DiffData | null>(null);
-  const want = useRef(''); // 마지막으로 누른 파일 (늦게 온 앞 파일의 결과는 버림)
+  const [by, setBy] = useState<{ name: string; at: number } | null>(null); // 실제로 commit 한 사람과 때
+  const { files, cur, open, diff, preview } = useFileDiff(repo, git, ofCommit(c.hash));
 
   useEffect(() => {
     let live = true;
-    git(['show', '-s', '--format=%B', c.hash]).then((b) => {
-      if (live && b !== null) setMsg(b.replace(/\s+$/, '') || c.subject);
-    });
-    // --no-renames: 이름 바뀐 파일이 'old => new' 가 아니라 삭제 하나와 추가 하나로 나옴 (목록의 경로를 그대로 변경 내용, blame, 되돌리기에 넘기므로)
-    git(['show', '--numstat', '--no-renames', '--format=', '--diff-merges=first-parent', c.hash]).then((out) => {
-      if (!live || out === null) return;
-      setFiles(lines(out).map((l) => l.split('\t')).filter((p) => p.length >= 3).map(([a, d, ...rest]) => (
-        { file: rest.join('\t'), a, d, add: Number(a) || 0, del: Number(d) || 0 }
-      )));
+    git(['show', '-s', '--format=%cn%x1f%ct%x1f%B', c.hash]).then((o) => {
+      if (!live || o === null) return;
+      const [name, at, ...b] = o.split('\x1f');
+      setMsg(b.join('\x1f').replace(/\s+$/, '') || c.subject);
+      setBy({ name, at: Number(at) });
     });
     return () => { live = false; };
   }, [c.hash]);
 
   // 파일을 누르면 변경사항 시트와 같은 변경 내용 패널이 이 패널 왼쪽으로 펼쳐짐. 같은 파일을 다시 누르면 닫힘
-  const openFile = async (file: string) => {
-    if (cur === file) return setCur(null);
-    want.current = file;
-    setCur(file);
-    setDiff(null);
-    const out = await git(['show', '--format=', '--diff-merges=first-parent', c.hash, '--', file]);
-    if (out !== null && want.current === file) setDiff(diffData(`0:${file}`, out));
-  };
-  useEsc(() => setCur(null), !!cur); // 변경 내용 패널 먼저 닫음
+  const close = () => void open(null);
+  useEsc(close, !!cur); // 변경 내용 패널 먼저 닫음
 
   const children = commits.filter((x) => x.parents.includes(c.hash)).map((x) => x.hash);
   const title = msg.split('\n', 1)[0];
@@ -104,6 +90,8 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
         <Avatar name={c.author} />
         <span className="min-w-0 truncate font-medium">{c.author}</span>
         <span className="whitespace-nowrap text-gray">{fmtDate(c.time, true)}</span>
+        {/* cherry-pick, rebase, amend 한 commit: 적힌 날짜는 처음 쓴 때라 언제 이 branch 에 들어왔는지 알 수 없음 */}
+        {by && (by.at - c.time > 60 || (by.name !== c.author && by.name !== 'GitHub')) && <span className="basis-full text-small text-gray">{t('{name} 이(가) {date} 에 commit', { name: by.name, date: fmtDate(by.at, true) })}</span>}
       </div>
       <div className="mb-2.5 flex max-h-30 flex-wrap gap-1.25 overflow-y-auto">
         {refs.map((r) => <RefPill key={r} name={r} colorOf={colorOf} remotes={remotes} current={c.refs.includes('HEAD') && r === branch} />)}
@@ -117,19 +105,18 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
             key={f.file}
             type="button"
             data-row
-            onClick={() => openFile(f.file)}
+            onClick={() => open(cur?.file === f.file ? null : f)}
             onContextMenu={(e) => { e.preventDefault(); onFileMenu(e, f.file); }}
-            className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur === f.file ? 'bg-fill' : ''}`}
+            className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur?.file === f.file ? 'bg-fill' : ''}`}
           >
-            <PathLabel path={f.file} />
-            <span className="flex-none font-mono text-micro text-gray">{f.a === '-' ? 'bin' : `+${f.add} −${f.del}`}</span>
+            <FileName r={f} />
             <span className={`h-1 w-11 flex-none overflow-hidden rounded-xs ${f.add + f.del ? 'bg-danger/85' : 'bg-line'}`}>
               <i className="block h-full bg-success" style={{ width: f.add + f.del ? `${(f.add / (f.add + f.del)) * 100}%` : '0' }} />
             </span>
           </button>
         )} />
       </div>
-      {cur && modal && <DiffModal file={cur} staged={false} data={diff} tag={{ text: c.hash.slice(0, 7), variant: 'neutral' }} onClose={() => setCur(null)} />}
+      {cur && modal && <DiffModal file={cur.file} staged={false} data={diff} preview={preview} tag={{ text: c.hash.slice(0, 7), variant: 'neutral' }} onClose={close} />}
       {cur && !modal && (
         // 시트와 같은 모양: 상세 패널(--ga-right) 왼쪽 영역을 어둡게 덮고 그 오른쪽 끝에 패널을 붙임. 어두운 곳을 누르면 닫힘
         // --sheet-w 는 패널이 남는 폭을 계산할 때 씀
@@ -138,9 +125,9 @@ export default function DetailPanel({ commit: c, commits, remotes, branch, color
           data-diff-side
           style={{ ['--sheet-w' as string]: 'var(--ga-right)' } as CSSProperties}
           className="fixed top-(--ga-top) right-(--ga-right) bottom-(--ga-bottom) left-0 z-10 flex animate-fade justify-end bg-black/35"
-          onClick={(e) => { if (e.target === e.currentTarget) setCur(null); }}
+          onClick={(e) => { if (e.target === e.currentTarget) close(); }}
         >
-          <DiffPanel file={cur} staged={false} data={diff} tag={{ text: c.hash.slice(0, 7), variant: 'neutral' }} onClose={() => setCur(null)} />
+          <DiffPanel file={cur.file} staged={false} data={diff} preview={preview} tag={{ text: c.hash.slice(0, 7), variant: 'neutral' }} onClose={close} />
         </div>
       )}
     </>

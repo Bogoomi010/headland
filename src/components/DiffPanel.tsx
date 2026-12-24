@@ -223,6 +223,17 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
   // 쓸 수 있는 최대 폭: 이 패널의 오른쪽 끝(= 붙어 있는 시트나 상세 패널의 왼쪽 끝) - 왼쪽 여백
   // 좁은 창(mid)은 시트 옆에 설 자리가 없어 시트를 덮음. 닫으면 시트로 돌아감
   const box = useRef<HTMLElement>(null);
+  // PageUp, PageDown 은 파일 목록에 포커스가 있어도 변경 내용을 넘김 (화살표는 목록에서 다음 파일로). 코드 칸 안에서는 브라우저가 함
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = box.current?.querySelector('[data-scroll]'), at = e.target as HTMLElement;
+      if (!/^Page(Up|Down)$/.test(e.key) || e.defaultPrevented || !el || el.contains(at) || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) return;
+      e.preventDefault();
+      el.scrollBy({ top: (e.key === 'PageDown' ? 1 : -1) * (el.clientHeight - 40) });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const { width, handle } = useDragWidth('ga.diff.width', 820, 280, () => (box.current?.getBoundingClientRect().right ?? window.innerWidth - 560) - 48);
   return (
     <section

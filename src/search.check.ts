@@ -22,4 +22,8 @@ assert.deepEqual(m('kim 드라이버'), ['abcdef1234567890']);
 assert.deepEqual(m('kim 패치'), []);
 assert.equal(matchCommits(cs, '').size, 0);
 assert.equal(matchCommits(cs, '   ').size, 0);
+// 본문: 단어마다 제목, 작성자, 본문 가운데 어디에 있어도 됨
+const body = new Map([['abcdef1234567890', 'fixes: shop-455']]);
+assert.deepEqual([...matchCommits(cs, 'SHOP-455 kim', body)], ['abcdef1234567890']);
+assert.deepEqual(m('SHOP-455'), []);
 console.log('search.check OK');

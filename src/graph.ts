@@ -34,11 +34,14 @@ const MERGE_RE = /Merge (?:remote-tracking )?branch '([^']+)'/;
 export const LANE_COLORS = 100;
 export const hueOf = (i: number) => Math.round((i * 137.508) % 360); // 색 번호 → 색상(도). 이웃 번호끼리도 멀게 황금각으로 흩음
 
+const far = (x: number, from: number[], gap: number) => from.every((y) => { const d = Math.abs(hueOf(x) - hueOf(y)); return x !== y && Math.min(d, 360 - d) >= gap; });
+const TRUNKS = [/^([^/]+\/)?(main|master)$/, /^([^/]+\/)?(develop|trunk)$/]; // 줄기 branch (앞의 것이 먼저)
+
 // 위상 정렬된 커밋 목록 -> 행별 레인/선. 색은 100색 중 해시로 고름(새로고침해도 같은 색):
 // - 새 레인: 시작 커밋 해시로. 첫 부모로 이어지는 동안 유지
 // - 브랜치 머리 커밋: 그 브랜치 이름으로 새 색 → 한 줄기에 브랜치가 여럿 있어도 브랜치마다 다른 색
 // 고른 색이 다른 살아 있는 레인이나 다른 브랜치의 색과 비슷하면(색상 차이 50도, 안 되면 28도, 14도 안) 다음 색으로 비킴. 브랜치가 많아 자리가 없으면 나란한 레인끼리만 멀게, 그것도 안 되면 같은 색만 피함
-export function layout(commits: Commit[]): { rows: Row[]; maxLanes: number; laneName: Map<number, string> } {
+export function layout(commits: Commit[], keep = new Map<string, number>()): { rows: Row[]; maxLanes: number; laneName: Map<number, string> } {
   const lanes: Lane[] = [];
   const rows: Row[] = [];
   const laneName = new Map<number, string>();
@@ -47,7 +50,6 @@ export function layout(commits: Commit[]): { rows: Row[]; maxLanes: number; lane
     let h = 2166136261; // FNV-1a
     for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
     const first = (h >>> 0) % LANE_COLORS, live = lanes.filter((l, i) => i !== self && l.h !== null).map((l) => l.color), all = [...live, ...(byName.size < LANE_COLORS ? byName.values() : [])];
-    const far = (x: number, from: number[], gap: number) => from.every((y) => { const d = Math.abs(hueOf(x) - hueOf(y)); return x !== y && Math.min(d, 360 - d) >= gap; });
     const tries: [number[], number][] = [[all, 50], [all, 28], [all, 14], ...(live.length ? [[live, 28], [live, 14]] as [number[], number][] : []), [all, 0], [live, 0]];
     for (const [from, gap] of tries) for (let n = 0; n < LANE_COLORS; n++) if (far((first + n) % LANE_COLORS, from, gap)) return (first + n) % LANE_COLORS;
     return first;
@@ -66,11 +68,25 @@ export function layout(commits: Commit[]): { rows: Row[]; maxLanes: number; lane
   };
   let maxLanes = 1;
   // git 은 HEAD 의 branch 를 맨 앞에 적음: 그대로 고르면 checkout 할 때마다 레인 색이 바뀜. 짧은 이름부터(로컬이 그 원격보다 먼저) 늘 같은 순서로
-  const owners = commits.map((c) => pickOwnerRef(c.refs.filter((n) => !n.endsWith('/HEAD')).sort((a, b) => a.length - b.length || (a < b ? -1 : 1))));
+  const refsOf = (c: Commit) => c.refs.filter((n) => !n.endsWith('/HEAD')).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  // 줄기(main 등)의 첫 부모 줄은 그 위의 branch 머리를 이어받음: 옛 commit 에서 갈라져 나간 branch 가 먼저 나와도, 갈라진 곳 아래의 기록이 그 branch 의 색과 이름을 갖지 않게
+  const at = new Map(commits.map((c) => [c.hash, c])), trunkAt = new Map<string, string>();
+  for (const re of TRUNKS) for (const c of commits) {
+    if (!c.refs.some((n) => re.test(n))) continue;
+    let name = '';
+    for (let x: Commit | undefined = c; x && !trunkAt.has(x.hash); x = at.get(x.parents[0])) { name = pickOwnerRef(refsOf(x)) ?? name; trunkAt.set(x.hash, name); }
+  }
+  const owners = commits.map((c) => trunkAt.get(c.hash) ?? pickOwnerRef(refsOf(c)));
   const ownerOf = new Map(commits.map((c, i) => [c.hash, owners[i]]));
   // 겹친 색은 먼저 고른 쪽이 가지므로 이름순으로 미리 정해 둠: commit 해서 줄 순서가 바뀌어도 branch 의 색은 그대로. 줄기 branch 가 먼저: 새 branch 를 만들어도 main 의 색은 바뀌지 않게
-  const trunk = (n: string | null) => (/^(origin\/)?(main|master|develop|trunk)$/.test(n ?? '') ? 0 : 1);
-  for (const n of [...new Set(owners)].sort((a, b) => trunk(a) - trunk(b) || ((a ?? '') < (b ?? '') ? -1 : 1))) if (n && byName.size < LANE_COLORS) byName.set(n, pick(n));
+  // keep: 앞서 그린 색. 다른 branch 가 생기거나 없어져도 이미 보던 branch 의 색은 그대로 (비슷한 색이 된 것만 다시 고름)
+  const trunk = (n: string) => (TRUNKS.some((re) => re.test(n)) ? 0 : 1);
+  for (const n of [...new Set(owners.filter((x) => x !== null))].sort((a, b) => Number(keep.has(b)) - Number(keep.has(a)) || trunk(a) - trunk(b) || (a < b ? -1 : 1))) {
+    if (byName.size >= LANE_COLORS) break;
+    const k = keep.get(n), c = k !== undefined && far(k, [...byName.values()], 14) ? k : pick(n);
+    byName.set(n, c);
+    keep.set(n, c);
+  }
 
   for (const [ci, c] of commits.entries()) {
     let lane = lanes.findIndex((l) => l.h === c.hash);

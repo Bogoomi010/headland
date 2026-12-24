@@ -38,6 +38,14 @@ export function previewOf(repo: string, e: Entry, staged: boolean, sides: { ours
   // HTML, PDF 는 한 화면이라 '지금' 쪽만 (지워진 파일이면 이전 쪽)
   return { kind, srcs: kind === 'image' ? srcs : srcs.slice(-1) };
 }
+// commit 상세와 비교 창의 그림: 이전 판과 이후 판 (b 가 '' 이면 작업 폴더). patch: 그 파일의 git diff 출력 (새 파일, 지운 파일은 있는 쪽만)
+export function revPreview(repo: string, r: { file: string; from?: string }, a: string, b: string, patch: string): PreviewData | undefined {
+  if (kindOf(r.file) !== 'image') return undefined;
+  const blob = (rev: string, rel: string) => () => invoke<ArrayBuffer>('git_blob', { repo, rev, rel }), srcs: Src[] = [];
+  if (!/^new file mode/m.test(patch)) srcs.push({ label: t('이전'), load: blob(a, r.from ?? r.file) });
+  if (!/^deleted file mode/m.test(patch)) srcs.push({ label: t('이후'), load: b ? blob(b, r.file) : () => invoke<ArrayBuffer>('read_repo_bytes', { repo, rel: r.file }) });
+  return { kind: 'image', srcs };
+}
 type Loaded = { url: string; size: number } | { err: string } | null;
 
 const same = (a: ArrayBuffer, b: ArrayBuffer) => {

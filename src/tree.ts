@@ -1,4 +1,4 @@
-// 이름을 `/` 기준 폴더 트리로 묶는 순수 로직 (잎 먼저, 폴더 나중, 각 그룹은 자연 정렬)
+// 이름을 `/` 기준 폴더 트리로 묶는 순수 로직 (잎 먼저, 폴더 나중, 각 그룹은 자연 정렬. asIs 면 준 순서 그대로)
 
 export type TreeNode<T> =
   | { kind: 'folder'; name: string; path: string; count: number; children: TreeNode<T>[] }
@@ -6,7 +6,7 @@ export type TreeNode<T> =
 
 const collator = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
 
-export function buildTree<T>(items: T[], nameOf: (t: T) => string): TreeNode<T>[] {
+export function buildTree<T>(items: T[], nameOf: (t: T) => string, asIs = false): TreeNode<T>[] {
   const root: TreeNode<T>[] = [];
   const folders = new Map<string, Extract<TreeNode<T>, { kind: 'folder' }>>();
   for (const item of items) {
@@ -28,7 +28,7 @@ export function buildTree<T>(items: T[], nameOf: (t: T) => string): TreeNode<T>[
     list.push({ kind: 'leaf', name: parts[parts.length - 1], full, item });
   }
   const sort = (list: TreeNode<T>[]) => {
-    list.sort((a, b) => Number(a.kind === 'folder') - Number(b.kind === 'folder') || collator.compare(a.name, b.name));
+    list.sort((a, b) => Number(a.kind === 'folder') - Number(b.kind === 'folder') || (asIs ? 0 : collator.compare(a.name, b.name)));
     for (const n of list) if (n.kind === 'folder') sort(n.children);
   };
   sort(root);

@@ -72,6 +72,8 @@ const shownRefs = (refs: string[], remotes: Set<string>, cur = '') => {
 };
 // 범위 버튼의 글자: 자리가 모자라면 아이콘만. 영어와 일본어는 글자가 길어 심플 화면의 기본 창에서도 검색 버튼과 겹치므로 더 일찍 숨김
 const WORDS = '@max-[640px]/top:hidden [html:lang(ja)_&]:@max-[720px]/top:hidden [html:not(:lang(ko),:lang(zh))_&]:@max-[600px]/sbar:hidden';
+// 히스토리 칸이 400px 보다 좁을 때 위 도구 줄에서 놓이는 순서
+const NARROW = (n: 2 | 3) => (n === 2 ? '@max-[400px]/top:order-2' : '@max-[400px]/top:order-3');
 // 말풍선(줄에 마우스를 올려 두면 뜸)을 줄 위에 띄울 때 필요한 높이. 이보다 위쪽 여백이 좁은 맨 위쪽 줄에서는 아래에 띄움
 const TIP_ROOM = 116;
 type Tip = { i: number; hash: string; below: boolean; left: number; width: number };
@@ -391,19 +393,19 @@ export default function GraphView(p: Props) {
         <div
           className={`flex min-w-0 items-center justify-end gap-2 ${simple ? `flex-1 ${sOpen
             ? '@max-[520px]/sbar:absolute @max-[520px]/sbar:top-full @max-[520px]/sbar:right-0 @max-[520px]/sbar:z-20 @max-[520px]/sbar:mt-2 @max-[520px]/sbar:w-max @max-[520px]/sbar:max-w-[calc(100vw-24px)] @max-[520px]/sbar:flex-wrap @max-[520px]/sbar:justify-start @max-[520px]/sbar:rounded-card @max-[520px]/sbar:border @max-[520px]/sbar:border-line @max-[520px]/sbar:bg-surface @max-[520px]/sbar:p-2.5 @max-[520px]/sbar:shadow-subtle'
-            : '@max-[520px]/sbar:hidden'}` : 'flex-1 @max-[480px]/top:basis-full'}`}
+            : '@max-[520px]/sbar:hidden'}` : 'flex-1 @max-[480px]/top:basis-full @max-[400px]/top:contents'}`} // 400px 아래: 풀어서 검색 대상, 검색어, 일치 수를 저마다의 줄에
         >
-          {search.busy && search.q.trim() && <span className="flex-none text-small whitespace-nowrap text-gray [animation:fade_150ms_ease_300ms_backwards]">{t('찾는 중…')}</span>}
+          {search.busy && search.q.trim() && <span className={`flex-none text-small whitespace-nowrap text-gray [animation:fade_150ms_ease_300ms_backwards] ${NARROW(3)}`}>{t('찾는 중…')}</span>}
           {search.active && !search.busy && (
             // 심플 화면의 위 띠는 한 줄이라 "(불러온 n개 중, ...)"은 툴팁으로만. 좁으면 그 글만 말줄임
-            <span className={`flex gap-1 overflow-hidden text-small whitespace-nowrap ${!simple && search.more ? 'min-w-0' : 'flex-none'}`} title={search.more ? t('(불러온 {n}개 중, Enter 로 더 찾기)', { n: p.count }) : undefined}>
+            <span className={`flex gap-1 overflow-hidden text-small whitespace-nowrap ${!simple && search.more ? 'min-w-0' : 'flex-none'} ${NARROW(3)}`} title={search.more ? t('(불러온 {n}개 중, Enter 로 더 찾기)', { n: p.count }) : undefined}>
               <span className={`flex-none ${search.matches.size ? 'text-ink' : 'text-gray'}`}>{search.matches.size ? t('{n}개 일치', { n: search.matches.size }) : t('일치 없음')}</span>
               {!simple && search.more && <span className="min-w-0 truncate text-gray">{t('(불러온 {n}개 중, Enter 로 더 찾기)', { n: p.count })}</span>}
             </span>
           )}
-          <Button size="xs" className={simple ? '' : '@max-[400px]/top:hidden'} title={t('이전 일치 (Shift+Enter)')} disabled={!search.order.length} onClick={() => search.onStep(-1)}>▲</Button>
-          <Button size="xs" className={simple ? '' : '@max-[400px]/top:hidden'} title={t('다음 일치 (Enter)')} disabled={!search.order.length && !search.more} onClick={() => search.onStep(1)}>▼</Button>
-          <div className={`relative flex min-w-24 flex-[1_99_10rem] items-center ${simple ? 'max-w-44 @max-[520px]/sbar:order-first @max-[520px]/sbar:w-72 @max-[520px]/sbar:max-w-none @max-[520px]/sbar:flex-none' : 'max-w-85 @max-[400px]/top:min-w-14'}`}>
+          <Button size="xs" className={simple ? '' : search.active ? NARROW(3) : '@max-[400px]/top:hidden'} title={t('이전 일치 (Shift+Enter)')} disabled={!search.order.length} onClick={() => search.onStep(-1)}>▲</Button>
+          <Button size="xs" className={simple ? '' : search.active ? NARROW(3) : '@max-[400px]/top:hidden'} title={t('다음 일치 (Enter)')} disabled={!search.order.length && !search.more} onClick={() => search.onStep(1)}>▼</Button>
+          <div className={`relative flex min-w-24 flex-[1_99_10rem] items-center ${simple ? 'max-w-44 @max-[520px]/sbar:order-first @max-[520px]/sbar:w-72 @max-[520px]/sbar:max-w-none @max-[520px]/sbar:flex-none' : `max-w-85 ${NARROW(2)} @max-[400px]/top:basis-full`}`}>
             <SearchIcon size={13} className="pointer-events-none absolute left-2.5 text-silver" />
             <input
               ref={searchRef}

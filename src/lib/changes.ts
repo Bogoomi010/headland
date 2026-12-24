@@ -54,20 +54,21 @@ export function goneOnDiscard(es: Entry[], staged: Entry[]): Entry[] {
 }
 
 // git diff --numstat -z: `add\tdel\tpath\0`, 이름 변경/복사는 `add\tdel\t\0old\0new\0` (새 경로 기준)
-export function parseNumstat(raw: string | null): StatMap {
-  const m: StatMap = new Map();
-  if (!raw) return m;
-  const f = raw.split('\0');
+export type NumRow = { file: string; from?: string; bin: boolean; add: number; del: number };
+export function numRows(raw: string | null): NumRow[] {
+  const out: NumRow[] = [];
+  const f = (raw ?? '').split('\0');
   for (let i = 0; i < f.length; i++) {
     const t = f[i].split('\t');
     if (t.length < 3) continue;
-    let path = t.slice(2).join('\t');
-    if (path === '') { path = f[i + 2] ?? ''; i += 2; }
-    if (!path) continue;
-    m.set(path, t[0] === '-' || t[1] === '-' ? 'bin' : { add: Number(t[0]), del: Number(t[1]) });
+    let file = t.slice(2).join('\t'), from: string | undefined;
+    if (file === '') { from = f[i + 1]; file = f[i + 2] ?? ''; i += 2; }
+    if (!file) continue;
+    out.push({ file, ...(from ? { from } : {}), bin: t[0] === '-' || t[1] === '-', add: Number(t[0]) || 0, del: Number(t[1]) || 0 });
   }
-  return m;
+  return out;
 }
+export const parseNumstat = (raw: string | null): StatMap => new Map(numRows(raw).map((r) => [r.file, r.bin ? 'bin' : { add: r.add, del: r.del }]));
 
 // git log -g --date=unix --format=%H%x1f%gd%x1f%gs%x1f%s%x1e: reflog 한 줄씩 (n = HEAD@{n} 의 번호, time = 그 기록이 남은 때)
 export type ReflogEntry = { hash: string; n: number; time: number; action: string; subject: string };

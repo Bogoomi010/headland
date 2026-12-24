@@ -45,4 +45,7 @@ const bu = nums[0];
 assert.ok(bu.kind === 'folder');
 assert.deepEqual(shape(bu.kind === 'folder' ? bu.children : []), ['dev_0.9.0.6', 'dev_0.9.0.11']);
 
+// 준 순서 그대로 (tag: git 이 최신 버전부터 줌). 폴더는 그래도 뒤로
+assert.deepEqual(shape(buildTree(['app/2', 'v1.2.0', 'v1.2.0-rc1', 'app/1', 'v1.1.0'], id, true)), ['v1.2.0', 'v1.2.0-rc1', 'v1.1.0', 'app/']);
+
 console.log('tree.check OK');
