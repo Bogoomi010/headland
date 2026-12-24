@@ -37,7 +37,8 @@ export default function ConflictModal({ repo, file, sides, onDone, onError, onCl
   }, [repo, file]);
   const parts = useMemo(() => (text ? parseConflicts(text) : null), [text]);
   const total = parts?.filter((p) => p.t === 'conflict').length ?? 0;
-  const ready = total > 0 && Array.from({ length: total }, (_, i) => picks[i]).every((p) => p !== undefined); // every 는 배열의 빈 칸을 건너뛰므로 번호로 하나씩 확인
+  const left = Array.from({ length: total }, (_, i) => picks[i]).filter((p) => p === undefined).length; // 배열의 빈 칸도 세도록 번호로 하나씩 확인
+  const ready = total > 0 && !left;
   const pick = (k: number, side: number) => setPicks((ps) => { const x = [...ps]; x.length = total; x[k] = side; return x; });
   const submit = async () => {
     setBusy(true);
@@ -57,7 +58,7 @@ export default function ConflictModal({ repo, file, sides, onDone, onError, onCl
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-2.5">
           <b className="flex-none text-caption slim:hidden">{t('충돌 해결')}</b>
           <PathLabel path={file} />
-          {total > 0 && <Badge variant="danger">{t('충돌 {n}곳', { n: total })}</Badge>}
+          {left > 0 && <Badge variant="danger">{t('고를 충돌 {n}곳', { n: left })}</Badge>}
           <Button size="xs" variant="primary" className="flex-none" disabled={!ready || busy} title={ready ? `git add -- ${file}` : t('충돌마다 남길 쪽을 고르세요')} onClick={submit}>{t('해결하고 stage')}</Button>
           <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>

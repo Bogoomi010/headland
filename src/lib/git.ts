@@ -2,6 +2,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { confirm as confirmDialog } from '@tauri-apps/plugin-dialog';
 import { t } from '../i18n';
+import { hueOf } from '../graph';
 
 export type Report = (msg: string, err?: boolean) => void;
 export type Git = (args: string[], quiet?: boolean) => Promise<string | null>;
@@ -55,7 +56,7 @@ export function lsSet(k: string, v: string) { try { localStorage.setItem(k, v); 
 // 레인 색 0..99: 색상은 황금각(137.5°)으로 흩어 이웃 번호끼리도 멀게, 밝기 3단계로 한 번 더 구별. 채도, 밝기 기준은 테마(--lane-s/--lane-l)
 const LIGHT_STEP = [0, -8, 8];
 // --lane-h0, --lane-k: 배경 그림이 있을 때 lib/background.ts 가 넣는 값. 바탕색과 겹치는 색상 구간을 빼고 남은 호에 펴 놓음 (없으면 원래 배치)
-export const laneVar = (i: number) => `hsl(calc(var(--lane-h0, 0) + ${Math.round((i * 137.508) % 360)} * var(--lane-k, 1)) var(--lane-s) calc(var(--lane-l) + ${LIGHT_STEP[i % 3]}%))`;
+export const laneVar = (i: number) => `hsl(calc(var(--lane-h0, 0) + ${hueOf(i)} * var(--lane-k, 1)) var(--lane-s) calc(var(--lane-l) + ${LIGHT_STEP[i % 3]}%))`;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export function fmtDate(sec: number, withTime = false): string {

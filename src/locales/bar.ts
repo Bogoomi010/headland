@@ -35,6 +35,7 @@ export default {
     'merge': 'Merge',
     '다른 branch를 현재 branch로 merge': 'Merge another branch into the current branch',
     'tag': 'Tag',
+    '목록|tag': 'Tags', // 왼쪽 목록의 구역 제목 (도구 단추, 창 제목은 Tag)
     'worktree': 'Worktrees',
     'tag 만들기': 'Create tag',
     'reflog': 'Reflog',

@@ -91,6 +91,7 @@ export default {
     '부모': 'Parent',
     '자식': 'Child',
     '변경 파일 {n}개': '{n} changed files',
+    '{base} 에만 있는 commit {n}개의 변경은 되돌린 것처럼 보입니다.': 'Changes from the {n} commits only in {base} show up as reverted.',
     // GraphView
     '범위': 'Scope',
     '모든 branch': 'All branches',
@@ -211,6 +212,7 @@ export default {
     '부모': '親',
     '자식': '子',
     '변경 파일 {n}개': '変更ファイル {n} 件',
+    '{base} 에만 있는 commit {n}개의 변경은 되돌린 것처럼 보입니다.': '{base} にだけある commit {n} 件の変更は、取り消されたように表示されます。',
     '범위': '範囲',
     '모든 branch': 'すべての branch',
     '현재 branch': '現在の branch',
@@ -330,6 +332,7 @@ export default {
     '부모': '父级',
     '자식': '子级',
     '변경 파일 {n}개': '{n} 个更改的文件',
+    '{base} 에만 있는 commit {n}개의 변경은 되돌린 것처럼 보입니다.': '只在 {base} 中的 {n} 个 commit 的更改会显示为被还原。',
     '범위': '范围',
     '모든 branch': '所有 branch',
     '현재 branch': '当前 branch',

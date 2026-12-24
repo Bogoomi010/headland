@@ -220,7 +220,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
     const onKey = (e: KeyboardEvent) => {
       // 위에 다른 창(blame, 충돌 해결, 확인이나 오류 창)이 떠 있으면 받지 않음: 가려진 목록이 Ctrl+A 로 모두 체크되거나 선택이 옮겨 가지 않게
       if (document.querySelector('[data-diff-modal]') || document.querySelectorAll('[role="dialog"]').length > 1) return;
-      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(e.target instanceof Element && e.target.closest('textarea, input, select'))) {
+      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(e.target instanceof Element && e.target.closest('textarea, input:not([type=checkbox]), select'))) {
         if (!rows.length) return;
         e.preventDefault();
         const cur = rows.findIndex((r) => r.file === sel?.file && r.staged === sel.staged);

@@ -1,11 +1,11 @@
-import type { CSSProperties, MouseEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lsGet, lsSet } from '../lib/git';
 import Badge from '../ui/Badge';
 import { ChevronIcon, CloudIcon, FolderIcon, LaptopIcon, SearchIcon, TagIcon } from '../ui/icons';
 import { useDragWidth } from '../ui/useDragWidth';
 import { buildTree, type TreeNode } from '../tree';
-import { t } from '../i18n';
+import { t, tc } from '../i18n';
 import { glide, inSight } from '../lib/uiMode';
 
 // worktree: 이 branch 를 checkout 해 둔 worktree 의 경로 (없으면 ''. 현재 branch 는 지금 연 폴더)
@@ -44,6 +44,21 @@ const ROW = 'flex min-w-0 cursor-pointer select-none items-center gap-2 rounded-
 const INDENT = 14;
 const pad = (depth: number): CSSProperties => ({ paddingLeft: 8 + depth * INDENT });
 
+// 목록의 키보드: ↑, ↓ 로 줄과 폴더를 옮겨 다니고(찾기 칸에서는 ↓ 로 들어감) Enter 로 그 줄을 누름. 우클릭 메뉴는 메뉴 키나 Shift+F10
+const onRailKey = (e: KeyboardEvent<HTMLElement>) => {
+  const at = e.target as HTMLElement, els = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row], button[aria-expanded]')], i = els.indexOf(at);
+  const find = at.matches('input[type=search]'), first = els.find((x) => x.matches('[data-row]'));
+  if (i < 0 && !find) return;
+  if (e.key === 'ContextMenu' || e.key === 'F10') return e.stopPropagation(); // 이어서 오는 contextmenu 를 줄이 받음
+  const to = e.key === 'ArrowDown' ? (find ? first : els[i + 1]) : e.key === 'ArrowUp' && !find ? els[i - 1] : undefined;
+  const hit = e.key === 'Enter' ? (find ? first : at.matches('[data-row]') ? at : undefined) : undefined;
+  if (!to && !hit) return;
+  e.preventDefault();
+  e.stopPropagation();
+  to?.focus();
+  hit?.click();
+};
+
 function Item({ title, name, depth, current, flash = 0, color, hollow, glyph, onClick, onHover, onDoubleClick, onContextMenu, children }: {
   title: string; name: string; depth: number; current?: boolean; flash?: number; color: string; hollow?: boolean; glyph?: ReactNode; onClick: () => void; onHover?: (on: boolean) => void; onDoubleClick?: () => void; onContextMenu?: (e: MouseEvent) => void; children?: ReactNode;
 }) {
@@ -51,7 +66,10 @@ function Item({ title, name, depth, current, flash = 0, color, hollow, glyph, on
     <div
       style={{ ...pad(depth), ['--c' as string]: color } as CSSProperties}
       data-current={current ? 'true' : undefined}
-      onClick={onClick}
+      data-row
+      tabIndex={current ? 0 : -1}
+      onMouseDown={(e) => { if (e.button === 2) e.preventDefault(); }} // 마우스로 누른 줄에는 포커스를 남기지 않음: 그 뒤의 화살표는 히스토리가 받게
+      onClick={(e) => { if (e.detail) e.currentTarget.blur(); onClick(); }}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu && ((e) => { e.preventDefault(); onContextMenu(e); })}
       onMouseEnter={() => onHover?.(true)}
@@ -301,7 +319,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
   const parts = [
     { id: 'local', title: t('로컬 branch'), count: locals.length, icon: <LaptopIcon size={16} />, list: localList },
     { id: 'remote', title: t('원격 branch'), count: remotes.length, icon: <CloudIcon size={16} />, list: remoteList },
-    { id: 'tag', title: t('tag'), count: tagsHit.length, icon: <TagIcon size={16} />, list: tagList },
+    { id: 'tag', title: tc('목록', 'tag'), count: tagsHit.length, icon: <TagIcon size={16} />, list: tagList },
     // worktree 를 따로 만들어 쓰는 저장소에만 (주 worktree 하나뿐이면 구역을 내지 않음)
     ...(rail.worktrees.length > 1 ? [{ id: 'worktree', title: t('worktree'), count: wts.length, icon: <FolderIcon size={16} />, list: wtList }] : []),
   ];
@@ -311,7 +329,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
     const open = parts.filter((p) => shown.includes(p.id));
     return (
       // 좁은 창(slim): 구역 고르기는 위에 한 줄(아이콘과 개수만), 목록은 그 아래에 팝오버 너비대로 쌓음. 옆으로 늘어놓으면 branch 이름이 두어 글자만 보임
-      <div ref={rootRef} style={{ maxWidth: room || undefined }} className="ga-rail relative flex min-h-0 flex-none slim:min-w-64 slim:flex-[0_1_auto] slim:flex-col">
+      <div ref={rootRef} onKeyDown={onRailKey} style={{ maxWidth: room || undefined }} className="ga-rail relative flex min-h-0 flex-none slim:min-w-64 slim:flex-[0_1_auto] slim:flex-col">
         <nav aria-label={t('branch 지도')} className="flex w-max max-w-56 min-w-46 flex-none flex-col gap-0.5 border-r border-line bg-canvas px-2 pt-3.5 pb-3 slim:w-auto slim:max-w-none slim:min-w-0 slim:flex-row slim:flex-wrap slim:border-r-0 slim:border-b slim:py-2">
           <div className="px-2 pb-2 text-small font-semibold text-gray slim:hidden">{t('branch 지도')}</div>
           <div className="mb-1.5 slim:order-first slim:mb-0.5 slim:basis-full">{find}</div>
@@ -349,7 +367,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
 
   return (
     <div style={{ width }} className="ga-rail @container/rail relative flex min-h-0 flex-none mid:max-w-[max(30vw,10rem)] isle:z-4">
-    <aside ref={asideRef} className="ga-plate min-w-0 flex-1 overflow-y-auto overflow-x-hidden border-r border-line bg-surface px-2.5 pt-3.5 pb-5 isle:px-2 isle:pt-2.75">
+    <aside ref={asideRef} onKeyDown={onRailKey} className="ga-plate min-w-0 flex-1 overflow-y-auto overflow-x-hidden border-r border-line bg-surface px-2.5 pt-3.5 pb-5 isle:px-2 isle:pt-2.75">
       <div className="px-2 pb-2 text-small font-semibold text-gray isle:text-[12.5px] isle:font-bold isle:text-ink">{t('branch 지도')}</div>
       <div className="mb-2.5 isle:mx-1 isle:mb-2">{find}</div>
       {parts.map((p, i) => <Section key={p.id} id={p.id} title={p.title} count={p.count} icon={p.icon} first={i === 0} force={!!needle}>{p.list}</Section>)}

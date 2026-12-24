@@ -19,12 +19,13 @@ type Props = {
   danger?: boolean; // 되돌리기 어려운 동작: 확인 버튼 빨강
   busy?: boolean;
   off?: boolean; // 아직 고른 것이 없음: 확인 버튼을 끔
+  cancelLabel?: string;
   noCancel?: boolean; // 알림 창: 확인 버튼 하나만
   extra?: ReactNode; // 버튼 줄 왼쪽 (예: 복사)
   children: ReactNode;
 };
 
-export default function Dialog({ title, pic, sub, width = 460, onClose, onSubmit, submitLabel, danger, busy, off, noCancel, extra, children }: Props) {
+export default function Dialog({ title, pic, sub, width = 460, onClose, onSubmit, submitLabel, danger, busy, off, cancelLabel, noCancel, extra, children }: Props) {
   useEsc(onClose);
   const box = useRef<HTMLFormElement>(null);
   // 처음 포커스: 글 칸이나 고른 라디오, 없으면 확인 버튼. 되돌리기 어려운 동작은 Enter 로 바로 실행되지 않게 창 자체
@@ -51,7 +52,7 @@ export default function Dialog({ title, pic, sub, width = 460, onClose, onSubmit
         <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1">{children}</div>
         <div className="mt-2 flex flex-none items-center justify-end gap-2 isle:gap-2.5 isle:pb-1">
           {extra && <div className="mr-auto">{extra}</div>}
-          {!noCancel && <Button onClick={onClose}>{onSubmit ? t('취소') : t('닫기')}</Button>}
+          {!noCancel && <Button onClick={onClose}>{cancelLabel ?? (onSubmit ? t('취소') : t('닫기'))}</Button>}
           {onSubmit && (
             <Button type="submit" autoFocus={noCancel} variant="primary" disabled={busy || off} className={danger ? '!bg-danger hover:!bg-danger/85' : ''}>
               <span className="max-w-64 truncate">{busy ? t('실행 중…') : submitLabel ?? t('확인')}</span>

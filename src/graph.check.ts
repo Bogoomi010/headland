@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { parseLog, layout, reachable, descendants, pickOwnerRef, type Commit, laneGap, links, nameAt, pillMax } from './graph.ts';
+import { parseLog, layout, reachable, descendants, pickOwnerRef, type Commit, laneGap, links, nameAt, pillMax, hueOf } from './graph.ts';
 
 const rec = (h: string, p: string, d: string, s: string) => `${h}\x1f${p}\x1f${d}\x1f${s}\x1f김\x1f1700000000\x1e\n`;
 const parsed = parseLog(rec('c3', 'c2', 'HEAD -> develop, tag: v1, origin/develop', '[A]_셋') + rec('c2', 'c1', '', '둘') + rec('c1', '', 'tag: v0', '하나'));
@@ -85,6 +85,15 @@ assert.equal(own(['origin/HEAD', 'origin/main'])[0], 'origin/main');
 const tips = Array.from({ length: 60 }, (_, i) => mk(`t${i}`, ['R'], 's', [`topic/${i}`]));
 const hue = (l: Commit[]) => layout([...l, mk('R', [])]).rows.slice(0, 60).map((r) => `${r.commit.refs[0]} ${r.color}`).sort();
 assert.deepEqual(hue(tips), hue([...tips].reverse()));
+// 이름이 몇 개 안 되면 어느 둘도 비슷한 색이 아님. 앞 이름의 branch 를 새로 만들어도 main 의 색은 그대로
+const few = ['main', 'release/1.1', 'origin/main', 'origin/release/1.1', 'feature/currency', 'fix/ledger'];
+const cols = (ns: string[]) => new Map(layout([...ns.map((n, i) => mk(`f${i}`, ['R'], 's', [n])), mk('R', [])]).rows.slice(0, ns.length).map((r) => [r.commit.refs[0], r.color]));
+const fc = [...cols(few).values()].map(hueOf);
+fc.forEach((x, i) => fc.slice(i + 1).forEach((y) => { const d = Math.abs(x - y); assert.ok(Math.min(d, 360 - d) >= 14); }));
+assert.equal(cols([...few, 'aaa', 'bbb', 'ccc', 'develop']).get('main'), cols(few).get('main'));
+// merge 선의 색은 합친 branch 머리의 색과 같음
+const mg = layout([mk('M', ['A', 'B'], 's', ['main']), mk('B', ['R'], 's', ['release/1.1']), mk('A', ['R']), mk('R', [])]).rows;
+assert.equal(mg[0].edges.find((e) => e.kind === 'merge')?.color, mg[1].color);
 
 // reachable / descendants
 assert.deepEqual([...reachable(dia, 'A')].sort(), ['A', 'R']);

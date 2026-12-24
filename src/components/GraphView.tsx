@@ -1,6 +1,6 @@
 // 커밋 그래프: SVG 한 장(선/점) + 행 div(ref 알약, 제목, 작성자, 시간). 행은 memo 로 필요한 것만 다시 그림
 // 보이는 줄과 그 앞뒤만 그림 (줄 높이가 모두 ROW_H 라 자리를 셈으로 앎): 불러온 줄을 다 그리면 수만 줄에서 화면이 10초 넘게 멈춤
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Search } from '../lib/useCommitSearch';
 import { laneGap, links, nameAt, pillMax, type Edge, type Link, type Row } from '../graph';
@@ -82,6 +82,8 @@ const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint,
   const all = shownRefs(c.refs, o.remotes, hasHead ? o.branch : '');
   // ref 가 많은 commit: 앞의 몇 개만 알약으로, 나머지는 +N (이름은 툴팁). 다 보이면 알약이 두어 글자씩으로 쪼그라들어 아무것도 못 읽음
   const refs = all.slice(0, o.pills), more = all.slice(o.pills);
+  // 알약 칸은 46% 까지, 메시지가 짧으면 메시지가 쓰고 남는 데까지. ponytail: 메시지 폭은 글자 수로 어림함(한글과 한자 13px, 나머지 7.5px), 어긋나면 canvas measureText 로
+  const rest = [...c.subject].reduce((w, ch) => w + (ch > '\u2e80' ? 13 : 7.5), 54 + (o.tight ? 0 : o.date ? 118 : 84));
   return (
     <div
       data-i={i}
@@ -89,7 +91,7 @@ const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint,
       className={`flex h-7.5 cursor-pointer items-center gap-2.5 pr-4 transition-[background-color,opacity] ${sel ? 'bg-brand-subtle' : hit ? 'bg-warn-subtle isle:bg-warn-subtle/55' : 'hover:bg-fill'} ${dim ? 'opacity-20' : ''} ${flash ? 'relative' : ''}`}
     >
       {flash > 0 && <span key={flash} data-row-flash className="fx-flash" style={tint ? { background: `color-mix(in srgb, ${tint} 28%, transparent)` } : undefined} />}
-      <span className="flex max-w-[46%] flex-[0_1_auto] gap-1.25 overflow-hidden">
+      <span style={{ maxWidth: `max(46%, 100% - ${rest}px)` }} className="flex flex-[0_1_auto] gap-1.25 overflow-hidden">
         {hasHead && !c.refs.includes(o.branch) && (
           <span className="flex-none rounded-full bg-neutral-subtle px-2 text-small leading-[18px] whitespace-nowrap text-warn">detached HEAD</span>
         )}
@@ -99,7 +101,7 @@ const GraphRow = memo(function GraphRow({ row, i, W, sel, hit, dim, flash, tint,
       <span data-subj className={`min-w-0 flex-1 truncate ${row.isMerge || soft ? 'text-gray' : ''}`}>{c.subject}</span>
       {c.author ? <Avatar name={c.author} /> : <span className="size-5 flex-none" />}
       {/* 커밋 안 한 변경 줄(작성자 없음)은 날짜 대신 '방금'. 글 칸이 좁으면(o.tight) 시각 칸을 숨겨 메시지에 자리를 줌 (시각은 상세 패널과 말풍선에 있음) */}
-      <span className={`${o.date ? 'w-27' : 'w-18.5'} flex-none text-right text-small text-silver ${o.tight ? 'hidden' : ''}`} title={o.date ? relTime(c.time) : c.hash.startsWith('WORK') ? undefined : c.hash.slice(0, 7)}>{o.date && c.author ? fmtDate(c.time, true) : relTime(c.time)}</span>
+      <span className={`${o.date ? 'w-27' : 'w-18.5'} flex-none text-right text-small text-silver ${o.tight ? 'hidden' : ''}`} title={o.date ? relTime(c.time) : c.hash.startsWith('WORK') ? undefined : `${fmtDate(c.time, true)}, ${c.hash.slice(0, 7)}`}>{o.date && c.author ? fmtDate(c.time, true) : relTime(c.time)}</span>
     </div>
   );
 });
@@ -123,13 +125,13 @@ type Props = Omit<Opts, 'date' | 'pills' | 'tight'> & {
   // 심플 화면 전용. bar: 검색 묶음을 옮겨 그릴 자리(위 테두리). 주면 그림 안에는 선과 커밋만 남고, 끝까지 내리면 자동으로 더 불러옴
   bar?: HTMLElement | null;
   marks?: Map<string, Mark>;
-  onMenu?: (e: MouseEvent, hash: string) => void; // 줄 우클릭 메뉴
+  onMenu?: (at: { clientX: number; clientY: number }, hash: string) => void; // 줄 우클릭 메뉴
   banner?: ReactNode; // 히스토리 바로 위에 놓는 띠 (멈춰 있는 작업)
   loading: boolean; // 저장소를 처음 읽는 중. 다 읽었는데 줄이 없으면 commit 이 없는 저장소라고 알림
 };
 
 export default function GraphView(p: Props) {
-  const { rows, maxLanes, headHash, selected, focus, scrollReq, onSelect, onHover } = p;
+  const { rows, maxLanes, headHash, selected, focus, scrollReq, onSelect, onHover, onMenu } = p;
   // 목록 너비: 레인 간격과 줄의 알약 개수를 여기에 맞춤 (branch 가 많아도 메시지 자리가 남게)
   const [listW, setListW] = useState(0);
   const lw = laneGap(listW, maxLanes, PAD);
@@ -148,7 +150,11 @@ export default function GraphView(p: Props) {
   const rowAt = (i: number) => { if (i >= 0 && markRef.current) markRef.current.style.top = `${i * ROW_H}px`; return i < 0 ? null : markRef.current; };
   const searchRef = useRef<HTMLInputElement>(null);
   const { search } = p;
-  const o = useMemo<Opts>(() => ({ branch: p.branch, remotes: p.remotes, colorOf: p.colorOf, date: p.bar !== undefined, pills: pillMax(textW), tight: textW < 330 }), [p.branch, p.remotes, p.colorOf, p.bar !== undefined, pillMax(textW), textW < 330]);
+  // 1분마다 'n분 전' 을 다시 적음 (줄은 memo 라 o 가 바뀌어야 다시 그림)
+  const [min, tick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => { const id = window.setInterval(tick, 60_000); return () => window.clearInterval(id); }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const o = useMemo<Opts>(() => ({ branch: p.branch, remotes: p.remotes, colorOf: p.colorOf, date: p.bar !== undefined, pills: pillMax(textW), tight: textW < 330 }), [p.branch, p.remotes, p.colorOf, p.bar !== undefined, pillMax(textW), textW < 330, min]);
 
   // 포커스(조상+자손) 밖은 흐리게. 선은 양끝이 모두 포커스 안이거나 불러온 범위 밖으로 나가는 경우만 진하게
   // 검색 중이면 일치한 커밋이 포커스를 대신함 (검색이 선택 포커스보다 우선)
@@ -262,10 +268,19 @@ export default function GraphView(p: Props) {
   // PageUp, PageDown 은 10줄씩, Home, End 는 불러온 범위의 처음과 끝으로
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const step = ({ ArrowUp: -1, ArrowDown: 1, PageUp: -10, PageDown: 10, Home: -Infinity, End: Infinity } as Record<string, number>)[e.key];
-      if (step === undefined || !selected && !/^Arrow/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      const key = e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey); // 메뉴 키: 고른 commit 의 우클릭 메뉴
+      const step = key ? 0 : ({ ArrowUp: -1, ArrowDown: 1, PageUp: -10, PageDown: 10, Home: -Infinity, End: Infinity } as Record<string, number>)[e.key];
+      if (step === undefined || !selected && !/^Arrow/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey || (e.shiftKey && !key)) return;
       if ((e.target instanceof Element && e.target.closest('input, textarea, select')) || document.querySelector('[role="dialog"], [role="menu"], [data-diff-modal], [data-diff-side]')) return;
       const i = rows.findIndex((r) => r.commit.hash === selected);
+      if (key) {
+        if (i < 0 || !onMenu || (e.target instanceof Element && e.target.closest('[data-row]'))) return; // 상세 패널의 파일 줄은 제 메뉴를 엶
+        e.preventDefault();
+        const at = rowAt(i)!;
+        at.scrollIntoView({ block: 'nearest' });
+        const b = at.getBoundingClientRect();
+        return onMenu({ clientX: b.left + W, clientY: b.bottom }, rows[i].commit.hash);
+      }
       let j = selected ? Math.min(rows.length - 1, Math.max(0, i + step)) : Math.max(0, rows.findIndex((r) => r.commit.hash === headRef.current));
       while (marks?.get(rows[j]?.commit.hash) === 'w') j++;
       if (selected && i < 0 || j === i || j >= rows.length) return;
@@ -275,7 +290,7 @@ export default function GraphView(p: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, rows, marks, onSelect]);
+  }, [selected, rows, marks, onSelect, onMenu, W]);
 
   // Ctrl+F: 검색창으로 (시트가 열려 있으면 무시)
   useEffect(() => {
@@ -439,7 +454,7 @@ export default function GraphView(p: Props) {
           <div
             className="relative overflow-clip" // 표식이 옛 자리에 남아도 스크롤 높이가 늘지 않게
             onClick={(ev) => { const h = hashAt(ev.target); if (h) onSelect(h); }}
-            onContextMenu={(ev) => { const h = hashAt(ev.target); if (h && p.onMenu) { ev.preventDefault(); p.onMenu(ev, h); } }}
+            onContextMenu={(ev) => { const h = hashAt(ev.target); if (h && onMenu) { ev.preventDefault(); onMenu(ev, h); } }}
             onMouseOver={(ev) => { if (over.current) hoverRow(ev.target); }}
             onMouseMove={(ev) => { if (!over.current) { over.current = true; hoverRow(ev.target); } hoverLine(ev); }}
             onMouseLeave={() => { over.current = false; hoverRow(null); }}

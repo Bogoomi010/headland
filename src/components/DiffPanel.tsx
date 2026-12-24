@@ -235,8 +235,9 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
       <div className={`flex items-center gap-2.5 border-b border-line px-4 ${modal ? 'py-2.5' : 'py-3.5'}`}>
         {icon}
         <PathLabel path={file} />
-        {!icon && <Badge variant={tag?.variant ?? (staged ? 'success' : 'warn')}>{tag?.text ?? (staged ? t('commit에 포함') : t('작업 중'))}</Badge>}
-        {d?.kind === 'lines' && (d.add || d.del) ? (
+        {/* 줄을 고르는 동안은 단추 둘이 더 들어옴: 파일 이름이 잘리지 않게 표시와 줄 수를 뺌 */}
+        {!icon && !pick.size && <Badge variant={tag?.variant ?? (staged ? 'success' : 'warn')}>{tag?.text ?? (staged ? t('commit에 포함') : t('작업 중'))}</Badge>}
+        {d?.kind === 'lines' && !pick.size && (d.add || d.del) ? (
           <span className="flex-none font-mono text-small"><span className="text-success">{`+${d.add}`}</span><span className="ml-1.5 text-danger">{`−${d.del}`}</span></span>
         ) : null}
         {!showPreview && d?.kind === 'lines' && (

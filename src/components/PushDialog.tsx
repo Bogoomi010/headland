@@ -19,7 +19,8 @@ type Kind = PushTarget['kind'];
 
 export default function PushDialog({ local, upstream, ahead, remoteBranches, remotes, tags, onCancel, onPush }: Props) {
   const [kind, setKind] = useState<Kind>(upstream ? 'pick' : 'same'); // 처음 push 하는 branch 는 같은 이름으로 만드는 일이 대부분
-  const [picked, setPicked] = useState(upstream);
+  const live = remoteBranches.includes(upstream); // 추적하던 branch 가 원격에서 지워졌으면 고르지 않은 채로: 그대로 push 하면 서버에 되살아남
+  const [picked, setPicked] = useState(live ? upstream : '');
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
   // 새로 만들 원격: 추적 중인 원격 → 등록된 첫 원격(origin 이 있으면 origin). 원격이 둘 이상이면 창에서 고름
@@ -42,13 +43,13 @@ export default function PushDialog({ local, upstream, ahead, remoteBranches, rem
   };
 
   return (
-    <Dialog title={t('push')} pic="push" sub={`${local}${upstream ? `, ${t('commit {n}개', { n: ahead })}` : ''}`} onClose={onCancel} onSubmit={submit} submitLabel={dest ? t('{dest}(으)로 push', { dest }) : 'push'}>
+    <Dialog title={t('push')} pic="push" sub={`${local}${live ? `, ${t('commit {n}개', { n: ahead })}` : ''}`} onClose={onCancel} onSubmit={submit} submitLabel={dest ? t('{dest}(으)로 push', { dest }) : t('push')}>
       <Choice on={kind === 'pick'} title={t('원격 branch 선택')} onPick={() => choose('pick')} err={err}>
         <select value={picked} onChange={(e) => { setPicked(e.target.value); setErr(''); }} aria-label={t('원격 branch 선택')} className={`${fieldCls} mt-1.5`}>
           <option value="">{t('원격 branch 선택…')}</option>
           {remoteBranches.map((r) => <option key={r} value={r}>{r === upstream ? `${r}  ${t('(추적 중)')}` : r}</option>)}
         </select>
-        {!upstream && <div className="mt-1 text-small text-gray">{t('추적 중인 원격 branch가 없습니다')}</div>}
+        {!live && <div className="mt-1 text-small text-gray">{upstream ? t('추적하던 {upstream} 이(가) 보이지 않습니다. 원격에서 삭제된 branch일 수 있습니다.', { upstream }) : t('추적 중인 원격 branch가 없습니다')}</div>}
       </Choice>
       {!(there && remotes.length < 2 && upstream === `${remote}/${local}`) && <Choice on={kind === 'same'} title={there ? t('같은 이름의 원격 branch') : t('같은 이름으로 새로 만들기')} onPick={() => choose('same')} err={err}>
         {at ? <div className="mt-1.5 flex items-center gap-1.5 text-small text-gray">{at}<span className="min-w-0 truncate">/ {local}</span></div> : <div className="mt-0.5 truncate text-small text-gray">{remote}/{local}</div>}

@@ -179,7 +179,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
   const patternN = ls.filter((l) => l.trim() && !l.trim().startsWith('#')).length;
   const colHead = 'flex justify-between border-b border-line px-2.5 py-1.5 text-small text-gray';
   return (
-    <Dialog title={t('무시 목록')} width={680} onClose={close} onSubmit={off ? undefined : save} submitLabel={t('저장')}
+    <Dialog title={t('무시 목록')} width={680} onClose={close} onSubmit={off ? undefined : save} submitLabel={t('저장')} cancelLabel={saved && !dirty ? t('닫기') : undefined}
       extra={<span className={`text-small ${dirty ? 'text-warn' : 'text-gray'}`}>{dirty ? t('저장 안 한 변경 있음') : saved ? t('저장됨') : ''}</span>}>
       <div className="flex items-center gap-2">
         <select aria-label={t('무시 파일')} value={rel} onChange={async (e) => { const v = e.target.value; if (await keep()) { setSaved(false); load(v); } }} className={`${fieldCls} min-w-0 flex-1 font-mono`}>

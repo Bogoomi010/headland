@@ -23,6 +23,7 @@ export default function CompareModal({ git, base, target, onClose }: Props) {
   const range = target ? [base, target] : [base];
   const [files, setFiles] = useState<FileRow[] | null>(null);
   const [cur, setCur] = useState<string | null>(null);
+  const [only, setOnly] = useState(0); // base 에만 있는 commit 수: 두 끝을 그대로 견주므로 그 변경은 target 이 되돌린 것처럼 보임
   const [diff, setDiff] = useState<DiffData | null>(null);
   const want = useRef(''); // 마지막으로 누른 파일 (늦게 온 앞 파일의 결과는 버림)
   const open = async (file: string) => {
@@ -41,6 +42,7 @@ export default function CompareModal({ git, base, target, onClose }: Props) {
       setFiles(fs);
       if (fs.length) open(fs[0].file);
     });
+    if (target) git(['log', '--format=%h', `${target}..${base}`, '--'], true).then((out) => { if (live) setOnly(lines(out).length); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 창을 열 때 한 번 (부모가 key 로 새로 만듦)
   }, []);
@@ -59,6 +61,7 @@ export default function CompareModal({ git, base, target, onClose }: Props) {
             <span className="font-mono font-normal"><span className="text-success">{`+${add}`}</span> <span className="text-danger">{`−${del}`}</span></span>
           </div>
         )}
+        {only > 0 && files && files.length > 0 && <div className="px-3 pb-1.5 text-small text-gray">{t('{base} 에만 있는 commit {n}개의 변경은 되돌린 것처럼 보입니다.', { base: short(base), n: only })}</div>}
         <div onKeyDown={arrowRows} className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
           {files === null && <div className="px-1.5 py-2 text-small text-gray">{t('불러오는 중…')}</div>}
           {files?.length === 0 && <div className="px-1.5 py-2 text-small text-gray">{t('두 쪽의 내용이 같습니다.')}</div>}

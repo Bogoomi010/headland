@@ -33,7 +33,7 @@ import BranchDialog from './components/BranchDialog';
 import TreeMap from './components/TreeMap';
 import TreeSheet from './components/TreeSheet';
 import { useOtherTrees, treeState, uniqueFiles, type Tree } from './lib/trees';
-import { MergeDialog, TagDialog, DiscardDialog, PullDialog, WorktreeDialog } from './components/OpsDialogs';
+import { mergeNote, MergeDialog, TagDialog, DiscardDialog, PullDialog, WorktreeDialog } from './components/OpsDialogs';
 import IgnoreDialog from './components/IgnoreDialog';
 import { RepoSettingsDialog } from './components/RepoSettings';
 import ContextMenu, { type MenuItem } from './ui/ContextMenu';
@@ -701,6 +701,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     return true;
   };
   const doFetch = async () => { if (!(await noRemote())) await netExec('fetch', ['fetch', '--prune'], t('원격에서 fetch 중…'), t('fetch 완료')); };
+  const fetchFrom = (remote: string) => netExec('fetch', ['fetch', remote, '--prune'], t('{remote} 에서 fetch 중…', { remote }), t('{remote} fetch 완료', { remote }));
   const openPush = async (name: string) => { if (!(await noRemote())) setPushFor(name); };
   // 현재 브랜치의 원격 추적 정보 (분리된 HEAD 면 null)
   const curTrack = rail.local.find((i) => i.name === branch) ?? null;
@@ -827,7 +828,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 재배치(rebase). 충돌로 멈추면 오류 창이 알리고 히스토리 위의 띠에서 이어 감
   const doRebase = async (onto: string) => {
     if (opBlocks()) return;
-    if (!(await askOk(t("현재 branch({branch})의 commit을 '{onto}' 위로 rebase할까요?\n\ngit rebase {onto}\n\n이미 push 한 commit이면 원격과 어긋나 강제 push 가 필요해집니다. 강제 push 는 이 앱에 없어 터미널에서 해야 합니다.", { branch, onto })))) return;
+    const warn = await mergeNote(repo, onto);
+    if (!(await askOk(t("현재 branch({branch})의 commit을 '{onto}' 위로 rebase할까요?\n\ngit rebase {onto}\n\n이미 push 한 commit이면 원격과 어긋나 강제 push 가 필요해집니다. 강제 push 는 이 앱에 없어 터미널에서 해야 합니다.", { branch, onto }) + (warn && `\n\n${warn}`)))) return;
     setStatus(t('rebase 중...'));
     const before = await stashTop(); // 사용자 설정(rebase.autoStash)으로 넣어 둔 변경을 꺼내다 충돌하면 git 은 성공으로 끝내고 stash 에 남김
     let r = await tryGit(repo, ['rebase', onto]);
@@ -1069,7 +1071,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // lead: 메뉴 맨 위에 덧붙일 항목 (지도 우클릭의 cherry-pick, branch 전환 목록)
   const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string, lead: MenuItem[] = []) => {
-    const fetchItem = (remote: string): MenuItem => ({ label: t('fetch {remote}', { remote }), onClick: () => netExec('fetch', ['fetch', remote, '--prune'], t('{remote} 에서 fetch 중…', { remote }), t('{remote} fetch 완료', { remote })) });
+    const fetchItem = (remote: string): MenuItem => ({ label: t('fetch {remote}', { remote }), onClick: () => fetchFrom(remote) });
     let items: MenuItem[];
     if (kind === 'local') {
       const it = rail.local.find((l) => l.name === name);
@@ -1362,11 +1364,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // git switch 하나로 모음: branch 는 이름 그대로, tag 와 commit 은 ['--detach', …], 원격 branch 는 ['--track', …]. 전환했으면 true
   const switchTo = async (name: string, args = [name]) => {
     const cmd = `git switch ${[...args.slice(0, -1), name].join(' ')}`;
+    const made = args[0] === '--track' ? splitRemote(name).branch : args[0] === '--create' ? args[1] : ''; // 원격 branch 에서 새로 만든 로컬 branch
+    const said = made ? t('로컬 branch {local} 을(를) 만들고 checkout ({name} 추적)', { local: made, name }) : t('{name} checkout', { name });
     const fail = (what: string, err: string) => { setStatus(t('{cmd} 실패: {err}', { cmd: what, err }), true); return false; };
     try {
       setDoing(cmd);
       const r = await tryGit(repo, ['switch', ...args]);
-      if (r.ok) { await refresh(); if (args.length > 1) setStatus(t('{name} checkout', { name })); return true; } // 새로고침이 상태줄을 비우므로 그 뒤에 알림
+      if (r.ok) { await refresh(); if (args.length > 1) setStatus(said); return true; } // 새로고침이 상태줄을 비우므로 그 뒤에 알림
       setDoing(null); // 물어보는 동안은 돌지 않음
       // 작업 중인 변경이 겹쳐서 거부되면: 변경을 stash 에 넣고 전환한 뒤 다시 꺼낼지 물음. 꺼내다 충돌하면 stash 는 목록에 그대로 남음 (git stash pop 의 동작)
       // 추적하지 않는 파일이 겹친 것이면 묻지 않음: 전환한 뒤에는 같은 이름의 파일이 있어 다시 꺼내지 못함
@@ -1382,7 +1386,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       if (!sw.ok) fail('git switch', sw.err);
       else if (!pop.ok && /CONFLICT/.test(pop.err)) setStatus(keptMsg(), true);
       else if (!pop.ok) fail('git stash pop', `${pop.err}\n\n${t('넣어 둔 변경은 stash 목록에 그대로 있습니다.')}`);
-      else setStatus(t('{name} checkout', { name }));
+      else setStatus(said);
       await refresh({ auto: true });
       return sw.ok;
     } finally { setDoing(null); }
@@ -1715,7 +1719,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       {repo && dlg?.k === 'tag' && <TagDialog startHash={dlg.at ?? selectedHash ?? ''} locals={rail.local.map((l) => l.name)} tags={tags} remote={rail.names[0] ?? ''} exec={exec} onClose={closeDlg} />}
       {repo && dlg?.k === 'discard' && <DiscardDialog entries={discardEntries} note={discardNote} onDiscard={discardRun} onClose={closeDlg} />}
       {repo && dlg?.k === 'pull' && curTrack?.upstream && (
-        <PullDialog upstream={curTrack.upstream} ahead={curTrack.track.ahead} behind={curTrack.track.behind} onClose={closeDlg}
+        <PullDialog repo={repo} upstream={curTrack.upstream} ahead={curTrack.track.ahead} behind={curTrack.track.behind} onClose={closeDlg}
           onPull={(how) => { closeDlg(); pullRun([how === 'rebase' ? '--rebase' : '--no-rebase']); }} />
       )}
       {repo && blame && (
@@ -1735,7 +1739,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onCopy={(hash) => copy(hash, t('SHA 복사됨: {hash}', { hash: hash.slice(0, 10) }))} />
       )}
       {repo && dlg?.k === 'ignore' && <IgnoreDialog repo={repo} exec={exec} done={done} onClose={closeDlg} />}
-      {repo && dlg?.k === 'settings' && <RepoSettingsDialog repo={repo} exec={exec} known={[...authors.byRepo.values()]} onAuthor={reloadAuthors} onClose={closeDlg} />}
+      {repo && dlg?.k === 'settings' && <RepoSettingsDialog repo={repo} exec={exec} known={[...authors.byRepo.values()]} onAuthor={reloadAuthors} onRemote={fetchFrom} onClose={closeDlg} />}
       {repo && dlg?.k === 'worktree' && (
         <WorktreeDialog repo={repo} branch={dlg.branch} report={setStatus} onClose={closeDlg} onDone={(p, on) => { if (!on) return void done(t('worktree 만듦: {path}', { path: p })); closeDlg(); setTop(false, p); openRepo(p).then(() => setStatus(t('worktree 만듦: {path}', { path: p }))); }} />
       )}

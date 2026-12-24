@@ -16,7 +16,7 @@ const pathCls = 'min-w-0 flex-1 truncate rounded-btn bg-canvas px-2.5 py-1.5 fon
 type Tab = 'remote' | 'author' | 'adv';
 
 // known: 다른 저장소들이 쓰고 있는 작성자 (고를 수 있는 목록에 합침). onAuthor: 이 저장소의 작성자를 바꿈 (보는 작성자와 저장소 목록을 다시 맞춰야 함)
-export function RepoSettingsDialog({ repo, exec, known, onAuthor, onClose }: { repo: string; exec: Exec; known: Author[]; onAuthor: () => void; onClose: () => void }) {
+export function RepoSettingsDialog({ repo, exec, known, onAuthor, onRemote, onClose }: { repo: string; exec: Exec; known: Author[]; onAuthor: () => void; onRemote: (name: string) => void; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('remote');
   const [id, setId] = useState<string[] | null>(null); // [저장소 이름, 저장소 이메일, 전역 이름, 전역 이메일]
   const [err, setErr] = useState('');
@@ -43,7 +43,7 @@ export function RepoSettingsDialog({ repo, exec, known, onAuthor, onClose }: { r
           items={[{ key: 'remote', label: t('원격') }, { key: 'author', label: t('작성자') }, { key: 'adv', label: t('고급') }]} />
       </div>
       <div className="flex min-h-56 flex-1 flex-col gap-2.5">
-        {tab === 'remote' && <RemotePanel repo={repo} exec={exec} />}
+        {tab === 'remote' && <RemotePanel repo={repo} exec={exec} onAdded={onRemote} />}
         {tab === 'author' && (id === null ? !err && <div className="p-4 text-center text-caption text-gray">{t('불러오는 중…')}</div> : (
           <>
             <div className="text-caption text-ink">{t('이 저장소의 commit 작성자')}</div>

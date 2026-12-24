@@ -17,10 +17,18 @@ import { statusLabel } from './ChangesSheet';
 // 이번 merge 가 실제로 충돌로 멈춘 경우만 (git 이 시작도 하지 않고 거부할 때의 문장에도 conflict 가 들어 있음: 그때 취소를 권하면 먼저 하던 작업이 취소됨)
 const isConflict = (err: string) => /^CONFLICT \(|Automatic merge failed/m.test(err);
 
+// rebase 는 내 merge commit 을 없애고 그 안의 commit 을 하나씩 다시 적용함: 있으면 미리 알릴 글 (없으면 '')
+export const mergeNote = async (repo: string, onto: string) => {
+  const r = await tryGit(repo, ['log', '--merges', '--format=%h', `${onto}..HEAD`, '--']), n = r.ok ? lines(r.out).length : 0;
+  return n ? t('내 commit에 merge commit이 {n}개 있습니다. rebase하면 merge commit은 없어지고 합쳐 둔 commit이 하나씩 다시 적용되어, 이미 해결한 충돌이 또 날 수 있습니다.', { n }) : '';
+};
+
 // ---------- 갈라진 branch 의 pull ----------
 // 로컬과 원격에 서로 없는 commit 이 있으면 git 은 합치는 방법이 정해져 있지 않다며 pull 을 거부함. 그래서 여기서 고르게 함 (고른 값은 다음 기본값)
-export function PullDialog({ upstream, ahead, behind, onPull, onClose }: { upstream: string; ahead: number; behind: number; onPull: (how: 'merge' | 'rebase') => void; onClose: () => void }) {
+export function PullDialog({ repo, upstream, ahead, behind, onPull, onClose }: { repo: string; upstream: string; ahead: number; behind: number; onPull: (how: 'merge' | 'rebase') => void; onClose: () => void }) {
   const [how, setHow] = useState<'merge' | 'rebase'>(() => (lsGet('ga.pull.how') === 'rebase' ? 'rebase' : 'merge'));
+  const [note, setNote] = useState('');
+  useEffect(() => { mergeNote(repo, upstream).then(setNote); }, [repo, upstream]);
   return (
     <Dialog title={t('pull')} pic="pull" sub={upstream} onClose={onClose} onSubmit={() => { lsSet('ga.pull.how', how); onPull(how); }} submitLabel={`git pull ${how === 'rebase' ? '--rebase' : '--no-rebase'}`}>
       <div className="text-caption text-ink">{t('로컬과 원격이 갈라졌습니다 (내 commit {ahead}개, 원격 commit {behind}개). 합치는 방법을 고르세요.', { ahead, behind })}</div>
@@ -29,6 +37,7 @@ export function PullDialog({ upstream, ahead, behind, onPull, onClose }: { upstr
       </Choice>
       <Choice on={how === 'rebase'} title={t('rebase')} onPick={() => setHow('rebase')}>
         <div className="text-small text-gray">{t('내 commit을 원격 commit 뒤로 옮깁니다. 히스토리가 한 줄로 남고 내 commit의 해시가 바뀝니다.')}</div>
+        {note && <div className="mt-1 text-small text-warn">{note}</div>}
       </Choice>
     </Dialog>
   );
@@ -170,7 +179,7 @@ export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { 
         <datalist id="tag-targets">{locals.map((l) => <option key={l} value={l} />)}</datalist>
       </Choice>
       <label className="text-small text-gray">{t('메시지 (선택, 입력하면 주석 tag)')}
-        <input value={msg} onChange={(e) => setMsg(e.target.value)} className={`${fieldCls} mt-1`} />
+        <textarea value={msg} rows={1} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} className={`${fieldCls} mt-1 block max-h-48 field-sizing-content resize-none`} />
       </label>
       {remote && <label className="flex items-center gap-2 text-caption text-ink">
         <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} className="accent-(--color-brand)" />{t('만든 뒤 {remote} 에 push', { remote })}
@@ -210,7 +219,7 @@ export function DiscardDialog({ entries, note, onDiscard, onClose }: { entries: 
                 <input type="checkbox" checked={sel.has(e.file)} onChange={() => toggle(e.file)} className="accent-(--color-danger)" />
                 <StatusIcon code={e.untracked ? '?' : e.code} label={statusLabel(e.untracked ? '?' : e.code)} />
                 <span className="min-w-0 flex-1 truncate text-ink">{e.file}</span>
-                {isNew(e) && <span className="flex-none text-small text-danger">{t('파일 삭제')}</span>}
+                {isNew(e) && <span className="flex-none text-small text-danger">{t('디스크에서 삭제됨')}</span>}
               </label>
             )} />
           </div>
@@ -222,7 +231,7 @@ export function DiscardDialog({ entries, note, onDiscard, onClose }: { entries: 
 
 // ---------- 원격 관리 (저장소 설정 창의 탭 내용) ----------
 type Remote = { name: string; url: string };
-export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
+export function RemotePanel({ repo, exec, onAdded }: { repo: string; exec: Exec; onAdded: (name: string) => void }) { // onAdded: 새 원격을 바로 fetch (받아 온 것이 있어야 목록과 메뉴에 나옴)
   const [list, setList] = useState<Remote[] | null>(null);
   const [edit, setEdit] = useState<Record<string, string>>({});
   const [name, setName] = useState('');
@@ -245,7 +254,7 @@ export function RemotePanel({ repo, exec }: { repo: string; exec: Exec }) {
   const add = async () => {
     if (!/^[\w.-]+$/.test(name.trim()) || name.startsWith('-')) return setErr(t('원격 이름은 영문, 숫자, ._- 만 쓸 수 있습니다'));
     if (!url.trim()) return setErr(t('주소를 입력하세요'));
-    if (await run(['remote', 'add', name.trim(), url.trim()], t('원격 {name} 추가', { name: name.trim() }))) { setName(''); setUrl(''); }
+    if (await run(['remote', 'add', name.trim(), url.trim()], t('원격 {name} 추가', { name: name.trim() }))) { setName(''); setUrl(''); onAdded(name.trim()); }
   };
   return (
     <>
