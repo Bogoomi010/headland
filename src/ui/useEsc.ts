@@ -6,7 +6,13 @@ type Fn = (e: KeyboardEvent) => unknown;
 const stack: { current: Fn }[] = [];
 // 캡처 단계: 앱의 다른 Esc 처리보다 먼저. false 를 돌려주면 받지 않은 것으로 보고 그대로 흘려보냄
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && stack.length && stack[stack.length - 1].current(e) !== false) e.stopImmediatePropagation();
+  if (e.key !== 'Escape' || !stack.length) return;
+  // 단추에 붙어 열린 목록 안에 포커스가 있었으면, 닫힌 뒤에는 그 단추로 (목록과 함께 사라지면 Tab 이 맨 처음부터 다시 돎)
+  let at = document.activeElement, opener: HTMLElement | null = null;
+  while (at && !opener) { opener = at.querySelector(':scope > [aria-haspopup][aria-expanded="true"]'); at = at.parentElement; }
+  if (stack[stack.length - 1].current(e) === false) return;
+  e.stopImmediatePropagation();
+  requestAnimationFrame(() => { if (document.activeElement === document.body) opener?.focus({ preventScroll: true }); });
 }, true);
 
 export function useEsc(fn: Fn, on = true) {
