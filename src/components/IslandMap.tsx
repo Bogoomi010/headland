@@ -1798,6 +1798,8 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 </g>
               ))}
               <g className="cursor-pointer" onPointerMove={onHover} onPointerLeave={() => showCard(null)}>
+                {/* 섬 가장자리에서 화면 12px 까지는 그 섬을 누른 것으로 침 (섬과 이름표 사이 틈, 작게 보이는 섬). 모든 섬 아래에 깔아 옆 섬의 칸을 가리지 않음 */}
+                {shape.land.map((l, i) => <path key={`${islands[i].name}${islands[i].local}:hit`} data-i={i} d={l.hex} fill="none" strokeWidth={24} vectorEffect="non-scaling-stroke" pointerEvents="stroke" />)}
                 <Tiles data={data} busy={busy} dim={drag ? drag.i : null} find={find} tile={look.tile} sea={look.sea} late={look.sea ? seaFx.current.late : undefined} towns={towns} />
               </g>
               <Ring data={data} api={ring} f={ringF(1.02)} width={hu(2.2)} />

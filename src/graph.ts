@@ -37,7 +37,7 @@ export const hueOf = (i: number) => Math.round((i * 137.508) % 360); // 색 번�
 // 위상 정렬된 커밋 목록 -> 행별 레인/선. 색은 100색 중 해시로 고름(새로고침해도 같은 색):
 // - 새 레인: 시작 커밋 해시로. 첫 부모로 이어지는 동안 유지
 // - 브랜치 머리 커밋: 그 브랜치 이름으로 새 색 → 한 줄기에 브랜치가 여럿 있어도 브랜치마다 다른 색
-// 고른 색이 다른 살아 있는 레인이나 다른 브랜치의 색과 비슷하면(색상 차이 28도, 안 되면 14도 안) 다음 색으로 비킴. 브랜치가 많아 자리가 없으면 나란한 레인끼리만 멀게, 그것도 안 되면 같은 색만 피함
+// 고른 색이 다른 살아 있는 레인이나 다른 브랜치의 색과 비슷하면(색상 차이 50도, 안 되면 28도, 14도 안) 다음 색으로 비킴. 브랜치가 많아 자리가 없으면 나란한 레인끼리만 멀게, 그것도 안 되면 같은 색만 피함
 export function layout(commits: Commit[]): { rows: Row[]; maxLanes: number; laneName: Map<number, string> } {
   const lanes: Lane[] = [];
   const rows: Row[] = [];
@@ -48,7 +48,7 @@ export function layout(commits: Commit[]): { rows: Row[]; maxLanes: number; lane
     for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
     const first = (h >>> 0) % LANE_COLORS, live = lanes.filter((l, i) => i !== self && l.h !== null).map((l) => l.color), all = [...live, ...(byName.size < LANE_COLORS ? byName.values() : [])];
     const far = (x: number, from: number[], gap: number) => from.every((y) => { const d = Math.abs(hueOf(x) - hueOf(y)); return x !== y && Math.min(d, 360 - d) >= gap; });
-    const tries: [number[], number][] = [[all, 28], [all, 14], ...(live.length ? [[live, 28], [live, 14]] as [number[], number][] : []), [all, 0], [live, 0]];
+    const tries: [number[], number][] = [[all, 50], [all, 28], [all, 14], ...(live.length ? [[live, 28], [live, 14]] as [number[], number][] : []), [all, 0], [live, 0]];
     for (const [from, gap] of tries) for (let n = 0; n < LANE_COLORS; n++) if (far((first + n) % LANE_COLORS, from, gap)) return (first + n) % LANE_COLORS;
     return first;
   };
