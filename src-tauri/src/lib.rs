@@ -568,9 +568,10 @@ async fn git_blob(repo: String, rev: String, rel: String) -> Result<tauri::ipc::
 
 /// 호출마다 고정하는 git 설정.
 /// core.quotepath: 한글 경로 그대로 출력. safe.bareRepository=explicit: 받아 온 저장소 안에 심어 둔 bare 저장소 폴더를 저장소로 열지 않음 (그 안의 config 가 명령을 실행할 수 있음).
-/// 나머지는 사용자 설정이 출력 형식을 바꿔 화면이 읽지 못하게 되는 것: 서명 확인 줄(log.showSignature), 긴 ref 이름(log.decorate=full 이면 %D 가 refs/heads/… 로 나옴), 여러 칸으로 묶인 목록(column.ui=always 면 tag 목록이 한 줄로 나옴), 색 코드(color.*), diff 경로 앞머리(diff.noprefix, diff.mnemonicPrefix. 줄 단위 stage 의 패치도 a/ b/ 를 전제로 함).
+/// 나머지는 사용자 설정이 출력 형식을 바꿔 화면이 읽지 못하게 되는 것: 서명 확인 줄(log.showSignature), 첫 commit 의 파일을 빼는 것(log.showRoot=false), 긴 ref 이름(log.decorate=full 이면 %D 가 refs/heads/… 로 나옴), 여러 칸으로 묶인 목록(column.ui=always 면 tag 목록이 한 줄로 나옴), 색 코드(color.*), diff 경로 앞머리(diff.noprefix, diff.mnemonicPrefix. 줄 단위 stage 의 패치도 a/ b/ 를 전제로 함).
 /// versionsort.suffix: tag 를 최신 버전부터 늘어놓을 때 v1.2.0-rc1 이 v1.2.0 보다 옛것으로 (기본은 거꾸로).
-const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "log.decorate=short", "column.ui=never", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.context=3", "diff.interHunkContext=0", "diff.submodule=short", "versionsort.suffix=-"];
+/// i18n.*: 앱은 UTF-8 로 주고받음. 옛 도구에 맞춰 cp949 로 둔 PC 에서 UTF-8 메시지에 'encoding cp949' 가 적히면 다른 도구에서 글이 깨짐.
+const FIXED: &[&str] = &["core.quotepath=false", "safe.bareRepository=explicit", "log.showSignature=false", "log.showRoot=true", "log.decorate=short", "column.ui=never", "color.ui=false", "color.diff=false", "diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.context=3", "diff.interHunkContext=0", "diff.submodule=short", "versionsort.suffix=-", "i18n.commitEncoding=UTF-8", "i18n.logOutputEncoding=UTF-8"];
 
 /// `--` 뒤 경로를 패턴이 아니라 글자 그대로 보게 함 (안 그러면 `r[1].txt` 를 폐기할 때 `r1.txt` 도 함께 폐기됨).
 /// 경로를 넘기는 호출에만 검: 경로 없는 `stash push -u` 는 이 설정이 있으면 새 파일을 작업 폴더에 남기고, check-ignore 는 실행을 거부함.
@@ -2542,7 +2543,7 @@ mod tests {
         git(&["init", "-q"]);
         git(&["config", "core.autocrlf", "false"]);
         // 출력 형식을 바꾸는 사용자 설정이 있어도 됨 (호출마다 고정)
-        for (k, v) in [("color.ui", "always"), ("color.diff", "always"), ("diff.noprefix", "true"), ("log.showSignature", "true"), ("diff.external", "echo EXT")] { git(&["config", k, v]); }
+        for (k, v) in [("color.ui", "always"), ("color.diff", "always"), ("diff.noprefix", "true"), ("log.showSignature", "true"), ("diff.external", "echo EXT"), ("i18n.commitEncoding", "cp949")] { git(&["config", k, v]); }
         // index 의 마지막 줄 b 에 줄바꿈이 없음: 그 뒤의 c 만 stage 하면 b 에 줄바꿈이 붙고 c 가 따로 들어감 (bc 로 이어 붙지 않음)
         write("a\nb");
         git(&["add", "f.txt"]);
@@ -2553,6 +2554,7 @@ mod tests {
         write("a\nold");
         git(&["add", "f.txt"]);
         git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"]);
+        assert!(!git(&["cat-file", "-p", "HEAD"]).contains("encoding "));
         write("a\nnew");
         pick(false, "+new");
         assert_eq!(git(&["show", ":f.txt"]), "a\nold\nnew");

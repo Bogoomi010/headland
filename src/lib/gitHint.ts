@@ -40,6 +40,7 @@ export function gitErrorHint(raw: string, t: (ko: string) => string): string {
   if (/index\.lock|Another git process seems to be running/i.test(msg)) return t('다른 git 작업이 실행 중입니다. 끝난 뒤 다시 하세요. 실행 중인 git 이 없는데도 되풀이되면 저장소의 .git 폴더에 남은 index.lock 파일을 지우세요.');
   if (/dubious ownership/i.test(msg)) return t('이 폴더의 소유자가 지금 Windows 사용자와 달라서 git 이 거부했습니다. 오류 내용에 적힌 git config --global --add safe.directory 명령을 터미널에서 한 번 실행하면 열립니다.');
   if (/cannot switch branch (while|in the middle)/i.test(msg)) return t('merge나 rebase 같은 작업이 멈춰 있는 동안에는 branch를 전환할 수 없습니다. 화면 위쪽 띠에서 계속하거나 취소한 뒤 다시 하세요.');
+  if (/Not possible to fast-forward/i.test(msg)) return t('fast-forward할 수 있을 때만 merge하도록 설정되어 있습니다 (git 설정 merge.ff=only). 서로 갈라져 있으니 rebase하거나, merge 창에서 "fast-forward할 수 있어도 merge commit 만들기 (--no-ff)"를 켜고 merge하세요.');
   if (/refusing to merge unrelated histories/i.test(msg)) return t('두 쪽에 공통 조상 commit이 없습니다 (서로 다른 저장소에서 시작한 기록). 이 앱에서는 합칠 수 없습니다.');
   if (/(index file '|indexing |remove |lstat ')(\S*\/)?(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.[^\s'/]*)?(['\s:]|$)/im.test(msg)) return t('Windows가 장치 이름으로 쓰는 이름(nul, con, aux 등)의 파일이 있어 git이 담지 못했습니다. 명령을 잘못 적어 생긴 파일일 때가 많습니다. 변경에서 그 파일을 우클릭해 파일 삭제로 지운 뒤 다시 하세요.');
   if (/does not have a commit checked out/i.test(msg)) return t('안에 commit이 하나도 없는 다른 git 저장소가 있는 폴더라 담을 수 없습니다. 그 저장소가 필요 없으면 폴더 안의 .git 폴더를 지우고, 따로 쓰는 저장소면 .gitignore에 추가한 뒤 다시 하세요.');

@@ -87,7 +87,7 @@ export function WorktreeDialog({ repo, branch, onDone, report, onClose }: { repo
       <label className="text-small text-gray">{t('폴더 이름')}
         <input value={name} spellCheck={false} onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1 font-mono`} />
       </label>
-      <code className="block rounded-chip bg-canvas px-2.5 py-2 font-mono text-small break-all text-gray">{`git worktree add ${dest || '…'} ${branch}`}</code>
+      <code className="block rounded-chip bg-canvas px-2.5 py-2 font-mono text-small break-all text-gray">{`git worktree add ${/\s/.test(dest) ? `"${dest}"` : dest || '…'} ${branch}`}</code>
       {err && <ErrText text={err} />}
     </Dialog>
   );

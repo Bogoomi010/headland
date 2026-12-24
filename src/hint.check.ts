@@ -49,6 +49,7 @@ const cases: [string, string][] = [
   [' ! [remote rejected] feature -> feature (directory file conflict)', '이름이 겹치는 branch'],
   [' ! [remote rejected] main (deletion of the current branch prohibited)', '원격의 기본 branch라'],
   [' ! [remote rejected] main (refusing to delete the current branch: refs/heads/main)', '원격의 기본 branch라'],
+  ['fatal: Not possible to fast-forward, aborting.', 'fast-forward할 수 있을 때만'],
   ['fatal: .git/index: index file smaller than expected', 'index 파일이 깨졌습니다'],
   ['error: bad signature 0x67617262\nfatal: index file corrupt', 'index 파일이 깨졌습니다'],
   ['u already exists, no checkout\nerror: could not restore untracked files from stash', 'stash에 든 새 파일과 같은 이름'],
