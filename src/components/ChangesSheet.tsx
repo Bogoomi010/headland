@@ -306,12 +306,12 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
                     <Badge variant={z.staged ? 'success' : 'warn'} className="min-w-5 text-center font-bold">{z.entries.length}</Badge>
                     <Delta add={add} del={del} />
                     {/* stage(unstage)는 제목 옆 왼쪽(보라), 폐기와 삭제는 오른쪽 끝(빨강): 붙어 있으면 잘못 누르기 쉬움 */}
-                    <Button size="xs" variant="subtle" disabled={!es.length || slow} onClick={() => move(z.staged, es.map((e) => e.file))}>{z.staged ? t('unstage') : t('stage')}</Button>
+                    <Button size="xs" variant="subtle" disabled={!es.length || slow} title={es.length ? undefined : t('먼저 파일을 체크하세요')} onClick={() => move(z.staged, es.map((e) => e.file))}>{z.staged ? t('unstage') : t('stage')}</Button>
                     {z.entries.length > 0 && <Button size="xs" disabled={slow} onClick={() => all(z.staged)}>{z.staged ? t('모두 unstage') : t('모두 stage')}</Button>}
                     {!z.staged && (
                       <span className="ml-auto flex gap-1.5">
-                        <Button size="xs" variant="danger" disabled={!es.length} title={t('선택한 변경 폐기')} onClick={() => onDiscard(es)}>{t('폐기')}</Button>
-                        <Button size="xs" variant="danger" disabled={!es.length} title={t('선택한 파일 삭제')} onClick={() => onDelete(es)}>{t('삭제')}</Button>
+                        <Button size="xs" variant="danger" disabled={!es.length} title={es.length ? t('선택한 변경 폐기') : t('먼저 파일을 체크하세요')} onClick={() => onDiscard(es)}>{t('폐기')}</Button>
+                        <Button size="xs" variant="danger" disabled={!es.length} title={es.length ? t('선택한 파일 삭제') : t('먼저 파일을 체크하세요')} onClick={() => onDelete(es)}>{t('삭제')}</Button>
                       </span>
                     )}
                   </div>
@@ -362,7 +362,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
             className="block w-full field-sizing-content resize-none rounded-btn border border-line bg-canvas px-2.5 py-2 font-mono text-caption outline-none transition-colors focus:border-brand"
           />
           <div className="mt-2"><AmendCheck on={amend} can={canAmend} onChange={onAmend} /></div>
-          <Button variant="primary" size="md" className="mt-2 w-full" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>
+          <Button variant="primary" size="md" className="mt-2 w-full" disabled={!canCommit} title={!stagedCount && !amend ? t('먼저 commit할 파일을 stage하세요') : !msg.trim() ? t('commit 메시지를 쓰면 commit할 수 있습니다') : 'Ctrl+Enter'} onClick={onCommit}>
             {running ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedCount })}
           </Button>
         </div>

@@ -167,16 +167,16 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           <span className="ml-0.5 font-display text-body font-bold tracking-[-0.5px]">{zone}</span>
           <Badge variant={staged ? 'success' : 'warn'} className="min-w-5 text-center font-bold">{list.length}</Badge>
           {/* stage(unstage)는 제목 옆 왼쪽(보라), 폐기와 삭제는 오른쪽 끝(빨강): 붙어 있으면 잘못 누르기 쉬움 */}
-          <Button size="xs" variant="subtle" className="ml-1" disabled={!n || slow} onClick={() => move(staged, es.map((e) => e.file))}>{staged ? t('unstage') : t('stage')}</Button>
+          <Button size="xs" variant="subtle" className="ml-1" disabled={!n || slow} title={n ? undefined : t('먼저 파일을 체크하세요')} onClick={() => move(staged, es.map((e) => e.file))}>{staged ? t('unstage') : t('stage')}</Button>
           {!staged && (
             <span className="ml-auto flex gap-1.5">
-              <Button size="xs" variant="danger" disabled={!n} title={t('선택한 변경 폐기')} onClick={() => onDiscard(es)}>{t('폐기')}</Button>
-              <Button size="xs" variant="danger" disabled={!n} title={t('선택한 파일 삭제')} onClick={() => onDelete(es)}>{t('삭제')}</Button>
+              <Button size="xs" variant="danger" disabled={!n} title={n ? t('선택한 변경 폐기') : t('먼저 파일을 체크하세요')} onClick={() => onDiscard(es)}>{t('폐기')}</Button>
+              <Button size="xs" variant="danger" disabled={!n} title={n ? t('선택한 파일 삭제') : t('먼저 파일을 체크하세요')} onClick={() => onDelete(es)}>{t('삭제')}</Button>
             </span>
           )}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-1.5">
-          {!list.length && <div className="px-1.5 pt-0.5 pb-1.5 text-small text-gray">{staged ? t('아직 commit에 넣은 파일이 없습니다. 파일을 stage하세요.') : t('변경된 파일이 없습니다.')}</div>}
+          {!list.length && <div className="px-1.5 pt-0.5 pb-1.5 text-small text-gray">{staged ? t('아직 commit에 넣은 파일이 없습니다. 파일을 체크하고 stage를 누르거나 이쪽으로 끌어 놓으세요.') : t('변경된 파일이 없습니다.')}</div>}
           <LongList items={list} row={(r) => (
             <div
               key={r.key}
@@ -242,7 +242,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           />
           <div className="flex flex-none flex-col justify-end gap-1.5">
             <AmendCheck on={amend} can={canAmend} onChange={onAmend} />
-            <Button variant="primary" className="max-h-8 flex-1" disabled={!canCommit} title="Ctrl+Enter" onClick={onCommit}>{running ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedN })}</Button>
+            <Button variant="primary" className="max-h-8 flex-1" disabled={!canCommit} title={!stagedN && !amend ? t('먼저 commit할 파일을 stage하세요') : !msg.trim() ? t('commit 메시지를 쓰면 commit할 수 있습니다') : 'Ctrl+Enter'} onClick={onCommit}>{running ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedN })}</Button>
           </div>
         </div>
         </div>

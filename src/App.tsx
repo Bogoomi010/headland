@@ -873,6 +873,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // ponytail: 폐기한 squash 는 SQUASH_MSG 가 남아 stash 충돌을 merge 로 봄. 문제가 되면 충돌 표시의 이름(Stashed changes)으로 가림
   const sides: Sides = op || (squash ? 'merge' : 'stash');
   const stoppedMsg = op ? t('{op} 진행 중에는 할 수 없습니다. 먼저 화면 위쪽 띠에서 계속하거나 취소하세요.', { op }) : stopped && t('{op} 진행 중에는 할 수 없습니다. 먼저 충돌을 해결하거나 화면 위쪽 띠에서 취소하세요.', { op: stopped });
+  const noBranchMsg = branch ? undefined : stoppedMsg || t('HEAD가 분리되어 있어 할 수 없습니다. 먼저 branch로 전환하거나 새 branch를 만드세요.'); // 현재 branch 가 있어야 하는 항목이 꺼진 까닭
   const opBlocks = () => {
     if (stoppedMsg) setStatus(stoppedMsg, true);
     return !!stopped;
@@ -1155,18 +1156,19 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       const r = up ? splitRemote(up) : null;
       // tag 와 이름이 같은 branch: 이름만 넘기면 git 이 tag 쪽을 고르므로(merge, rebase, 비교) refs/heads/ 로 가리킴
       const ref = tags.includes(name) ? `refs/heads/${name}` : name;
+      const onIt = isCur ? t('이미 이 branch에 있습니다') : undefined;
       items = [
         // 다른 worktree 에서 checkout 중인 branch 는 여기서 checkout 할 수 없음 (git 이 거부): 그 worktree 를 여는 항목을 대신 냄
         ...(away ? [{ label: t('worktree 열기 ({path})', { path: away }), onClick: () => { openRepo(away); } } as MenuItem] : []),
-        { label: t('checkout {name}', { name }), disabled: isCur || !!away, onClick: () => doSwitch(name) },
+        { label: t('checkout {name}', { name }), disabled: isCur || !!away, title: onIt ?? (away ? t('다른 worktree 에서 checkout 중: {path}', { path: away }) : undefined), onClick: () => doSwitch(name) },
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
         // 이미 어느 worktree 에서 checkout 중인 branch 는 git 이 거부함 (현재 branch 포함)
-        { label: t('{name} 을(를) 새 worktree 로 열기…', { name }), disabled: isCur || !!away || dead, title: dead ? t('이 branch를 쓰던 worktree의 폴더가 없습니다. branch 목록에서 그 worktree의 기록을 먼저 정리하세요.') : undefined, onClick: () => setDlg({ k: 'worktree', branch: name }) },
-        { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: name }); } },
-        { label: t('현재 branch를 {name} 위로 rebase…', { name }), disabled: isCur || !branch, onClick: () => doRebase(ref) },
-        { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, onClick: () => setCmp({ base: curRef, target: ref }) },
+        { label: t('{name} 을(를) 새 worktree 로 열기…', { name }), disabled: isCur || !!away || dead, title: dead ? t('이 branch를 쓰던 worktree의 폴더가 없습니다. branch 목록에서 그 worktree의 기록을 먼저 정리하세요.') : onIt ?? (away ? t('다른 worktree 에서 checkout 중: {path}', { path: away }) : undefined), onClick: () => setDlg({ k: 'worktree', branch: name }) },
+        { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, title: onIt ?? noBranchMsg, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: name }); } },
+        { label: t('현재 branch를 {name} 위로 rebase…', { name }), disabled: isCur || !branch, title: onIt ?? noBranchMsg, onClick: () => doRebase(ref) },
+        { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, title: onIt, onClick: () => setCmp({ base: curRef, target: ref }) },
         { sep: true },
-        { ...fetchItem(r?.remote ?? rail.names[0] ?? 'origin'), disabled: !rail.names.length }, // 등록된 원격이 없으면 받아 올 곳이 없음
+        { ...fetchItem(r?.remote ?? rail.names[0] ?? 'origin'), disabled: !rail.names.length, title: rail.names.length ? undefined : t('이 저장소에는 등록된 원격이 없습니다. 저장소 설정의 원격에서 추가하세요.') }, // 등록된 원격이 없으면 받아 올 곳이 없음
         { label: up ? t('pull {upstream} (추적됨)', { upstream: up }) : t('pull (추적 중인 원격 없음)'), disabled: !up || !isCur, title: up && !isCur ? t('현재 branch만 pull할 수 있습니다. 먼저 이 branch로 전환하세요.') : undefined, onClick: doPull },
         { label: up ? t('{upstream}(으)로 push (추적됨)', { upstream: up }) : t('push (추적 중인 원격 없음)'), disabled: !up, onClick: async () => { if (r && await askOk(t('{name} → {upstream}(으)로 push 할까요?\n\ngit push {remote} {name}:{branch}', { name, upstream: up, remote: r.remote, branch: r.branch }))) doPush(pushArgs(name, { kind: 'pick', remoteBranch: up }, r.remote, tags)); } },
         { label: t('push…'), onClick: () => openPush(name) },
@@ -1176,7 +1178,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         ] },
         { sep: true },
         { label: t('{name} 이름 변경…', { name }), onClick: () => setDlg({ k: 'rename', name }) },
-        { label: t('{name} 삭제', { name }), danger: true, disabled: isCur, onClick: () => doDeleteLocal(name) },
+        { label: t('{name} 삭제', { name }), danger: true, disabled: isCur, title: isCur ? t('현재 branch는 지울 수 없습니다. 먼저 다른 branch로 전환하세요.') : undefined, onClick: () => doDeleteLocal(name) },
       ];
     } else if (kind === 'worktree') {
       // name = worktree 폴더 경로
@@ -1408,7 +1410,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       if (await ask(t('현재 branch({branch})를 commit {hash} (으)로 reset할까요?\n이 commit 뒤의 commit은 branch에서 빠지고, 그 변경은 파일에 남습니다. 이미 push한 commit이면 원격과 어긋납니다.', { branch, hash: h }), `git reset --${mode} ${h}`)) exec(['reset', `--${mode}`, hash], t('{hash} (으)로 reset 완료', { hash: h }));
     };
     const merged = (c?.parents.length ?? 1) > 1;
-    const loose = branch ? undefined : stoppedMsg || t('HEAD가 분리되어 있어 할 수 없습니다. 먼저 branch로 전환하거나 새 branch를 만드세요.');
     return [
       // 이 commit 에 로컬 branch 가 많으면 메뉴가 화면을 넘치므로 하위 메뉴로 묶음
       ...(heads.length > 5
@@ -1416,13 +1417,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         : heads.map((n): MenuItem => ({ label: t('checkout {name}', { name: n }), disabled: busy(n), onClick: () => doSwitch(n) }))),
       ...far.map(trackItem),
       { label: t('이 commit을 checkout (HEAD 분리)'), disabled: here && !branch, onClick: async () => { if (!opBlocks() && await ask(t('branch 가 아니라 commit {hash} 을(를) checkout할까요? HEAD 가 분리됩니다.', { hash: h }), `git switch --detach ${h}`) && await orphanOk(hash)) switchTo(h, ['--detach', hash]); } },
-      { label: t('현재 branch로 이 commit을 merge…'), disabled: here || !branch, title: loose, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 을(를) 현재 branch({branch})로 merge할까요?', { hash: h, branch }), `git merge ${h}`)) runOrStop('merge', [hash]); } },
-      { label: t('현재 branch를 이 commit 위로 rebase…'), disabled: here || !branch, title: loose, onClick: () => doRebase(h) },
+      { label: t('현재 branch로 이 commit을 merge…'), disabled: here || !branch, title: noBranchMsg, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 을(를) 현재 branch({branch})로 merge할까요?', { hash: h, branch }), `git merge ${h}`)) runOrStop('merge', [hash]); } },
+      { label: t('현재 branch를 이 commit 위로 rebase…'), disabled: here || !branch, title: noBranchMsg, onClick: () => doRebase(h) },
       { sep: true },
       { label: t('여기에 tag…'), onClick: () => setDlg({ k: 'tag', at: hash }) },
       { label: t('여기에서 새 branch…'), onClick: () => setDlg({ k: 'branch', tab: 'new', at: hash }) },
       { sep: true },
-      { label: t('현재 branch를 이 commit으로 reset'), disabled: here || !branch, title: loose, sub: [
+      { label: t('현재 branch를 이 commit으로 reset'), disabled: here || !branch, title: noBranchMsg, sub: [
         { label: t('soft: 변경을 stage한 채로 남김'), onClick: () => reset('soft') },
         { label: t('mixed: 변경을 작업 폴더에 남김'), onClick: () => reset('mixed') },
       ] },
@@ -1433,7 +1434,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         const args = [...(n > 1 ? ['-m', '1'] : []), '--no-edit'];
         if (await ask(t('commit {hash} 의 변경을 되돌리는 새 commit을 만들까요?', { hash: h }) + (n > 1 ? `\n\n${t('merge로 들어온 변경을 모두 되돌립니다. 되돌린 뒤에는 같은 branch를 다시 merge해도 그 변경이 돌아오지 않습니다. 다시 넣으려면 새로 생긴 revert commit을 revert하세요.')}` : ''), `git revert ${args.join(' ')} ${h}`)) runOrStop('revert', [...args, hash]);
       } },
-      { label: t('이 commit을 cherry-pick'), disabled: here || !branch || merged, title: merged ? t('merge commit은 cherry-pick할 수 없습니다. 그 안에 든 commit을 하나씩 가져오세요.') : loose, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h }), `git cherry-pick ${h}`)) runOrStop('cherry-pick', [hash]); } },
+      { label: t('이 commit을 cherry-pick'), disabled: here || !branch || merged, title: merged ? t('merge commit은 cherry-pick할 수 없습니다. 그 안에 든 commit을 하나씩 가져오세요.') : noBranchMsg, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 의 변경을 현재 branch 위에 새 commit으로 가져올까요?', { hash: h }), `git cherry-pick ${h}`)) runOrStop('cherry-pick', [hash]); } },
       { sep: true },
       // 옛 commit 을 이전, 새 commit 을 이후로 놓음: 이어진 commit 이면 조상이 이전, 갈라진 commit 이면 날짜로 (목록의 위아래는 서로 다른 branch 의 commit 끼리는 뜻이 없음)
       { label: t('선택한 commit과 비교'), disabled: !sel || sel === hash, title: !sel || sel === hash ? t('먼저 비교할 다른 commit을 고르세요') : undefined, onClick: async () => {
@@ -1571,7 +1572,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     { label: t('merge'), disabled: !cur, onClick: () => onAction('merge') },
     { label: t('tag'), onClick: () => onAction('tag') },
     { label: t('reflog'), onClick: () => onAction('reflog') },
-    { label: t('변경 폐기'), danger: true, disabled: !changeN, onClick: () => onAction('discard') },
+    { label: t('변경 폐기'), danger: true, disabled: !changeN, title: changeN ? undefined : t('폐기할 변경이 없습니다'), onClick: () => onAction('discard') },
     { sep: true },
     { label: t('무시 목록'), onClick: () => onAction('ignore') },
     { label: t('저장소 설정'), onClick: () => onAction('settings') },
