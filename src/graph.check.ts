@@ -119,6 +119,11 @@ assert.notEqual(split[0].color, split[1].color);
   const { rows } = layout([mk('M', ['A', 'B'], "Merge branch 'dev'", ['main']), mk('B', ['C']), mk('A', ['R']), mk('C', ['R'], 's', ['origin/dev']), mk('R', [])], keep);
   assert.equal(rows[3].color, keep.get('origin/dev'));
 }
+// commit 안 한 변경의 줄(ref 없는 첫 줄)은 그 branch 와 같은 색
+{
+  const { rows } = layout([mk('work', ['A']), mk('B', ['R'], 's', ['x']), mk('A', ['R'], 's', ['main']), mk('R', [])]);
+  assert.equal(rows[0].color, rows[2].color);
+}
 // merge 선의 색은 합친 branch 머리의 색과 같음
 const mg = layout([mk('M', ['A', 'B'], 's', ['main']), mk('B', ['R'], 's', ['release/1.1']), mk('A', ['R']), mk('R', [])]).rows;
 assert.equal(mg[0].edges.find((e) => e.kind === 'merge')?.color, mg[1].color);

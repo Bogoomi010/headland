@@ -94,7 +94,8 @@ export function layout(commits: Commit[], keep = new Map<string, number>()): { r
     let lane = lanes.findIndex((l) => l.h === c.hash);
     if (lane < 0) {
       lane = freeSlot();
-      lanes[lane] = { h: c.hash, child: '', color: newColor(c.hash) };
+      const on = c.refs.length ? undefined : byName.get(ownerOf.get(c.parents[0]) ?? ''); // ref 없이 시작하는 줄은 commit 안 한 변경: 그 아래 branch 의 색
+      lanes[lane] = { h: c.hash, child: '', color: on ?? newColor(c.hash) };
     }
     // 같은 커밋을 기다리던 다른 레인은 여기로 합류: 직전 행의 선을 이 레인으로 돌려 끝맺음
     const prev = rows[rows.length - 1];
