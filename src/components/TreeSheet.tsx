@@ -1,5 +1,5 @@
 // 다른 worktree 의 commit 안 한 작업 보기 (읽기 전용): 그 폴더를 checkout 하거나 고치지 않고 파일 목록과 변경 내용만
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
 import Overlay from '../ui/Overlay';
@@ -21,6 +21,7 @@ export default function TreeSheet({ path, tree, onOpen, onClose }: { path: strin
   const cur = picked ?? files[0]?.file ?? null, name = tree?.name ?? treeName(path);
   const entry = files.find((f) => f.file === cur), untracked = entry?.untracked, from = entry?.from;
   const [diff, setDiff] = useState<DiffData | null>(null);
+  const [seen, look] = useReducer((n: number) => n + 1, 0); // 그림도 글처럼 다시 읽게 (내용이 같으면 Preview 가 그대로 둠)
   // 보는 동안에도 그 worktree 에서 고치는 중일 수 있어 몇 초마다 다시 읽음
   const base = /^0*$/.test(tree?.head ?? 'HEAD') ? EMPTY : 'HEAD'; // commit 이 아직 없는 branch(worktree add --orphan)는 빈 tree 와 비교
   useEffect(() => {
@@ -34,14 +35,14 @@ export default function TreeSheet({ path, tree, onOpen, onClose }: { path: strin
         const r = await tryGit(path, ['diff', '-M', '--ignore-submodules=none', base, '--', cur, ...(from ? [from] : [])]); // 이름 변경은 옛 경로도 함께 (바뀐 줄만 나오게)
         d = r.ok ? diffData(key, r.out) : { key, kind: 'msg', text: r.err };
       }
-      if (live) setDiff((old) => keepDiff(old, d));
+      if (live) { setDiff((old) => keepDiff(old, d)); look(); }
     };
     void read();
     const id = window.setInterval(() => { if (!document.hidden) void read(); }, 4000);
     return () => { live = false; window.clearInterval(id); };
   }, [path, cur, untracked, from, base]);
   const code = entry?.code; // 새 파일과 지운 파일은 있는 쪽만
-  const preview = useMemo(() => (cur ? revPreview(path, { file: cur, from }, 'HEAD', '', untracked || code === 'A' || base === EMPTY ? 'new file mode' : code === 'D' ? 'deleted file mode' : '') : undefined), [path, cur, from, untracked, code, base]);
+  const preview = useMemo(() => (cur ? revPreview(path, { file: cur, from }, 'HEAD', '', untracked || code === 'A' || base === EMPTY ? 'new file mode' : code === 'D' ? 'deleted file mode' : '') : undefined), [path, cur, from, untracked, code, base, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Overlay onClose={onClose} className="gap-2.5">
       <section role="dialog" aria-modal="true" aria-label={name} className="flex h-full w-72 flex-none flex-col overflow-hidden rounded-card border border-line bg-surface mid:w-52">

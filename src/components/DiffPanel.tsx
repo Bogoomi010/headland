@@ -228,6 +228,9 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
     const onKey = (e: KeyboardEvent) => {
       const el = box.current?.querySelector('[data-scroll]'), at = e.target as HTMLElement;
       if (!/^Page(Up|Down)$/.test(e.key) || e.defaultPrevented || !el || el.contains(at) || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) return;
+      // 이 패널 위에 다른 창이나 메뉴(blame, 충돌 해결)가 떠 있으면 그쪽 것
+      const top = [...document.querySelectorAll('[role="dialog"], [role="menu"]')].pop();
+      if (top && !top.parentElement?.contains(el) && !(top.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
       e.preventDefault();
       el.scrollBy({ top: (e.key === 'PageDown' ? 1 : -1) * (el.clientHeight - 40) });
     };

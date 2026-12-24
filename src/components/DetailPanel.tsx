@@ -21,7 +21,7 @@ type Props = {
   git: Git;
   report: Report;
   onSelect: (hash: string | null) => void;
-  onFileMenu: (ev: { clientX: number; clientY: number }, file: string) => void; // 파일 우클릭 메뉴
+  onFileMenu: (ev: { clientX: number; clientY: number }, file: string, from?: string) => void; // 파일 우클릭 메뉴
   modal?: boolean; // 심플 화면: 코드 뷰를 옆 패널이 아니라 창 전체 모달로
 };
 
@@ -106,7 +106,7 @@ export default function DetailPanel({ repo, commit: c, commits, remotes, branch,
             type="button"
             data-row
             onClick={() => open(cur?.file === f.file ? null : f)}
-            onContextMenu={(e) => { e.preventDefault(); onFileMenu(e, f.file); }}
+            onContextMenu={(e) => { e.preventDefault(); onFileMenu(e, f.file, f.from); }}
             className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur?.file === f.file ? 'bg-fill' : ''}`}
           >
             <FileName r={f} />

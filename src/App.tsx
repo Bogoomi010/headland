@@ -266,7 +266,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (changed) setBfx((x) => ({ ...x, tick: x.tick + 1, from: pb.name }));
     setBranch(b);
     const opNow = invoke<Op>('repo_state', { repo: r }).catch((): Op => '');
-    const tagsNow = git(['tag', '--sort=-v:refname'], auto).then((v) => { if (live.current.repo === r && newest()) setTags(lines(v)); });
+    const tagsNow = git(['tag', '--sort=-v:refname', '--sort=-creatordate'], auto).then((v) => { if (live.current.repo === r && newest()) setTags(lines(v)); });
     const railNow = loadRail(); // remotes 집합이 그래프 알약보다 먼저 필요: 히스토리는 이것이 끝난 뒤에 넣음
     // 멈춘 작업의 띠는 충돌 목록을 읽은 뒤에: 먼저 띄우면 충돌이 남았는데도 잠깐 '남은 충돌이 없다'고 나옴
     const [nStaged, hd] = await Promise.all([loadChangesN().then(async (n) => { const o = await opNow; if (live.current.repo === r) setOp(o); return n; }), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog(railNow), railNow, tagsNow]);
@@ -593,8 +593,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       : simple && changeN ? [row(WORK, headHash, t('commit 안 한 변경 {n}개', { n: changeN }))] : [];
     return rows.length ? [...rows, ...commits] : commits;
   }, [many, trees, simple, changeN, headHash, commits]);
-  const hues = useRef(new Map<string, number>()); // branch 마다 앞서 그린 색
-  const { rows, maxLanes } = useMemo(() => layout(viewCommits, hues.current), [viewCommits]);
+  const hues = useRef(new Map<string, Map<string, number>>()); // 저장소마다, branch 마다 앞서 그린 색
+  const { rows, maxLanes } = useMemo(() => {
+    const r = live.current.repo, kept = hues.current.get(r) ?? new Map<string, number>();
+    hues.current.set(r, kept);
+    return layout(viewCommits, kept);
+  }, [viewCommits]);
   // ref 색 = 그 ref 의 머리 커밋이 그려진 레인 색 (불러온 로그에 없으면 중립색)
   const refColor = useMemo(() => {
     const m = new Map<string, string>();
@@ -1010,23 +1014,26 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const { ours, theirs } = sideNames(sides), a = pick('ours', ours), b = pick('theirs', theirs);
     return [{ label: t('충돌 해결'), sub: [each, ...(mineLast(sides) ? [b, a] : [a, b])] }]; // 내 것이 먼저
   };
+  // 그 commit 때의 내용으로 작업 폴더의 파일을 되돌림
+  const fileBack = async (hash: string, file: string) => {
+    const h = hash.slice(0, 10);
+    if (!(await askOk(t("작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}", { path: file, hash: h })))) return;
+    let r = await tryGit(repo, ['checkout', hash, '--', file]);
+    // 그 commit 이 지운 파일은 그 commit 안에 없음: 지우기 직전(부모 commit)의 내용으로 되살릴지 물음
+    if (!r.ok && /pathspec .* did not match/.test(r.err)) {
+      if (!(await askOk(t("commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}", { path: file, hash: h })))) return;
+      r = await tryGit(repo, ['checkout', `${hash}^`, '--', file]);
+    }
+    if (r.ok) setStatus(t('{file} 되돌림', { file: file.slice(file.lastIndexOf('/') + 1) }));
+    else setStatus(t('{cmd} 실패: {err}', { cmd: 'git checkout', err: r.err }), true);
+    await refresh({ auto: true });
+  };
   // commit 상세의 파일 우클릭 메뉴 (히스토리의 상세 패널과 섬 지도의 commit 패널이 함께 씀)
-  const commitFileMenu = (hash: string) => (ev: Pt, file: string) => setMenu({ x: ev.clientX, y: ev.clientY, items: [
+  const commitFileMenu = (hash: string) => (ev: Pt, file: string, from?: string) => setMenu({ x: ev.clientX, y: ev.clientY, items: [
     { label: t('blame'), onClick: () => setBlame({ file, rev: hash }) },
     { label: t('이 파일 기록 보기'), onClick: () => showFileLog(file) },
-    { label: t('이 commit의 내용으로 파일 되돌리기…'), onClick: async () => {
-      const h = hash.slice(0, 10);
-      if (!(await askOk(t("작업 폴더의 '{path}' 을(를) commit {hash} 의 내용으로 되돌릴까요?\n\n이 파일의 commit하지 않은 변경은 사라지고, 되돌린 내용은 stage됩니다.\n\ngit checkout {hash} -- {path}", { path: file, hash: h })))) return;
-      let r = await tryGit(repo, ['checkout', hash, '--', file]);
-      // 그 commit 이 지운 파일은 그 commit 안에 없음: 지우기 직전(부모 commit)의 내용으로 되살릴지 물음
-      if (!r.ok && /pathspec .* did not match/.test(r.err)) {
-        if (!(await askOk(t("commit {hash} 은(는) 이 파일을 지운 commit이라 그 안에 파일이 없습니다.\n지우기 직전의 내용으로 되살릴까요?\n\ngit checkout {hash}^ -- {path}", { path: file, hash: h })))) return;
-        r = await tryGit(repo, ['checkout', `${hash}^`, '--', file]);
-      }
-      if (r.ok) setStatus(t('{file} 되돌림', { file: file.slice(file.lastIndexOf('/') + 1) }));
-      else setStatus(t('{cmd} 실패: {err}', { cmd: 'git checkout', err: r.err }), true);
-      await refresh({ auto: true });
-    } },
+    { label: t('이 commit의 내용으로 파일 되돌리기…'), onClick: () => fileBack(hash, file) },
+    ...(from ? [{ label: t('옛 이름의 파일 되살리기…'), onClick: () => fileBack(hash, from) }] : []),
     { label: t('경로 복사'), onClick: () => copy(file, t('경로 복사됨: {path}', { path: file })) },
   ] });
   const onFileMenu = (ev: Pt, es: Entry[], staged: boolean) => {

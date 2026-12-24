@@ -54,7 +54,7 @@ export async function lostBy(repo: string, names: string[]): Promise<{ n: number
   const r = await tryGit(repo, ['log', '--format=%h %s', ...names.map((n) => `refs/heads/${n}`), '--not', ...names.map((n) => `--exclude=${n}`), '--branches', '--remotes', '--tags']);
   if (!r.ok) return { n: 0, text: '' };
   const ls = lines(r.out), n = ls.length;
-  return { n, text: n ? `${t('다른 branch나 원격에 없어 함께 사라지는 commit {n}개:', { n })}\n${ls.slice(0, 5).join('\n')}${n > 5 ? '\n…' : ''}` : t('commit은 모두 다른 branch나 원격에 남아 있습니다.') };
+  return { n, text: n ? `${t('다른 branch, tag, 원격에 없어 함께 사라지는 commit {n}개:', { n })}\n${ls.slice(0, 5).join('\n')}${n > 5 ? '\n…' : ''}` : t('commit은 모두 다른 branch나 tag, 원격에 남아 있습니다.') };
 }
 
 // i18n.ts 와 서로 import 하므로 호이스팅되는 function 선언으로 둠 (어느 쪽이 먼저 평가돼도 i18n 최상위의 lsGet 호출이 안전)

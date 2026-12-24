@@ -52,7 +52,7 @@ const onRailKey = (e: KeyboardEvent<HTMLElement>) => {
   if (e.key === 'ContextMenu' || e.key === 'F10') return e.stopPropagation(); // 이어서 오는 contextmenu 를 줄이 받음
   const to = e.key === 'ArrowDown' ? (find ? first : els[i + 1]) : e.key === 'ArrowUp' && !find ? els[i - 1] : undefined;
   const hit = e.key === 'Enter' ? (find ? first : at.matches('[data-row]') ? at : undefined) : undefined;
-  if (!to && !hit) return;
+  if (!to && !hit && !(i >= 0 && /^Arrow(Up|Down)$/.test(e.key))) return; // 끝에서 더 눌러도 히스토리의 선택이 움직이지 않게
   e.preventDefault();
   e.stopPropagation();
   to?.focus();

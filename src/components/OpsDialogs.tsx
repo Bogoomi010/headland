@@ -162,7 +162,7 @@ export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { 
     setBusy(true);
     const at = target.trim();
     // 대상이 로컬 branch 이름이면 refs/heads/ 로 (이름이 같은 tag 가 있으면 git 이 경고만 하고 tag 쪽 commit 에 붙임)
-    let ok = onlyPush || await exec(['tag', ...(msg.trim() ? ['-a', '-m', msg.trim()] : []), n, ...(from === 'commit' ? [locals.includes(at) ? `refs/heads/${at}` : at] : [])], t('tag {n} 만듦', { n }));
+    let ok = onlyPush || await exec(['tag', ...(msg.trim() ? ['-a', '--cleanup=whitespace', '-m', msg.trim()] /* 기본값은 # 으로 시작하는 줄을 지움 */ : []), n, ...(from === 'commit' ? [locals.includes(at) ? `refs/heads/${at}` : at] : [])], t('tag {n} 만듦', { n }));
     if (ok) setMade(n);
     if (ok && push) ok = await exec(['push', remote, `refs/tags/${n}`], t('tag {n} push 완료', { n }));
     setBusy(false);

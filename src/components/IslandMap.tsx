@@ -617,7 +617,7 @@ function Message({ git, hash, subject }: { git: Git; hash: string; subject: stri
 }
 
 // commit 이 바꾼 파일 목록(노멀 화면의 상세와 같은 git 명령). 파일을 누르면 코드 변경 창이 뜸. 부모가 key={hash} 로 부르므로 commit 이 바뀌면 새로 시작
-function Files({ repo, git, hash, onMenu }: { repo: string; git: Git; hash: string; onMenu: (e: MouseEvent, file: string) => void }) {
+function Files({ repo, git, hash, onMenu }: { repo: string; git: Git; hash: string; onMenu: (e: MouseEvent, file: string, from?: string) => void }) {
   const { files, cur, open, diff, preview } = useFileDiff(repo, git, ofCommit(hash));
   const [box, setBox] = useState<CSSProperties | null>(null); // 코드 변경 패널이 덮을 자리: 지도 영역 중 이 패널 왼쪽 (좁은 창이면 이 패널까지)
   const root = useRef<HTMLDivElement>(null);
@@ -646,7 +646,7 @@ function Files({ repo, git, hash, onMenu }: { repo: string; git: Git; hash: stri
     <div ref={root} className="px-2 py-2.5">
       <div className="px-1.5 pb-1 text-small font-semibold text-gray">{t('변경 파일 {n}개', { n: files.length })}</div>
       <LongList items={files} row={(f) => (
-        <button key={f.file} type="button" onClick={() => { fit(); void open(cur?.file === f.file ? null : f); }} onContextMenu={(e) => { e.preventDefault(); onMenu(e, f.file); }} className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur?.file === f.file ? 'bg-fill' : ''}`}>
+        <button key={f.file} type="button" onClick={() => { fit(); void open(cur?.file === f.file ? null : f); }} onContextMenu={(e) => { e.preventDefault(); onMenu(e, f.file, f.from); }} className={`flex w-full items-center gap-2 rounded-chip px-1.5 py-1 text-left transition-colors hover:bg-fill ${cur?.file === f.file ? 'bg-fill' : ''}`}>
           <FileName r={f} />
         </button>
       )} />
@@ -1070,7 +1070,7 @@ type Props = {
   head: string | null; // HEAD 의 commit (HEAD 분리일 때 그 칸에 고리를 그림)
   onMenu: (e: MouseEvent, ref?: MapRef) => void; // 우클릭: 섬 위면 그 branch 와 commit, 바다면 현재 branch
   onBranchDrop: (e: PointerEvent, d: BranchDrop) => void; // 섬을 다른 로컬 branch 의 섬에 끌어다 놓음
-  onFileMenu: (hash: string) => (e: MouseEvent, file: string) => void; // commit 패널의 파일 우클릭
+  onFileMenu: (hash: string) => (e: MouseEvent, file: string, from?: string) => void; // commit 패널의 파일 우클릭
   onSwitch: (name: string, local: boolean) => void; // 섬 double click: 로컬이면 checkout, 원격이면 그 branch 를 따라가는 로컬 branch 만들기
   ctl: { current: MapCtl | null }; // 앱이 지도를 움직이는 손잡이 (지도가 채움)
   onTints: (json: string) => void; // 섬 이름 → 섬 색 (branch 목록이 같은 색을 씀. 글자로 주어 그대로면 앱이 다시 그리지 않음)

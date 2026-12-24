@@ -23,7 +23,7 @@ export default function Sheet({ title, pic, onClose, left, children }: { title: 
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       {left}
-      <section role="dialog" aria-modal="true" style={{ width: w }} className="relative ga-plate flex h-full flex-none animate-slide flex-col border-l border-line bg-canvas shadow-subtle isle:overflow-hidden isle:bg-surface">
+      <section role="dialog" aria-modal="true" aria-label={title} style={{ width: w }} className="relative ga-plate flex h-full flex-none animate-slide flex-col border-l border-line bg-canvas shadow-subtle isle:overflow-hidden isle:bg-surface">
         {handle}
         <div className="flex items-center justify-between border-b border-line bg-surface px-5 py-3.5 isle:px-4 isle:py-2.5">
           <h2 className="m-0 flex items-center gap-2 font-display text-title font-semibold">{pic && <Pic of={pic} />}{title}</h2>

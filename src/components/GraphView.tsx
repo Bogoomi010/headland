@@ -282,7 +282,7 @@ export default function GraphView(p: Props) {
         const at = rowAt(i)!;
         at.scrollIntoView({ block: 'nearest' });
         const b = at.getBoundingClientRect();
-        return onMenu({ clientX: b.left + PAD * 2 + pads[i] * lw, clientY: b.bottom }, rows[i].commit.hash);
+        return void requestAnimationFrame(() => onMenu({ clientX: b.left + PAD * 2 + pads[i] * lw, clientY: b.bottom }, rows[i].commit.hash)); // 방금 한 스크롤의 이벤트가 지나간 뒤에: 메뉴는 스크롤하면 닫힘
       }
       let j = selected ? Math.min(rows.length - 1, Math.max(0, i + step)) : Math.max(0, rows.findIndex((r) => r.commit.hash === headRef.current));
       while (marks?.get(rows[j]?.commit.hash) === 'w') j++;
