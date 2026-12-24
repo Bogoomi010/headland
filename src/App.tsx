@@ -6,7 +6,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { app as conf } from '../src-tauri/tauri.conf.json';
 import { LOG_FMT, parseLog, layout, reachable, descendants, type Commit } from './graph';
-import { runGit, tryGit, failText, lines, laneVar, lsGet, lsSet, askOk, asking, lostBy, type Git, type Report } from './lib/git';
+import { ALL_REFS, runGit, tryGit, failText, lines, laneVar, lsGet, lsSet, askOk, asking, lostBy, type Git, type Report } from './lib/git';
 import { makeTurns } from './lib/turns';
 import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, type RepoTab } from './lib/repos';
 import { parseStatus, parseNumstat, parseWorktrees, treeName, ignoreEsc, extName, goneOnDiscard, unstageArgs, withFrom, type Changes, type Entry } from './lib/changes';
@@ -236,7 +236,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // after: 이것이 끝난 뒤에 화면에 넣음 (읽기는 바로 시작)
   const loadLog = useCallback(async (after?: Promise<unknown>) => {
     const { allBranches: all, limit: n } = live.current;
-    const args = ['log', ...(all ? ['--exclude=refs/stash', '--all'] : []), '--topo-order', '-n', String(n), LOG_FMT, ...(all ? [] : ['HEAD'])];
+    const args = ['log', ...(all ? ALL_REFS : []), '--topo-order', '-n', String(n), LOG_FMT, ...(all ? [] : ['HEAD'])];
     // 갓 만든 저장소(commit 이 아직 없음)는 git log 가 실패함: 오류 창 없이 빈 히스토리로 둠
     const from = live.current.repo;
     const newest = turn('log');
@@ -550,7 +550,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const reach = async (hash: string, name: string): Promise<boolean> => {
     const from = live.current.repo, all = live.current.allBranches;
     setStatus(t('불러오는 중…'));
-    const order = await git(['log', ...(all ? ['--exclude=refs/stash', '--all'] : ['HEAD']), '--topo-order', '--format=%H'], true);
+    const order = await git(['log', ...(all ? ALL_REFS : ['HEAD']), '--topo-order', '--format=%H'], true);
     if (live.current.repo !== from) return false;
     setStatus('');
     const i = order === null ? -1 : lines(order).indexOf(hash);

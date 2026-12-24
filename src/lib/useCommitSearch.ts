@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LOG_FMT, parseLog, type Commit, type Row } from '../graph';
 import { matchCommits } from '../search';
-import { lines, type Git } from './git';
+import { ALL_REFS, lines, type Git } from './git';
 
 export type SearchMode = 'text' | 'file' | 'code';
 export type Search = {
@@ -37,7 +37,7 @@ export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, 
     return () => clearTimeout(t);
   }, [q, mode]);
 
-  const all = allBranches ? ['--exclude=refs/stash', '--all'] : ['HEAD'];
+  const all = allBranches ? ALL_REFS : ['HEAD'];
   // --topo-order: 히스토리와 같은 순서. 날짜 순서로 자르면 일치가 limit 보다 많을 때 불러온 commit 의 일치가 빠질 수 있음
   // --follow: 파일 하나면 이름이 바뀌기 전의 기록까지 따라감 (폴더, 글롭에는 평소처럼 동작)
   // 검색어에 *, ? 가 있으면 패턴으로(:(top 머리말, Rust 쪽 run_git 이 이것을 보고 구분), 없으면 글자 그대로의 경로로 봄

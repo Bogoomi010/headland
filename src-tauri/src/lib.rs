@@ -1246,7 +1246,12 @@ fn op_state(git_dir: &Path) -> &'static str {
     } else if git_dir.join("REVERT_HEAD").is_file() {
         "revert"
     } else {
-        ""
+        // 터미널에서 commit 여러 개를 옮기다 멈춘 것을 commit 으로 마치면 위의 표시는 없어져도 남은 순서가 있음
+        match std::fs::read_to_string(git_dir.join("sequencer/todo")) {
+            Ok(s) if s.starts_with("pick ") => "cherry-pick",
+            Ok(s) if s.starts_with("revert ") => "revert",
+            _ => "",
+        }
     }
 }
 
@@ -2108,6 +2113,16 @@ mod tests {
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert!(validate(&args(&["am", "x.patch"])).is_err() && validate(&args(&["am", "--abort", "x"])).is_err());
         assert!(run_git(&d, &args(&["am", "--abort"])).is_ok());
+        assert_eq!(state(), "");
+        // 여러 개를 cherry-pick 하다 멈춘 것을 commit 으로 마쳐도 남은 것이 있음
+        assert!(git(&["branch", "-f", "two", "side"]) && git(&["switch", "-q", "two"]));
+        std::fs::write(dir.join("g.txt"), "g\n").unwrap();
+        assert!(git(&["add", "g.txt"]) && git(&["commit", "-q", "-m", "g"]) && git(&["switch", "-q", "main"]));
+        assert!(!git(&["cherry-pick", "two~1", "two"]));
+        write("picked\n");
+        assert!(git(&["commit", "-q", "-am", "picked"]));
+        assert_eq!(state(), "cherry-pick");
+        assert!(git(&["cherry-pick", "--continue"]) && dir.join("g.txt").is_file());
         assert_eq!(state(), "");
         std::fs::remove_dir_all(&dir).unwrap();
     }

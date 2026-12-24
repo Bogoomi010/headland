@@ -47,6 +47,8 @@ export async function askOk(message: string): Promise<boolean> {
   }
 }
 
+// '모든 branch' 로 볼 때의 범위: stash, git notes 의 메모, filter-branch 가 남긴 옛 기록은 branch 가 아니므로 히스토리에 넣지 않음
+export const ALL_REFS = [...['stash', 'notes/*', 'original/*'].map((r) => `--exclude=refs/${r}`), '--all'];
 export const lines =(s: string | null) => (s ?? '').split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean);
 
 // branch 를 지우면 어디에도 남지 않는 commit (다른 branch, 원격, tag 에 없는 것): 개수와 알릴 글. 알 수 없으면 글은 ''
