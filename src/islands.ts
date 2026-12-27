@@ -800,7 +800,7 @@ export const qPart = (q: number[], a: number, b: number) => { const f = (u: numb
 export const qLen = (q: number[]) => { let s = 0; for (let j = 0, p = qAt(q, 0); j < 16; j++) { const r = qAt(q, (j + 1) / 16); s += Math.hypot(r[0] - p[0], r[1] - p[1]); p = r; } return s; };
 /**
  * 2차 곡선 q 중 어느 섬의 칸에도 놓이지 않는 바다 구간들 (merge 점선과 배는 이 구간에만): [t0, t1, k0, k1][] (t = 곡선의 매개변수, k = 길이 비율 0~1).
- * s = q 좌표에서 칸 반지름의 크기 (지도 좌표면 S), sy = 세로의 크기 (지도 세로를 누른 카툰 바다면 S * TILT). 칸 반지름 1/SEA_STEP 간격으로 찍고, 바다와 땅이 바뀌는 곳은 반씩 나눠 칸 경계에 맞춤 (바다 쪽 끝)
+ * s = q 좌표에서 칸 반지름의 크기 (지도 좌표면 S), sy = 세로의 크기 (지도 세로를 눌러 그리므로 S * TILT). 칸 반지름 1/SEA_STEP 간격으로 찍고, 바다와 땅이 바뀌는 곳은 반씩 나눠 칸 경계에 맞춤 (바다 쪽 끝)
  * ponytail: 찍는 간격보다 좁게 스치는 칸 모서리는 못 봄 (선이 칸 귀퉁이를 아주 조금 지날 수 있음)
  */
 export function seaSpans(q: number[], owner: Map<string, number>, s = 1, sy = s): number[][] {
@@ -867,21 +867,21 @@ export function trimSea(v: Box, o: Area, r: Area, base: Box): Box | null {
 
 // 지도 설정 (IslandMap 의 Tune): gap = 섬 간격 배율(apart), join = 원격 branch 가 앞선 commit 을 로컬 섬에(claim),
 // names = branch 이름표, forks = branch 선 (갈라져 나온 칸과 섬을 잇는 다리와 그 칸의 고리), merges = merge 선, tile = 칸 크기 배율 (full = 1 아래로 줄이지 않기: 켜면 범위가 1~, 저장된 값도 1 로), line = 다리와 merge 선 굵기 배율. 수는 슬라이더 범위(LOOK_RANGE) 안
-// sea = 카툰 바다 보기 (IslandSea, 기본. 설정 판의 스위치는 반대인 "단순한 지도"), sky = 그 하늘 (낮, 노을, 밤), fps = 그 움직임의 FPS (0 = 화면 주사율, -1 = 멈춤), off = 끈 카툰 층 (SEA_LAYERS. film 은 그림이 아니라 따라가는 카메라: film.ts)
+// sky = 하늘 (낮, 노을, 밤), fps = 바다 움직임의 FPS (0 = 화면 주사율, -1 = 멈춤), off = 끈 카툰 층 (SEA_LAYERS. film 은 그림이 아니라 따라가는 카메라: film.ts)
 export const SKIES = ['day', 'sunset', 'night'] as const;
 export const FPS = [-1, 15, 30, 60, 0] as const;
 export const SEA_LAYERS = ['film', 'waves', 'foam', 'clouds', 'decor', 'tags', 'beam', 'boats', 'trips', 'splash'] as const;
 export type SeaLayer = (typeof SEA_LAYERS)[number];
-export type Look = { gap: number; join: boolean; names: boolean; forks: boolean; merges: boolean; tile: number; full: boolean; line: number; sea: boolean; sky: (typeof SKIES)[number]; fps: (typeof FPS)[number]; off: SeaLayer[] };
-export const LOOK: Look = { gap: 1, join: false, names: true, forks: true, merges: true, tile: 1, full: false, line: 1, sea: true, sky: 'day', fps: 30, off: [] };
+export type Look = { gap: number; join: boolean; names: boolean; forks: boolean; merges: boolean; tile: number; full: boolean; line: number; sky: (typeof SKIES)[number]; fps: (typeof FPS)[number]; off: SeaLayer[] };
+export const LOOK: Look = { gap: 1, join: false, names: true, forks: true, merges: true, tile: 1, full: false, line: 1, sky: 'day', fps: 30, off: [] };
 export const LOOK_RANGE = { gap: [1, 3], tile: [0.5, 1.15], line: [0.5, 3] } as const;
 export const tileRange = (full: boolean) => [full ? 1 : LOOK_RANGE.tile[0], LOOK_RANGE.tile[1]] as const;
 /**
  * 기억해 둔 설정 글자(ga.map.look): 깨졌거나 옛 형식이면 없는 값만 기본값, 범위 밖 수는 범위 안으로, 형이 다른 값은 기본값.
  * FPS 는 rate 로 적음: v0.1.46 까지의 fps 60 은 기본값이 그대로 적힌 것일 수 있어 지금 기본값(30)으로, 다른 수는 고른 것이므로 그대로.
- * 카툰 바다는 plain(단순한 지도를 고름)으로만 읽음: v0.1.38 까지 적어 둔 sea 는 읽지 않아 모두 카툰으로 시작
+ * 없어진 단순한 지도의 값(plain, sea)은 읽지 않음: 그것을 골라 뒀어도 카툰 바다로 열림
  */
-export const lookText = ({ sea, fps, ...rest }: Look) => JSON.stringify({ ...rest, plain: !sea, rate: fps });
+export const lookText = ({ fps, ...rest }: Look) => JSON.stringify({ ...rest, rate: fps });
 export function lookFrom(raw: string | null): Look {
   let v: Record<string, unknown> = {};
   try { const o = JSON.parse(raw ?? '{}'); if (o && typeof o === 'object') v = o; } catch { /* 깨진 글자 */ }
@@ -890,5 +890,5 @@ export function lookFrom(raw: string | null): Look {
   const on = (k: 'join' | 'names' | 'forks' | 'merges') => { const x = v[k]; return typeof x === 'boolean' ? x : LOOK[k]; };
   const sky = SKIES.find((s) => s === v.sky) ?? LOOK.sky, fps = FPS.find((s) => s === v.rate) ?? FPS.find((s) => s === v.fps && s !== 60) ?? LOOK.fps;
   const off = Array.isArray(v.off) ? SEA_LAYERS.filter((s) => (v.off as unknown[]).includes(s)) : LOOK.off;
-  return { gap: num('gap'), join: on('join'), names: on('names'), forks: on('forks'), merges: on('merges'), tile: num('tile'), full, line: num('line'), sea: v.plain !== true, sky, fps, off };
+  return { gap: num('gap'), join: on('join'), names: on('names'), forks: on('forks'), merges: on('merges'), tile: num('tile'), full, line: num('line'), sky, fps, off };
 }

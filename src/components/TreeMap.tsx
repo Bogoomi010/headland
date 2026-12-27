@@ -67,9 +67,9 @@ const cut = (s: string, w: number, size: number, weight: number, mid = false) =>
 export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stamp: string; trees: Tree[]; onEnter: (path: string) => void }) {
   const box = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
   const awake = useSyncExternalStore(subscribeUi, awakeNow), noMotion = useSyncExternalStore(subscribeUi, still);
-  const [look] = useState(lookOf), calm = noMotion || look.fps < 0, has = (l: (typeof look.off)[number]) => look.sea && !look.off.includes(l); // 하늘, 움직임은 섬 지도의 지도 설정을 따름
-  useSeaClock(box, look.fps, look.sea && awake && !calm);
-  useSeaMirror(box, look.sea);
+  const [look] = useState(lookOf), calm = noMotion || look.fps < 0, has = (l: (typeof look.off)[number]) => !look.off.includes(l); // 하늘, 움직임은 섬 지도의 지도 설정을 따름
+  useSeaClock(box, look.fps, awake && !calm);
+  useSeaMirror(box);
   const [lid, setLid] = useState<HTMLDivElement | null>(null);
 
   const pathKey = JSON.stringify(trees.map((w) => w.path)), [themeN, setThemeN] = useState(0), [themeFor, setThemeFor] = useState<string | null>(null);
@@ -145,17 +145,17 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
   return (
     <main className="flex min-w-0 flex-1 flex-col pt-10.5">
       <div className="relative flex min-h-0 flex-1">
-        <div ref={box} data-sea={look.sea ? look.sky : undefined} className="fx-isle relative z-0 min-w-0 flex-1 p-3" onContextMenu={(e) => e.preventDefault()}
+        <div ref={box} data-sea={look.sky} className="fx-isle relative z-0 min-w-0 flex-1 p-3" onContextMenu={(e) => e.preventDefault()}
           onAnimationEnd={(e) => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('fx-isle'); }}>
-          {look.sea && <div className="pointer-events-none absolute inset-3">{over(<>
+          <div className="pointer-events-none absolute inset-3">{over(<>
             {wave(true)}
             {map.lands.map((l, i) => <g key={l.path} transform={`translate(${l.x} ${l.y})`}>{shore(l.d, i, false, false, [0, 0, 1])}</g>)}
-          </>)}</div>}
-          {look.sea && <div className="pointer-events-none absolute inset-3">{over(wave(false))}</div>}
+          </>)}</div>
+          <div className="pointer-events-none absolute inset-3">{over(wave(false))}</div>
           <svg ref={zoom.ref} viewBox={zoom.viewBox} preserveAspectRatio="xMidYMid meet" onWheel={zoom.onWheel} className={`relative block size-full origin-top-left overflow-visible select-none will-change-transform ${zoom.cursor}`}
             onPointerDown={zoom.panDown} onPointerMove={zoom.panMove} onPointerUp={zoom.panUp} onLostPointerCapture={zoom.panUp} {...zoom.noMiddle}>
             <rect x={zoom.full[0] - zoom.full[2]} y={zoom.full[1] - zoom.full[3]} width={zoom.full[2] * 3} height={zoom.full[3] * 3} fill="none" pointerEvents="all" />
-            {look.sea && <SeaDefs />}
+            <SeaDefs />
             {shown.map(({ l, w, theme, T, tier, art, f }) => {
               const blob = (fill: string, dy: number, sw: number) => <path d={l.d} transform={dy ? `translate(0 ${dy.toFixed(1)})` : undefined} fill={fill} stroke={fill} strokeWidth={S * sw} strokeLinejoin="round" />;
               const things: [number, ReactNode][] = [[0.1, image('work', art, 0, 0, f)], ...l.wood.map((c, j): [number, ReactNode] => { const [x, y] = xy(c); return [y, image(`t${j}`, artOf(theme, j % 2 ? 'tb' : 'ta'), x, y)]; })];
@@ -170,10 +170,10 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
                 </g>
               );
             })}
-            {look.sea ? lid && createPortal(over(<g pointerEvents="auto">{signs}</g>), lid) : signs}
+            {lid && createPortal(over(<g pointerEvents="auto">{signs}</g>), lid)}
           </svg>
           {has('clouds') && <div className="pointer-events-none absolute inset-3">{over(<SeaClouds box={map.view} o={0.5} />)}</div>}
-          {look.sea && <div ref={setLid} className="pointer-events-none absolute inset-3 select-none" />}
+          <div ref={setLid} className="pointer-events-none absolute inset-3 select-none" />
         </div>
         {picking && (
           <div ref={panel} className={`fx-fade absolute top-0 bottom-2 z-10 flex flex-col ${picking === 'left' ? 'left-0 items-start' : 'right-0 items-end'}`}>

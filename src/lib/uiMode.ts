@@ -24,10 +24,10 @@ export type CenterView = 'history' | 'island';
 let center: CenterView = lsGet('ga.center') === 'island' ? 'island' : 'history';
 try { localStorage.removeItem('ga.map.mode'); } catch { /* 저장소를 못 쓰는 환경 */ }
 export const centerView = () => center;
-/** 섬 모드: 섬 지도를 켠 동안 <html data-isle> (isle.css 의 종이 판). data-sky = 창 바탕의 하늘 (지도 설정의 하늘, 단순한 지도면 plain). 켜고 끌 때와 지도 설정을 바꿀 때 부름 */
+/** 섬 모드: 섬 지도를 켠 동안 <html data-isle> (isle.css 의 종이 판). data-sky = 창 바탕의 하늘 (지도 설정의 하늘). 켜고 끌 때와 지도 설정을 바꿀 때 부름 */
 export function paintIsle() {
-  const d = document.documentElement.dataset, look = lookFrom(lsGet('ga.map.look'));
-  if (center === 'island') { d.isle = ''; d.sky = look.sea ? look.sky : 'plain'; } else { delete d.isle; delete d.sky; }
+  const d = document.documentElement.dataset;
+  if (center === 'island') { d.isle = ''; d.sky = lookFrom(lsGet('ga.map.look')).sky; } else { delete d.isle; delete d.sky; }
 }
 paintIsle();
 export function setCenterView(v: CenterView) {

@@ -76,10 +76,8 @@
 :root[data-isle][data-theme="dark"] { --veil: rgba(4, 10, 24, 0.55); }
 :root[data-isle][data-sky="sunset"] { --on-sky: #3a2c58; }
 :root[data-isle][data-sky="night"] { --on-sky: #eaf4ff; --on-sky-fill: rgba(255, 255, 255, 0.16); }
-:root[data-isle][data-sky="plain"] { --on-sky: var(--color-ink); --on-sky-fill: var(--color-fill); --sky-top: var(--color-canvas); }
 
 :root[data-isle]:not(.ghost-win) body { background: linear-gradient(160deg, var(--sea1), var(--sea2)) fixed; }
-:root[data-isle][data-sky="plain"]:not(.ghost-win) body { background: var(--color-canvas); }
 
 :root[data-isle] {
   /* ---------- 판: 메뉴, 대화상자, 카드는 규칙 하나로, 나머지는 ga-plate(판)와 ga-pill(알약, 작은 판) ---------- */
