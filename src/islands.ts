@@ -859,6 +859,11 @@ export function carry(v: Box, o: Area, r: Area, a: number): Box {
   const cx = v[0] + v[2] / 2 + (r.l + r.w / 2 - o.l - o.w / 2) * k, cy = v[1] + v[3] / 2 + (r.t + r.h / 2 - o.t - o.h / 2) * k;
   return [cx - vw / 2, cy - vh / 2, vw, vh];
 }
+/** 지도 전체(base)보다 넓게 보던 범위 v 를 창 크기가 바뀐 뒤(칸 o 에서 r 로) 다시 정함: 창이 줄면 섬의 화면 크기를 두고 둘레의 바다부터 줄임. 바다가 다 줄면 null (지도 전체). 창이 커지면 v 그대로 */
+export function trimSea(v: Box, o: Area, r: Area, base: Box): Box | null {
+  const n = carry(v, o, r, base[2] / base[3]);
+  return n[2] <= base[2] ? null : n[2] < v[2] ? n : v;
+}
 
 // 지도 설정 (IslandMap 의 Tune): gap = 섬 간격 배율(apart), join = 원격 branch 가 앞선 commit 을 로컬 섬에(claim),
 // names = branch 이름표, forks = branch 선 (갈라져 나온 칸과 섬을 잇는 다리와 그 칸의 고리), merges = merge 선, tile = 칸 크기 배율 (full = 1 아래로 줄이지 않기: 켜면 범위가 1~, 저장된 값도 1 로), line = 다리와 merge 선 굵기 배율. 수는 슬라이더 범위(LOOK_RANGE) 안

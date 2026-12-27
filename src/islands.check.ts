@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { LONE, loneHead, carry, flights, heirs, into, reached, seenOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qLen, seaSpans, hullSpans, laySeaNames, portAt, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
+import { LONE, loneHead, carry, flights, heirs, into, reached, seenOf, trimSea, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qLen, seaSpans, hullSpans, laySeaNames, portAt, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -524,6 +524,11 @@ assert.deepEqual(pushedNow(new Set(['a']), new Set(['a', 'b'])), ['b']);
 assert.deepEqual(pushedNow(null, new Set(['a'])), []);
 assert.deepEqual(pushedNow(new Set(['a']), null), []);
 // 카메라: 왼쪽에 300px 패널이 열려도 배율(화면 1px = 지도 1)과 화면 x=500 에 있던 지도 점(500)이 그대로
+// 축소해 둔 지도: 창이 줄면 바다부터 (섬 배율 그대로), 다 줄면 지도 전체, 커지면 그대로
+const winA = (w: number, h: number) => ({ l: 0, t: 0, w, h }), sea = trimSea([-500, -250, 2000, 1000], winA(1000, 500), winA(800, 400), [0, 0, 1000, 500]);
+assert.deepEqual(sea && [sea[2], sea[3]], [1600, 800]);
+assert.equal(trimSea([-500, -250, 2000, 1000], winA(1000, 500), winA(400, 200), [0, 0, 1000, 500]), null);
+assert.deepEqual(trimSea([-500, -250, 2000, 1000], winA(1000, 500), winA(2000, 1000), [0, 0, 1000, 500]), [-500, -250, 2000, 1000]);
 const panel = carry([0, 0, 1000, 500], { l: 0, t: 0, w: 1000, h: 500 }, { l: 300, t: 0, w: 700, h: 500 }, 2), seen = seenOf(panel, [700, 500]);
 assert.deepEqual([seen[2] / 700, seen[0] + (500 - 300)], [1, 500]);
 // into: 밖의 사각형은 가장 적게 옮겨 들이고, 보이면 그대로, 이 배율로 안 들어가면 null

@@ -23,7 +23,7 @@ import { useEsc } from '../ui/useEsc';
 import { ChevronIcon, SettingsIcon } from '../ui/icons';
 import { LONE, loneHead,
   LOG_ARGS, REF_ARGS, TAG_ARGS, parseTags, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, keptSeeds, ringsOf, seedOf, seasOf, stickEnd, tileIndex, twins,
-  apart, carry, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, tileRange, SKIES, FPS, SEA_LAYERS, cellKey, hullSpans, laySeaNames, pieces, portAt, qAt, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
+  apart, carry, trimSea, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, tileRange, SKIES, FPS, SEA_LAYERS, cellKey, hullSpans, laySeaNames, pieces, portAt, qAt, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
 import { awake as awakeNow, calm as still, paintIsle, subscribeUi } from '../lib/uiMode';
@@ -786,7 +786,8 @@ type Area = { l: number; t: number; w: number; h: number; ww: number; wh: number
  * view(state) = svg 가 그린 범위, now = 지금 보이는 범위. 움직이는 동안은 view 를 두고 transform 으로 now 를 보이고(move), 멈추면 view 를 now 로(put).
  * 지도보다 좁게 볼 때는 지도 밖으로 나가지 않고, 넓게 볼 때는 지도가 가운데. view null = 지도 전체 (box 가 바뀌어도 전체).
  * box(지도 전체 범위)가 바뀌면 (commit, checkout, fetch 로 다시 그림) 확대한 범위는 그대로 두고 새 지도 안으로만 당김.
- * 지도 칸이 창 안에서 좁아지고 넓어지면 (옆 패널이 열리고 닫힘) 배율과 지도의 화면 자리를 그대로 두고 가장자리만 밀림 (onArea). 창 크기가 바뀌면 지도가 창에 맞춰 커지고 작아짐.
+ * 지도 칸이 창 안에서 좁아지고 넓어지면 (옆 패널이 열리고 닫힘) 배율과 지도의 화면 자리를 그대로 두고 가장자리만 밀림 (onArea). 창 크기가 바뀌면 지도가 창에 맞춰 커지고 작아짐
+ * (지도 전체보다 축소해 두었으면 창을 줄일 때 섬보다 둘레의 바다가 먼저 줄고, 창을 다시 키우면 그 범위로 돌아옴: trimSea, roomy).
  * whole = 지도 전체로 보던 중에 옆 패널이 열리고 닫혔으면 그 전의 지도 칸: 가운데에서 벗어나 있어도 '지도 전체'라 패널이 돌아오면 view null 로, 창 크기나 box 가 바뀌면 다시 지도 전체로.
  * focus = 그때도 가려지지 않게 둘 사각형 (고른 칸, 섬): reveal 이 정하고, 손으로 옮기거나 확대하면 지움.
  * view: 화면에 실제로 보이는 범위 (viewBox 를 svg 비율로 넓힌 것: 가운데 맞춤이라 남는 쪽 여백도 포함). px: 화면 1px 이 지도 좌표로 얼마인지. ref 를 svg 에 달아야 정확함.
@@ -809,7 +810,8 @@ export function useZoom(box: Box | null, film?: RefObject<boolean>) {
   const focus = useRef<number[] | null>(null);
   const area = useRef<Area | null>(null);
   const whole = useRef<Area | null>(null);
-  const onArea = useRef((_o: Area | null, _r: Area) => {});
+  const onArea = useRef((_o: Area | null, _r: Area, _was: Area | null) => {});
+  const roomy = useRef<{ v: Box; o: Area; to: Box | null } | null>(null); // 창 크기가 바뀌기 전의 축소한 범위와 지도 칸, 그것으로 정한 지금 범위 (그 뒤 지도를 움직였으면 to 가 goal 과 달라 새로 잡음)
   const anim = useRef(0);
   const own = useRef(false), filming = film ?? own, vel = useRef([0, 0, 0]), back = useRef<{ v: Box | null; w: Area | null }>({ v: null, w: null }), touched = useRef(-1e9); // 따라가는 카메라 (track): 따라가는 중인지, 그 속도, 돌아갈 자리(goal, whole), 손으로 지도를 만진 때
   // 움직이는 동안(미끄러짐, 옮기기)은 지도를 다시 그리지 않고 이미 그린 그림(drawn = view)을 CSS transform 으로 now 자리에 옮기고 키움 (합성만:
@@ -847,10 +849,11 @@ export function useZoom(box: Box | null, film?: RefObject<boolean>) {
     last.current = box;
     if (!prev || !box || prev.every((n, j) => n === box[j])) return;
     if (filming.current) return; // 따라가는 중: 새 범위는 돌아갈 때 씀
-    const v = goal.current, w = whole.current, r = area.current;
+    const v = goal.current, w = whole.current, r = area.current, m = roomy.current?.to === v ? roomy.current : null, n = m && r ? trimSea(m.v, m.o, r, box) : v;
     if (!now.current) put(prev);
-    fly(w && r ? hold(carry(box, w, r, bw / bh), [r.w, r.h]) : v && clamp(v), 520);
+    fly(w && r ? hold(carry(box, w, r, bw / bh), [r.w, r.h]) : n && clamp(n), 520);
     whole.current = w;
+    if (m) roomy.current = { ...m, to: goal.current }; // worktree 지도는 창 비율로 범위가 바뀜: 창을 다시 키우면 돌아갈 범위를 이어 기억
   }, [box]); // eslint-disable-line react-hooks/exhaustive-deps
   // 크기가 바뀐 그 프레임에 범위도 고쳐 그림 (flushSync: 기다리면 한 프레임 동안 지도가 줄어 보임)
   const ref = useCallback((node: SVGSVGElement | null) => {
@@ -859,18 +862,19 @@ export function useZoom(box: Box | null, film?: RefObject<boolean>) {
     area.current = null;
     el.current = node;
     if (!node) return;
-    watch.current = new ResizeObserver(() => {
+    watch.current = new ResizeObserver(([{ contentRect: c }]) => {
       const t = node.style.transform;
       node.style.transform = ''; // 움직이는 중의 transform 을 뺀 제자리
       const b = node.getBoundingClientRect(), o = area.current;
       node.style.transform = t;
-      const r = { l: b.left, t: b.top, w: b.width, h: b.height, ww: innerWidth, wh: innerHeight };
+      // 크기는 배치된 크기로: 처음 떠오르는 동안(fx-isle)은 화면의 사각형이 가운데를 두고 작아져 있음
+      const r = { l: b.left + (b.width - c.width) / 2, t: b.top + (b.height - c.height) / 2, w: c.width, h: c.height, ww: innerWidth, wh: innerHeight };
       if (!r.w || !r.h) return; // 최소화
       area.current = r;
       dims.current = [r.w, r.h];
       flushSync(() => {
         setSize([r.w, r.h]);
-        onArea.current(o && o.ww === r.ww && o.wh === r.wh ? o : null, r);
+        onArea.current(o && o.ww === r.ww && o.wh === r.wh ? o : null, r, o);
       });
     });
     watch.current.observe(node);
@@ -894,11 +898,21 @@ export function useZoom(box: Box | null, film?: RefObject<boolean>) {
   // 지도 칸이 o 에서 r 로: 범위마다 자기 배율을 그대로, 지도 점의 화면 자리도 그대로 (carry). 미끄러지는 중이면 출발점과 도착점도.
   // 지도 전체로 보던 중이면 지도 안으로 당기지도 않음 (누른 섬이 double click 사이에 포인터 밑에서 움직이지 않게). o 가 null 이면 창 크기가 바뀐 것: 그때는 다시 지도 전체로.
   // 섬에 맞춰 확대하는 중(fixed)이면 도착점은 그대로: 그 사이 열린 패널만큼 밀리지 않고 새 지도 칸의 가운데에 섬이 옴
-  onArea.current = (o, r) => {
+  onArea.current = (o, r, was) => {
     if (!o) {
       if (whole.current) { halt(); whole.current = goal.current = null; put(null); }
+      const film = filming.current, g = film ? back.current.v : goal.current;
+      if (roomy.current?.to !== g) roomy.current = null;
+      if (!roomy.current && g && was && g[2] > bw) roomy.current = { v: g, o: was, to: g };
+      const m = roomy.current;
+      if (!m) return;
+      const n = trimSea(m.v, m.o, r, base), to = (m.to = n && clamp(n));
+      if (film) { back.current.v = to; return; }
+      goal.current = to;
+      if (trip.current) trip.current.to = to; else put(to);
       return;
     }
+    roomy.current = null;
     const s: [number, number] = [r.w, r.h], p = trip.current;
     if (!p && !now.current) whole.current = o;
     const w = whole.current, all = w && carry(base, w, r, bw / bh);
@@ -915,7 +929,7 @@ export function useZoom(box: Box | null, film?: RefObject<boolean>) {
     cancelAnimationFrame(anim.current);
     filming.current = false;
     goal.current = to;
-    whole.current = null;
+    whole.current = roomy.current = null;
     if (ms <= 0 || still()) { trip.current = null; put(to); return; }
     trip.current = { from: now.current ?? base, to, t0: performance.now(), ms };
     const step = (t: number) => {
