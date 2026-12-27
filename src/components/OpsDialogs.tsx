@@ -1,9 +1,9 @@
 // 툴바 동작 창: 병합 / 태그 / 폐기, 저장소 설정의 원격 탭
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Exec, Done } from './BranchDialog';
 import { goneOnDiscard, type Entry } from '../lib/changes';
 import { open } from '@tauri-apps/plugin-dialog';
-import { askOk, lines, lsGet, lsSet, tryGit, type Report } from '../lib/git';
+import { askOk, failText, lines, lsGet, lsSet, tryGit, type Report } from '../lib/git';
 import { parentDir, repoName } from '../lib/repos';
 import { branchNameError, fitCase } from '../push';
 import Dialog, { Choice, ErrText, fieldCls, useErr } from '../ui/Dialog';
@@ -70,6 +70,8 @@ export function WorktreeDialog({ repo, branch, onDone, report, onClose }: { repo
   };
   const submit = async () => {
     if (!dest) return;
+    // 상대 경로: git 은 저장소 기준으로 만들지만 이어서 여는 openRepo 는 받지 못함
+    if (!/^([a-z]:[\\/]|\\\\)/i.test(dest)) return setErr(t('드라이브부터 시작하는 전체 경로를 입력하세요: {path}', { path: dest }));
     setBusy(true);
     const r = await tryGit(repo, ['worktree', 'add', dest, branch]);
     setBusy(false);
@@ -94,15 +96,14 @@ export function WorktreeDialog({ repo, branch, onDone, report, onClose }: { repo
 }
 
 // ---------- 병합 ----------
-export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '', done, kept, report, exec, onClose }: {
-  repo: string; branch: string; locals: string[]; remotes: string[]; tags: string[]; initial?: string; done: Done; report: Report; exec: Exec; onClose: () => void;
+export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '', done, kept, report, onClose }: {
+  repo: string; branch: string; locals: string[]; remotes: string[]; tags: string[]; initial?: string; done: Done; report: Report; onClose: () => void;
   kept: () => void; // merge 는 끝났는데 git 이 잠시 넣어 둔 변경(merge.autoStash)을 꺼내다 충돌해 stash 에 남았음을 알림
 }) {
   const [src, setSrc] = useState(initial);
   const [noFF, setNoFF] = useState(false);
   const [squash, setSquash] = useState(false); // commit 하나로 합쳐 가져오기: merge commit 없이 변경만 stage (--no-ff 와 함께 쓸 수 없음)
   const { err, setErr, on } = useErr('merge', report);
-  const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     if (!src) return setErr(t('merge할 branch를 고르세요'));
@@ -116,12 +117,13 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
     if (r.ok && (await top()) !== before) { await done(''); kept(); onClose(); return; }
     if (r.ok && /^Already up to date/m.test(r.out)) { const m = t('이미 들어 있어 merge할 commit이 없습니다.'); if (on.current) setErr(m); else await done(m); return; }
     if (r.ok) { await done(squash ? t('{src} 의 변경을 stage했습니다. 변경에서 확인한 뒤 commit하세요.', { src }) : t('{src} → {branch} merge 완료', { src, branch })); onClose(); return; }
-    setErr(r.err);
-    setConflict(isConflict(r.err));
+    // 충돌로 멈췄으면 cherry-pick 처럼 창을 닫고 원문을 알림: 히스토리 위의 띠와 변경에서 이어 감
+    if (isConflict(r.err)) { onClose(); report(failText('merge', r.err), true); }
+    else setErr(r.err);
     await done('');
   };
   return (
-    <Dialog title={t('merge')} pic="merge" width={560} onClose={onClose} onSubmit={conflict ? undefined : submit} submitLabel={t('merge')} busy={busy}>
+    <Dialog title={t('merge')} pic="merge" width={560} onClose={onClose} onSubmit={submit} submitLabel={t('merge')} busy={busy}>
       {/* 방향을 눈으로 보이게: 왼쪽(가져올 브랜치) → 오른쪽(받는 브랜치 = 현재 브랜치, 바꿀 수 없음) */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
         <label className="text-small text-gray">{t('가져올 branch')}
@@ -143,14 +145,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
       <label className="flex items-center gap-2 text-caption text-ink" title={t('merge commit을 만들지 않습니다. 가져올 branch의 변경 전체가 stage된 채로 남고, 직접 commit하면 commit 하나가 됩니다.')}>
         <input type="checkbox" checked={squash} onChange={(e) => setSquash(e.target.checked)} className="accent-(--color-brand)" />{t('commit 하나로 합쳐 가져오기 (--squash)')}
       </label>
-      {err && (conflict ? <div className="max-h-32 overflow-y-auto text-small whitespace-pre-wrap text-danger">{err}</div> : <ErrText text={err} />)}
-      {conflict && (
-        <div className="rounded-btn bg-warn-subtle px-3 py-2 text-small text-ink">
-          {t('충돌이 생겼습니다. 변경에서 충돌 파일을 고친 뒤 commit하거나, merge를 취소하세요.')}
-          {/* --squash 는 MERGE_HEAD 를 남기지 않아 merge --abort 가 거부됨: reset --merge 가 같은 일을 함 */}
-          <div className="mt-2"><Button size="xs" onClick={async () => { if (await exec(squash ? ['reset', '--merge'] : ['merge', '--abort'], t('merge 취소함'))) onClose(); }}>{squash ? t('merge 취소 (reset --merge)') : t('merge 취소 (merge --abort)')}</Button></div>
-        </div>
-      )}
+      {err && <ErrText text={err} />}
     </Dialog>
   );
 }
@@ -175,7 +170,7 @@ export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { 
     setBusy(true);
     const at = target.trim();
     // 대상이 로컬 branch 이름이면 refs/heads/ 로 (이름이 같은 tag 가 있으면 git 이 경고만 하고 tag 쪽 commit 에 붙임)
-    let ok = onlyPush || await exec(['tag', ...(msg.trim() ? ['-a', '--cleanup=whitespace', '-m', msg.trim()] /* 기본값은 # 으로 시작하는 줄을 지움 */ : []), n, ...(from === 'commit' ? [locals.includes(at) ? `refs/heads/${at}` : at] : [])], t('tag {n} 만듦', { n }));
+    let ok = onlyPush || await exec(['tag', ...(msg.trim() ? ['-a', '--cleanup=whitespace', '-m', msg.trim()] /* 기본값은 # 으로 시작하는 줄을 지움 */ : []), n, ...(from === 'commit' ? ['--end-of-options', locals.includes(at) ? `refs/heads/${at}` : at] : [])], t('tag {n} 만듦', { n }));
     if (ok) setMade(n);
     if (ok && push) ok = await exec(['push', remote, `refs/tags/${n}`], t('tag {n} push 완료', { n }));
     setBusy(false);
@@ -257,15 +252,28 @@ export function RemotePanel({ repo, exec, onAdded }: { repo: string; exec: Exec;
     // 줄 모양: <이름> TAB <주소> (fetch). 주소에 공백이 들어갈 수 있어 공백으로 자르지 않음. 부분 clone 은 뒤에 [blob:none] 같은 표시가 더 붙음
     for (const l of lines(r.out)) { const [n, rest = ''] = l.split('\t'); const u = rest.replace(/ \((fetch|push)\)( \[[^\]]*\])?$/, ''); if (n && u && !m.has(n)) m.set(n, u); }
     setList([...m].map(([n, u]) => ({ name: n, url: u })));
-    if (!m.size) setName('origin'); // 첫 원격은 보통 origin
+    setEdit((e) => Object.fromEntries(Object.entries(e).filter(([n]) => m.has(n)))); // 없어진 원격의 고치던 칸은 닫음 (남으면 Esc 를 가로챔)
+    if (!m.size) setName((v) => v || 'origin'); // 첫 원격은 보통 origin (추가에 실패했으면 적던 이름 그대로)
   };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 열 때 한 번
   const stopEdit = (n: string) => setEdit(({ [n]: _, ...rest }) => rest);
   useEsc(() => setEdit({}), Object.keys(edit).length > 0); // 주소를 고치던 중의 Esc 는 창이 아니라 그 칸을 닫음
-  const run = async (args: string[], msg: string) => { setErr(''); if (await exec(args, msg)) { await load(); return true; } return false; };
+  // 앞의 명령이 끝나기 전에 거듭 누른 것은 버림 (추가를 두 번 누르면 둘째가 '이미 있음'으로 실패). 실패해도 목록을 다시 읽음: 앱 밖에서 지운 원격이 남지 않게
+  const going = useRef(false);
+  const run = async (args: string[], msg: string) => {
+    if (going.current) return false;
+    going.current = true;
+    setErr('');
+    try {
+      const ok = await exec(args, msg);
+      await load();
+      return ok;
+    } finally { going.current = false; }
+  };
   const saveUrl = async (n: string, u: string) => { if (!u.trim()) return setErr(t('주소를 입력하세요')); if (await run(['remote', 'set-url', n, u.trim()], t('원격 {name} 주소 변경', { name: n }))) stopEdit(n); };
   const add = async () => {
-    if (!/^[\w.-]+$/.test(name.trim()) || name.startsWith('-')) return setErr(t('원격 이름은 영문, 숫자, ._- 만 쓸 수 있습니다'));
+    const n = name.trim();
+    if (!/^[\w.-]+$/.test(n) || /^[-.]|\.\.|\.lock$/.test(n)) return setErr(t('원격 이름은 영문, 숫자, ._- 만 쓸 수 있습니다')); // 뒤쪽 조건은 이 글자들 가운데 git 이 거부하는 것과 옵션으로 읽히는 '-'
     if (!url.trim()) return setErr(t('주소를 입력하세요'));
     if (await run(['remote', 'add', name.trim(), url.trim()], t('원격 {name} 추가', { name: name.trim() }))) { setName(''); setUrl(''); onAdded(name.trim()); }
   };

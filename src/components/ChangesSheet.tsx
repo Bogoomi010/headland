@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { sortFiles, extOf, type SortKey, type SortState } from '../sort';
 import { lsGet, lsSet, type Git } from '../lib/git';
-import { cachedArgs, noPick, workArgs, unstageArgs, type Changes, type Entry, type Stat, type StatMap } from '../lib/changes';
+import { cachedArgs, noPick, workArgs, unstageArgs, type Changes, type Entry, type Stat, type StatMap, type DRow } from '../lib/changes';
 import Badge, { type BadgeVariant } from '../ui/Badge';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
@@ -136,7 +136,7 @@ type Props = {
   onAmend: (on: boolean) => void;
   onClose: () => void;
   onFileMenu: (ev: MouseEvent, es: Entry[], staged: boolean) => void; // 파일 우클릭 메뉴 (여러 개 선택 시 선택 전체)
-  onLines: (file: string, staged: boolean, picked: number[], total: number, drop?: boolean) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
+  onLines: (file: string, staged: boolean, picked: number[], lines: DRow[], drop?: boolean) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
   onDiscard: (es: Entry[]) => void; // 체크한 파일의 변경 폐기 (확인은 받는 쪽에서)
   onDelete: (es: Entry[]) => void; // 체크한 파일을 디스크에서 삭제
   banner: ReactNode; // 멈춘 작업의 띠 (없으면 비어 있음)
@@ -268,7 +268,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
       pic="changes"
       onClose={onClose}
       left={sel && <DiffPanel file={sel.file} staged={sel.staged} data={diff} preview={preview} onClose={() => setSel(null)}
-        onPick={noPick(rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e, sel.staged) ? undefined : (picked, total, drop) => onLines(sel.file, sel.staged, picked, total, drop)} />}
+        onPick={noPick(rows.find((r) => r.file === sel.file && r.staged === sel.staged)?.e, sel.staged) ? undefined : (picked, lines, drop) => onLines(sel.file, sel.staged, picked, lines, drop)} />}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
         {banner}

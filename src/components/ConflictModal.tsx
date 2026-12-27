@@ -25,13 +25,14 @@ type Props = {
 // 충돌 표시에 git 이 적은 이름을 알아볼 말로: stash 를 꺼낸 충돌, pull 한 commit(hash 전체)
 const sideName = (label: string, { sides, branch, nameOf }: Pick<Props, 'sides' | 'branch' | 'nameOf'>) => (label === 'HEAD' ? sides === 'rebase' ? t('HEAD (올라탈 branch)') : branch ? t('{name} (현재 branch)', { name: branch }) : t('HEAD (현재 branch)')
   : label === 'Updated upstream' ? t('현재 branch (commit된 내용)') : label === 'Stashed changes' ? t('내 변경 (stash에 넣었던 내용)')
-  : /^[0-9a-f]{40}$/.test(label) ? nameOf(label) ?? t('가져온 commit {hash}', { hash: label.slice(0, 10) }) : label);
+  : /^[0-9a-f]{40,64}$/.test(label) ? nameOf(label) ?? t('가져온 commit {hash}', { hash: label.slice(0, 10) }) : label);
 const KEEP = 3; // 충돌 앞뒤로 보여 줄 그대로인 줄 수 (나머지는 접음)
 
 export default function ConflictModal({ repo, file, onDone, onError, onClose, ...at }: Props) {
   const [text, setText] = useState<string | null | undefined>(undefined); // undefined = 불러오는 중, null = 읽기 실패
   const [picks, setPicks] = useState<(number | undefined)[]>([]);
   const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false); // 창이 열린 사이 파일이 바뀌어 다시 읽었음
   useEffect(() => {
     let live = true;
     invoke<string>('read_repo_file', { repo, rel: file }).then((s) => { if (live) setText(s); }, () => { if (live) setText(null); });
@@ -41,12 +42,17 @@ export default function ConflictModal({ repo, file, onDone, onError, onClose, ..
   const total = parts?.filter((p) => p.t === 'conflict').length ?? 0;
   const left = Array.from({ length: total }, (_, i) => picks[i]).filter((p) => p === undefined).length; // 배열의 빈 칸도 세도록 번호로 하나씩 확인
   const ready = total > 0 && !left;
-  const pick = (k: number, side: number) => setPicks((ps) => { const x = [...ps]; x.length = total; x[k] = side; return x; });
+  const pick = (k: number, side: number) => { setStale(false); setPicks((ps) => { const x = [...ps]; x.length = total; x[k] = side; return x; }); };
   const submit = async () => {
     setBusy(true);
     try {
-      await invoke('resolve_conflict', { repo, rel: file, picks });
-      onDone();
+      // 바깥(터미널, 에이전트)에서 바뀐 파일에는 적용하지 않음: 고른 번호가 화면에 없던 충돌을 해결해 버림
+      const now = await invoke<string>('read_repo_file', { repo, rel: file });
+      if (now !== text) { setText(now); setPicks([]); setStale(true); }
+      else {
+        await invoke('resolve_conflict', { repo, rel: file, picks });
+        onDone();
+      }
     } catch (e) {
       onError(String(e));
     }
@@ -64,6 +70,7 @@ export default function ConflictModal({ repo, file, onDone, onError, onClose, ..
           <Button size="xs" variant="primary" className="flex-none" disabled={!ready || busy} title={ready ? `git add -- ${file}` : t('충돌마다 남길 쪽을 고르세요')} onClick={submit}>{t('해결하고 stage')}</Button>
           <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
+        {stale && <div role="alert" className="border-b border-line bg-warn-subtle px-4 py-1.5 text-small text-ink">{t('파일이 바깥에서 바뀌어 다시 읽었습니다. 충돌을 다시 고르세요.')}</div>}
         <div data-scroll tabIndex={-1} className="flex-1 overflow-auto pb-3 font-mono text-small leading-5 outline-none">
           {text === undefined && <div className="px-4 py-3 font-sans text-gray">{t('불러오는 중…')}</div>}
           {(text === null || (text !== undefined && !total)) && <div className="px-4 py-3 font-sans text-gray">{t('이 파일은 구간별로 고를 수 없습니다. 충돌 표시가 없거나(한쪽에서 지운 파일, 바이너리), 내용에 ======= 줄이 있어 구간의 경계를 알 수 없습니다. 우클릭 메뉴에서 한쪽 내용 전체를 고르세요.')}</div>}

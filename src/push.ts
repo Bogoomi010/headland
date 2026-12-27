@@ -9,6 +9,13 @@ export const splitRemote = (rb: string) => {
   return { remote: rb.slice(0, i), branch: rb.slice(i + 1) };
 };
 
+// 추적하는 원격 branch 가 남의 것: 이름이 다르고 그 이름의 로컬 branch 가 따로 있음(main, master 는 로컬에 없어도).
+// `git switch -c feat origin/main` 은 git 기본 설정으로 origin/main 을 추적함: push 창이 그것을 미리 고르면 feat 의 commit 이 main 으로 올라감
+export function strayUpstream(local: string, upstream: string, locals: string[]): boolean {
+  const b = upstream && splitRemote(upstream).branch;
+  return !!b && b !== local && (b === 'main' || b === 'master' || locals.includes(b));
+}
+
 // tags: 로컬 tag 이름들. tag 와 이름이 같은 branch 는 이름만으로는 git 이 어느 쪽인지 정하지 못해 거부하므로 양쪽을 refs/heads/ 로 적음
 export function pushArgs(local: string, t: PushTarget, remote: string, tags: string[] = []): string[] {
   const dst = t.kind === 'pick' ? splitRemote(t.remoteBranch).branch : t.kind === 'same' ? local : t.name.trim();

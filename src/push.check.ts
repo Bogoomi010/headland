@@ -1,6 +1,6 @@
 // node src/push.check.ts
 import assert from 'node:assert';
-import { branchNameError, fitCase, pushArgs } from './push.ts';
+import { branchNameError, fitCase, pushArgs, strayUpstream } from './push.ts';
 
 assert.deepEqual(pushArgs('feat/a', { kind: 'pick', remoteBranch: 'origin/develop' }, 'origin'), ['push', 'origin', 'feat/a:develop']);
 assert.deepEqual(pushArgs('feat/a', { kind: 'pick', remoteBranch: 'upstream/rel/1.0' }, 'origin'), ['push', 'upstream', 'feat/a:rel/1.0']);
@@ -26,4 +26,7 @@ for (const [v, taken, want] of [
   ['Main', ['main2/a'], 'Main'],
   ['fix/x', ['main'], 'fix/x'],
 ] as [string, string[], string][]) assert.equal(fitCase(v, taken), want, v);
+// 추적하는 원격 branch 가 따로 집이 있는 branch 의 것
+assert.ok(strayUpstream('feat', 'origin/main', ['feat', 'main']) && strayUpstream('feat', 'origin/main', ['feat']) && strayUpstream('feat', 'origin/dev', ['feat', 'dev']));
+assert.ok(!strayUpstream('main', 'origin/main', ['main']) && !strayUpstream('feat', 'origin/feat-server', ['feat', 'main']) && !strayUpstream('feat', '', ['main']));
 console.log('push ok');

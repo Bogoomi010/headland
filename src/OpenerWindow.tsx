@@ -30,6 +30,7 @@ export default function OpenerWindow() {
 
   // 저장소가 맞는지 여기서 먼저 확인: 아니면 이 창에 오류를 보이고 열어 둠. 맞으면 메인 창에 넘기고 닫음
   const onOpen = async (path: string) => {
+    setNote(null); // 앞 시도의 오류를 지움
     try {
       const root = await rootOrInit(path.trim().replace(/^"(.*)"$/, '$1')); // 탐색기의 "경로로 복사"는 따옴표를 붙임
       if (!root) return false;

@@ -189,6 +189,7 @@
   [data-current="true"] .fx-flash { background: rgb(255 255 255 / .55); }
   /* 줄 전체가 노랑이라 점은 숨 쉬지 않고 테만 두름 */
   [data-current="true"] > .fx-dot-breathe { animation: none; box-shadow: 0 0 0 1.5px #27456b; }
+  [data-current="true"] > .fx-dot-breathe::after { content: none; }
   [data-current="true"] span:not(.sr-only), [data-current="true"] > svg { color: var(--on-sun); }
   .ga-rail [data-badge] { background: var(--chip); color: var(--color-ink); font-weight: 700; }
   .ga-rail [data-badge].\!text-brand { --color-brand: var(--color-ink); }

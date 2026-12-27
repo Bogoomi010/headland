@@ -48,7 +48,7 @@ const corner = (x: number, y: number, deg: number) => [x + S * Math.cos((deg * M
 const num = (n: number) => n.toLocaleString();
 const ZOOM_MAX = 8; // 가장 크게: 지도 전체의 8배
 export const ZOOM_OUT = 3; // 가장 작게: 지도 전체의 3분의 1
-const MIN_W = S * 50, MIN_H = S * 40; // 지도 전체 범위의 가장 작은 크기 (칸 반지름의 50배, 40배)
+const MIN_W = S * 34, MIN_H = S * 26; // 지도 전체 범위의 가장 작은 크기 (칸 반지름의 34배, 26배)
 // 섬 색: branch 이름에서만 고른 레인 색. 히스토리의 레인과 상관없어 checkout 해도 바뀌지 않음 (이웃 섬이 같은 색일 수 있음). 지도가 떠 있는 동안 branch 목록의 점도 이 색 (onTints)
 export const colorOf = (isl: { name: string; local: boolean; seed?: string }) => laneVar(Math.abs(hashOf(seedOf(isl))) % 100);
 const MAX = 3000; // ponytail: 모든 branch 를 합쳐 최근 3000 commit 만 읽음. 더 오래된 commit 은 섬에서 빠짐
@@ -57,7 +57,7 @@ const ANIM = 400; // ponytail: 한 번에 움직이는 칸 수의 한도. 넘으
 // 본섬 기억 (원격 기본 branch 가 없는 저장소): ga.map.main 에 [저장소 경로(소문자), branch] 목록, 최근에 쓴 MAINS 개만.
 // 앱을 다시 켜도, 다른 branch 를 checkout 한 채 켜도 본섬이 그대로
 const MAINS = 50;
-const mainsOf = (): [string, string][] => { try { const v = JSON.parse(lsGet('ga.map.main') ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const mainsOf = (): [string, string][] => { try { const v = JSON.parse(lsGet('ga.map.main') ?? '[]'); return Array.isArray(v) ? (v.filter(Array.isArray) as [string, string][]) : []; } catch { return []; } };
 const keptMain = (repo: string) => mainsOf().find(([p]) => p === repo.toLowerCase())?.[1] ?? null;
 const keepMain = (repo: string, name: string) => {
   const k = repo.toLowerCase(), all = mainsOf();
@@ -1116,6 +1116,7 @@ type Props = {
   git: Git;
   branch: string; // 현재 branch ('' = HEAD 분리)
   head: string | null; // HEAD 의 commit (HEAD 분리일 때 그 칸에 고리를 그림)
+  logBad: boolean; // git log 가 실패함: 섬이 없어도 'commit이 없다'고 하지 않음
   onMenu: (e: MouseEvent, ref?: MapRef) => void; // 우클릭: 섬 위면 그 branch 와 commit, 바다면 현재 branch
   onBranchDrop: (e: PointerEvent, d: BranchDrop) => void; // 섬을 다른 로컬 branch 의 섬에 끌어다 놓음
   onFileMenu: (hash: string) => (e: MouseEvent, file: string, from?: string) => void; // commit 패널의 파일 우클릭
@@ -1128,7 +1129,7 @@ type Props = {
 };
 
 // 지도 화면: 자료 읽기, 고르기와 끌어 놓기 상태, 왼쪽 기록 줄, 가운데 지도, 오른쪽 commit 세부
-export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBranchDrop, onFileMenu, onSwitch, onTints, ctl, find, busy, answer, onBack }: Props) {
+export default function IslandMap({ repo, stamp, git, branch, head, logBad, onMenu, onBranchDrop, onFileMenu, onSwitch, onTints, ctl, find, busy, answer, onBack }: Props) {
   // 지도와 양쪽 패널이 나눠 쓰는 너비 (drawerMax)
   const [room, setRoom] = useState(9999), roomRef = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
@@ -1946,7 +1947,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, onMenu, onBr
                 </g>
               )}
             </svg>
-          ) : <div className="flex size-full items-center justify-center text-caption text-gray"><span className="ga-pill px-3.5 py-1.5">{head ? t('지도에 표시할 branch가 없습니다') : t('아직 commit이 없습니다. 첫 commit을 만들면 섬이 생깁니다.')}</span></div>}
+          ) : <div className="flex size-full items-center justify-center text-caption text-gray"><span className="ga-pill px-3.5 py-1.5">{logBad ? t('commit 목록을 읽지 못했습니다.') : head ? t('지도에 표시할 branch가 없습니다') : t('아직 commit이 없습니다. 첫 commit을 만들면 섬이 생깁니다.')}</span></div>}
           {has('decor') && !calmSea && islands.length > 0 && <TownWind box={box} towns={towns} pins={pinWas.current!.list} hashOf={(i, k) => islands[i].commits[k]} at={(i, k) => xy(cells[i][k])} f={look.tile}
             gen={data.gen} list={mute.current === data.gen ? [] : seaFx.current.list} late={seaFx.current.late} head={{ hash: headHash ?? null, xy: hereXY, leave: hop.late }} filming={filming} />}
           {look.sea && islands.length > 0 && (

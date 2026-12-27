@@ -1,7 +1,7 @@
 // 브랜치 창 (SourceTree식 두 탭): 새 브랜치(기준 커밋, 바로 체크아웃) / 브랜치 삭제(로컬, 원격 다중 선택, 강제 삭제)
 import { useState, type ReactNode } from 'react';
 import type { RailItem } from './BranchRail';
-import { askOk, lostBy, tryGit, type Report } from '../lib/git';
+import { askOk, list, lostBy, tryGit, type Report } from '../lib/git';
 import { branchNameError, fitCase, splitRemote } from '../push';
 import Dialog, { Choice, ErrText, fieldCls, useErr } from '../ui/Dialog';
 import Badge from '../ui/Badge';
@@ -57,7 +57,8 @@ function NewBranch({ branch, locals, remotes, startHash, startRef = '', startNam
     const same = from === 'commit' && remotes.includes(hash.trim()) && splitRemote(hash.trim()).branch === name.trim();
     const track = same ? '--track' : '--no-track', as = fitCase(name.trim(), locals.map((l) => l.name));
     const told = t('branch {name} 만듦', { name: as });
-    const ok = checkout && start.length ? await switchTo(start[0], [track, '--create', as, ...start], told) : await exec(checkout ? ['switch', track, '--create', as] : ['branch', track, as, ...start], told);
+    const rev = start.length ? ['--end-of-options', ...start] : []; // '-' 로 시작하는 입력을 git 이 옵션으로 읽지 않게
+    const ok = checkout && start.length ? await switchTo(start[0], [track, '--create', as, ...rev], told) : await exec(checkout ? ['switch', track, '--create', as] : ['branch', track, as, ...rev], told);
     setBusy(false);
     if (ok) onClose();
   };
@@ -98,7 +99,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, report, onC
     const loc = rows.filter((r) => !r.remote && sel.has(id(r))).map((r) => r.name);
     const rem = rows.filter((r) => r.remote && sel.has(id(r))).map((r) => r.name);
     if (!loc.length && !rem.length) return setErr(t('지울 branch를 고르세요'));
-    const msg = [loc.length && t('로컬 {n}개: {list}', { n: loc.length, list: loc.join(', ') }), rem.length && t('원격 {n}개 (서버에서 삭제): {list}', { n: rem.length, list: rem.join(', ') })].filter(Boolean).join('\n');
+    const msg = [loc.length && t('로컬 {n}개:\n{list}', { n: loc.length, list: list(loc) }), rem.length && t('원격 {n}개 (서버에서 삭제):\n{list}', { n: rem.length, list: list(rem) })].filter(Boolean).join('\n');
     const lost = force && loc.length ? (await lostBy(repo, loc)).text : '';
     if (!(await askOk(`${t('branch를 삭제할까요?')}${force ? ` ${t('(강제)')}` : ''}\n\n${msg}${lost && `\n\n${lost}`}${rem.length ? `\n\n${t('원격 branch 삭제는 다른 사람에게도 바로 반영됩니다.')}` : ''}`))) return;
     setBusy(true);
@@ -110,7 +111,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, report, onC
       const kept = [...(r.ok ? '' : r.err).matchAll(/branch '(.+?)' is not fully merged/g)].map((m) => m[1]);
       // 다른 이유로 거부된 branch(다른 worktree 에서 쓰는 중 등)의 오류: 강제 삭제가 되어도 가려지지 않게 따로 둠
       const other = kept.length ? (r.ok ? '' : r.err).split('\n').filter((l) => /^error: /.test(l) && !/is not fully merged/.test(l)).join('\n') : '';
-      if (!r.ok && !force && kept.length && await askOk(`${t('merge되지 않은 commit이 있는 branch가 있습니다. 강제로 삭제할까요?')}\n\n${kept.join('\n')}\n\n${(await lostBy(repo, kept)).text}`)) {
+      if (!r.ok && !force && kept.length && await askOk(`${t('merge되지 않은 commit이 있는 branch가 있습니다. 강제로 삭제할까요?')}\n\n${list(kept)}\n\n${(await lostBy(repo, kept)).text}`)) {
         r = await tryGit(repo, ['branch', '-D', ...kept]);
         if (other) r = { ok: false, err: [other, r.ok ? '' : r.err].filter(Boolean).join('\n') };
       }

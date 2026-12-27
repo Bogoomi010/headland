@@ -23,7 +23,7 @@ export function RepoSettingsDialog({ repo, exec, known, onAuthor, onRemote, onCl
   const fail = (e: unknown) => setErr(errText(e));
   const readId = () => invoke<string[]>('repo_identity', { repo }).then(setId, fail);
   useEffect(() => { readId(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 열 때 한 번
-  const local = id && (id[0] || id[1]) ? { name: id[0], email: id[1] } : null; // 이 저장소에만 정한 작성자
+  const local = id && (id[0] || id[1]) ? { name: id[0] || id[2], email: id[1] || id[3] } : null; // 이 저장소에 정한 작성자 (비운 쪽은 git 처럼 전역 값)
   const global = { name: id?.[2] ?? '', email: id?.[3] ?? '' };
   const list = uniqAuthors([...loadAuthors(), ...known, ...(local ? [local] : [])]).filter((a) => a.name && a.email && !sameAuthor(a, global));
   // null = 저장소 값을 지워 전역 설정을 따름

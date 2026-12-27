@@ -34,7 +34,8 @@ pub fn start(app: AppHandle) {
     });
 }
 
-/// 질문 하나: 토큰 한 줄 + 질문(여러 줄일 수 있음) → 화면에 띄우고 답을 기다림. 답은 "1"+값, 취소면 빈 응답
+/// 질문 하나: 토큰 한 줄 + 질문(여러 줄일 수 있음) → 화면에 띄우고 답을 기다림. 답은 "1"+값+줄바꿈, 취소면 "0"+줄바꿈.
+// 줄바꿈이 끝 표시: 그사이 앱이 띄운 다른 git 이 이 연결을 쥐고 있으면 EOF 대신 reset 으로 끊겨, EOF 를 기다리면 받은 답까지 버리게 됨
 fn serve(mut s: TcpStream, app: &AppHandle, token: &str) -> std::io::Result<()> {
     let mut r = BufReader::new(s.try_clone()?);
     let mut got = String::new();
@@ -50,10 +51,8 @@ fn serve(mut s: TcpStream, app: &AppHandle, token: &str) -> std::io::Result<()> 
     if app.emit("askpass", serde_json::json!({ "id": id, "prompt": prompt.trim_end() })).is_err() {
         reply(id, None);
     }
-    if let Ok(Some(answer)) = rx.recv() {
-        s.write_all(format!("1{answer}").as_bytes())?;
-    }
-    Ok(())
+    let line = rx.recv().ok().flatten().map_or_else(|| "0\n".to_string(), |answer| format!("1{answer}\n"));
+    s.write_all(line.as_bytes())
 }
 
 /// 입력 창의 답 (None = 취소)
@@ -97,17 +96,44 @@ pub fn client() -> Option<i32> {
         return Some(0);
     }
     let prompt = std::env::args().nth(1).unwrap_or_default();
-    Some(match ask(&addr, &prompt) {
+    Some(match std::env::var(TOKEN).ok().and_then(|token| ask(&addr, &token, &prompt)) {
         Some(a) => { println!("{a}"); 0 }
         None => 1,
     })
 }
 
-fn ask(addr: &str, prompt: &str) -> Option<String> {
+fn ask(addr: &str, token: &str, prompt: &str) -> Option<String> {
     let mut s = TcpStream::connect(addr).ok()?;
-    write!(s, "{}\n{prompt}", std::env::var(TOKEN).ok()?).ok()?;
+    write!(s, "{token}\n{prompt}").ok()?;
     s.shutdown(Shutdown::Write).ok()?;
     let mut out = String::new();
-    s.read_to_string(&mut out).ok()?;
-    out.strip_prefix('1').map(str::to_owned)
+    BufReader::new(s).read_line(&mut out).ok()?; // 한 줄만: EOF 를 기다리지 않음 (serve 의 설명)
+    out.strip_prefix('1')?.strip_suffix('\n').map(str::to_owned) // 줄바꿈이 없으면 덜 받은 것
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answer_ends_at_newline_without_eof() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        // 연결은 돌려받아 시험이 끝날 때까지 열어 둠. 마지막 것만 줄바꿈 없이 쓰기를 닫음
+        let server = std::thread::spawn(move || {
+            ["1 pw \n", "0\n", "1cut"].map(|answer| {
+                let mut s = l.accept().unwrap().0;
+                s.write_all(answer.as_bytes()).unwrap();
+                if !answer.ends_with('\n') {
+                    s.shutdown(Shutdown::Write).unwrap();
+                }
+                s
+            })
+        });
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || tx.send([(); 3].map(|_| ask(&addr, "token", "prompt"))));
+        let got = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("EOF 를 기다리며 멈춤");
+        assert_eq!(got, [Some(" pw ".to_string()), None, None]);
+        drop(server.join());
+    }
 }

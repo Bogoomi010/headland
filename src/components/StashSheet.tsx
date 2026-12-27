@@ -97,7 +97,8 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
   // Esc: 변경 내용 패널 → 시트
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      // 위에 다른 창(blame, 충돌 해결, 확인이나 오류 창)이 떠 있으면 받지 않음
+      if (e.key !== 'Escape' || document.querySelector('[data-diff-modal]') || document.querySelectorAll('[role="dialog"]').length > 1) return;
       if (file) setFile(null);
       else onClose();
     };
@@ -155,7 +156,13 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
             placeholder={t('메시지 (선택)')}
             spellCheck={false}
             onChange={(e) => setMsg(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Escape') e.stopPropagation(); }}
+            // Esc: 적은 글이 있으면 글은 둔 채 칸에서 나옴 (다음 Esc 가 시트를 닫음), 비었으면 바로 닫기. 한글 조합 중의 Esc 는 조합만 끝냄
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              const composing = e.nativeEvent.isComposing;
+              if (composing || msg) e.stopPropagation();
+              if (!composing && msg) e.currentTarget.blur();
+            }}
             className="mt-2.5 w-full rounded-btn border border-line bg-surface px-2.5 py-2 text-body text-ink outline-none transition-colors placeholder:text-silver focus:border-brand"
           />
           <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-caption text-ink">

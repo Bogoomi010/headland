@@ -1,6 +1,6 @@
 // 오류 안내: git 이 실제로 내는 문구가 맞는 안내로 가는지 (앞 규칙이 뒤 규칙의 문구를 가로채지 않는지)
 import assert from 'node:assert';
-import { gitErrorHint, shown } from './lib/gitHint.ts';
+import { gitErrorHint, momentary, shown } from './lib/gitHint.ts';
 
 const http = (tail: string) => `fatal: unable to access 'https://git.example.com/a/b.git/': ${tail}`;
 const cases: [string, string][] = [
@@ -20,9 +20,25 @@ const cases: [string, string][] = [
   ['git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.', 'SSH 키를 모릅니다'],
   ["fatal: Authentication failed for 'https://git.example.com/a/b.git/'", '인증에 실패했습니다'],
   ['error: unable to create file a.txt: Permission denied', '다른 프로그램이 파일을 쓰고 있어'],
+  ['error: open("a.txt"): Permission denied\nerror: unable to index file \'a.txt\'\nfatal: updating files failed', '다른 프로그램이 파일을 쓰고 있어'],
+  ['error: open("a.txt"): Permission denied\nfatal: Unable to process path a.txt\nCannot save the current worktree state', '다른 프로그램이 파일을 쓰고 있어'],
+  ["fatal: git rm: 'b.txt': Invalid argument", '다른 프로그램이 파일을 쓰고 있어'],
+  ["fatal: repository 'nonsense' does not exist", '저장소를 찾지 못했습니다'],
+  ["git: 'remote-htps' is not a git command. See 'git --help'.", '저장소를 찾지 못했습니다'],
+  ["fatal: protocol 'xx' is not supported", '저장소를 찾지 못했습니다'],
+  ["git commit: Applying: p\nNo changes - did you forget to use 'git add'?\nIf there is nothing left to stage, chances are that something else\nalready introduced the same changes; you might want to skip this patch.\nWhen you have resolved this problem, run \"git am --continue\".", 'git am 이 패치를 적용하지 못하고'],
+  ["Applying: p\nNo changes - did you forget to use 'git add'?\nhint: When you have resolved this problem, run \"git am --continue\".", 'git am 이 패치를 적용하지 못하고'],
+  ["No changes - did you forget to use 'git add'?\nWhen you have resolved this problem, run \"git rebase --continue\".", '남는 변경이 없습니다'],
+  ['fatal: no tag message?', 'tag.gpgSign'],
+  ['fatal: invalid reference: 1234abc', '이 저장소에 없습니다'],
+  ["fatal: not a valid object name: '1234abc'", '이 저장소에 없습니다'],
+  ["fatal: Failed to resolve '1234abc' as a valid ref.", '이 저장소에 없습니다'],
+  ["warning: unable to access 'C:/r/.git/config': Permission denied\nfatal: unknown error occurred while reading the configuration files", '저장소 설정을 쓰는 중'],
+  ['error: could not lock config file .git/config: Permission denied', '저장소 설정을 쓰는 중'],
   ["fatal: a branch named 'x' already exists", '같은 이름이 이미 있습니다'],
   ["Error downloading object: big.psd (4d7a214): Smudge error: batch response: Authentication required\nerror: external filter 'git-lfs filter-process' failed\nfatal: big.psd: smudge filter lfs failed", 'Git LFS'],
   ['error: gpg failed to sign the data:\ngpg: signing failed: No secret key\n\nfatal: failed to write commit object', '서명에 실패했습니다'],
+  ['error: Load key "C:/k": incorrect passphrase supplied to decrypt private key?\n\nfatal: failed to write commit object', '맞는 passphrase'],
   ['error: Load key "C:/k": No such file or directory?\n\nfatal: failed to write commit object', '서명에 실패했습니다'],
   ["error: invalid path 'a:b.txt'\nfatal: unable to checkout working tree\nwarning: Clone succeeded, but checkout failed.", 'Windows 에서 쓸 수 없는 이름'],
   ['error: could not write index\na.txt: needs merge', '충돌을 아직 해결하지 않은 파일'],
@@ -56,15 +72,45 @@ const cases: [string, string][] = [
   ['git stash apply\nCONFLICT (content): Merge conflict in a\nu already exists, no checkout', 'stash를 꺼내다 충돌했습니다'],
   ["error: cannot lock ref 'refs/remotes/origin/feature/x': 'refs/remotes/origin/feature' exists; cannot create 'refs/remotes/origin/feature/x'", 'fetch를 눌러 옛 기록을 정리'],
   ["fatal: the requested upstream branch 'origin/none' does not exist\nhint: ... an upstream branch that already exists at the remote", ''],
+  ['fatal: bad object refs/heads/main', 'branch나 tag의 기록이 깨져'],
+  ['error: object file .git/objects/ab/cd is empty\nfatal: bad object refs/heads/main', '.git 폴더에 든 파일이 깨졌거나'],
+  ['fatal: bad config line 3 in file .git/config', '그 줄을 git이 읽지 못합니다'],
+  ['fatal: unknown repository extension found:\n\trefstorage', 'Git for Windows를 최신 버전으로'],
+  ["error: unable to unlink old 'b.xlsx': Invalid argument", '이미 바뀌어 변경으로'],
+  ['a.txt: 다른 프로세스가 파일을 사용 중이기 때문에 프로세스가 액세스 할 수 없습니다. (os error 32)', '다른 프로그램이 파일을 쓰고 있어'],
+  ["error: failed to delete 'C:/x/wt': Permission denied", 'worktree 기록은 이미 지워졌으니'],
+  ['warning: failed to remove n.xlsx: Invalid argument\nSaved working directory and index state WIP on main: 1a2b3c4 x', 'stash에는 저장되었지만'],
+  ['warning: failed to remove n.xlsx: Invalid argument', '다른 프로그램이 파일을 쓰고 있어'],
+  ['error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt\nAborting\n\n넣어 둔 변경은 stash 목록에 그대로 있습니다.', '넣어 둔 변경은 stash 목록에'],
+  ['Applying autostash resulted in conflicts.\nYour changes are safe in the stash.', '넣어 둔 변경은 stash 목록에'],
+  ["error: external filter 'git-lfs filter-process' failed\nfatal: big.bin: smudge filter lfs failed", '이미 바뀌어 변경으로'],
+  ["fatal: could not create work tree dir 'x': Permission denied", '폴더를 만들 권한이 없습니다'],
+  ["fatal: could not create leading directories of 'C:/Program Files/x/.git': Permission denied", '폴더를 만들 권한이 없습니다'],
+  ['error: RPC failed; curl 56 Recv failure: Connection was reset\nfatal: early EOF', '도중에 연결이 끊겼습니다'],
+  ['husky - pre-commit script failed (code 1)', '검사(hook)가 통과하지 않아'],
+  ['.husky/pre-commit: line 1: npx: command not found\nhusky - pre-commit script failed (code 127)', 'hook이 쓰는 프로그램'],
+  ["remote: The 'x' organization has enabled or enforced SAML SSO.\nfatal: unable to access 'https://github.com/x/y/': The requested URL returned error: 403", 'SSO 로그인'],
   ['something else', ''],
 ];
 for (const [msg, want] of cases) {
   const got = gitErrorHint(msg, (s) => s);
   assert.ok(want ? got.includes(want) : got === '', `${msg}\n-> ${got}`);
 }
+// 작업 폴더를 바꾸지 않는 add 와 파일 삭제에는 '이미 바뀌어' 를 붙이지 않음
+for (const m of ['error: open("a.txt"): Permission denied', 'x (os error 32)']) assert.ok(!gitErrorHint(m, (s) => s).includes('이미 바뀌어'), m);
 // 앱의 안내와 함께 보일 원문에는 git 의 터미널용 도움말이 없음. 도움말뿐인 원문은 그대로. 줄 끝 경고는 늘 뺌
 const crlf = "warning: in the working copy of 'a', LF will be replaced by CRLF the next time Git touches it\n";
 assert.equal(shown('error: could not apply 1\nhint: run "git rebase --skip".\nhint: more\nCONFLICT a\nhint: last', true), 'error: could not apply 1\nCONFLICT a');
 assert.equal(shown(`${crlf}${crlf}lint 실패\nhint: x`, false), 'lint 실패\nhint: x');
 assert.equal(shown('hint: only', true), 'hint: only');
+// 잠깐의 실패만, 읽기 명령만 다시 함
+assert.ok(momentary(['log', '-n', '5'], 'fatal: bad object refs/heads/agent/1'));
+assert.ok(momentary(['status', '--porcelain'], 'fatal: C:/r/.git/index: index file open failed: Permission denied'));
+assert.ok(momentary(['status'], "fatal: your current branch 'agent/11' does not have any commits yet"));
+assert.ok(!momentary(['log'], "fatal: your current branch 'main' does not have any commits yet"));
+assert.ok(!momentary(['commit', '-m', 'x'], 'fatal: .git/index: index file open failed: Permission denied'));
+assert.ok(!momentary(['stash', 'push'], 'fatal: bad object refs/stash') && momentary(['stash', 'list'], 'fatal: bad object refs/stash'));
+assert.ok(!momentary(['log'], 'fatal: not a git repository'));
+for (const args of [['remote'], ['remote', '-v']]) assert.ok(momentary(args, "warning: unable to access 'C:/r/.git/config': Permission denied\nfatal: unknown error occurred while reading the configuration files"));
+assert.ok(!momentary(['remote', 'remove', 'x'], "warning: unable to access 'C:/r/.git/config': Permission denied\nfatal: unknown error occurred while reading the configuration files"));
 console.log('hint ok');

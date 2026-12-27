@@ -4,8 +4,8 @@
 export type Entry = { file: string; code: string; untracked: boolean; xy?: string; from?: string };
 export const nested = (x: Entry) => x.untracked && x.file.endsWith('/'); // 안에 다른 git 저장소나 worktree 가 있는 새 폴더: git 은 안의 파일 대신 '이름/' 하나로 알림
 // 줄, hunk 를 골라 다룰 수 없는 파일: 새 파일과 충돌(파일 전체로만 다룸), stage 된 이름 변경(새 경로만 풀면 옛 경로의 삭제가 stage 에 남음),
-// stage 된 삭제(index 에 파일이 없어 일부만 되살릴 수 없음)
-export const noPick = (e: Entry | undefined, staged: boolean) => !e || e.untracked || /[?U]/.test(e.code) || (staged && (!!e.from || e.code === 'D'));
+// stage 된 삭제(index 에 파일이 없어 일부만 되살릴 수 없음), 형식이 바뀐 파일(T: 일반 파일과 바로가기, submodule 사이. 지움과 새 파일 두 구간이라 통째로만)
+export const noPick = (e: Entry | undefined, staged: boolean) => !e || e.untracked || /[?UT]/.test(e.code) || (staged && (!!e.from || e.code === 'D'));
 // diff, show, blame 의 출력이 20MB 를 넘으면 Rust 가 내용 대신 넘기는 표시 (lib.rs 의 TOO_BIG)
 export const TOO_BIG = '\x01too-big';
 // stage 된 변경을 볼 때의 git diff 인자: 이름 변경은 옛 경로도 함께 주어야 새 파일 전체가 아니라 바뀐 줄만 나옴
@@ -52,6 +52,27 @@ export const unstageArgs = (files: string[], staged: Entry[]) => ['reset', '-q',
 export function goneOnDiscard(es: Entry[], staged: Entry[]): Entry[] {
   const added = new Set(staged.filter((s) => s.code === 'A').map((s) => s.file));
   return es.filter((e) => (e.untracked && !e.file.endsWith('/')) || e.code === 'A' || added.has(e.file));
+}
+
+// 대소문자만 다른 경로의 짝: Windows 에서는 같은 파일이라, 한쪽을 쓰고 다른 쪽을 지우면 파일이 사라짐
+export function caseTwins(paths: string[]): Set<string> {
+  const seen = new Map<string, string>(), twins = new Set<string>();
+  for (const p of paths) {
+    const k = p.toLowerCase(), q = seen.get(k);
+    if (q === undefined) seen.set(k, p);
+    else if (q !== p) twins.add(q).add(p);
+  }
+  return twins;
+}
+// 파일 자리에 폴더가(또는 그 반대) 생긴 곳: paths 중 되살리면 others 의 파일이 지워지는 것(stuck)과 그 파일들(by). others 의 '이름/' 은 안에 저장소가 있는 폴더.
+// Windows 라 대소문자는 가리지 않음
+export function inWay(paths: string[], others: string[]): { stuck: Set<string>; by: string[] } {
+  const stuck = new Set<string>(), by = new Set<string>();
+  const ups = (p: string) => [...p.matchAll(/\//g)].map((m) => p.slice(0, m.index).toLowerCase()); // 상위 경로들
+  const want = new Map(paths.map((p) => [p.toLowerCase(), p])), files = new Map(others.map((o) => [o.replace(/\/$/, '').toLowerCase(), o]));
+  for (const o of others) for (const d of ups(o)) { const p = want.get(d); if (p !== undefined) { stuck.add(p); by.add(o); } }
+  for (const p of paths) for (const d of ups(p)) { const o = files.get(d); if (o !== undefined) { stuck.add(p); by.add(o); } }
+  return { stuck, by: [...by] };
 }
 
 // git diff --numstat -z: `add\tdel\tpath\0`, 이름 변경/복사는 `add\tdel\t\0old\0new\0` (새 경로 기준)
@@ -154,6 +175,8 @@ export function parseDiff(text: string): { binary: boolean; rows: DRow[] } {
       else { o = 0; n = 0; rows.push({ t: 'hunk', s: l }); }
       continue;
     }
+    // 구간 안의 내용 줄은 ' ', '+', '-', '\' 로만 시작함. 형식이 바뀐 파일(T)은 한 경로에 diff 가 둘이라 둘째 머리말도 건너뜀
+    if (l.startsWith('diff --git ')) inHunk = false;
     if (!inHunk) continue; // diff --git / index / --- / +++ 머리말 건너뜀
     if (l.startsWith('+')) rows.push({ t: 'add', n: n++, s: l.slice(1) });
     else if (l.startsWith('-')) rows.push({ t: 'del', o: o++, s: l.slice(1) });
@@ -206,9 +229,10 @@ export function parseWorktrees(raw: string): Worktree[] {
 const LONG = 5000; // 이보다 긴 줄은 일부만 그림 (shownPart)
 // 줄 안에서 바뀐 부분 [시작, 끝): 지운 줄 묶음 바로 뒤에 같은 수의 추가 줄 묶음이 오면 차례로 짝지어, 앞뒤의 같은 글자를 뺀 가운데를 돌려줌
 // 같은 글자가 절반에 못 미치면(다른 줄로 바뀐 것) 표시하지 않음. 들여쓰기는 같은 글자로 세지 않음
-// 셋째 값 true: 짝의 차이가 줄 끝(CRLF, LF)뿐인 줄. 화면에서는 두 줄이 똑같아 보이므로 따로 표시하게 알려 줌
+// 셋째 값: 화면에서는 두 줄이 똑같아 보이므로 따로 표시하게 알려 줌. 'eol' 은 차이가 줄 끝(CRLF, LF)뿐인 줄, 'enc' 는 인코딩뿐인 줄
+// (Rust 가 줄마다 UTF-8 또는 코드 페이지로 읽어 글자가 같아짐)
 // ponytail: 앞뒤 공통 부분만 뺌 (한 줄에서 두 군데가 바뀌면 그 사이도 칠함). 단어 단위로 나누려면 LCS 로 교체
-export type InlineMark = [number, number, boolean?];
+export type InlineMark = [number, number, ('eol' | 'enc')?];
 export function inlineMarks(rows: DRow[]): Map<DRow, InlineMark> {
   const m = new Map<DRow, InlineMark>();
   const lo = (c: string | undefined) => !!c && c >= '\udc00' && c <= '\udfff'; // 서로게이트 짝의 뒤쪽 (짝 가운데를 자르지 않게)
@@ -221,7 +245,13 @@ export function inlineMarks(rows: DRow[]): Map<DRow, InlineMark> {
     for (a = d; a < rows.length && rows[a].t === 'add';) a++;
     if (n === a - d) for (let k = 0; k < n; k++) {
       const x = rows[i + k].s, y = rows[d + k].s;
-      if (x !== y && x.replace(/\r$/, '') === y.replace(/\r$/, '')) { m.set(rows[i + k], [0, 0, true]); m.set(rows[d + k], [0, 0, true]); continue; }
+      if (x !== y && x.replace(/\r$/, '') === y.replace(/\r$/, '')) { m.set(rows[i + k], [0, 0, 'eol']); m.set(rows[d + k], [0, 0, 'eol']); continue; }
+      // ASCII 뿐인 줄은 인코딩이 달라도 바이트가 같음: git 이 같은 줄(빈 줄, 괄호)을 지움, 추가로 낸 것이라 뺌.
+      // 마지막 짝은 한쪽에만 '줄바꿈 없음' 안내가 있으면 다른 것은 파일 끝 줄바꿈
+      if (x === y && /[^\x00-\x7f]/.test(x)) {
+        if (k < n - 1 || (rows[i + n]?.t === 'note') === (rows[a]?.t === 'note')) { m.set(rows[i + k], [0, 0, 'enc']); m.set(rows[d + k], [0, 0, 'enc']); }
+        continue;
+      }
       let p = 0, q = 0;
       while (p < x.length && p < y.length && x[p] === y[p]) p++;
       if (lo(x[p]) || lo(y[p])) p--;

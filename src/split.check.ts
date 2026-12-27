@@ -1,6 +1,6 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
-import { treeName, goneOnDiscard, inlineMarks, shownPart, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit, unstageArgs, noPick, cachedArgs } from './lib/changes.ts';
+import { treeName, goneOnDiscard, inlineMarks, shownPart, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit, unstageArgs, noPick, cachedArgs, caseTwins, inWay } from './lib/changes.ts';
 import { makeTurns } from './lib/turns.ts';
 
 // 충돌 구간: Rust resolve_markers 의 검사와 같은 입력. 충돌 밖의 ======= 는 보통 글자, 원본 구간은 버림
@@ -74,7 +74,13 @@ assert.deepEqual(toSplit([{ t: 'add', n: 1, s: 'A' }, { t: 'del', o: 1, s: 'z' }
   const emo = inlineMarks([{ t: 'del', o: 1, s: 'say \u{1F600} hi there' }, { t: 'add', n: 1, s: 'say \u{1F601} hi there' }]);
   assert.deepEqual([...emo.values()], [[4, 6], [4, 6]]);
   // 줄 끝만 다른 짝
-  assert.deepEqual([...inlineMarks([{ t: 'del', o: 1, s: 'same\r' }, { t: 'add', n: 1, s: 'same' }]).values()], [[0, 0, true], [0, 0, true]]);
+  // 보이지 않는 글자만 바뀐 줄 (BOM, zero-width space): 그 글자를 바뀐 부분으로 (LineText 가 이름을 붙임)
+  for (const c of ['\ufeff', '\u200b']) assert.deepEqual([...inlineMarks([{ t: 'del', o: 1, s: c + 'using A;\r' }, { t: 'add', n: 1, s: 'using A;\r' }]).values()], [[0, 1], [0, 0]]);
+  assert.deepEqual([...inlineMarks([{ t: 'del', o: 1, s: 'same\r' }, { t: 'add', n: 1, s: 'same' }]).values()], [[0, 0, 'eol'], [0, 0, 'eol']]);
+  // 글자가 같은 짝은 인코딩만 다름. 한쪽에만 '줄바꿈 없음' 안내가 있는 마지막 짝과 ASCII 뿐인 줄은 아님
+  const nl = { t: 'note' as const, s: '' }, was = { t: 'del' as const, s: '한글' }, now = { t: 'add' as const, s: '한글' }, enc = [[0, 0, 'enc'], [0, 0, 'enc']];
+  for (const rs of [[was, now], [was, nl, now, nl]]) assert.deepEqual([...inlineMarks(rs).values()], enc);
+  for (const rs of [[was, nl, now], [was, now, nl], [{ ...was, s: '}' }, { ...now, s: '}' }]]) assert.ok(![...inlineMarks(rs).values()].some((v) => v[2]));
 }
 // worktree 목록: 주 worktree, branch 가 있는 것, HEAD 분리, 폴더가 없어진 것
 assert.deepEqual(
@@ -118,4 +124,13 @@ assert.deepEqual([shownPart('abc', 2), shownPart('x'.repeat(9000), 30), shownPar
   assert.deepEqual(m, [[100, 9100], [100, 9100]]); // 절반 넘게 바뀌었어도 긴 줄은 바뀐 곳을 알려 줌
 }
 
+// 형식이 바뀐 파일(파일 → 바로가기)은 diff 가 두 구간: 둘째 머리말이 내용 줄로 보이지 않고, 줄과 hunk 로는 고를 수 없음
+{
+  const N = '\\ No newline at end of file', two = ['diff --git a/l b/l', 'deleted file mode 100644', '--- a/l', '+++ /dev/null', '@@ -1 +0,0 @@', '-x', 'diff --git a/l b/l', 'new file mode 120000', '--- /dev/null', '+++ b/l', '@@ -0,0 +1 @@', '+t', N].join('\n');
+  assert.deepEqual(parseDiff(two).rows.map((r) => `${r.t} ${r.s}`), ['hunk @@ -1 +0,0 @@', 'del x', 'hunk @@ -0,0 +1 @@', 'add t', `note ${N}`]);
+  assert.deepEqual([true, false].map((staged) => noPick({ file: 'l', code: 'T', untracked: false }, staged)), [true, true]);
+}
+// 대소문자만 다른 짝, 파일 자리에 생긴 폴더(와 그 반대)
+assert.deepEqual([...caseTwins(['case.txt', 'Case.txt', 'a', 'a'])], ['case.txt', 'Case.txt']);
+assert.deepEqual(inWay(['x', 'y/in.txt', 'z', 'r', 'ab'], ['X/in.txt', 'y', 'z', 'r/', 'abc']), { stuck: new Set(['x', 'r', 'y/in.txt']), by: ['X/in.txt', 'r/', 'y'] });
 console.log('split ok');

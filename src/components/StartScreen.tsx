@@ -1,10 +1,10 @@
 // 시작 화면: 폴더 열기 / 클론 / 최근 저장소 / 경로 직접 입력
 // 열어 둔 저장소가 없으면 메인 창의 화면 전체로, 저장소를 보는 중이면 따로 뜨는 창(OpenerWindow) 안에 그려짐(win)
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { nameFromUrl, parentDir, repoName } from '../lib/repos';
-import type { Report } from '../lib/git';
+import { cancelNet, type Report } from '../lib/git';
 import Button from '../ui/Button';
 import { t, tx } from '../i18n';
 
@@ -28,6 +28,7 @@ export default function StartScreen({ recent, hidden, report, onOpen, onRemoveRe
   const [name, setName] = useState('');
   const [nameEdited, setNameEdited] = useState(false);
   const [busy, setBusy] = useState(false);
+  const running = useRef<{ stop: boolean } | null>(null); // 도는 clone (취소의 되풀이가 다음 clone 을 끝내지 않게 하나마다 새로)
   const [manual, setManual] = useState('');
 
   const dest = parent && name.trim() ? `${parent.replace(/[\\/]+$/, '')}\\${name.trim()}` : '';
@@ -44,10 +45,12 @@ export default function StartScreen({ recent, hidden, report, onOpen, onRemoveRe
   const openFolder = () => pickFolder(t('저장소 폴더 선택'), onOpen);
   const browse = () => pickFolder(t('저장 위치 선택'), setParent);
   const onEnter = (e: KeyboardEvent) => { if (e.key === 'Enter') clone(); };
+  // 명령을 통째로 붙여 넣은 것(git clone <주소>)은 뒤의 주소만 씀
+  const address = (v: string) => v.trim().replace(/^git +clone +/i, '');
   const onUrl = (v: string) => {
     report(''); // 고치기 시작하면 앞의 오류는 지움
     setUrl(v);
-    if (!nameEdited) setName(nameFromUrl(v));
+    if (!nameEdited) setName(nameFromUrl(address(v)));
   };
   const clone = async () => {
     if (!url.trim() || !dest) return;
@@ -55,7 +58,8 @@ export default function StartScreen({ recent, hidden, report, onOpen, onRemoveRe
     onHold?.(true);
     report(t('clone 중… 저장소 크기에 따라 시간이 걸립니다'));
     try {
-      const path = await invoke<string>('git_clone', { url: url.trim(), dest });
+      running.current = { stop: false };
+      const path = await invoke<string>('git_clone', { url: address(url), dest }).finally(() => { running.current = null; });
       if (await onOpen(path)) { report(t('clone 완료')); setUrl(''); setName(''); setNameEdited(false); setCloneOpen(false); }
     } catch (e) {
       // 머리말을 붙임: git 의 첫 줄(Cloning into 'C:\…')이 그대로 가면 오류 창이 드라이브 글자의 ':' 에서 제목을 자름
@@ -97,7 +101,7 @@ export default function StartScreen({ recent, hidden, report, onOpen, onRemoveRe
             </label>
             <code className="my-3 block rounded-chip bg-canvas px-2.5 py-2 font-mono text-small break-all text-gray">{dest ? `→ ${dest}` : t('→ (주소, 저장 위치, 폴더 이름 입력 필요)')}</code>
             <Button variant="primary" disabled={busy || !url.trim() || !dest} onClick={clone}>{busy ? t('clone 중…') : t('clone')}</Button>
-            {busy && <Button className="ml-2" onClick={() => { invoke('net_cancel', { clone: true }).catch(() => {}); }}>{t('취소')}</Button>}
+            {busy && <Button className="ml-2" onClick={() => { const r = running.current; if (!r || r.stop) return; r.stop = true; cancelNet(true, () => running.current === r); }}>{t('취소')}</Button>}
             {busy && <div className="mt-2 text-small text-gray">{t('clone 중… 저장소 크기에 따라 시간이 걸립니다')}</div>}
           </div>
         )}

@@ -268,9 +268,11 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
                       key={l.key}
                       role="option"
                       aria-selected={lang === l.key}
+                      tabIndex={0}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }}
                       lang={l.html}
                       onClick={() => { setLangOpen(false); if (l.key !== lang) setLang(l.key); }}
-                      className={`flex cursor-pointer items-center gap-2 border-b border-line px-2.5 py-1.5 text-caption last:border-b-0 ${lang === l.key ? 'bg-brand-subtle font-semibold text-brand' : 'text-ink hover:bg-fill'}`}
+                      className={`flex cursor-pointer items-center gap-2 border-b border-line px-2.5 py-1.5 text-caption last:border-b-0 focus-visible:bg-fill ${lang === l.key ? 'bg-brand-subtle font-semibold text-brand' : 'text-ink hover:bg-fill'}`}
                     >
                       <span className={`w-3 ${lang === l.key ? '' : 'invisible'}`}>✓</span>
                       {l.label}

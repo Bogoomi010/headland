@@ -89,8 +89,8 @@ const Hunk = ({ r, className = '', action }: { r: DRow; className?: string; acti
   </div>
 );
 
-// 줄 글자: 짝지은 줄에서 바뀐 부분만 더 진하게 (lib/changes 의 inlineMarks). 줄 끝만 바뀐 줄은 글자가 같아 보이므로 끝에 CRLF 또는 LF 를 적음
-const lineText = (r: DRow, m?: InlineMark) => (m?.[2] ? <><LineText s={r.s} /><span title={t('줄 끝만 바뀐 줄 (CRLF, LF)')} className="ml-2 rounded-chip bg-fill px-1 font-sans text-[10px] text-gray select-none">{r.s.endsWith('\r') ? 'CRLF' : 'LF'}</span></>
+// 줄 글자: 짝지은 줄에서 바뀐 부분만 더 진하게 (lib/changes 의 inlineMarks). 줄 끝이나 인코딩만 바뀐 줄은 글자가 같아 보이므로 끝에 CRLF, LF 또는 인코딩이라고 적음
+const lineText = (r: DRow, m?: InlineMark) => (m?.[2] ? <>{r.s && <LineText s={r.s} />}<span title={m[2] === 'enc' ? t('글자는 같고 인코딩만 바뀐 줄') : t('줄 끝만 바뀐 줄 (CRLF, LF)')} className="ml-2 rounded-chip bg-fill px-1 font-sans text-[10px] text-gray select-none">{m[2] === 'enc' ? t('인코딩') : r.s.endsWith('\r') ? 'CRLF' : 'LF'}</span></>
   : <LineText s={r.s} mark={m && [m[0], m[1]]} hl={r.t === 'add' ? 'bg-add-hl' : 'bg-del-hl'} />);
 
 // 부분 stage 용: 고른 줄(rows 의 번호), 줄 번호 쪽을 눌렀을 때, 구간 머리에 놓을 버튼
@@ -102,7 +102,7 @@ const Lines = memo(function Lines({ rows, pick, onLine, hunkBtn }: { rows: DRow[
     <div className="min-w-max">
       {rows.map((r, i) => {
         if (r.t === 'hunk') return <Hunk key={i} r={r} action={hunkBtn?.(i)} />;
-        if (r.t === 'note') return <div key={i} className="flex min-h-5 whitespace-pre text-silver"><span className="pr-4">{r.s}</span></div>;
+        if (r.t === 'note') return <div key={i} className="flex min-h-5 whitespace-pre text-silver"><span className="pr-4 pl-30.5">{r.s}</span></div>; // pl-30.5: 줄 번호 두 칸(w-13)과 +− 칸(w-4.5) 너비, 코드 글자와 같은 자리
         const bg = r.t === 'add' ? 'bg-add-bg' : r.t === 'del' ? 'bg-del-bg' : '';
         const on = !!pick?.has(i);
         const gutter = (
@@ -156,7 +156,7 @@ type Props = {
   preview?: PreviewData; // 그림, HTML, PDF 미리보기
   modal?: boolean; // 심플 화면: 옆에 붙는 패널이 아니라 감싼 자리를 가득 채움 (너비 조절 없음)
   icon?: ReactNode; // 머리 줄 맨 앞 (모달에서는 배지 대신 파일 상태 아이콘)
-  onPick?: (picked: number[], total: number, drop?: boolean) => void; // 부분 stage(staged 이면 unstage): 고른 줄의 번호(rows 기준)와 전체 줄 수. drop = stage 대신 그 줄의 변경을 폐기 (stage 안 된 쪽에서만)
+  onPick?: (picked: number[], rows: DRow[], drop?: boolean) => void; // 부분 stage(staged 이면 unstage): 고른 줄의 번호(rows 기준)와 전체 줄 (고른 글자와 줄 수를 견줌). drop = stage 대신 그 줄의 변경을 폐기 (stage 안 된 쪽에서만)
 };
 
 // 심플 화면의 코드 뷰: 창 전체를 덮는 모달. 어두운 바깥을 누르거나 Esc 로 닫음
@@ -209,11 +209,11 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
     for (let k = h + 1; k < rows!.length && rows![k].t !== 'hunk'; k++) if (changed(k)) idx.push(k);
     return (
       <>
-        <button type="button" data-btn="" data-size="xs" onClick={() => onPick!(idx, rows!.length)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-ink transition-colors hover:bg-brand-subtle">
+        <button type="button" data-btn="" data-size="xs" onClick={() => onPick!(idx, rows!)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-ink transition-colors hover:bg-brand-subtle">
           {staged ? t('unstage hunk') : t('stage hunk')}
         </button>
         {!staged && (
-          <button type="button" data-btn="danger" data-size="xs" onClick={() => onPick!(idx, rows!.length, true)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-danger transition-colors hover:bg-danger-subtle">
+          <button type="button" data-btn="danger" data-size="xs" onClick={() => onPick!(idx, rows!, true)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-danger transition-colors hover:bg-danger-subtle">
             {t('hunk 폐기')}
           </button>
         )}
@@ -267,12 +267,12 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
           </div>
         )}
         {!showPreview && rows && pick.size > 0 && (
-          <Button size="xs" variant="primary" className="flex-none" onClick={() => onPick!([...pick].sort((a, b) => a - b), rows.length)}>
+          <Button size="xs" variant="primary" className="flex-none" onClick={() => onPick!([...pick].sort((a, b) => a - b), rows)}>
             {staged ? t('선택한 줄 unstage ({n})', { n: pick.size }) : t('선택한 줄 stage ({n})', { n: pick.size })}
           </Button>
         )}
         {!showPreview && rows && pick.size > 0 && !staged && (
-          <Button size="xs" variant="danger" className="flex-none" onClick={() => onPick!([...pick].sort((a, b) => a - b), rows.length, true)}>
+          <Button size="xs" variant="danger" className="flex-none" onClick={() => onPick!([...pick].sort((a, b) => a - b), rows, true)}>
             {t('선택한 줄 폐기 ({n})', { n: pick.size })}
           </Button>
         )}

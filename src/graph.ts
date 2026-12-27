@@ -5,14 +5,17 @@ export type Commit = { hash: string; parents: string[]; refs: string[]; subject:
 export type Edge = { fromLane: number; toLane: number; color: number; kind: 'straight' | 'merge' | 'fork'; hash?: string; child?: string; name?: string };
 export type Row = { commit: Commit; lane: number; color: number; edges: Edge[]; isMerge: boolean };
 
-export const LOG_FMT = '--format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%at%x1e';
-// 위 형식의 git log 출력 파싱
+// parseLog 가 읽는 git log 인자. --decorate-refs 를 직접 주어야 사용자 설정(log.excludeDecoration, log.initialDecorationSet)이 %D 에서 branch 를 빼거나 다른 ref 를 넣지 않음
+export const LOG_ARGS = ['--format=%H%x1f%P%x1f%D%x1f%s%x1f%an%x1f%at%x1e', ...['HEAD', 'refs/heads', 'refs/remotes', 'refs/tags'].map((r) => `--decorate-refs=${r}`)];
+// 위 인자로 받은 git log 출력 파싱
 // none: 메시지가 빈 commit 의 제목 자리에 적을 글
 export function parseLog(raw: string, none = ''): Commit[] {
   const out: Commit[] = [];
-  for (const rec of raw.split('\x1e')) {
-    const [hash, parents, decor, subject, author, at] = rec.replace(/^\n+/, '').split('\x1f');
+  // 제목에 \x1e, \x1f 가 든 commit 이 있음: 기록은 줄 끝의 \x1e 에서만 나누고(제목에는 줄바꿈이 없음), 제목은 앞의 셋과 뒤의 둘을 뺀 가운데 전부
+  for (const rec of raw.split(/\x1e(?=\r?\n|$)/)) {
+    const [hash, parents, decor, ...rest] = rec.replace(/^\n+/, '').split('\x1f');
     if (!hash) continue;
+    const [author, at] = rest.splice(-2), subject = rest.join('\x1f');
     const refs: string[] = [];
     for (const r of (decor ?? '').split(', ').filter(Boolean)) {
       if (r.startsWith('HEAD -> ')) refs.push('HEAD', r.slice(8));

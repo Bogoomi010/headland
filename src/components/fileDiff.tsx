@@ -10,7 +10,8 @@ import { t } from '../i18n';
 // a, b: 견주는 두 판 (b 가 '' 이면 작업 폴더)
 type Range = { cmd: string[]; a: string; b: string };
 // merge commit 은 첫 부모와 견줌 (받은 branch 에 들어온 변경)
-export const ofCommit = (hash: string): Range => ({ cmd: ['show', '--format=', '--diff-merges=first-parent', hash], a: `${hash}^`, b: hash });
+// --diff-merges=<값> 은 git 2.31 부터라 -m --first-parent 로
+export const ofCommit = (hash: string): Range => ({ cmd: ['show', '--format=', '-m', '--first-parent', hash], a: `${hash}^`, b: hash });
 export const between = (a: string, b: string): Range => ({ cmd: b ? ['diff', a, b] : ['diff', a], a, b });
 
 // 범위는 처음 것만 봄: 부르는 쪽이 key 로 새로 만듦. onFiles: 목록을 처음 읽었을 때 (null = 실패, 오류는 git 이 알림)

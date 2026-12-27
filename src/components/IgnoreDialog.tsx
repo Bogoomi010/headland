@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { Exec, Done } from './BranchDialog';
 import { extName, ignoreEsc } from '../lib/changes';
-import { askOk, lines, tryGit } from '../lib/git';
+import { askOk, lines, list, tryGit } from '../lib/git';
 import { useSlow } from '../ui/useSlow';
 import Dialog, { fieldCls } from '../ui/Dialog';
 import Button from '../ui/Button';
@@ -152,15 +152,15 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
 
   const [slow, watch] = useSlow();
   const untrack = async (fs: string[]) => {
-    const list = fs.slice(0, 12).join('\n') + (fs.length > 12 ? '\n' + t('… 외 {n}개', { n: fs.length - 12 }) : '');
-    if (!(await askOk(t('파일 {n}개의 추적을 중지할까요?\n파일은 그대로 남고 저장소에서만 빠집니다. commit하면 다른 사람에게는 삭제로 보입니다.\n\n{list}', { n: fs.length, list })))) return;
+    if (!(await askOk(t('파일 {n}개의 추적을 중지할까요?\n파일은 그대로 남고 저장소에서만 빠집니다. commit하면 다른 사람에게는 삭제로 보입니다.\n\n{list}', { n: fs.length, list: list(fs) })))) return;
     // 경로가 많으면 Rust 가 표준 입력으로 한 번에 넘김. 그래도 수만 개면 10초쯤 걸려 단추에 실행 중이라고 보임
     await watch((async () => { await exec(['rm', '--cached', '--', ...fs], t('{n}개 추적 중지', { n: fs.length })); await loadReport(); })());
   };
 
   // 경로 시험: 저장된 내용 기준으로 git 에게 물음 (입력이 멈춘 뒤 0.3초)
   useEffect(() => {
-    const p = probe.trim();
+    // 앞의 / 는 저장소 맨 위라는 뜻 (앱이 적는 `/경로` 규칙 모양). : 로 시작하면 git 이 pathspec 문법으로 읽으므로 ./ 를 붙여 글자 그대로
+    const p = probe.trim().replace(/^[\\/]+/, '').replace(/^:/, './:');
     setProbeOut(null);
     if (!p) return;
     let live = true;
@@ -168,7 +168,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
       const r = await tryGit(repo, ['check-ignore', '-v', '--no-index', '--', p]);
       if (!live) return;
       const m = r.ok ? /^(.*?):(\d+):(.*)\t/.exec(r.out) : null; // <패턴 파일>:<줄>:<패턴> 탭 <경로>
-      if (!m) return setProbeOut({ text: r.ok || !r.err ? t('무시되지 않음') : r.err, hit: false });
+      if (!m) return setProbeOut({ text: r.ok || !r.err ? t('무시되지 않음') : /is outside repository/.test(r.err) ? t('저장소 밖의 경로는 시험할 수 없습니다') : r.err, hit: false });
       const v = { file: m[1], line: m[2], pattern: m[3] };
       setProbeOut(m[3].startsWith('!') ? { text: t('무시되지 않음 (예외 줄: {file} {line}번째 줄 {pattern})', v), hit: false } : { text: t('무시됨: {file} {line}번째 줄 {pattern}', v), hit: true });
     }, 300);

@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { confirm as confirmDialog } from '@tauri-apps/plugin-dialog';
 import { t } from '../i18n';
 import { hueOf } from '../graph';
+import { momentary } from './gitHint';
 
 export type Report = (msg: string, err?: boolean) => void;
 export type Git = (args: string[], quiet?: boolean) => Promise<string | null>;
@@ -10,10 +11,24 @@ export type Git = (args: string[], quiet?: boolean) => Promise<string | null>;
 // 오류 창에 낼 글 ('<제목>: <내용>'). 충돌은 실패가 아니라 고르면 이어지는 일이라 제목을 달리함
 export const failText = (cmd: string, err: string) => (/^CONFLICT/m.test(err) ? t('{cmd} 충돌: {err}', { cmd, err }) : t('{cmd} 실패: {err}', { cmd, err }));
 
+// git 명령을 부르는 곳. 잠깐의 실패(momentary)는 조금 뒤에 두 번까지 다시 함
+async function call(repo: string, args: string[]): Promise<string> {
+  for (const wait of [200, 500]) {
+    try { return await invoke<string>('git', { repo, args }); }
+    catch (e) {
+      // sparse-checkout 범위 밖 파일(merge 충돌 때 git 이 꺼냄)은 --sparse 없이는 stage 되지 않아 merge 를 끝낼 수 없음: 화면에서 직접 고른 파일이라 묻지 않고 다시 함
+      if ((args[0] === 'add' || args[0] === 'rm') && !args.includes('--sparse') && /outside of your sparse-checkout/i.test(String(e))) return call(repo, [args[0], '--sparse', ...args.slice(1)]);
+      if (!momentary(args, String(e))) throw e;
+    }
+    await new Promise((r) => setTimeout(r, wait));
+  }
+  return invoke<string>('git', { repo, args });
+}
+
 export async function runGit(repo: string, args: string[], report: Report, quiet = false): Promise<string | null> {
   if (!repo) { report(t('저장소를 먼저 여세요'), true); return null; }
   try {
-    return await invoke<string>('git', { repo, args });
+    return await call(repo, args);
   } catch (e) {
     if (!quiet) report(failText(`git ${args[0]}`, String(e).trim()), true);
     return null;
@@ -23,10 +38,17 @@ export async function runGit(repo: string, args: string[], report: Report, quiet
 // 실패 메시지가 필요한 호출용 (예: 병합되지 않은 브랜치 삭제 → 강제 삭제 제안). 상태줄 보고는 호출부 몫
 export async function tryGit(repo: string, args: string[]): Promise<{ ok: true; out: string } | { ok: false; err: string }> {
   try {
-    return { ok: true, out: await invoke<string>('git', { repo, args }) };
+    return { ok: true, out: await call(repo, args) };
   } catch (e) {
     return { ok: false, err: String(e).trim() };
   }
+}
+
+// 네트워크 명령 취소: 백엔드가 git 프로세스 번호를 적기 전의 net_cancel 은 그냥 끝나므로, going 인 동안(그 작업이 끝날 때까지) 다시 보냄
+export function cancelNet(clone: boolean, going: () => boolean) {
+  if (!going()) return;
+  invoke('net_cancel', { clone }).catch(() => {});
+  setTimeout(() => cancelNet(clone, going), 200);
 }
 
 // 확인 창: 확인을 눌렀을 때만 true (취소, ✕, Esc, 창을 띄우지 못함은 false). window.confirm 을 직접 부르지 않음:
@@ -39,7 +61,9 @@ export async function askOk(message: string): Promise<boolean> {
   askingNow = true;
   try {
     if (!('__TAURI_INTERNALS__' in window)) return window.confirm(message);
-    return await confirmDialog(message, { okLabel: t('확인'), cancelLabel: t('취소') });
+    // 창에 스크롤이 없어 아주 긴 줄(제목이 수천 자인 stash, commit)은 버튼을 화면 밖으로 밀어냄: 300자에서 자름 (반으로 잘린 이모지는 뺌)
+    const short = message.replace(/^(.{300}).+$/gm, '$1…').replace(/[\ud800-\udbff](?=…)/g, '');
+    return await confirmDialog(short, { okLabel: t('확인'), cancelLabel: t('취소') });
   } catch {
     return false;
   } finally {
@@ -51,10 +75,17 @@ export async function askOk(message: string): Promise<boolean> {
 export const ALL_REFS = [...['stash', 'notes/*', 'original/*'].map((r) => `--exclude=refs/${r}`), '--all'];
 export const lines =(s: string | null) => (s ?? '').split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean);
 
-// branch 를 지우면 어디에도 남지 않는 commit (다른 branch, 원격, tag 에 없는 것): 개수와 알릴 글. 알 수 없으면 글은 ''
+// 확인 창, 오류 창에 적는 목록: 길면 창의 버튼이 화면 밖으로 나가므로 12개까지
+export const list = (xs: string[]) => xs.slice(0, 12).join('\n') + (xs.length > 12 ? '\n' + t('… 외 {n}개', { n: xs.length - 12 }) : '');
+
+// branch 를 지우면 어디에도 남지 않는 commit (다른 branch, 원격, tag 에 없는 것): 개수와 알릴 글. 알 수 없으면(branch 가 많아 명령줄 한도를 넘는 것 등) 확인하지 못했다고 알림
 export async function lostBy(repo: string, names: string[]): Promise<{ n: number; text: string }> {
   const r = await tryGit(repo, ['log', '--format=%h %s', ...names.map((n) => `refs/heads/${n}`), '--not', ...names.map((n) => `--exclude=${n}`), '--branches', '--remotes', '--tags']);
-  if (!r.ok) return { n: 0, text: '' };
+  return lostText(r);
+}
+// 사라지는 commit 을 읽은 git log --format=%h %s 의 결과로 만드는 개수와 알릴 글 (lostBy 와 worktree 제거가 함께 씀)
+export function lostText(r: Awaited<ReturnType<typeof tryGit>>): { n: number; text: string } {
+  if (!r.ok) return { n: 0, text: t('함께 사라지는 commit이 있는지 확인하지 못했습니다.') };
   const ls = lines(r.out), n = ls.length;
   return { n, text: n ? `${t('다른 branch, tag, 원격에 없어 함께 사라지는 commit {n}개:', { n })}\n${ls.slice(0, 5).join('\n')}${n > 5 ? '\n…' : ''}` : t('commit은 모두 다른 branch나 tag, 원격에 남아 있습니다.') };
 }

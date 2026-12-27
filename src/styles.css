@@ -33,7 +33,11 @@
     background-image: linear-gradient(var(--ga-veil), var(--ga-veil)), var(--ga-bg);
     background-size: cover;
     background-position: center;
+    /* 밝고 어두운 곳이 섞인 그림에서도 글자가 읽히게 바탕색을 글자 둘레에 번지게 함 */
+    text-shadow: 0 0 2px var(--color-surface), 0 0 4px var(--color-surface), 0 0 7px var(--color-surface);
   }
+  /* 제 바탕이 있는 것은 뺌 (.rounded-full: 아바타, ref 알약) */
+  :root[data-bg] .ga-bg :is(button, input, .rounded-full) { text-shadow: none; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: var(--color-line); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
 }
@@ -54,14 +58,19 @@
   animation: fx-ripple 2.4s ease-out infinite;
 }
 
-/* 사이드바 현재 브랜치 점의 숨쉬기: 1 → 1.35 → 1 + 점 색(--c) 글로우 */
+/* 사이드바 현재 브랜치 점의 숨쉬기: 1 → 1.35 → 1 + 점 색(--c) 글로우. 글로우는 ::after 의 투명도로: box-shadow 를 움직이면 쉬는 동안에도 매 프레임 다시 칠함 */
 @keyframes fx-breathe {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 0%, transparent); }
-  50% { transform: scale(1.35); box-shadow: 0 0 6px 2px color-mix(in srgb, var(--c) 45%, transparent); }
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.35); }
 }
-.fx-dot-breathe { animation: fx-breathe 2.4s ease-in-out infinite; }
+@keyframes fx-breathe-glow {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+.fx-dot-breathe { position: relative; animation: fx-breathe 2.4s ease-in-out infinite; }
+.fx-dot-breathe::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 6px 2px color-mix(in srgb, var(--c) 45%, transparent); opacity: 0; animation: fx-breathe-glow 2.4s ease-in-out infinite; }
 /* 창이 숨거나 설정 "절전 모드"로 쉬는 동안 (uiMode 의 still-motion) */
-.still-motion :is(.fx-head-ring, .fx-dot-breathe) { animation-play-state: paused; }
+.still-motion :is(.fx-head-ring, .fx-dot-breathe), .still-motion .fx-dot-breathe::after { animation-play-state: paused; }
 
 /* 브랜치 전환 순간 1: 상단 알약의 이름이 위로 밀려 올라오고(새), 위로 빠져나감(옛) */
 @keyframes fx-slide-in {
@@ -300,8 +309,22 @@ html.ghost-win, html.ghost-win body { background: transparent; }
   .fx-sheet-down { animation-duration: 1ms; }
   .fx-bounce::after, .fx-roll-out { display: none; }
   .fx-head-ring { animation: none; transform: scale(2); opacity: 0.4; }
-  .fx-dot-breathe { animation: none; box-shadow: 0 0 5px 1px color-mix(in srgb, var(--c) 40%, transparent); }
+  .fx-dot-breathe { animation: none; }
+  .fx-dot-breathe::after { animation: none; opacity: 1; box-shadow: 0 0 5px 1px color-mix(in srgb, var(--c) 40%, transparent); }
   .fx-slide-in, .fx-pill-glow { animation: none; }
   .fx-slide-out { display: none; }
   .fx-flash { animation: none; } /* 정적 틴트: 호출부 타이머가 1.2초 뒤 제거 */
+}
+
+/* Windows 고대비 테마(forced-colors): 작성자가 정한 바탕색과 그림자가 사라져 토글 스위치, 고른 칸과 줄, 채운 버튼의 표시가 없어짐. 남는 시스템 색으로 다시 그림.
+   layer 밖이라 Tailwind 유틸리티보다 앞섬. 스위치의 테두리 1px 만큼 손잡이 자리를 당겨 가운데를 지킴 */
+@media (forced-colors: active) {
+  [role='switch'] { border: 1px solid ButtonText; }
+  [role='switch'] > span { top: 1px; left: 1px; background: ButtonText; }
+  [role='switch'][aria-checked='true'] { background: Highlight; }
+  [role='switch'][aria-checked='true'] > span { background: HighlightText; }
+  /* .bg-brand-subtle 은 고른 줄만: 배지와 상태 아이콘(span), 버튼 변형, 충돌 창의 구간 머리(.font-sans)는 뺌 */
+  :is([data-on], [data-current='true'], [aria-selected='true'], [aria-pressed='true'], [role='radio'][aria-checked='true'], .bg-brand-subtle:not(span:not([role='checkbox']), [data-btn], .font-sans)) { outline: 2px solid Highlight; outline-offset: -2px; }
+  :is([data-on], [data-current='true'], [aria-selected='true'], [aria-pressed='true'], [role='radio'][aria-checked='true'], .bg-brand-subtle):focus-visible { outline: 2px solid ButtonText; outline-offset: -2px; }
+  button.bg-brand { border: 1px solid ButtonText; }
 }

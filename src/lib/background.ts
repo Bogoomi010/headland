@@ -9,7 +9,7 @@ const root = () => document.documentElement;
 
 // 글자색 자동 전환: 그림에 테마 바탕색을 투명도만큼 덮은 결과가 밝으면 히스토리 영역만 라이트 테마 색(어두운 글자),
 // 어두우면 다크 테마 색(밝은 글자)을 씀 (theme.css 의 data-bg-tone). 그림, 투명도, 테마가 바뀔 때마다 다시 판정
-// ponytail: 그림 전체 평균 하나로 판정하고 GIF 는 첫 장면만 봄. 밝고 어두운 곳이 섞인 그림에서 틀리면 글자 뒤 번짐을 얹을 것
+// ponytail: 그림 전체 평균 하나로 판정하고 GIF 는 첫 장면만 봄. 밝고 어두운 곳이 섞인 그림에서 묻히는 글자는 바탕색 번짐(styles.css 의 text-shadow)으로 살림. 그래도 모자라면 영역을 나눠 판정할 것
 // 선 색 피하기: 같은 픽셀로 바탕의 색상을 재서, 그래프 선 색이 그 색상 근처에 떨어지지 않게 함 (tone.ts 의 laneArc)
 function setArc(arc: { h0: number; k: number } | null) {
   if (arc) { root().style.setProperty('--lane-h0', String(arc.h0)); root().style.setProperty('--lane-k', String(arc.k)); }

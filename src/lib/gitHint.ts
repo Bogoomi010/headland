@@ -1,11 +1,23 @@
 // 자주 나는 git 오류 → 할 일 한 줄 (모르는 오류는 '')
 // 위에서부터 처음 맞는 것을 씀: git 은 HTTP 오류를 거의 모두 'unable to access' 로 시작하므로 뜻이 분명한 것을 먼저 둠
 export function gitErrorHint(raw: string, t: (ko: string) => string): string {
+  const kept = t('넣어 둔 변경은 stash 목록에 그대로 있습니다.'), held = raw.includes(kept);
+  // 변경을 stash 에 넣고도 전환이 실패한 글(App 의 switchTo): 'stash 한 뒤 다시' 안내는 틀림
+  if (held && /would be overwritten by checkout/i.test(raw)) return kept;
+  const hint = pick(raw, t);
+  // autostash 를 되돌리지 못하고 실패한 것도 변경이 어디 있는지 알림
+  if (!held && !/Your changes are safe in the stash/i.test(raw)) return hint;
+  return hint.includes(kept) ? hint : [hint, kept].filter(Boolean).join(' ');
+}
+
+function pick(raw: string, t: (ko: string) => string): string {
+  // 파일을 쓰다 멈춘 실패(잠긴 파일, LFS 받기)에 함께 붙임
+  const some = () => t('그사이 일부 파일은 이미 바뀌어 변경으로 남았을 수 있습니다. 하기 전에 없던 변경이면 폐기한 뒤 다시 하세요.');
   const msg = shown(raw, true); // git 의 도움말에 든 글자(already exists 등)로 다른 안내가 골라지지 않게
   if (/^program not found$/im.test(msg)) return t('이 PC 에서 git 을 찾지 못했습니다. Git for Windows(git-scm.com)를 설치한 뒤 앱을 껐다가 다시 켜세요.');
   if (/cannot change to .*No such file/i.test(msg)) return t('저장소 폴더를 찾을 수 없습니다. 폴더를 옮기거나 지웠는지, 드라이브나 네트워크 폴더의 연결이 끊겼는지 확인하세요.');
   // LFS 서버의 오류는 인증, 연결 문구를 함께 담고 있어 먼저 둠
-  if (/smudge filter lfs failed|Error downloading object/i.test(msg)) return t('Git LFS로 보관한 큰 파일을 서버에서 받지 못했습니다. 네트워크와 그 저장소에 대한 권한을 확인한 뒤 다시 하세요.');
+  if (/smudge filter lfs failed|Error downloading object/i.test(msg)) return `${t('Git LFS로 보관한 큰 파일을 서버에서 받지 못했습니다. 네트워크와 그 저장소에 대한 권한을 확인한 뒤 다시 하세요.')} ${some()}`;
   if (/Please tell me who you are|empty ident name|no (name|email) was given/i.test(msg))
     return t('commit 작성자의 이름과 이메일이 정해져 있지 않습니다. 화면 오른쪽 위의 작성자 단추를 눌러 작성자를 추가한 뒤 다시 하세요.');
   // 이때 git 이 함께 내는 'stash 하라'는 안내도 거부되므로 아래의 commit, stash 안내보다 먼저 둠
@@ -27,6 +39,8 @@ export function gitErrorHint(raw: string, t: (ko: string) => string): string {
   if (/not a git repository: .*worktrees/i.test(msg)) return t('본 저장소와의 연결이 끊긴 worktree 입니다 (본 저장소 폴더를 옮겼거나 지웠음). 옮긴 것이면 터미널로 본 저장소 폴더에 가서 git worktree repair <이 worktree 의 폴더> 를 실행하세요.');
   if (/cannot (remove|move) a locked working tree/i.test(msg)) return t('잠겨 있는 worktree 라서 옮기거나 제거할 수 없습니다. 터미널에서 git worktree unlock <폴더> 로 잠금을 푼 뒤 다시 하세요.');
   if (/already (used by worktree|checked out) at/i.test(msg)) return t('이 branch는 다른 worktree 에서 checkout 중입니다. branch 목록의 우클릭 메뉴에서 그 worktree 를 열 수 있습니다.');
+  // git am 은 3-way 가 아니면 충돌 표시 없이 멈춤: 아래의 건너뛰기 안내를 따르면 패치의 변경을 잃음. 'git am --continue' 는 hint: 줄일 수 있어 원문에서 찾음
+  if (/No changes - did you forget to use 'git add'/i.test(msg) && /git am --continue/.test(raw)) return t('git am 이 패치를 적용하지 못하고 멈췄습니다. 그 패치의 변경은 아직 파일에 들어가지 않았습니다. 변경을 직접 넣고 stage한 뒤 화면 위쪽 띠의 계속을 누르세요. 건너뛰기를 누르면 그 변경은 빠집니다.');
   // 충돌을 한쪽으로만 해결해 남는 변경이 없으면 --continue 가 거부됨: 건너뛰기로 넘어가야 함
   if (/is now empty|No changes - did you forget to use 'git add'/i.test(msg)) return t('충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 화면 위쪽 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.');
   if (/pathspec .* did not match/i.test(msg)) return t('그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).');
@@ -38,6 +52,7 @@ export function gitErrorHint(raw: string, t: (ko: string) => string): string {
   if (/already exists, no checkout/i.test(msg)) return t('stash에 든 새 파일과 같은 이름의 파일이 이미 있어 그 파일은 꺼내지 못했습니다. 나머지 변경은 이미 꺼내졌을 수 있습니다. 다시 하려면 그 파일을 옮기거나 지우고, 꺼내진 변경은 폐기하세요. stash는 목록에 그대로 있습니다.');
   // 아래 인증 안내의 'Permission denied' 보다 먼저: 파일을 못 쓴 오류에도 그 글자가 들어 있음
   if (/index\.lock|Another git process seems to be running/i.test(msg)) return t('다른 git 작업이 실행 중입니다. 끝난 뒤 다시 하세요. 실행 중인 git 이 없는데도 되풀이되면 저장소의 .git 폴더에 남은 index.lock 파일을 지우세요.');
+  if (/unknown error occurred while reading the configuration files|could not lock config file/i.test(msg)) return t('다른 git 작업이 저장소 설정을 쓰는 중이라 읽지 못했습니다. 잠시 뒤 다시 하세요.');
   if (/dubious ownership/i.test(msg)) return t('이 폴더의 소유자가 지금 Windows 사용자와 달라서 git 이 거부했습니다. 오류 내용에 적힌 git config --global --add safe.directory 명령을 터미널에서 한 번 실행하면 열립니다.');
   if (/cannot switch branch (while|in the middle)/i.test(msg)) return t('merge나 rebase 같은 작업이 멈춰 있는 동안에는 branch를 전환할 수 없습니다. 화면 위쪽 띠에서 계속하거나 취소한 뒤 다시 하세요.');
   if (/Not possible to fast-forward/i.test(msg)) return t('fast-forward할 수 있을 때만 merge하도록 설정되어 있습니다 (git 설정 merge.ff=only). 서로 갈라져 있으니 rebase하거나, merge 창에서 "fast-forward할 수 있어도 merge commit 만들기 (--no-ff)"를 켜고 merge하세요.');
@@ -46,8 +61,17 @@ export function gitErrorHint(raw: string, t: (ko: string) => string): string {
   if (/does not have a commit checked out/i.test(msg)) return t('안에 commit이 하나도 없는 다른 git 저장소가 있는 폴더라 담을 수 없습니다. 그 저장소가 필요 없으면 폴더 안의 .git 폴더를 지우고, 따로 쓰는 저장소면 .gitignore에 추가한 뒤 다시 하세요.');
   if (/invalid path '/i.test(msg)) return t('Windows 에서 쓸 수 없는 이름의 파일이 저장소에 있습니다 (오류 내용의 invalid path). 이 PC 에서는 그 파일을 꺼낼 수 없으니, 다른 운영체제에서 이름을 바꾼 commit을 원격에 올린 뒤 다시 하세요.');
   if (/Filename too long/i.test(msg)) return t('경로가 Windows 의 길이 제한(260자)을 넘습니다. 저장소를 더 짧은 경로로 옮기거나, 터미널에서 git config --global core.longpaths true 를 실행하세요.');
-  if (/unable to unlink|Unlink of file|unable to (create|write) file|failed to delete|Device or resource busy/i.test(msg)) return t('다른 프로그램이 파일을 쓰고 있어 바꾸지 못했습니다. 그 파일을 연 프로그램(편집기, 실행 중인 빌드 등)을 닫은 뒤 다시 하세요.');
+  // git stash push 는 저장한 뒤에 파일을 지우지 못하면 실패로 끝남: '다시 하세요'만 따르면 stash 가 겹침
+  if (/failed to remove /i.test(msg) && /Saved working directory/.test(msg)) return t('stash에는 저장되었지만 다른 프로그램이 쓰고 있는 파일이 있어 작업 폴더의 변경은 그대로 남았습니다. 그 프로그램을 닫은 뒤 남은 변경을 폐기하거나, 방금 생긴 stash를 지우고 다시 하세요.');
+  // git worktree remove 는 폴더를 다 못 지워도 기록은 지움: 다시 할 수 없으니 아래의 잠긴 파일 안내보다 먼저
+  if (/failed to delete '/.test(msg)) return t('그 폴더를 다른 프로그램(터미널, 편집기 등)이 쓰고 있어 다 지우지 못했습니다. worktree 기록은 이미 지워졌으니, 그 프로그램을 닫고 남은 폴더를 탐색기에서 지우세요.');
+  // 작업 폴더를 바꾸는 명령(merge, pull, switch, rebase)은 일부 파일을 이미 바꿨을 수 있어 그 말을 덧붙임. add, clean, rm, 파일 삭제(os error 32)는 첫 문장만
+  const locked = () => t('다른 프로그램이 파일을 쓰고 있어 바꾸지 못했습니다. 그 파일을 연 프로그램(편집기, 실행 중인 빌드 등)을 닫은 뒤 다시 하세요.');
+  if (/unable to unlink|Unlink of file|unable to (create|write) file|Device or resource busy/i.test(msg)) return `${locked()} ${some()}`;
+  if (/error: open\(".*"\): Permission denied|git rm: '.*': Invalid argument|failed to remove .*: (Invalid argument|Permission denied)|os error 32\)/i.test(msg)) return locked();
   if (/No space left on device/i.test(msg)) return t('디스크에 남은 공간이 없습니다. 공간을 비운 뒤 다시 하세요.');
+  if (/no tag message\?/i.test(msg)) return t('tag에 서명하도록 설정되어 있어 (git 설정 tag.gpgSign) 메시지가 필요합니다. 메시지를 입력하고 다시 만드세요.');
+  if (/incorrect passphrase/i.test(msg)) return t('키의 passphrase 가 맞지 않습니다. 다시 해서 맞는 passphrase 를 입력하세요.');
   if (/failed to sign the data|unable to sign the tag|failed to write commit object/i.test(msg)) return t('commit 서명에 실패했습니다. 서명에 쓰는 키(git 설정 user.signingkey)가 이 PC 에 있는지, 작성자 이메일의 키가 맞는지 확인하세요. 서명이 필요 없는 저장소라면 터미널에서 git config commit.gpgsign false 를 실행하면 됩니다.');
   if (/exceeds .*file size limit|Large files detected|HTTP 413|returned error: 413/i.test(msg))
     return t('서버가 받아 주는 크기보다 큰 파일이 commit에 들어 있습니다. 그 파일이 들어간 commit에서 빼야 push할 수 있습니다 (다음 commit에서 지우는 것으로는 빠지지 않습니다).');
@@ -61,18 +85,38 @@ export function gitErrorHint(raw: string, t: (ko: string) => string): string {
     return t('서버의 SSH 호스트 키가 전에 연결했을 때와 다릅니다. 서버를 바꾼 것이 맞는지 관리자에게 확인하세요. 맞으면 사용자 폴더의 .ssh\\known_hosts 파일에서 그 서버의 줄을 지운 뒤 다시 하세요.');
   if (/SSL certificate|certificate verify failed|SEC_E_(UNTRUSTED|CERT|WRONG_PRINCIPAL)|CERT_E_|CRYPT_E_/i.test(msg))
     return t('서버의 보안 인증서를 확인하지 못했습니다. 회사가 발급한 인증서를 쓰는 서버라면 그 인증서를 Windows 에 설치하고, 터미널에서 git config --global http.sslBackend schannel 을 한 번 실행한 뒤 다시 하세요.');
+  if (/enabled or enforced SAML SSO/i.test(msg)) return t('이 조직은 SSO 로그인을 요구합니다. 오류 내용에 있는 주소를 브라우저에서 열어 로그인한 뒤 다시 하세요.');
   if (/returned error: 403|Permission to .* denied/i.test(msg))
     return t('로그인은 되었지만 이 계정에는 그 저장소에 대한 권한이 없습니다. 저장소 관리자에게 권한을 요청하세요. 다른 계정으로 로그인된 것이면 Windows 자격 증명 관리자에서 그 서버의 항목을 지운 뒤 다시 하세요.');
   if (/returned error: (429|5\d\d)/i.test(msg)) return t('원격 서버가 요청을 처리하지 못했습니다 (서버 쪽 문제이거나 요청이 너무 많음). 잠시 뒤 다시 하세요.');
-  if (/repository .*not found|does not appear to be a git repository/i.test(msg)) return t('그 주소에서 저장소를 찾지 못했습니다. 주소가 맞는지, 그 저장소를 볼 권한이 있는지 확인하세요. 이미 연 저장소의 원격 주소는 저장소 설정에서 고칩니다.');
+  if (/repository .*not found|does not appear to be a git repository|repository '.*' does not exist|'remote-[^']*' is not a git command|protocol '[^']*' is not supported/i.test(msg)) return t('그 주소에서 저장소를 찾지 못했습니다. 주소가 맞는지, 그 저장소를 볼 권한이 있는지 확인하세요. 이미 연 저장소의 원격 주소는 저장소 설정에서 고칩니다.');
+  // 아래 인증 안내의 'Permission denied' 보다 먼저: Program Files 같은 곳에 clone
+  if (/could not create (work tree dir|leading directories).*Permission denied/i.test(msg)) return t('그 자리에 폴더를 만들 권한이 없습니다. 저장 위치를 문서 폴더처럼 쓸 수 있는 곳으로 바꾼 뒤 다시 하세요.');
   if (/Permission denied \(publickey/i.test(msg)) return t('서버가 이 PC 의 SSH 키를 모릅니다. 공개 키를 서버에 등록한 뒤 다시 하세요.');
   if (/Authentication failed|could not read Username|Permission denied|terminal prompts disabled/i.test(msg))
     return t('인증에 실패했습니다. 사용자 이름과 비밀번호(GitHub 처럼 비밀번호를 받지 않는 서버는 토큰)를 확인한 뒤 다시 하세요.');
   if (/Could not resolve host|unable to access|Connection (refused|timed out)/i.test(msg)) return t('원격 서버에 연결하지 못했습니다. 네트워크와 원격 주소를 확인하세요.');
   if (/\[rejected\].*\(already exists\)/i.test(msg)) return t('원격에 같은 이름의 tag가 이미 있고 다른 commit을 가리킵니다. 원격의 tag를 옮기려면 tag 우클릭 메뉴에서 원격 서버의 tag를 먼저 삭제한 뒤 다시 push하세요.');
   if (/already exists/i.test(msg)) return t('같은 이름이 이미 있습니다. 다른 이름으로 하거나, 있던 것을 먼저 지우세요.');
+  if (/invalid reference: |not a valid object name: '|Failed to resolve '.*' as a valid ref/i.test(msg)) return t('그 이름이나 해시의 commit이 이 저장소에 없습니다. 철자를 확인하고, 원격에 방금 올라온 것이면 먼저 fetch하세요.');
+  if (/bad config line \d+ in file|unexpected line in .*packed-refs/i.test(msg)) return t('오류 내용에 적힌 파일의 그 줄을 git이 읽지 못합니다. 메모장으로 그 파일을 열어 그 줄을 고치거나 지운 뒤 다시 하세요.');
+  if (/Expected git repo version|unknown repository extensions? found/i.test(msg)) return t('이 PC의 Git이 읽지 못하는 새 형식의 저장소입니다. Git for Windows를 최신 버전으로 업데이트한 뒤 다시 여세요.');
+  // 깨진 저장소의 안내는 네트워크, 인증 안내 뒤에: 부분 clone 이 내용을 받다가 실패한 것이 이쪽으로 오지 않게. ref 보다 내용(object)이 깨진 것을 먼저
+  if (/object file .* is empty|loose object .* is corrupt|Could not read [0-9a-f]{40,64}|unable to read (tree )?\(?[0-9a-f]{40,64}|bad tree object|bad object HEAD|revision walk setup failed/i.test(msg)) return t('저장소의 .git 폴더에 든 파일이 깨졌거나 없습니다 (PC가 갑자기 꺼졌을 때 생깁니다). 작업 폴더의 파일은 그대로입니다. 원격에 올려 둔 저장소라면 이 폴더는 그대로 두고 다른 폴더에 새로 clone한 뒤, 아직 올리지 않은 파일을 옮겨 오세요.');
+  if (/bad object refs\/|reference broken/i.test(msg)) return t('오류 내용에 적힌 branch나 tag의 기록이 깨져 있습니다 (PC가 갑자기 꺼졌을 때 생깁니다). commit은 대개 남아 있습니다. .git\\logs 폴더에서 같은 이름의 파일을 열어 마지막 줄의 두 번째 해시를 .git 폴더의 그 이름 파일(예: .git\\refs\\heads\\이름)에 적으면 돌아옵니다. 그 전에도 "현재 branch"를 누르면 현재 branch의 commit은 볼 수 있습니다.');
+  // hook 과 끊긴 전송의 글자는 다른 오류에도 덧붙으므로 뜻이 분명한 안내가 모두 안 맞을 때만
+  if (/husky - [\w-]+ (script failed|hook exited)|\.husky\/[\w-]+: line \d+/i.test(msg)) return /command not found/i.test(msg) ? t('hook이 쓰는 프로그램을 이 PC 에서 찾지 못했습니다. 그 프로그램(Node.js 등)을 설치한 뒤 앱을 껐다 켜세요.') : t('저장소에 걸어 둔 검사(hook)가 통과하지 않아 멈췄습니다. 아래 내용에서 고칠 것을 확인한 뒤 다시 하세요.');
+  if (/RPC failed; curl|curl (18|56|92) |transfer closed|early EOF|unexpected disconnect while reading sideband packet|invalid index-pack output|the remote end hung up unexpectedly|kex_exchange_identification/i.test(msg)) return t('서버와 주고받는 도중에 연결이 끊겼습니다. 네트워크를 확인하고 다시 하세요. 큰 저장소에서 되풀이되면 더 안정된 네트워크(유선 등)에서 하세요.');
   return '';
 }
 
 // 창에 보일 원문: 파일마다 나오는 줄 끝 경고는 뺌 (수백 줄에 묻혀 진짜 오류가 보이지 않음). 앱의 안내가 있으면(hinted) 그와 겹치는 git 의 터미널용 도움말(hint: 줄)도 뺌
 export const shown = (msg: string, hinted: boolean) => msg.replace(hinted ? /^(hint:|warning: in the working copy of ).*(\n|$)/gm : /^warning: in the working copy of .*(\n|$)/gm, '').trimEnd() || msg;
+
+// 바깥의 git 이 ref 나 index 를 이름 바꾸기로 갈아 끼우는 순간에 읽으면 Windows 에서는 한 번 실패하고 바로 다시 하면 됨 (여러 worktree 에서 함께 commit, rebase 할 때).
+// 저장소를 바꿀 수 없는 읽기 명령만 다시 함. status 는 갓 만든 저장소에서도 'does not have any commits yet' 로 실패하지 않으므로 그것도 잠깐의 실패
+export function momentary(args: string[], err: string): boolean {
+  const [cmd, sub] = args;
+  const reads = (cmd === 'remote' && (args.length === 1 || (args.length === 2 && sub === '-v'))) || ['log', 'for-each-ref', 'status', 'diff', 'show', 'rev-parse'].includes(cmd) || (cmd === 'branch' && sub === '--show-current') || ((cmd === 'stash' || cmd === 'worktree') && sub === 'list');
+  return reads && (/bad object refs\/|index file open failed|unknown error occurred while reading the configuration files|unable to (read|open)\b.*\b(index|refs)\b|Permission denied.*\.git\b|\.git\b.*Permission denied/i.test(err) || (cmd === 'status' && /does not have any commits yet/.test(err)));
+}

@@ -1,6 +1,6 @@
 // push 대상 선택 창: 원격 브랜치 선택(추적 중이면 기본 선택, 없으면 빈값) / 같은 이름으로 새로 만들기 / 다른 이름으로 새로 만들기
 import { useState } from 'react';
-import { branchNameError, pushArgs, splitRemote, type PushTarget } from '../push';
+import { branchNameError, pushArgs, splitRemote, strayUpstream, type PushTarget } from '../push';
 import Dialog, { Choice, fieldCls } from '../ui/Dialog';
 import { t } from '../i18n';
 
@@ -11,14 +11,15 @@ type Props = {
   remoteBranches: string[]; // origin/develop …
   remotes: string[]; // 등록된 원격 이름들
   tags: string[]; // 로컬 tag 이름들
+  locals: string[]; // 로컬 branch 이름들
   onCancel: () => void;
   onPush: (args: string[]) => void;
 };
 
 type Kind = PushTarget['kind'];
 
-export default function PushDialog({ local, upstream, ahead, remoteBranches, remotes, tags, onCancel, onPush }: Props) {
-  const [kind, setKind] = useState<Kind>(upstream ? 'pick' : 'same'); // 처음 push 하는 branch 는 같은 이름으로 만드는 일이 대부분
+export default function PushDialog({ local, upstream, ahead, remoteBranches, remotes, tags, locals, onCancel, onPush }: Props) {
+  const [kind, setKind] = useState<Kind>(upstream && !strayUpstream(local, upstream, locals) ? 'pick' : 'same'); // 처음 push 하는 branch 는 같은 이름으로 만드는 일이 대부분
   const live = remoteBranches.includes(upstream); // 추적하던 branch 가 원격에서 지워졌으면 고르지 않은 채로: 그대로 push 하면 서버에 되살아남
   const [picked, setPicked] = useState(live ? upstream : '');
   const [name, setName] = useState('');

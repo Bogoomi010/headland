@@ -4,7 +4,7 @@
 // 줄을 다른 카드로 끌어 놓으면 stage 또는 unstage (체크한 줄을 끌면 그 카드에서 체크한 것 전부). 더블클릭하면 코드 뷰가 창 전체 모달로 열림
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Git } from '../lib/git';
-import { cachedArgs, noPick, workArgs, unstageArgs, type Changes, type Entry } from '../lib/changes';
+import { cachedArgs, noPick, workArgs, unstageArgs, type Changes, type Entry, type DRow } from '../lib/changes';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import Pic from '../ui/Pic';
@@ -51,7 +51,7 @@ type Props = {
   banner: ReactNode; // 멈춘 작업의 띠 (없으면 비어 있음)
   sides: Sides; // 충돌한 양쪽이 무엇인지 (이름이 달라짐)
   resolveMenu: (file: string) => MenuItem[]; // 충돌 파일이면 한쪽 내용으로 정하는 메뉴 (아니면 빈 목록)
-  onLines: (file: string, staged: boolean, picked: number[], total: number, drop?: boolean) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
+  onLines: (file: string, staged: boolean, picked: number[], lines: DRow[], drop?: boolean) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
 };
 
 export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, canAmend, onAmend, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, onStash, onBlame, banner, sides, resolveMenu, onLines }: Props) {
@@ -268,7 +268,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
           ]}
         />
       )}
-      {cur && <DiffModal file={cur.e.file} staged={side} data={diff} preview={preview} icon={<StatusIcon code={cur.e.code} label={statusLabel(cur.e.code)} />} onClose={() => setOpen(null)} onPick={noPick(cur.e, side) ? undefined : (picked, total, drop) => onLines(cur.e.file, side, picked, total, drop)} />}
+      {cur && <DiffModal file={cur.e.file} staged={side} data={diff} preview={preview} icon={<StatusIcon code={cur.e.code} label={statusLabel(cur.e.code)} />} onClose={() => setOpen(null)} onPick={noPick(cur.e, side) ? undefined : (picked, lines, drop) => onLines(cur.e.file, side, picked, lines, drop)} />}
     </>
   );
 }

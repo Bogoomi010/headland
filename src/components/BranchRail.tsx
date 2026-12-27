@@ -110,7 +110,7 @@ function Section({ id, title, count, icon, first, force, children }: { id: strin
     <section className={first ? '' : 'mt-3 border-t border-line pt-3 isle:mt-2 isle:border-t-[1.5px] isle:pt-1.5'}>
       <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1 text-left select-none hover:bg-fill">
         <span className="flex-none text-gray">{icon}</span>
-        <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink">{title}</span>
+        <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink" title={title}>{title}</span>
         <Badge variant="neutral" className="flex-none">{count}</Badge>
         <span className="flex-1" />
         <ChevronIcon className={`flex-none text-silver transition-transform ${open ? 'rotate-90' : ''}`} />

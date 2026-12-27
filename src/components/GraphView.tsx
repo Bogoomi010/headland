@@ -131,6 +131,7 @@ type Props = Omit<Opts, 'date' | 'pills' | 'tight'> & {
   onMenu?: (at: { clientX: number; clientY: number }, hash: string) => void; // 줄 우클릭 메뉴
   banner?: ReactNode; // 히스토리 바로 위에 놓는 띠 (멈춰 있는 작업)
   loading: boolean; // 저장소를 처음 읽는 중. 다 읽었는데 줄이 없으면 commit 이 없는 저장소라고 알림
+  logBad: boolean; // git log 가 실패해 줄이 없음
 };
 
 export default function GraphView(p: Props) {
@@ -369,12 +370,27 @@ export default function GraphView(p: Props) {
   // 심플 화면의 위 띠가 좁으면(520px 아래) 검색 묶음을 아이콘 하나로 접고, 누르면 아래로 펼침. 넓을 때는 sOpen 이 켜져 있어도 그대로 한 줄
   const [sOpen, setSOpen] = useState(false);
   const sbarRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!sOpen) return;
     const onDown = (e: PointerEvent) => { if (!(e.target instanceof Node && sbarRef.current?.contains(e.target))) setSOpen(false); };
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
   }, [sOpen]);
+  // 펼친 검색 묶음은 위 띠의 오른쪽에 맞추되, 왼쪽이 창에서 12px 안으로 들어오게 모자란 만큼만 오른쪽으로 옮김 (창 오른쪽에서도 12px 는 남김). 창, 위 띠, 묶음의 너비가 바뀌면 다시 잼
+  useLayoutEffect(() => {
+    const el = sbarRef.current, pop = popRef.current;
+    if (!sOpen || !el || !pop) return;
+    const root = document.documentElement;
+    const place = () => {
+      const right = el.getBoundingClientRect().right;
+      el.style.setProperty('--pop-right', `${-Math.min(Math.max(12 + pop.offsetWidth - right, 0), root.clientWidth - 12 - right)}px`);
+    };
+    place(); // observer 는 그린 뒤에 불려, 그 전의 focus 가 창 밖의 입력 칸을 보이려고 화면을 옆으로 밂
+    const ro = new ResizeObserver(place); // 자리만 옮기고 너비는 그대로라 되풀이해 불리지 않음
+    for (const x of [el, pop, root]) ro.observe(x);
+    return () => ro.disconnect();
+  }, [sOpen, p.bar]);
   const hint = search.mode === 'text' ? t('commit 검색 — 메시지, 작성자, 해시') : search.mode === 'file' ? t('파일 경로 — 예: src/App.tsx') : t('코드 — 이 글자를 넣거나 뺀 commit');
   // Enter 가 할 일: 아직 가 보지 않은 일치가 있으면 그리로, 마지막 일치이거나 일치가 없으면 더 오래된 commit 에서 찾음
   const found = !search.more ? undefined : search.order.length && search.order[search.order.length - 1] !== selected ? t('(불러온 {n}개 중, Enter 로 이동)', { n: p.count }) : t('(불러온 {n}개 중, Enter 로 더 찾기)', { n: p.count });
@@ -401,15 +417,16 @@ export default function GraphView(p: Props) {
               title={t('commit 검색')}
               aria-label={t('commit 검색')}
               className={search.q ? '!text-brand' : ''}
-              onClick={() => { const v = !sOpen; setSOpen(v); if (v) requestAnimationFrame(() => searchRef.current?.focus()); }}
+              onClick={() => { const v = !sOpen; setSOpen(v); if (v) requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true })); }}
             >
               <SearchIcon size={13} />{search.active && !search.busy && search.matches.size > 0 && <span className="font-mono">{search.matches.size}</span>}
             </Button>
           </span>
         )}
         <div
+          ref={popRef}
           className={`flex min-w-0 items-center justify-end gap-2 ${simple ? `flex-1 ${sOpen
-            ? '@max-[520px]/sbar:absolute @max-[520px]/sbar:top-full @max-[520px]/sbar:right-0 @max-[520px]/sbar:z-20 @max-[520px]/sbar:mt-2 @max-[520px]/sbar:w-max @max-[520px]/sbar:max-w-[calc(100vw-24px)] @max-[520px]/sbar:flex-wrap @max-[520px]/sbar:justify-start @max-[520px]/sbar:rounded-card @max-[520px]/sbar:border @max-[520px]/sbar:border-line @max-[520px]/sbar:bg-surface @max-[520px]/sbar:p-2.5 @max-[520px]/sbar:shadow-subtle'
+            ? '@max-[520px]/sbar:absolute @max-[520px]/sbar:top-full @max-[520px]/sbar:right-(--pop-right) @max-[520px]/sbar:z-20 @max-[520px]/sbar:mt-2 @max-[520px]/sbar:w-max @max-[520px]/sbar:max-w-[calc(100vw-24px)] @max-[520px]/sbar:flex-wrap @max-[520px]/sbar:justify-start @max-[520px]/sbar:rounded-card @max-[520px]/sbar:border @max-[520px]/sbar:border-line @max-[520px]/sbar:bg-surface @max-[520px]/sbar:p-2.5 @max-[520px]/sbar:shadow-subtle'
             : '@max-[520px]/sbar:hidden'}` : 'flex-1 @max-[480px]/top:basis-full @max-[400px]/top:contents'}`} // 400px 아래: 풀어서 검색 대상, 검색어, 일치 수를 저마다의 줄에
         >
           {search.busy && search.q.trim() && <span className={`flex-none text-small whitespace-nowrap text-gray [animation:fade_150ms_ease_300ms_backwards] ${NARROW(3)}`}>{t('찾는 중…')}</span>}
@@ -462,7 +479,7 @@ export default function GraphView(p: Props) {
       {simple ? p.bar && createPortal(head, p.bar) : head}
       {p.banner}
       <div ref={scrollRef} className={`relative flex-1 scroll-pb-(--ga-under) overflow-auto pb-[calc(var(--ga-under,0px)+5rem)] ${simple ? 'pt-1.5' : ''}`} onClick={clearOnBlank} onScroll={onScroll}>
-        {!rows.length && <div className="px-4 py-10 text-center text-caption text-gray [animation:fade_150ms_ease_300ms_backwards]">{p.loading ? t('불러오는 중…') : t('아직 commit이 없습니다. 변경에서 파일을 stage하고 첫 commit을 만드세요.')}</div>}
+        {!rows.length && <div className="px-4 py-10 text-center text-caption text-gray [animation:fade_150ms_ease_300ms_backwards]">{p.loading ? t('불러오는 중…') : p.logBad ? t('commit 목록을 읽지 못했습니다.') : t('아직 commit이 없습니다. 변경에서 파일을 stage하고 첫 commit을 만드세요.')}</div>}
         <div className="relative">
           <svg className="pointer-events-none absolute top-0 left-0 overflow-visible [overflow-anchor:none]" width={W} height={rows.length * ROW_H + ROW_H / 2}>
             <g>{lines.map(({ e, at, lanes }, i) => at < win.to && at + lanes.length > win.from && <LinkLine key={`${e.child} ${e.hash}`} d={paths[i]} color={e.color} dim={edgeDim[i]} dash={dashed(e)} thin={lw < 4} />)}</g>

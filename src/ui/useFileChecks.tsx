@@ -10,7 +10,7 @@ import { t } from '../i18n';
 export type CheckRow = { key: string; staged: boolean; e: Entry };
 export const rowKey = (staged: boolean, file: string) => (staged ? 's:' : 'u:') + file;
 type Mark = 'all' | 'some' | 'none';
-const baseName = (f: string) => f.slice(f.lastIndexOf('/') + 1);
+const baseName = (f: string) => f.replace(/\/$/, '').split('/').pop()!; // 안에 다른 저장소가 있는 폴더는 '이름/'
 
 function Check({ mark, label, onChange }: { mark: Mark; label: string; onChange: (shift: boolean) => void }) {
   return <input type="checkbox" aria-label={label} checked={mark === 'all'} ref={(el) => { if (el) el.indeterminate = mark === 'some'; }} onChange={(e) => onChange((e.nativeEvent as MouseEvent).shiftKey)} className="size-3.5 flex-none cursor-pointer accent-brand" />;

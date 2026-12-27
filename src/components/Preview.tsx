@@ -114,6 +114,8 @@ export default function Preview({ file, kind, srcs }: PreviewData & { file: stri
                     src={url}
                     alt={file}
                     onLoad={(e) => { const im = e.currentTarget; setDims((d) => ({ ...d, [i]: `${im.naturalWidth} × ${im.naturalHeight}` })); }}
+                    /* 그리지 못한 그림 (깨짐, 빈 파일, 받지 않은 LFS 포인터): 내용이 바뀌면 다시 읽은 결과가 이것을 덮음 */
+                    onError={() => setSt((p) => ({ ...p, items: p.items.map((x) => (x && 'url' in x && x.url === url ? { err: t('그림을 열 수 없습니다. 파일이 깨졌거나 비어 있거나, Git LFS 에서 아직 받지 않은 것일 수 있습니다.') } : x)) }))}
                     className="max-h-full max-w-full object-contain [image-rendering:auto]"
                   />
                 ))}

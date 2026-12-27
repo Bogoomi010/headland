@@ -3,7 +3,7 @@
 // 코드: 그 글자의 개수가 달라진(넣거나 뺀) commit. 불러온 commit 만 넘기면 Rust 의 code_search 가 바뀐 파일을 읽어 직접 셈(git 의 -S 는 CP949, UTF-16 파일의 글자를 찾지 못하고 큰 저장소에서 느림)
 // ponytail: 불러온 commit 의 변경 내용을 모두 훑어 몇 초 걸릴 수 있음. 입력이 멈추고 0.5초 뒤에 한 번만 실행. 더 느리면 Enter 로만 찾게 바꿀 것
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LOG_FMT, parseLog, type Commit, type Row } from '../graph';
+import { LOG_ARGS, parseLog, type Commit, type Row } from '../graph';
 import { matchCommits } from '../search';
 import { ALL_REFS, lines, type Git } from './git';
 
@@ -49,8 +49,8 @@ export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, 
     const glob = /[*?]/.test(path);
     // 조용히: 저장소 밖을 가리키는 경로(치는 도중의 ../ 등)는 오류 창 없이 일치 없음으로
     const log = (p: string, ...opt: string[]) => git(['log', ...all, '--topo-order', ...max, ...opt, '--', p], true);
-    // --follow 는 merge 를 빼므로, 두 부모와 모두 달라진 파일이 있는 merge(충돌을 손으로 푼 것)는 이름을 함께 받아 가려냄
-    const own = glob ? '' : await log(path, '--follow', '--diff-merges=combined', '--name-only', '--format=%x1e%H');
+    // --follow 는 merge 를 빼므로, 두 부모와 모두 달라진 파일이 있는 merge(충돌을 손으로 푼 것)는 이름을 함께 받아 가려냄. -c: --diff-merges=combined 는 git 2.31 부터
+    const own = glob ? '' : await log(path, '--follow', '-c', '--name-only', '--format=%x1e%H');
     const hit = (own ?? '').split('\x1e').map(lines).filter((r) => r.length > 1).map((r) => r[0]);
     // 그 경로의 파일이 없으면 이름의 일부로 보고 한 번 더 찾음 (파일 이름만 쳐도 나오게)
     return hit.length ? hit : lines(await log(`:(top,icase)${glob ? path : `*${path}*`}`, '--format=%H'));
@@ -105,7 +105,7 @@ export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, 
   const further = async (): Promise<string> => {
     const rest = ['log', ...all, '--topo-order', `--skip=${commits.length}`];
     if (mode === 'text') {
-      const old = parseLog((await git([...rest, LOG_FMT], true)) ?? ''), hit = matchCommits(old, applied, new Map(readBodies(await git([...rest, BODY], true))));
+      const old = parseLog((await git([...rest, ...LOG_ARGS], true)) ?? ''), hit = matchCommits(old, applied, new Map(readBodies(await git([...rest, BODY], true))));
       return old.find((c) => hit.has(c.hash))?.hash ?? '';
     }
     if (mode === 'file') { const have = new Set(commits.map((c) => c.hash)); return (await fileLog([])).find((h) => !have.has(h)) ?? ''; }

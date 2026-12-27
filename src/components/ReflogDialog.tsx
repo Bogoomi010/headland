@@ -66,7 +66,7 @@ export default function ReflogDialog({ git, loaded, onBranch, onShow, onCopy, on
               className={`flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-caption transition-colors ${i === sel ? 'bg-brand-subtle shadow-[inset_2px_0_0_var(--color-brand)]' : 'hover:bg-fill'}`}
             >
               <span className="w-8 flex-none text-right font-mono text-small text-silver">{e.n}</span>
-              <span className="min-w-0 flex-1 truncate text-ink" title={`${e.action}\n${e.subject}`}>{e.action.replace(/\b[0-9a-f]{40}\b/g, (h) => h.slice(0, 7))}</span>
+              <span className="min-w-0 flex-1 truncate text-ink" title={`${e.action}\n${e.subject}`}>{e.action.replace(/\b[0-9a-f]{40,64}\b/g, (h) => h.slice(0, 7))}</span>
               <span className="flex-none text-small whitespace-nowrap text-gray">{relTime(e.time)}</span>
               <span className="flex-none font-mono text-small text-silver">{e.hash.slice(0, 7)}</span>
             </button>

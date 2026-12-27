@@ -44,7 +44,7 @@ export const saveTabs = (tabs: RepoTab[]) => lsSet('ga.repos', JSON.stringify(ta
 export const loadActive = () => lsGet('ga.activeRepo') ?? '';
 export const saveActive = (path: string) => lsSet('ga.activeRepo', path);
 
-export const loadRecent = (): string[] => readJson<unknown[]>('ga.recent', []).filter((p): p is string => typeof p === 'string').slice(0, RECENT_MAX);
+export const loadRecent = (): string[] => { const raw = readJson<unknown>('ga.recent', []); return Array.isArray(raw) ? raw.filter((p): p is string => typeof p === 'string').slice(0, RECENT_MAX) : []; };
 export const saveRecent = (list: string[]) => lsSet('ga.recent', JSON.stringify(list));
 export const pushRecent = (list: string[], path: string) =>
   [path, ...list.filter((p) => !samePath(p, path))].slice(0, RECENT_MAX);

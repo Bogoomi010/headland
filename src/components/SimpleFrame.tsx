@@ -25,7 +25,7 @@ const SMALL = 'flex-none rounded-chip border border-line px-2 py-0.5 text-small 
 const BAR = <i aria-hidden className="mx-1 h-5.5 w-px flex-none bg-line isle:hidden" />;
 // 위, 아래 띠가 좁을 때 버튼 글자를 숨김 (아이콘만 남음)
 const HIDE_TOP = '@max-[640px]/top:hidden';
-const HIDE_BOT = '@max-[640px]/bot:hidden';
+const HIDE_BOT = '@max-[600px]/bot:hidden';
 
 // 버튼에 붙어 열리는 목록: 바깥을 누르거나 Esc 로 닫힘
 function usePop() {
@@ -104,13 +104,13 @@ export function SimpleTop(p: TopProps) {
   };
   const openPath = () => { if (path.trim()) pick(() => { p.onOpen(path); setPath(''); }); };
   return (
-    // 좁으면(@max-[640px]/top) 저장소 이름, branch 이름, 범위 글자를 숨기고 아이콘만 남김 (이름은 툴팁)
+    // 좁으면(@max-[640px]/top) 버튼 글자를 숨기고 저장소 이름과 branch 이름은 줄여서 보임. 더 좁으면(@max-[460px]/top, 탐색기에 붙인 패널) 이름도 숨겨 아이콘만 남김 (이름은 툴팁)
     <header className="@container/top relative flex h-12 isle:pointer-events-none isle:[&>*:not(:empty)]:pointer-events-auto min-w-0 items-center gap-2 px-3 isle:z-5 isle:items-start isle:gap-2.25 isle:px-3.5 isle:pt-1.25 isle:has-[[aria-expanded=true]]:z-21">
       {p.net && <div aria-hidden className="fx-progress" />}
       <div ref={repo.box} className="relative flex min-w-0 flex-[0_1_auto]">
-        <button type="button" aria-haspopup="true" aria-expanded={repo.on} title={curTab?.path ?? t('저장소 열기')} onClick={() => repo.setOn((v) => !v)} className={`${BTN} max-w-64 min-w-0 font-semibold`}>
+        <button type="button" aria-haspopup="true" aria-expanded={repo.on} title={curTab?.path ?? t('저장소 열기')} onClick={() => repo.setOn((v) => !v)} className={`${BTN} max-w-64 min-w-0 shrink! font-semibold @max-[640px]/top:max-w-36`}>
           <FolderIcon size={14} className="text-gray" />
-          <span className="truncate @max-[640px]/top:hidden">{curTab?.name ?? t('저장소 열기')}</span>
+          <span className="truncate @max-[460px]/top:hidden">{curTab?.name ?? t('저장소 열기')}</span>
           {p.tabs.length > 0 && <span className="flex-none font-normal text-silver @max-[640px]/top:hidden">{p.tabs.length}</span>}
           <ChevronIcon size={12} className={`text-gray transition-transform ${repo.on ? '-rotate-90' : 'rotate-90'}`} />
         </button>
@@ -140,15 +140,16 @@ export function SimpleTop(p: TopProps) {
       </div>
       {p.active && p.cur && (
         <div ref={br.box} className="relative flex min-w-0 flex-[0_1_auto]">
-          <button type="button" aria-haspopup="true" aria-expanded={br.on} title={p.cur.name} onClick={() => br.setOn((v) => !v)} className={`${BTN} max-w-60 min-w-0`}>
+          <button type="button" aria-haspopup="true" aria-expanded={br.on} title={p.cur.name} onClick={() => br.setOn((v) => !v)} className={`${BTN} max-w-60 min-w-0 shrink! @max-[640px]/top:max-w-36`}>
             <span style={{ color: p.cur.color }} className="flex flex-none"><BranchIcon size={14} /></span>
-            <span data-pill-name className="truncate @max-[640px]/top:hidden">{p.cur.name}</span>
+            <span data-pill-name className="truncate @max-[460px]/top:hidden">{p.cur.name}</span>
             <ChevronIcon size={12} className={`text-gray transition-transform ${br.on ? '-rotate-90' : 'rotate-90'}`} />
           </button>
           {br.on && <div className="fx-pop origin-top-left absolute top-full left-0 z-21 mt-1.5 flex max-h-[min(70vh,100vh-6rem)] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-subtle">{p.branches}</div>}
         </div>
       )}
-      {p.active && <div ref={p.setBar} className="flex min-w-0 flex-1 items-center justify-end isle:h-9.5" />}
+      {/* 이름이 길어도 접힌 검색 아이콘과 범위 칸의 자리는 남김 (@container 는 내용 너비가 0 이라 최소 너비를 정해 둠) */}
+      {p.active && <div ref={p.setBar} className="flex min-w-0 flex-1 items-center justify-end isle:h-9.5 @min-[460px]/top:not-empty:min-w-32" />}
       {p.active && (
         <>
           {BAR}
@@ -184,7 +185,7 @@ export function SimpleBottom(p: BottomProps) {
   const st = usePop();
   const [openMenu, menu] = useMenu();
   return (
-    // 좁으면(@max-[640px]/bot) 버튼 글자를 숨기고 아이콘과 개수만 남김 (이름은 툴팁)
+    // 좁으면(@max-[600px]/bot) 버튼 글자를 숨기고 아이콘과 개수만 남김 (이름은 툴팁)
     // relative z-20 bg-canvas: 변경 창(z-10)이 이 줄 뒤에서 올라오게
     <footer className={`@container/bot relative z-20 flex isle:pointer-events-none isle:[&>*:not([data-status-line])]:pointer-events-auto min-w-0 items-center gap-2 bg-canvas px-3 py-3 isle:gap-2.25 isle:bg-transparent isle:px-3.5 ${p.down ? 'isle:pt-2.25 isle:pb-2.25' : 'isle:pt-2 isle:pb-4'}`}>
       <button type="button" data-act="changes" title={t('변경사항: stage, diff, commit')} onClick={p.onChanges} className={BTN}><Pic of="changes" /><ChangesIcon size={15} className="isle:hidden" /><span className={HIDE_BOT}>{t('변경')}</span>{p.changeN > 0 && <Roll n={p.changeN} />}</button>
