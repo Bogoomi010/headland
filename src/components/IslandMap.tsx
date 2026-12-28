@@ -23,7 +23,7 @@ import { useEsc } from '../ui/useEsc';
 import { ChevronIcon, SettingsIcon } from '../ui/icons';
 import { LONE, loneHead,
   LOG_ARGS, REF_ARGS, TAG_ARGS, parseTags, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, keptSeeds, ringsOf, seedOf, seasOf, stickEnd, tileIndex, twins,
-  apart, carry, trimSea, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, SKIES, FPS, SEA_LAYERS, cellKey, hullSpans, laySeaNames, pieces, portAt, qAt, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
+  apart, carry, trimSea, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, SKIES, FPS, SEA_LAYERS, cellKey, hullSpans, laySeaNames, pieces, portAt, qAt, qDir, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
 import { awake as awakeNow, calm as still, paintIsle, subscribeUi } from '../lib/uiMode';
@@ -1631,7 +1631,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, logBad, onMe
   // ponytail: 돛단배는 merge commit 날짜로 최근 4개, 화물선은 한 번에 2척까지
   const sail = look.merges && !calmSea;
   // 배는 몸통이 섬 칸에 걸치지 않는 구간(shape.hullOf)에서만 보임. 그런 구간이 없는 선(바다 구간이 몸통보다 짧은 선)에는 띄우지 않음
-  const boatOf = (m: Shape['merges'][number], key: string, r: number) => ({ key, d: arc(m.a, m.b), sea: shape.hullOf(m.q, r), color: colorOf(islands[m.fi]), back: m.b[0] < m.a[0], len: Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]) });
+  const boatOf = (m: Shape['merges'][number], key: string, r: number) => ({ key, d: arc(m.a, m.b), sea: shape.hullOf(m.q, r), color: colorOf(islands[m.fi]), len: Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]) });
   const afloat = (m: Shape['merges'][number], r: number) => { const L = qLen(m.q); return m.sea.some((s) => (s[3] - s[2]) * L > r * 2) && !!shape.hullOf(m.q, r); };
   const recent: Shape['merges'] = [];
   if (sail) for (const m of [...shape.merges].sort((a, b) => commits.get(b.to)!.at - commits.get(a.to)!.at)) {
@@ -1676,7 +1676,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, logBad, onMe
       if (list.length >= 3) break;
       if (!w || data.fly.has(h) || late.has(h) || !data.near.has(h)) continue;
       const [x, y] = xy(cells[w[0]][w[1]]), key = `${data.gen}:${h}`, m = shape.merges.find((q) => q.to === h);
-      const s: Splash = m ? { key, kind: 'merge', x, y, color: colorOf(islands[m.fi]), ...(has('trips') && ships.some((q) => q.key === key) ? { at: MOOR.rise, from: shape.portOf(m, true), sail: shape.portOf(m, false), back: m.b[0] < m.a[0] } : { at: 700, from: [x - S * 2, y - S * 4] }) }
+      const s: Splash = m ? { key, kind: 'merge', x, y, color: colorOf(islands[m.fi]), ...(has('trips') && ships.some((q) => q.key === key) ? { at: MOOR.rise, from: shape.portOf(m, true), sail: shape.portOf(m, false), dir: qDir(m.q, shape.portOf(m, true)[2]) } : { at: 700, from: [x - S * 2, y - S * 4] }) }
         : { key, kind: 'commit', x, y, at: 300 };
       list.push({ ...s, wait });
       late.set(h, wait + s.at);
@@ -1814,7 +1814,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, logBad, onMe
               onClick={onClick} {...zoom.noMiddle}>
               {/* 판과 판 사이로 보이는 바다도 지도: 창 전체보다 넓게 깐 빈 칸이 휠, 옮기기, 우클릭을 받음 */}
               <rect x={zoom.full[0] - zoom.full[2]} y={zoom.full[1] - zoom.full[3]} width={zoom.full[2] * 3} height={zoom.full[3] * 3} fill="none" pointerEvents="all" />
-              <SeaDefs />
+              <SeaDefs ships />
               {has('decor') && <PlanetDefs />}
               {look.names && <Seas shape={shape} data={data} names late={held} was={seaFx.current.was} />}
               {mergeLines}

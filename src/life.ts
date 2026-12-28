@@ -75,3 +75,21 @@ export function postTo(x: number, y: number, view: number[], px: number, scale: 
   const d = Math.max(m, Math.min((view[0] + view[2] + m - x) / c, (y + 2 * r * TILT - view[1] + m) / s)), v = Math.max(view[2] * 0.34, d / 2.2) / 1000;
   return { k, d, r, past, h: 270 * k, over: d / v, ms: (2 * (d + past) + Math.PI * r) / v };
 }
+
+// 배 그림 (tools/planet/ship.py): 한 장의 크기(px), 한 바퀴를 나눈 장 수, 모형의 반 길이, 반 폭, 높이. 화물선은 카메라가 다가가 크게 보이므로 더 촘촘히
+export const HULL = { boat: { w: 252, h: 232, ways: 48, size: [0.7, 0.32, 1.1] }, cargo: { w: 426, h: 344, ways: 96, size: [1.65, 0.46, 1] } };
+/** 배의 뱃머리: 화면에서 (dx, dy) 로 가는 배를 방향마다 구운 그림(HULL) 가운데 이웃한 두 장으로. n = 몇 번째 그림, a = 진하기, m = 그 그림을 실제 방향으로 맞추는 변형 (svg matrix 의 앞 네 수).
+ * 두 장을 겹쳐 서서히 넘기고(가운데에서는 둘 다 진함: 바다가 비쳐 보이지 않게) 도는 사이가 끊겨 보이지 않음 */
+export function bow(dx: number, dy: number, { ways, size }: { ways: number; size: number[] }) {
+  const r = Math.atan2(dy / TILT, dx), step = (2 * Math.PI) / ways, a = (r / step + ways) % ways, i = Math.floor(a), f = a - i;
+  return [{ n: i % ways, a: Math.min(1, 2 - 2 * f), m: fit(i * step, r, size) }, { n: (i + 1) % ways, a: Math.min(1, 2 * f), m: fit((i + 1) * step, r, size) }];
+}
+// 바닥에서 본 방향 r 인 배의 길이, 폭, 높이 축이 화면에서 놓이는 쪽
+const axes = (r: number, [l, b, h]: number[]) => [[l * Math.cos(r), l * Math.sin(r) * TILT], [-b * Math.sin(r), b * Math.cos(r) * TILT], [0, -h * Math.sqrt(1 - TILT * TILT)]];
+// 방향 p 의 그림을 q 로: 세 축이 갈 자리에 가장 가까운 2x2 변형 (최소제곱). 화면에서 그냥 돌리면 돛대와 굴뚝이 기울고, 두 장이 겹쳐 두 겹으로 보임
+function fit(p: number, q: number, size: number[]) {
+  const s = axes(p, size), t = axes(q, size), sum = (u: number[][], j: number, k: number) => u.reduce((x, v, n) => x + v[j] * s[n][k], 0);
+  const xx = sum(s, 0, 0), xy = sum(s, 0, 1), yy = sum(s, 1, 1), det = xx * yy - xy * xy, row = (j: number) => { const x = sum(t, j, 0), y = sum(t, j, 1); return [(x * yy - y * xy) / det, (y * xx - x * xy) / det]; };
+  const [a, c] = row(0), [b, d] = row(1);
+  return [a, b, c, d];
+}

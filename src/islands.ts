@@ -796,6 +796,8 @@ export function pieces(p0: number[], c: number[], p1: number[], L: number): numb
 }
 // 2차 곡선 q = [x0, y0, cx, cy, x1, y1] 의 t 자리, [a, b] 조각, 길이
 export const qAt = (q: number[], t: number) => [0, 1].map((k) => (1 - t) ** 2 * q[k] + 2 * (1 - t) * t * q[2 + k] + t * t * q[4 + k]);
+/** 곡선 q 의 t 자리에서 나아가는 쪽 (길이는 뜻 없음) */
+export const qDir = (q: number[], t: number) => [0, 1].map((k) => (1 - t) * (q[2 + k] - q[k]) + t * (q[4 + k] - q[2 + k]));
 export const qPart = (q: number[], a: number, b: number) => { const f = (u: number, v: number) => [0, 1].map((k) => (1 - u) * (1 - v) * q[k] + ((1 - u) * v + u * (1 - v)) * q[2 + k] + u * v * q[4 + k]); return [...f(a, a), ...f(a, b), ...f(b, b)]; };
 export const qLen = (q: number[]) => { let s = 0; for (let j = 0, p = qAt(q, 0); j < 16; j++) { const r = qAt(q, (j + 1) / 16); s += Math.hypot(r[0] - p[0], r[1] - p[1]); p = r; } return s; };
 /**
@@ -822,7 +824,7 @@ export function seaSpans(q: number[], owner: Map<string, number>, s = 1, sy = s)
 const SEA_STEP = 8;
 /**
  * 배(몸통 반지름 r) 몸통이 어느 섬의 칸에도 걸치지 않는 뱃길 구간들: [t0, t1, k0, k1][] (t = 곡선의 매개변수, k = 길이 비율). 배는 이 구간에서만 보임.
- * 배 그림은 뱃길 쪽으로 돌지 않으므로 뱃길 위 점이 아니라 그 둘레(반지름 r)를 봄. 몸통 길이(2r)보다 짧은 구간은 뺌. s, sy 는 seaSpans 와 같음.
+ * 배는 뱃길을 따라 돌므로 어느 쪽을 보든 걸치지 않게 뱃길 위 점이 아니라 그 둘레(반지름 r)를 봄. 몸통 길이(2r)보다 짧은 구간은 뺌. s, sy 는 seaSpans 와 같음.
  * ponytail: 칸 반지름 1/8 간격으로 둘레 16 점과 가운데만 봄 (점 사이로 아주 조금 스치는 칸 모서리는 못 봄)
  */
 export function hullSpans(q: number[], r: number, owner: Map<string, number>, s = 1, sy = s): number[][] {

@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { flyAt, gapMs, MIN, nextKind, place, postTo, WIDE, type Kind } from './life.ts';
+import { HULL, bow, flyAt, gapMs, MIN, nextKind, place, postTo, WIDE, type Kind } from './life.ts';
 import { TILT } from './planet.ts';
 
 const S = 11, PX = (S * Math.sqrt(3)) / 2 / 64, KINDS: Kind[] = ['kraken', 'whale', 'dolphin', 'gull', 'fish', 'turtle', 'bottle'];
@@ -58,4 +58,19 @@ for (const view of [[0, 0, 1000, 600], [-300, 50, 120, 90], [0, 0, 4000, 1500]])
   assert(far < ((2 * (p.d + p.past) + Math.PI * p.r) / 400) * 1.01, '길이 끊기지 않음'); assert.equal(was[2], 1);
 }
 const strip = readFileSync(new URL('./assets/life/plane.png', import.meta.url)); assert.deepEqual([strip.readUInt32BE(16), strip.readUInt32BE(20)], [110 * 24, 110]);
+// 뱃머리: 바닥에서 본 방향의 그림 (화면 세로는 TILT 로 눌림). 한 바퀴를 조금씩 돌 때 진하기가 튀지 않고 늘 한 장은 다 진함, 그림 파일이 모두 있음.
+// 두 장을 맞춘 뒤 뱃머리, 고물, 돛대나 굴뚝 꼭대기가 실제 자리에서 벗어난 거리(진하기를 곱함)는 배의 반 길이의 most 이내 (구운 그림에서 4px 쯤): 두 겹으로 보이지 않게
+for (const [name, most, tops] of [['boat', 0.06, [[0.7, 0.3], [-0.7, 0.3], [0, 1.7]]], ['cargo', 0.03, [[1.65, 0.3], [-1.65, 0.3], [-1.3, 1.4]]]] as const) {
+  const ship = HULL[name], step = (2 * Math.PI) / ship.ways;
+  for (const [dx, dy, turn] of [[1, 0, 0], [0, 1, 2], [-1, 0, 4], [0, -1, 6], [1, TILT, 1]]) { const [p, q] = bow(dx * 5, dy * 5, ship), near = q.a > p.a ? q : p; assert.equal(near.n, (turn * ship.ways) / 8); assert(near.m.every((x, k) => Math.abs(x - [1, 0, 0, 1][k]) < 1e-6), '구운 방향에서는 그대로'); }
+  const see = (r: number, [l, h]: readonly number[]) => [l * Math.cos(r), l * Math.sin(r) * TILT - h * Math.sqrt(1 - TILT * TILT)];
+  const show = (r: number) => {
+    const two = bow(Math.cos(r), Math.sin(r) * TILT, ship); assert(Math.max(two[0].a, two[1].a) === 1 && two[0].n !== two[1].n);
+    for (const { n, m, a } of two) for (const at of tops) { const [x, y] = see(n * step, at), [u, v] = see(r, at), off = (a * Math.hypot(m[0] * x + m[2] * y - u, m[1] * x + m[3] * y - v)) / ship.size[0]; assert(off < most, `${name} ${at}: ${off}`); }
+    return new Map(two.map((t) => [t.n, t.a]));
+  };
+  let was = show(0);
+  for (let n = 1; n <= 7200; n++) { const now = show((n / 7200) * 2 * Math.PI); for (const k of new Set([...was.keys(), ...now.keys()])) assert(Math.abs((was.get(k) ?? 0) - (now.get(k) ?? 0)) < 0.03, '방향 그림이 서서히 넘어감'); was = now; }
+  for (let i = 0; i < ship.ways; i++) assert.equal(readFileSync(new URL(`./assets/ships/${name}_${i}.webp`, import.meta.url)).toString('latin1', 8, 12), 'WEBP');
+}
 console.log('life ok');

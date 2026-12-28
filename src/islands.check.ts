@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { LONE, loneHead, carry, flights, heirs, into, reached, seenOf, trimSea, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qLen, seaSpans, hullSpans, laySeaNames, portAt, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
+import { LONE, loneHead, carry, flights, heirs, into, reached, seenOf, trimSea, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qDir, qLen, seaSpans, hullSpans, laySeaNames, portAt, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -590,6 +590,8 @@ assert.equal(heirs(['a2'], new Map([['a', cm('a', 'A')], ['a2', cm('a2', 'A')]])
   for (let q = -6; q <= 6; q++) for (let r = -6; r <= 6; r++) if (Math.abs(q + r) <= 6 && jitter([q, r]) > 0.35) blob.push([q, r]);
   assert.equal(cross(blob).reduce((a, b) => a + b, 0), blob.length * 12);
 }
+// 뱃길이 나아가는 쪽: 처음과 끝은 휘는 점 쪽, 가운데는 두 끝을 잇는 쪽
+{ const q = [0, 0, 10, 20, 40, 0]; assert.deepEqual([qDir(q, 0), qDir(q, 1), qDir(q, 0.5)], [[10, 20], [30, -20], [20, 0]]); }
 // 지도 설정 읽기: 깨진 글자, 옛 형식(join 없음), 범위 밖 수, 다른 형은 기본값이나 범위 안으로
 assert.deepEqual(parseTags('v1\taaa\t\nv2\tbbb\tccc\n\n'), [{ name: 'v1', hash: 'aaa' }, { name: 'v2', hash: 'ccc' }]);
 assert.deepEqual(lookFrom(null), LOOK);

@@ -6,7 +6,7 @@ import themed from '../assets/themes/art.json';
 
 const S = 11; // IslandMap 의 칸 반지름과 같게
 export const ART: Record<string, number[]> = { ...meta.art, ...themed }; // 이름 → [너비, 높이, 원점 x, 원점 y] (그림 px, 원점 = 칸 가운데 바닥이 놓이는 자리)
-const PNG = import.meta.glob<string>('../assets/planet/*.png', { eager: true, query: '?url', import: 'default' });
+const PNG = import.meta.glob<string>(['../assets/planet/*.png', '!../assets/planet/cargo*.png'], { eager: true, query: '?url', import: 'default' });
 const WEBP = import.meta.glob<string>(['../assets/themes/*_[1-6].webp', '../assets/themes/*_t[ab].webp'], { eager: true, query: '?url&no-inline', import: 'default' }); // worktree 테마 (themes.ts). worktree 섬에는 큰 건물과 나무만 쓰므로 집, 소품, 가게 그림은 앱에 넣지 않음. no-inline: 작은 그림이 코드에 글자로 들어가지 않게
 export const url = (k: string) => PNG[`../assets/planet/${k}.png`] ?? WEBP[`../assets/themes/${k}.webp`];
 export const PX = (S * Math.sqrt(3)) / 2 / meta.ppu; // 그림 1px 의 지도 좌표 (구울 때 모델 1 단위 = 칸 너비의 반 = ppu px)

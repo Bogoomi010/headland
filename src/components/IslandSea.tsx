@@ -3,12 +3,14 @@
 // 움직임은 모두 한 시계(useSeaClock)가 돌림: data-m(움직임 종류)이 붙은 요소의 transform, opacity 를 고른 FPS 간격으로 DOM 에 바로 씀 (React 는 다시 그리지 않음)
 import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { hashOf, type Box } from '../islands';
-import { ORIGIN, flyAt, type Post } from '../life';
+import { HULL, ORIGIN, bow, flyAt, type Post } from '../life';
 import { TILT } from '../planet';
 import { ART, PX, art } from './IslandPlanet';
 import planeUrl from '../assets/life/plane.png';
 
 const S = 11; // IslandMap 의 칸 반지름과 같게
+// 배 그림: 뱃머리 방향마다 한 파일 (life.ts 의 HULL, 위는 그림, 아래는 branch 색을 입힐 면). 한 줄로 잇지 않음: 보이는 방향의 그림만 메모리에 풀리게
+const SHIPS = import.meta.glob<string>('../assets/ships/*.webp', { eager: true, query: '?url&no-inline', import: 'default' });
 export const SEA_K = S / 13; // 그림 조각(시안은 칸 반지름 13 기준)의 배율
 const INK = 'var(--sea-ink)';
 // 섬마다 둘레 물거품, 원격 섬의 안개가 흔들리는 섬 수의 한도
@@ -77,6 +79,18 @@ const seaOf = (e: Element, lo: number, hi: number) => {
   if (!s) { s = (e.getAttribute('data-wet') ?? `${lo} ${hi}`).split(' ').filter(Boolean).map(Number); if (!s.length) s = [lo, hi]; seas.set(e, s); }
   return s;
 };
+// 배의 뱃머리를 뱃길이 나아가는 쪽으로 (길이 비율 at 의 앞뒤로 잰 접선): 이웃한 방향의 그림 두 장(Hull)을 겹쳐 넘기고(bow), 고물의 물결(data-trail)도 같은 쪽으로. 바뀐 것만 고침
+const hulls = new WeakMap<Element, { two: Element[]; kind: keyof typeof HULL; trail: Element | null; heave: SVGElement | null; was: string }>();
+const steer = (e: Element, at: number) => {
+  let h = hulls.get(e);
+  if (!h) { const two = [...e.querySelectorAll('[data-hull]')]; h = { two, kind: two[0].getAttribute('data-hull') as keyof typeof HULL, trail: e.querySelector('[data-trail]'), heave: e.querySelector('[data-m="heave"]'), was: '' }; hulls.set(e, h); }
+  const [x0, y0] = along(e, at - 0.01), [x1, y1] = along(e, at + 0.01), dx = x1 - x0, dy = y1 - y0, now = Math.atan2(dy, dx).toFixed(3);
+  if (now === h.was) return;
+  h.was = now;
+  bow(dx, dy, HULL[h.kind]).forEach(({ n, a, m }, q) => { const u = h.two[q]; u.setAttribute('href', `#sea-${h.kind}-${n}`); u.setAttribute('opacity', a.toFixed(2)); u.setAttribute('transform', `matrix(${m.map((x) => x.toFixed(4)).join(' ')} 0 0)`); });
+  h.trail?.setAttribute('transform', `scale(1 ${TILT}) rotate(${((Math.atan2(dy / TILT, dx) * 180) / Math.PI).toFixed(1)})`);
+  if (h.heave) h.heave.dataset.side = (dx / (Math.hypot(dx, dy / TILT) || 1)).toFixed(2);
+};
 const wet = (s: number[], k: number) => { for (let j = 0; j < s.length; j += 2) if (k >= s[j] && k <= s[j + 1]) return 1; return 0; };
 const put = (e: SVGElement, tf: string | null, op?: number) => {
   if (tf !== null) e.setAttribute('transform', tf);
@@ -109,11 +123,11 @@ function step(e: SVGElement, now: number) {
     }
     case 'drift': { const [x0, x1, sec] = v, k = (((t / sec) % 1) + 1) % 1; return put(e, `translate(${(x0 + (x1 - x0) * k).toFixed(1)} 0)`, Math.min(1, k * 12, (1 - k) * 12)); }
     case 'rock': return put(e, `rotate(${(-5 * Math.cos((2 * Math.PI * t) / 2.4)).toFixed(2)})`);
-    case 'sail': { const [sec] = v, k = (((t / sec) % 1) + 1) % 1, s = seaOf(e, 0.12, 0.88), at = s[0] + (s[s.length - 1] - s[0]) * k, [x, y] = along(e, at); return put(e, `translate(${x.toFixed(1)} ${y.toFixed(1)})`, Math.min(1, k * 20, (1 - k) * 20) * wet(s, at)); }
+    case 'sail': { const [sec] = v, k = (((t / sec) % 1) + 1) % 1, s = seaOf(e, 0.12, 0.88), at = s[0] + (s[s.length - 1] - s[0]) * k, [x, y] = along(e, at); steer(e, at); return put(e, `translate(${x.toFixed(1)} ${y.toFixed(1)})`, Math.min(1, k * 20, (1 - k) * 20) * wet(s, at)); }
   }
   const q = (now - Number(d.t0) - Number(d.at ?? 0)) / Number(d.dur), on = q > 0 && q < 1, k = c01(q);
   switch (d.m) {
-    case 'trip': { const s = seaOf(e, 0, 1), at = s[0] + (s[s.length - 1] - s[0]) * inOut(k), [x, y] = along(e, at); return put(e, `translate(${x.toFixed(1)} ${y.toFixed(1)})`, on ? wet(s, at) : 0); }
+    case 'trip': { const s = seaOf(e, 0, 1), at = s[0] + (s[s.length - 1] - s[0]) * inOut(k), [x, y] = along(e, at); steer(e, at); return put(e, `translate(${x.toFixed(1)} ${y.toFixed(1)})`, on ? wet(s, at) : 0); }
     case 'reply': return put(e, null, on ? 0.85 * Math.min(1, k * 6, (1 - k) / 0.5) : 0);
     case 'fly': { const [x, y] = flyAt(k, v); return put(e, `translate(${(x + v[4]).toFixed(1)} ${(y * TILT - v[3] * (1 + 0.012 * Math.sin(k * 38))).toFixed(1)})`, on ? 1 : 0); }
     case 'bank': { const x = String(-Math.round(flyAt(k, v)[2] * (FRAMES - 1)) * CELL); if (e.getAttribute('x') !== x) e.setAttribute('x', x); return; }
@@ -133,8 +147,8 @@ function step(e: SVGElement, now: number) {
       const s = (Math.max(0, q) * Number(d.dur)) / 1000, up = 1 - Math.exp(-4.2 * s), fall = Math.max(0, s - 0.22) ** 1.2;
       return put(e, `translate(${(v[0] * up + 5 * Math.sin(s * 4.2 + v[2]) * Math.min(1, s)).toFixed(1)} ${(-v[1] * up + 21 * fall).toFixed(1)}) rotate(${(50 * Math.sin(s * 3.4 + v[2]) + 90 * s).toFixed(0)}) scale(1 ${Math.cos(s * 8 + v[2]).toFixed(2)})`, on ? 1 - c01((k - 0.72) / 0.28) : 0);
     }
-    // 배의 몸: 물결에 끄덕이고, 떠날 때 뱃머리가 들리고 멈출 때 숙여짐
-    case 'heave': { const s = now / 1000; return put(e, `translate(0 ${(1.1 * Math.sin(s * 2.3)).toFixed(2)}) rotate(${(1.3 * Math.sin(s * 1.7 + 0.8) - 2.4 * Math.sin(2 * Math.PI * k) * (on ? 1 : 0)).toFixed(2)})`); }
+    // 배의 몸: 물결에 끄덕이고, 떠날 때 뱃머리가 들리고 멈출 때 숙여짐 (data-side = 뱃머리가 화면의 옆을 보는 정도 -1~1. 앞이나 뒤를 보면 끄덕임이 기울기로 보이지 않음)
+    case 'heave': { const s = now / 1000; return put(e, `translate(0 ${(1.1 * Math.sin(s * 2.3)).toFixed(2)}) rotate(${(1.3 * Math.sin(s * 1.7 + 0.8) - 2.4 * Math.sin(2 * Math.PI * k) * (on ? 1 : 0) * Number(d.side ?? 1)).toFixed(2)})`); }
     // 배가 지나간 자리의 물길: v = [길의 처음, 끝 (음수면 바다 구간 전체), 그 사이 어디, 옆으로 벌어지는 쪽]. 배가 지나는 순간부터 두 갈래로 벌어지고 부풀었다가 잦아듦 (거품끼리 겹친 자국이 없게 옅기는 묶음에)
     case 'wake': {
       const s = seaOf(e, 0, 1), a = v[0] < 0 ? s[0] : v[0], b = v[0] < 0 ? s[s.length - 1] : v[1], at = a + (b - a) * v[2], u = (now - Number(d.t0) - Number(d.at) - inBack(v[2]) * Number(d.dur)) / 2300;
@@ -152,6 +166,7 @@ function step(e: SVGElement, now: number) {
   switch (d.m) {
     case 'moor': {
       const s = seaOf(e, 0, 1), u = inOut(c01((ms - MOOR.sail) / (MOOR.dock - MOOR.sail))), at = v[0] + (v[1] - v[0]) * u, [x, y] = along(e, at);
+      steer(e, at);
       return put(e, `translate(${x.toFixed(1)} ${y.toFixed(1)})`, on ? wet(s, at) * c01(ms / MOOR.sail) * gone : 0);
     }
     case 'land': return put(e, `translate(${(v[0] * (1 - k)).toFixed(1)} ${(v[1] * (1 - k) - Math.sin(Math.PI * k) * v[2]).toFixed(1)}) rotate(${(on ? -16 * Math.sin(2 * Math.PI * k) : 0).toFixed(1)}) ${q >= 1 ? squash(((q - 1) * Number(d.dur)) / 1000, 1, 0.34) : ''}`, q > 0 ? gone : 0);
@@ -168,9 +183,13 @@ const once = (m: string, t0: number, at: number, dur: number, v?: (number | stri
 
 // 그림 조각: 깃발, 등대, 돛단배, 비행기, 구름, 화물선, 상자. 구운 그림(art)은 그림 px 단위로 원점(바닥 가운데)이 0, 0 이라 PX 배율로 놓으면 칸에 맞음.
 // 그림자 구름(sea-puff)은 그린 모양 (시안 단위, SEA_K 배율)
-export function SeaDefs() {
+export const SeaDefs = memo(function SeaDefs({ ships }: { ships?: boolean }) { // ships = 배가 다니는 지도 (섬 지도)
   return (
     <defs>
+      {ships && Object.entries(HULL).flatMap(([n, { w, h, ways }]) => Array.from({ length: ways }, (_, i) => {
+        const at = { x: -w / 2, y: -h / 2, width: w, height: h }, half = (y: number) => <svg {...at} viewBox={`0 ${y} ${w} ${h}`}><image href={SHIPS[`../assets/ships/${n}_${i}.webp`]} width={w} height={h * 2} /></svg>;
+        return <g key={n + i} id={`sea-${n}-${i}`}><mask id={`sea-${n}-tint-${i}`}>{half(h)}</mask>{half(0)}<rect {...at} fill="currentColor" mask={`url(#sea-${n}-tint-${i})`} /></g>;
+      }))}
       <g id="sea-flag">{art('flag_head')}</g>
       <g id="sea-tag">{art('flag_tag')}</g>
       <g id="sea-light">{art('light')}</g>
@@ -179,13 +198,14 @@ export function SeaDefs() {
       <g id="sea-puff"><circle cx="-16" cy="4" r="13" /><circle cx="2" cy="-4" r="18" /><circle cx="22" cy="5" r="12" /><rect x="-28" y="4" width="62" height="13" rx="6.5" /></g>
       <g id="sea-cloud_big">{art('cloud_big')}</g>
       <g id="sea-cloud_small">{art('cloud_small')}</g>
-      <g id="sea-cargo">{art('cargo')}</g>
       <g id="sea-box">{art('box')}</g>
       <g id="sea-canopy">{art('canopy')}</g>
       <g id="sea-crate">{art('crate')}</g>
     </defs>
   );
-}
+});
+// 배의 몸: 이웃한 두 방향의 그림. 무엇을 얼마나 진하게 그릴지는 시계가 정함 (steer)
+const Hull = ({ kind }: { kind: keyof typeof HULL }) => <g transform={`scale(${PX / SEA_K})`}><use data-hull={kind} /><use data-hull={kind} /></g>;
 
 // 섬 아래: 그림자, 얕은 바다, 물거품 (IslandMap 의 Shallows 자리). foam = 물거품을 그림, loop = 물거품이 섬 가운데(c = [x, y, 반지름])에서 조금 커졌다 돌아오며 옅어짐
 // late = 새 칸이 늦게 솟으면(ms) 그때까지 옛 둘레(d)로 둠 (early: 그 안의 path 모두). gen(자료를 읽은 회차)이 key 라 장면마다 처음부터 돎
@@ -268,9 +288,10 @@ export function Lighthouse({ x, y, f, name, t0: now, late, beam, ask }: { x: num
 // fetch = 원격에서 온 새 칸 자리로 낙하산 상자가 내려오고 먼지 (post 가 있으면 우편 비행기가 그 위를 지나며 떨어뜨리고 origin 쪽으로 돌아감). at = 새 칸이 솟는 ms (IslandMap 이 그 칸의 솟아오름도 같은 만큼 늦춤), from = 컨테이너가 떠나는 자리.
 // 조작을 막지 않고(pointer-events 없음) 끝나면 목록에서 빠짐
 // merge 에 화물선이 있으면(sail = 배가 나오는 자리) 시안 A "입항과 하역": 출항 물결, 배가 from 에 머물고, 갑판의 컨테이너 셋이 차례로 새 칸에 날아와 놓이면 색종이와 깃발(들어온 섬의 색), 끝나면 함께 흐려짐 (MOOR).
-// back = 배가 왼쪽을 봄 (갑판의 컨테이너 자리도 뒤집힘)
-export type Splash = { key: string; kind: 'commit' | 'merge' | 'fetch'; x: number; y: number; at: number; from?: number[]; sail?: number[]; back?: boolean; color?: string; post?: Post; wait?: number }; // wait = 따라가는 카메라가 먼저 가 있도록 늦추는 시간 (ms, film.ts)
-const DECK = [-6, 1, 7]; // 화물선(sea-cargo) 갑판의 컨테이너 바닥 x (시안 단위, y = -5)
+// dir = 머무는 배의 뱃머리가 보는 쪽 (화면의 방향, 갑판의 컨테이너 자리)
+export type Splash = { key: string; kind: 'commit' | 'merge' | 'fetch'; x: number; y: number; at: number; from?: number[]; sail?: number[]; dir?: number[]; color?: string; post?: Post; wait?: number }; // wait = 따라가는 카메라가 먼저 가 있도록 늦추는 시간 (ms, film.ts)
+const DECK = [-7, 1, 8]; // 화물선 갑판의 컨테이너 자리: 배 가운데에서 뱃머리 쪽으로 (시안 단위, 높이 5)
+const deck = ([x, y]: number[], d: number) => { const n = Math.hypot(x, y / TILT) || 1; return [(x / n) * d * SEA_K, ((y / n) * d - 5) * SEA_K]; };
 const STACK = [[-5.5, 3], [4.5, 3], [-0.5, -1]]; // 새 칸에 쌓이는 상자의 바닥 자리 (시안 단위, 위 상자는 아래 둘의 윗면에)
 const CONFETTI = ['#ff7b6b', '#ffd23f', '#7cc7ff', '#b388f5', '#6fd053', '#fff'];
 export function Splashes({ list, f }: { list: Splash[]; f: number }) {
@@ -291,9 +312,9 @@ export function Splashes({ list, f }: { list: Splash[]; f: number }) {
       {s.kind === 'merge' && s.from && s.sail && (
         <>
           <g transform={`translate(${(s.sail[0] - s.x).toFixed(1)} ${(s.sail[1] - s.y).toFixed(1)})`}><ellipse rx={25 * k} ry={12.5 * k} fill="none" stroke="var(--sea-foam)" strokeWidth={2.4 * k} {...once('ring', s.t0, 0, 800)} /></g>
-          {DECK.map((dx, j) => (
+          {DECK.map((d, j) => (
             <g key={j} transform={`translate(${(STACK[j][0] * SEA_K).toFixed(1)} ${(STACK[j][1] * SEA_K).toFixed(1)})`}>
-              <g {...once('land', s.t0, MOOR.unload + j * MOOR.gap, MOOR.fly, [(s.from![0] + (s.back ? -dx : dx) * SEA_K - s.x - STACK[j][0] * SEA_K).toFixed(1), (s.from![1] - 5 * SEA_K - s.y - STACK[j][1] * SEA_K).toFixed(1), (30 * SEA_K).toFixed(1)])}>
+              <g {...once('land', s.t0, MOOR.unload + j * MOOR.gap, MOOR.fly, [(s.from![0] + deck(s.dir!, d)[0] - s.x - STACK[j][0] * SEA_K).toFixed(1), (s.from![1] + deck(s.dir!, d)[1] - s.y - STACK[j][1] * SEA_K).toFixed(1), (30 * SEA_K).toFixed(1)])}>
                 <use href="#sea-box" transform={`scale(${PX.toFixed(4)})`} />
               </g>
             </g>
@@ -394,14 +415,14 @@ export const SeaClouds = memo(function SeaClouds({ box: [bx, by, bw, bh], o }: {
   });
 });
 
-// 돛단배: 최근 merge 의 뱃길(d)을 들어온 섬에서 받은 섬 쪽으로 느리게 건너감 (반복). 돛 색 = 들어온 섬의 색. back = 왼쪽으로 가는 길 (배를 뒤집음)
-export function Boats({ list, f }: { list: { key: string; d: string; sea: string; color: string; back: boolean; len: number }[]; f: number }) {
+// 돛단배: 최근 merge 의 뱃길(d)을 들어온 섬에서 받은 섬 쪽으로 느리게 건너감 (반복). 돛 색 = 들어온 섬의 색
+export function Boats({ list, f }: { list: { key: string; d: string; sea: string; color: string; len: number }[]; f: number }) {
   return list.map((b, j) => (
     <g key={b.key + b.d + b.sea} style={{ color: b.color }} pointerEvents="none" data-m="sail" data-d={b.d} data-wet={b.sea} data-p={j * 4} data-v={Math.round(Math.min(40, Math.max(14, b.len / (S * 0.9))))} opacity={0}>
-      <g transform={`scale(${(b.back ? -1 : 1) * SEA_K * f} ${SEA_K * f})`}>
+      <g transform={`scale(${SEA_K * f})`}>
         <g data-m="rock" data-p={j * 0.7}>
-          <path d="M-22 9q4 -3 8 0t8 0" fill="none" stroke="var(--sea-foam)" strokeWidth={2} strokeLinecap="round" />
-          <use href="#sea-boat" transform={`scale(${PX / SEA_K})`} />
+          <path data-trail d="M-10 -6q-6 0 -11 -4M-10 6q-6 0 -11 4" fill="none" stroke="var(--sea-foam)" strokeWidth={2} strokeLinecap="round" />
+          <Hull kind="boat" />
         </g>
       </g>
     </g>
@@ -423,10 +444,10 @@ export function Reply({ answer, view: [x, y, w] }: { answer: number; view: Box }
 
 // 한 번짜리: push 의 화물선 (현재 branch 섬에서 origin 쪽 = 보이는 범위의 오른쪽 위 바깥으로), 방금 생긴 merge 의 화물선 (moor: 들어온 섬에서 받은 섬으로 뱃길을 따라 가서 바다 끝에 머묾. Splashes 와 같은 시각).
 // busy 가 push 로 바뀐 순간, ships 가 바뀐 순간에 하나씩 띄우고 끝까지 감 (작업이 먼저 끝나도). 조작을 막지 않음. fetch, pull 의 비행기는 Splashes (새 commit 이 왔을 때만)
-type Trip = { id: number; kind: 'ship' | 'moor'; d: string; ms: number; t0: number; color?: string; back?: boolean; sea?: string; ports?: number[] };
+type Trip = { id: number; kind: 'ship' | 'moor'; d: string; ms: number; t0: number; color?: string; sea?: string; ports?: number[] };
 let tripId = 0;
 const WAKE = 56; // 화물선이 남기는 물거품의 수 (양쪽 합쳐)
-export function Trips({ busy, ships, view, home, sea, f }: { busy: 'fetch' | 'pull' | 'push' | null; ships: { key: string; d: string; sea: string; color: string; back: boolean; ports: number[]; wait?: number }[]; view: Box; home: number[] | null; sea?: (q: number[]) => string; f: number }) {
+export function Trips({ busy, ships, view, home, sea, f }: { busy: 'fetch' | 'pull' | 'push' | null; ships: { key: string; d: string; sea: string; color: string; ports: number[]; wait?: number }[]; view: Box; home: number[] | null; sea?: (q: number[]) => string; f: number }) {
   const [list, setList] = useState<Trip[]>([]);
   const add = (t: Omit<Trip, 'id' | 't0'>, wait = 0) => {
     const x = { ...t, id: ++tripId, t0: performance.now() + wait };
@@ -446,7 +467,7 @@ export function Trips({ busy, ships, view, home, sea, f }: { busy: 'fetch' | 'pu
     const s = h ? sea?.([...h, (h[0] + o[0]) / 2, Math.min(h[1], o[1]) - vh * 0.08, ...o]) : '';
     if (h && s !== '') add({ kind: 'ship', d: q(h, o), ms: 4200, sea: s });
   }, [busy]);
-  useEffect(() => { for (const s of ships) add({ kind: 'moor', d: s.d, ms: MOOR.end, color: s.color, back: s.back, sea: s.sea, ports: s.ports }, s.wait); }, [shipKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { for (const s of ships) add({ kind: 'moor', d: s.d, ms: MOOR.end, color: s.color, sea: s.sea, ports: s.ports }, s.wait); }, [shipKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const k = SEA_K * f;
   return list.map((t) => {
     const go = { ...once('trip', t.t0, 0, t.ms), 'data-d': t.d, 'data-wet': t.sea }, moor = t.kind === 'moor', from = moor ? MOOR.sail : 0, ride = moor ? MOOR.dock - MOOR.sail : t.ms;
@@ -456,8 +477,8 @@ export function Trips({ busy, ships, view, home, sea, f }: { busy: 'fetch' | 'pu
         <g key={j} {...once('wake', t.t0, from, ride, [...(moor ? t.ports! : [-1, -1]), ((j >> 1) + 0.5) / (WAKE / 2), (j % 2 ? 1 : -1) * 3.6 * k])} data-d={t.d} data-wet={t.sea}><ellipse rx={(4.4 + ((j * 5) % 3)) * k} ry={(2.2 + ((j * 5) % 3) * 0.5) * k} fill="var(--sea-foam)" /></g>
       ))}</g>
       <g style={{ color: t.color ?? '#ffd23f' }} {...(t.kind === 'moor' ? { ...once('moor', t.t0, 0, t.ms, t.ports!.map((k) => k.toFixed(4))), 'data-d': t.d, 'data-wet': t.sea } : go)}>
-        <g transform={`scale(${(t.back ? -1 : 1) * k} ${k})`}>
-          <g data-m="heave" data-t0={t.t0} data-at={from} data-dur={ride}><use href="#sea-cargo" transform={`scale(${PX / SEA_K})`} /></g>
+        <g transform={`scale(${k})`}>
+          <g data-m="heave" data-t0={t.t0} data-at={from} data-dur={ride}><Hull kind="cargo" /></g>
         </g>
       </g>
       </g>
