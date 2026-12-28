@@ -23,7 +23,7 @@ import { useEsc } from '../ui/useEsc';
 import { ChevronIcon, SettingsIcon } from '../ui/icons';
 import { LONE, loneHead,
   LOG_ARGS, REF_ARGS, TAG_ARGS, parseTags, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, tone, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, renamed, keptSeeds, ringsOf, seedOf, seasOf, stickEnd, tileIndex, twins,
-  apart, carry, trimSea, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, tileRange, SKIES, FPS, SEA_LAYERS, cellKey, hullSpans, laySeaNames, pieces, portAt, qAt, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
+  apart, carry, trimSea, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, SKIES, FPS, SEA_LAYERS, cellKey, hullSpans, laySeaNames, pieces, portAt, qAt, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t } from '../i18n';
 import { awake as awakeNow, calm as still, paintIsle, subscribeUi } from '../lib/uiMode';
@@ -734,8 +734,7 @@ function Tune({ look, set, low }: { look: Look; set: (v: Partial<Look>) => void;
             {toggle(t('branch 이름'), 'names')}
             {toggle(t('branch 선'), 'forks')}
             {toggle(t('merge 선'), 'merges')}
-            <Slider label={t('칸 크기')} value={look.tile} min={tileRange(look.full)[0]} max={tileRange(look.full)[1]} onChange={(tile) => set({ tile })} />
-            <div className="flex items-center justify-between gap-3 px-3 py-1.5"><span className="text-caption text-ink">{t('칸 크기를 1 아래로 줄이지 않기')}</span><Switch label={t('칸 크기를 1 아래로 줄이지 않기')} checked={look.full} onChange={(full) => set(full ? { full, tile: Math.max(1, look.tile) } : { full })} /></div>
+            <Slider label={t('칸 크기')} value={look.tile} min={LOOK_RANGE.tile[0]} max={LOOK_RANGE.tile[1]} onChange={(tile) => set({ tile })} />
             <Slider label={t('선 굵기')} value={look.line} min={LOOK_RANGE.line[0]} max={LOOK_RANGE.line[1]} onChange={(line) => set({ line })} />
           </Section>
           <Section title={t('카툰 바다')}>
@@ -1370,7 +1369,6 @@ export default function IslandMap({ repo, stamp, git, branch, head, logBad, onMe
   // 섬 둘레 테두리, 띠: 칸 반지름이 9px 보다 작게 보이면 칸과 같이 가늘어짐 (바탕 땅은 칸 크기 설정과 상관없어 S 로).
   // 아래 한도 0.25: 현재 branch 테두리의 보라 부분이 화면 1px 아래로 내려가 안 보이지 않게
   const cu = (n: number) => u(n) * Math.max(0.25, Math.min(1, S / u(9)));
-  const ringF = (f: number) => Math.min(f, TILE * look.tile + f - TILE); // 칸 둘레 고리의 육각 배율: 칸 크기를 줄이면 고리도 칸에 붙음
   const pos = (h: string) => { const [i, k] = where.get(h)!; return xy(cells[i][k]); };
   const nameAt = (i: number, k: number) => cellRef(islands, flags, data.near, i, k); // 칸의 branch (로컬 섬에 들어온 원격 commit 은 그 원격 branch)
   const refOf = (i: number, k: number): MapRef => { const b = nameAt(i, k); return { name: b.name === LONE ? '' : b.name, local: b.local, hash: islands[i].commits[k], sel: pick }; };
@@ -1749,7 +1747,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, logBad, onMe
   // 이름표와 끌기 표시는 배와 구름에 가리지 않게 그 위의 층(lid)에 그림. React 의 이벤트는 portal 을 넘어 지도 svg 로 올라가므로 누르기, 끌기는 그대로
   const lift = (kids: ReactNode) => lid && createPortal(over(<g pointerEvents="auto" className="cursor-default">{kids}</g>), lid);
   // 가리킨 칸의 고리, 고른 칸의 고리와 같은 변경의 칸으로 잇는 선: 마을을 그리는 canvas 위의 svg 에
-  const ringOn = <Ring data={data} api={ring} f={ringF(1.02)} width={hu(2.2)} />;
+  const ringOn = <Ring data={data} api={ring} f={1.02} width={hu(2.2)} />;
   const spotOn = (
     <>
       {spot && mates.map((h) => {
@@ -1757,14 +1755,14 @@ export default function IslandMap({ repo, stamp, git, branch, head, logBad, onMe
         return (
           <g key={h} stroke="var(--color-warn)" strokeDasharray={dash(3, 2.4)}>
             <path d={line(a, b)} strokeWidth={u(1.6)} />
-            <polygon points={hexPoints(b[0], b[1], ringF(0.96))} strokeLinejoin="round" strokeWidth={hu(1.8)} />
+            <polygon points={hexPoints(b[0], b[1], 0.96)} strokeLinejoin="round" strokeWidth={hu(1.8)} />
           </g>
         );
       })}
       {spot && (
         <g key={pick + glideOf(data, spot[0]).key} ref={sync} className={glideOf(data, spot[0]).cls} style={glideOf(data, spot[0]).vars}>
-          <polygon points={hexPoints(...(xy(cells[spot[0]][spot[1]]) as Pt), ringF(0.96))} stroke="var(--color-ink)" strokeWidth={hu(5.5)} strokeLinejoin="round" />
-          <polygon className="fx-ping" points={hexPoints(...(xy(cells[spot[0]][spot[1]]) as Pt), ringF(0.96))} stroke="var(--color-warn)" strokeWidth={hu(2.4)} strokeLinejoin="round" />
+          <polygon points={hexPoints(...(xy(cells[spot[0]][spot[1]]) as Pt), 0.96)} stroke="var(--color-ink)" strokeWidth={hu(5.5)} strokeLinejoin="round" />
+          <polygon className="fx-ping" points={hexPoints(...(xy(cells[spot[0]][spot[1]]) as Pt), 0.96)} stroke="var(--color-warn)" strokeWidth={hu(2.4)} strokeLinejoin="round" />
         </g>
       )}
     </>
