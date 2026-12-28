@@ -50,6 +50,8 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; Shown in the Windows app list. The template would write "bogoomi010", which must stay as the registry key name (see build.rs)
+  WriteRegStr SHCTX "${UNINSTKEY}" "Publisher" "Bogoomi010"
   !insertmacro REMOVE_OLD_APP
   Push $0
   ClearErrors

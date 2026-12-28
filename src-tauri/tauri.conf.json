@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "yarn dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "yarn build",
+    "beforeBuildCommand": "node tools/notices.mjs && yarn build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -33,6 +33,12 @@
     "active": true,
     "targets": ["nsis"],
     "createUpdaterArtifacts": true,
+    "copyright": "Copyright (c) 2026 Bogoomi010. All rights reserved.",
+    "licenseFile": "../LICENSE",
+    "resources": {
+      "../LICENSE": "LICENSE.txt",
+      "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser",
