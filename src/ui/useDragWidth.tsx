@@ -15,7 +15,7 @@ export function useDragWidth(key: string, def: number, min: number, max: () => n
   const [auto, setAuto] = useState(() => !lsGet(key));
   const [dragging, setDragging] = useState(false);
   const wRef = useRef(width);
-  const drag = useRef<{ x: number; w: number } | null>(null);
+  const drag = useRef<{ x: number; w: number; was: number } | null>(null);
   const setW = (w: number) => { wRef.current = w; setWidth(w); };
   const commit = (w: number) => { setW(w); lsSet(key, String(w)); setAuto(false); };
 
@@ -32,7 +32,7 @@ export function useDragWidth(key: string, def: number, min: number, max: () => n
         e.currentTarget.setPointerCapture(e.pointerId);
         // 시작 폭은 저장값이 아니라 화면에 실제로 보이는 폭 (CSS min() 으로 줄어 있을 수 있음)
         const shown = top ? 0 : e.currentTarget.parentElement?.getBoundingClientRect().width;
-        drag.current = { x: at(e), w: shown ? Math.round(shown) : clamp(wRef.current) };
+        drag.current = { x: at(e), w: shown ? Math.round(shown) : clamp(wRef.current), was: wRef.current };
         setDragging(true);
         document.body.style.cursor = top ? 'row-resize' : 'col-resize';
         document.body.style.userSelect = 'none';
@@ -55,13 +55,14 @@ export function useDragWidth(key: string, def: number, min: number, max: () => n
     </div>
   );
   function end(e: PointerEvent<HTMLDivElement>) {
-    if (!drag.current) return;
+    const d = drag.current;
+    if (!d) return;
     drag.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     setDragging(false);
     document.body.style.cursor = '';
     document.body.style.userSelect = '';
-    commit(wRef.current);
+    if (at(e) === d.x) setW(d.was); else commit(wRef.current); // 누르기만 했으면 저장하지 않음 (정한 적 없는 너비가 기본값으로 굳지 않게)
   }
   return { width, handle, dragging, auto };
 }

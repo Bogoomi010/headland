@@ -79,8 +79,9 @@ export const lines =(s: string | null) => (s ?? '').split('\n').map((l) => l.rep
 export const list = (xs: string[]) => xs.slice(0, 12).join('\n') + (xs.length > 12 ? '\n' + t('… 외 {n}개', { n: xs.length - 12 }) : '');
 
 // branch 를 지우면 어디에도 남지 않는 commit (다른 branch, 원격, tag 에 없는 것): 개수와 알릴 글. 알 수 없으면(branch 가 많아 명령줄 한도를 넘는 것 등) 확인하지 못했다고 알림
-export async function lostBy(repo: string, names: string[]): Promise<{ n: number; text: string }> {
-  const r = await tryGit(repo, ['log', '--format=%h %s', ...names.map((n) => `refs/heads/${n}`), '--not', ...names.map((n) => `--exclude=${n}`), '--branches', '--remotes', '--tags']);
+// gone: 함께 지우는 원격 branch (origin/foo). 그것과, 그것을 가리킬 수 있는 origin/HEAD 는 남는 쪽으로 세지 않음
+export async function lostBy(repo: string, names: string[], gone: string[] = []): Promise<{ n: number; text: string }> {
+  const r = await tryGit(repo, ['log', '--format=%h %s', ...names.map((n) => `refs/heads/${n}`), '--not', ...names.map((n) => `--exclude=${n}`), '--branches', ...(gone.length ? [...gone, '*/HEAD'] : []).map((n) => `--exclude=${n}`), '--remotes', '--tags']);
   return lostText(r);
 }
 // 사라지는 commit 을 읽은 git log --format=%h %s 의 결과로 만드는 개수와 알릴 글 (lostBy 와 worktree 제거가 함께 씀)

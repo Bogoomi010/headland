@@ -4,7 +4,7 @@ import { branchNameError, fitCase, pushArgs, strayUpstream } from './push.ts';
 
 assert.deepEqual(pushArgs('feat/a', { kind: 'pick', remoteBranch: 'origin/develop' }, 'origin'), ['push', 'origin', 'feat/a:develop']);
 assert.deepEqual(pushArgs('feat/a', { kind: 'pick', remoteBranch: 'upstream/rel/1.0' }, 'origin'), ['push', 'upstream', 'feat/a:rel/1.0']);
-assert.deepEqual(pushArgs('feat/a', { kind: 'same' }, 'origin'), ['push', '-u', 'origin', 'feat/a']);
+assert.deepEqual(pushArgs('feat/a', { kind: 'same' }, 'origin'), ['push', '-u', 'origin', 'refs/heads/feat/a:refs/heads/feat/a']); // 대상을 적어야 push.default=upstream 에서도 같은 이름으로
 assert.deepEqual(pushArgs('feat/a', { kind: 'other', name: ' feat/b ' }, 'origin'), ['push', '-u', 'origin', 'feat/a:feat/b']);
 
 for (const ok of ['feature/TEC-1300', '57.4.6_대법원(base57.4.4)', 'a-b', 'console', 'com10', "q'q"]) assert.equal(branchNameError(ok), '', ok);
@@ -12,7 +12,7 @@ for (const ok of ['feature/TEC-1300', '57.4.6_대법원(base57.4.4)', 'a-b', 'co
 assert.deepEqual(pushArgs('v1', { kind: 'same' }, 'origin', ['v1']), ['push', '-u', 'origin', 'refs/heads/v1:refs/heads/v1']);
 assert.deepEqual(pushArgs('v1', { kind: 'pick', remoteBranch: 'up/v1' }, 'origin', ['v1']), ['push', 'up', 'refs/heads/v1:refs/heads/v1']);
 assert.deepEqual(pushArgs('feat', { kind: 'other', name: 'v1' }, 'origin', ['v1']), ['push', '-u', 'origin', 'refs/heads/feat:refs/heads/v1']);
-assert.deepEqual(pushArgs('feat', { kind: 'same' }, 'origin', ['v1']), ['push', '-u', 'origin', 'feat']);
+assert.deepEqual(pushArgs('feat', { kind: 'same' }, 'origin', ['v1']), ['push', '-u', 'origin', 'refs/heads/feat:refs/heads/feat']);
 for (const bad of ['', '  ', 'a b', 'a..b', '-x', '+x', '/x', 'x/', 'x.', 'a//b', 'x.lock', 'a/.b', 'a:b', 'a~1', 'a^', 'a?', 'a*', 'a[b', 'a\\b', 'a@{b', 'HEAD', '@', 'x.lock/y', 'a"b', 'a|b', 'a<b', 'a./b', 'con', 'f/NUL', 'aux.txt', 'com1'])
   assert.notEqual(branchNameError(bad), '', bad);
 assert.match(branchNameError('v2.0 beta'), /빈칸/);

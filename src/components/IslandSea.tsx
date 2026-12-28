@@ -30,7 +30,7 @@ export function useSeaClock(box: RefObject<HTMLElement | null>, fps: number, on:
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       if (gap && !film?.current && now - last < gap - 2) return;
-      last = gap && now - last < gap * 2 ? last + gap : now;
+      last = gap && !film?.current && now - last < gap * 2 ? last + gap : now; // 카메라가 도는 동안은 걸음이 gap 보다 잦음: gap 씩 더하면 last 가 앞서 가 끝난 뒤 그만큼 멈춤
       if (root !== box.current) { root = box.current; els = null; mo.disconnect(); if (root) mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-m'] }); } // 지도 칸은 저장소를 읽은 뒤에 생김
       if (!root) return;
       els ??= [...root.querySelectorAll('[data-m]')];
@@ -70,11 +70,11 @@ const along = (e: Element, k: number) => {
   const a = c.p.getPointAtLength(c.n * c01(k));
   return [a.x, a.y];
 };
-// 배의 바다 구간 (data-sea = 길이 비율 k0 k1 k0 k1 ...): 배는 첫 구간의 시작에서 끝 구간의 끝까지 가고, 그 사이 섬 칸 위(구간 밖)에서는 보이지 않음. 없으면 [lo, hi] 전체
+// 배의 바다 구간 (data-wet = 길이 비율 k0 k1 k0 k1 ...): 배는 첫 구간의 시작에서 끝 구간의 끝까지 가고, 그 사이 섬 칸 위(구간 밖)에서는 보이지 않음. 없으면 [lo, hi] 전체
 const seas = new WeakMap<Element, number[]>();
 const seaOf = (e: Element, lo: number, hi: number) => {
   let s = seas.get(e);
-  if (!s) { s = (e.getAttribute('data-sea') ?? `${lo} ${hi}`).split(' ').filter(Boolean).map(Number); if (!s.length) s = [lo, hi]; seas.set(e, s); }
+  if (!s) { s = (e.getAttribute('data-wet') ?? `${lo} ${hi}`).split(' ').filter(Boolean).map(Number); if (!s.length) s = [lo, hi]; seas.set(e, s); }
   return s;
 };
 const wet = (s: number[], k: number) => { for (let j = 0; j < s.length; j += 2) if (k >= s[j] && k <= s[j + 1]) return 1; return 0; };
@@ -397,7 +397,7 @@ export const SeaClouds = memo(function SeaClouds({ box: [bx, by, bw, bh], o }: {
 // 돛단배: 최근 merge 의 뱃길(d)을 들어온 섬에서 받은 섬 쪽으로 느리게 건너감 (반복). 돛 색 = 들어온 섬의 색. back = 왼쪽으로 가는 길 (배를 뒤집음)
 export function Boats({ list, f }: { list: { key: string; d: string; sea: string; color: string; back: boolean; len: number }[]; f: number }) {
   return list.map((b, j) => (
-    <g key={b.key + b.d} style={{ color: b.color }} pointerEvents="none" data-m="sail" data-d={b.d} data-sea={b.sea} data-p={j * 4} data-v={Math.round(Math.min(40, Math.max(14, b.len / (S * 0.9))))} opacity={0}>
+    <g key={b.key + b.d} style={{ color: b.color }} pointerEvents="none" data-m="sail" data-d={b.d} data-wet={b.sea} data-p={j * 4} data-v={Math.round(Math.min(40, Math.max(14, b.len / (S * 0.9))))} opacity={0}>
       <g transform={`scale(${(b.back ? -1 : 1) * SEA_K * f} ${SEA_K * f})`}>
         <g data-m="rock" data-p={j * 0.7}>
           <path d="M-22 9q4 -3 8 0t8 0" fill="none" stroke="var(--sea-foam)" strokeWidth={2} strokeLinecap="round" />
@@ -449,13 +449,13 @@ export function Trips({ busy, ships, view, home, sea, f }: { busy: 'fetch' | 'pu
   useEffect(() => { for (const s of ships) add({ kind: 'moor', d: s.d, ms: MOOR.end, color: s.color, back: s.back, sea: s.sea, ports: s.ports }, s.wait); }, [shipKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const k = SEA_K * f;
   return list.map((t) => {
-    const go = { ...once('trip', t.t0, 0, t.ms), 'data-d': t.d, 'data-sea': t.sea }, moor = t.kind === 'moor', from = moor ? MOOR.sail : 0, ride = moor ? MOOR.dock - MOOR.sail : t.ms;
+    const go = { ...once('trip', t.t0, 0, t.ms), 'data-d': t.d, 'data-wet': t.sea }, moor = t.kind === 'moor', from = moor ? MOOR.sail : 0, ride = moor ? MOOR.dock - MOOR.sail : t.ms;
     return (
       <g key={t.id} pointerEvents="none">
       <g opacity={0.6}>{Array.from({ length: WAKE }, (_, j) => (
-        <g key={j} {...once('wake', t.t0, from, ride, [...(moor ? t.ports! : [-1, -1]), ((j >> 1) + 0.5) / (WAKE / 2), (j % 2 ? 1 : -1) * 3.6 * k])} data-d={t.d} data-sea={t.sea}><ellipse rx={(4.4 + ((j * 5) % 3)) * k} ry={(2.2 + ((j * 5) % 3) * 0.5) * k} fill="var(--sea-foam)" /></g>
+        <g key={j} {...once('wake', t.t0, from, ride, [...(moor ? t.ports! : [-1, -1]), ((j >> 1) + 0.5) / (WAKE / 2), (j % 2 ? 1 : -1) * 3.6 * k])} data-d={t.d} data-wet={t.sea}><ellipse rx={(4.4 + ((j * 5) % 3)) * k} ry={(2.2 + ((j * 5) % 3) * 0.5) * k} fill="var(--sea-foam)" /></g>
       ))}</g>
-      <g style={{ color: t.color ?? '#ffd23f' }} {...(t.kind === 'moor' ? { ...once('moor', t.t0, 0, t.ms, t.ports!.map((k) => k.toFixed(4))), 'data-d': t.d, 'data-sea': t.sea } : go)}>
+      <g style={{ color: t.color ?? '#ffd23f' }} {...(t.kind === 'moor' ? { ...once('moor', t.t0, 0, t.ms, t.ports!.map((k) => k.toFixed(4))), 'data-d': t.d, 'data-wet': t.sea } : go)}>
         <g transform={`scale(${(t.back ? -1 : 1) * k} ${k})`}>
           <g data-m="heave" data-t0={t.t0} data-at={from} data-dur={ride}><use href="#sea-cargo" transform={`scale(${PX / SEA_K})`} /></g>
         </g>

@@ -100,7 +100,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, report, onC
     const rem = rows.filter((r) => r.remote && sel.has(id(r))).map((r) => r.name);
     if (!loc.length && !rem.length) return setErr(t('지울 branch를 고르세요'));
     const msg = [loc.length && t('로컬 {n}개:\n{list}', { n: loc.length, list: list(loc) }), rem.length && t('원격 {n}개 (서버에서 삭제):\n{list}', { n: rem.length, list: list(rem) })].filter(Boolean).join('\n');
-    const lost = force && loc.length ? (await lostBy(repo, loc)).text : '';
+    const lost = loc.length && (force || rem.length) ? (await lostBy(repo, loc, rem)).text : ''; // 원격도 지우면 강제가 아니어도: git 은 그 원격 branch 에 있다는 이유로 로컬을 지움
     if (!(await askOk(`${t('branch를 삭제할까요?')}${force ? ` ${t('(강제)')}` : ''}\n\n${msg}${lost && `\n\n${lost}`}${rem.length ? `\n\n${t('원격 branch 삭제는 다른 사람에게도 바로 반영됩니다.')}` : ''}`))) return;
     setBusy(true);
     let ok = true;
@@ -111,7 +111,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, report, onC
       const kept = [...(r.ok ? '' : r.err).matchAll(/branch '(.+?)' is not fully merged/g)].map((m) => m[1]);
       // 다른 이유로 거부된 branch(다른 worktree 에서 쓰는 중 등)의 오류: 강제 삭제가 되어도 가려지지 않게 따로 둠
       const other = kept.length ? (r.ok ? '' : r.err).split('\n').filter((l) => /^error: /.test(l) && !/is not fully merged/.test(l)).join('\n') : '';
-      if (!r.ok && !force && kept.length && await askOk(`${t('merge되지 않은 commit이 있는 branch가 있습니다. 강제로 삭제할까요?')}\n\n${list(kept)}\n\n${(await lostBy(repo, kept)).text}`)) {
+      if (!r.ok && !force && kept.length && await askOk(`${t('merge되지 않은 commit이 있는 branch가 있습니다. 강제로 삭제할까요?')}\n\n${list(kept)}\n\n${(await lostBy(repo, kept, rem)).text}`)) {
         r = await tryGit(repo, ['branch', '-D', ...kept]);
         if (other) r = { ok: false, err: [other, r.ok ? '' : r.err].filter(Boolean).join('\n') };
       }

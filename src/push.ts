@@ -17,12 +17,12 @@ export function strayUpstream(local: string, upstream: string, locals: string[])
 }
 
 // tags: 로컬 tag 이름들. tag 와 이름이 같은 branch 는 이름만으로는 git 이 어느 쪽인지 정하지 못해 거부하므로 양쪽을 refs/heads/ 로 적음
+// 같은 이름도 늘 양쪽을 적음: `git push origin feat` 는 push.default=upstream 이면 추적하는 branch(origin/main 등)로 올라감
 export function pushArgs(local: string, t: PushTarget, remote: string, tags: string[] = []): string[] {
   const dst = t.kind === 'pick' ? splitRemote(t.remoteBranch).branch : t.kind === 'same' ? local : t.name.trim();
-  const full = tags.includes(local) || tags.includes(dst);
+  const full = t.kind === 'same' || tags.includes(local) || tags.includes(dst);
   const head = (n: string) => (full ? `refs/heads/${n}` : n);
   if (t.kind === 'pick') return ['push', splitRemote(t.remoteBranch).remote, `${head(local)}:${head(dst)}`];
-  if (t.kind === 'same' && !full) return ['push', '-u', remote, local];
   return ['push', '-u', remote, `${head(local)}:${head(dst)}`];
 }
 

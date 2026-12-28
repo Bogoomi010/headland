@@ -234,7 +234,7 @@ function shapes({ islands, cells, commits, where }: Data) {
     const a = at(from), b = at(to), q = [...a.p, ...bend(a.p, b.p), ...b.p], sea = seaSpans(q, owner, S, S * TILT);
     return { from, to, fi: a.i, ti: b.i, a: a.p, b: b.p, q, sea, wet: sea.map(([t0, t1]) => quad(qPart(q, t0, t1))).join('') };
   });
-  // 배의 data-sea: 몸통(반지름 r)이 섬 칸에 걸치지 않는 구간(hullSpans)의 길이 비율 "k0 k1 ...". 움직임 시계가 이 구간 밖에서는 배를 감춤. 그런 구간이 없으면 '' (배를 띄우지 않음)
+  // 배의 data-wet: 몸통(반지름 r)이 섬 칸에 걸치지 않는 구간(hullSpans)의 길이 비율 "k0 k1 ...". 움직임 시계가 이 구간 밖에서는 배를 감춤. 그런 구간이 없으면 '' (배를 띄우지 않음)
   const hulls = new Map<string, string>();
   const hullOf = (q: number[], r: number) => {
     const key = r + ':' + q.join();
