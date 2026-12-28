@@ -20,7 +20,7 @@ fn ssh_dir() -> Result<PathBuf, String> {
     Ok(PathBuf::from(home).join(".ssh"))
 }
 
-/// 이 PC 의 공개 키(~/.ssh/*.pub). 폴더가 없으면 빈 목록
+/// 이 PC 의 공개 키(~/.ssh/*.pub). 폴더가 없으면 빈 목록. 서버에 등록하는 것이 아닌 SSH 인증서(이름-cert.pub)는 뺌
 #[tauri::command]
 pub async fn ssh_keys() -> Result<Vec<SshKey>, String> {
     super::blocking(|| Ok(list(&ssh_dir()?))).await
@@ -30,7 +30,7 @@ fn list(dir: &Path) -> Vec<SshKey> {
     let Ok(dir) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut keys: Vec<SshKey> = dir
         .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "pub"))
+        .filter(|e| { let n = e.file_name().to_string_lossy().into_owned(); n.ends_with(".pub") && !n.ends_with("-cert.pub") })
         .filter_map(|e| {
             let public = std::fs::read_to_string(e.path()).ok()?.trim().to_string();
             (!public.is_empty()).then(|| SshKey { name: e.file_name().to_string_lossy().into_owned(), public })
@@ -99,6 +99,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert!(list(&dir).is_empty()); // 폴더가 없어도 빈 목록
         keygen(&dir, "pw").unwrap();
+        std::fs::write(dir.join("id_ed25519-cert.pub"), "ssh-ed25519-cert-v01@openssh.com AAAA").unwrap();
         let keys = list(&dir);
         assert_eq!(keys.len(), 1);
         assert_eq!(keys[0].name, "id_ed25519.pub");

@@ -1,7 +1,7 @@
 // git status / numstat / diff 출력 파싱 (순수 로직)
 // xy: 충돌 파일만. git status 의 두 글자 (UU = 양쪽이 고침, UD = 상대가 지움, DU = 내가 지움, AA = 양쪽이 추가 …)
-// from: stage 된 이름 변경(R)의 옛 경로
-export type Entry = { file: string; code: string; untracked: boolean; xy?: string; from?: string };
+// from: stage 된 이름 변경(R)의 옛 경로. added: 마지막 commit 에 없는 파일 (uniqueFiles 가 합친 줄에만: 새로 stage 한 뒤 또 고치거나 지웠으면 code 는 M, D)
+export type Entry = { file: string; code: string; untracked: boolean; xy?: string; from?: string; added?: boolean };
 export const nested = (x: Entry) => x.untracked && x.file.endsWith('/'); // 안에 다른 git 저장소나 worktree 가 있는 새 폴더: git 은 안의 파일 대신 '이름/' 하나로 알림
 // 줄, hunk 를 골라 다룰 수 없는 파일: 새 파일과 충돌(파일 전체로만 다룸), stage 된 이름 변경(새 경로만 풀면 옛 경로의 삭제가 stage 에 남음),
 // stage 된 삭제(index 에 파일이 없어 일부만 되살릴 수 없음), 형식이 바뀐 파일(T: 일반 파일과 바로가기, submodule 사이. 지움과 새 파일 두 구간이라 통째로만)

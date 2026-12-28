@@ -94,15 +94,16 @@ export default function ContextMenu({ x, y, items, onClose: gone }: { x: number;
     setPos({ x: Math.max(4, Math.min(x, window.innerWidth - r.offsetWidth - gx)), y: Math.max(4, Math.min(y, window.innerHeight - r.offsetHeight - gy)) });
   }, [x, y]);
   useEffect(() => {
+    // pointerdown: 지도는 가운데 버튼의 pointerdown 을 막아 mousedown 이 오지 않음
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
-    document.addEventListener('mousedown', onDown);
+    document.addEventListener('pointerdown', onDown);
     window.addEventListener('blur', onClose);
     // 긴 하위 메뉴 안에서 굴리는 것은 닫지 않음. 휠은 스크롤이 없는 곳(섬 지도의 확대)에서도 닫음
     const onScroll = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
     document.addEventListener('scroll', onScroll, true);
     document.addEventListener('wheel', onScroll, { capture: true, passive: true });
     return () => {
-      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('pointerdown', onDown);
       window.removeEventListener('blur', onClose);
       document.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('wheel', onScroll, true);

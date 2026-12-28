@@ -124,7 +124,7 @@ type Grab = { i: number; k: number | null; ox: number; oy: number };
 /** 앱이 지도를 움직임 (branch 지도의 click, hover): go = 그 branch 의 섬(섬이 없으면 그 칸)으로 옮겨 고름, 지도에 없으면 false. peek = 그 섬 둘레 띠(칸이면 고리), null 이면 지움. at, ring = commit 으로 (tag) */
 export type MapCtl = { go: (name: string) => boolean; peek: (name: string | null) => void; at: (hash: string) => boolean; ring: (hash: string | null) => void };
 /** 섬을 다른 섬에 놓음: src 를 dst 로 merge, hash = 끌기를 시작한 commit 칸 (이름표에서 시작하면 null) */
-export type BranchDrop = { src: string; dst: string; hash: string | null };
+export type BranchDrop = { src: string; local: boolean; dst: string; hash: string | null };
 type Shape = ReturnType<typeof shapes>;
 
 // 칸은 육각보다 작게(TILE) 그리고 ROUND 굵기의 같은 색 둥근 테두리를 두른 모양으로 모서리를 굴림. 남는 틈으로 바탕 땅이 보임
@@ -640,7 +640,7 @@ function Files({ repo, git, hash, onMenu }: { repo: string; git: Git; hash: stri
       )} />
       {cur && box && (
         // data-diff-side: 떠 있는 동안 지도의 화살표 이동을 멈춤. 패널 밖의 지도 자리를 누르면 닫힘
-        <div data-diff-side style={box} className="fixed z-20 flex justify-end" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+        <div data-diff-side data-beside="" style={box} className="fixed z-20 flex justify-end" onMouseDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) close(); }}>
           <DiffPanel file={cur.file} staged={false} data={diff} preview={preview} tag={{ text: hash.slice(0, 7), variant: 'neutral' }} onClose={close} />
         </div>
       )}
@@ -654,7 +654,7 @@ function Files({ repo, git, hash, onMenu }: { repo: string; git: Git; hash: stri
 function Drawer({ open, side, max, children }: { open: boolean; side: 'left' | 'right'; max: number; children: ReactNode }) {
   const { width: want, handle, dragging } = useDragWidth(`ga.map.drawer.${side}`, DRAWER, 220, () => Math.round(window.innerWidth * 0.4), side === 'left' ? 'right' : 'left'), width = Math.min(want, max);
   return (
-    <div style={{ width: open ? width : 0, overflowClipMargin: open ? 5 : undefined }} className={`relative z-4 flex-none overflow-clip ${open ? (side === 'left' ? 'mr-3' : 'ml-3') : ''} ${dragging ? '' : 'transition-[width] duration-200'} motion-reduce:transition-none`}>
+    <div style={{ width: open ? width : 0, overflowClipMargin: open ? 5 : undefined }} className={`relative z-4 flex-none overflow-clip ${open ? (side === 'left' ? 'mr-3' : 'ml-3') : ''} ${dragging ? '' : 'transition-[width] duration-200'}`}>
       <aside style={{ width }} className={`absolute inset-y-0 flex select-none ${side === 'left' ? 'right-0' : 'left-0'}`}><div className="ga-plate flex min-w-0 flex-1 flex-col overflow-hidden bg-surface">{children}</div>{open && handle}</aside>
     </div>
   );
@@ -720,7 +720,7 @@ function Tune({ look, set, low }: { look: Look; set: (v: Partial<Look>) => void;
   );
   return (
     <div ref={root} data-map-tune="" className={`pointer-events-none absolute -top-10.5 right-0 z-10 flex flex-col items-end gap-1.5 select-none ${open ? 'bottom-2' : ''}`}>
-      <button type="button" title={t('지도 설정')} aria-label={t('지도 설정')} aria-expanded={open} onClick={() => setOpen((v) => !v)}
+      <button type="button" title={t('지도 설정')} aria-label={t('지도 설정')} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((v) => !v)}
         className="ga-key pointer-events-auto grid size-9 flex-none place-items-center">
         <SettingsIcon size={17} />
       </button>
@@ -1501,7 +1501,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, logBad, onMe
   };
   const isleAt = (x: number, y: number) => { const i = document.elementFromPoint(x, y)?.closest<SVGElement>('[data-i]')?.dataset.i; return i === undefined ? -1 : Number(i) === SPOT && !branch && here ? here[0] : Number(i); }; // 분리된 HEAD 의 이름표는 그 칸의 섬으로
   const target = (src: number, j: number) => j >= 0 && j !== src && islands[j].local && islands[j].name !== LONE;
-  const dragName = !drag ? '' : drag.k === null ? islands[drag.i].name : nameAt(drag.i, drag.k).name; // merge 할 branch: 끌기를 시작한 칸의 branch
+  const dragRef = !drag ? null : drag.k === null ? islands[drag.i] : nameAt(drag.i, drag.k), dragName = dragRef?.name ?? ''; // merge 할 branch: 끌기를 시작한 칸의 branch
   const dropOn = (j: number) => (!drag ? '' : j === SPOT ? branch : target(drag.i, j) ? islands[j].name : ''); // j 에 놓으면 받는 branch (받지 않으면 '')
   const onDown = (e: PointerEvent<SVGSVGElement>) => {
     const p = at(e), l = labelAt(e);
@@ -1550,7 +1550,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, logBad, onMe
     const dst = dropOn(isleAt(e.clientX, e.clientY));
     letGo(!!dst);
     if (!dst) return;
-    onBranchDrop(e, { src: dragName, dst, hash: drag.k === null ? null : islands[drag.i].commits[drag.k] });
+    onBranchDrop(e, { src: dragName, local: !!dragRef?.local, dst, hash: drag.k === null ? null : islands[drag.i].commits[drag.k] });
   };
   const onClick = (e: MouseEvent) => {
     if (skip.current) { skip.current = false; return; }
@@ -1915,7 +1915,7 @@ export default function IslandMap({ repo, stamp, git, branch, head, logBad, onMe
             </svg>
           ) : <div className="flex size-full items-center justify-center text-caption text-gray"><span className="ga-pill px-3.5 py-1.5">{logBad ? t('commit 목록을 읽지 못했습니다.') : head ? t('지도에 표시할 branch가 없습니다') : t('아직 commit이 없습니다. 첫 commit을 만들면 섬이 생깁니다.')}</span></div>}
           {has('decor') && !calmSea && islands.length > 0 && <TownWind box={box} towns={towns} pins={pinWas.current!.list} hashOf={(i, k) => islands[i].commits[k]} at={(i, k) => xy(cells[i][k])} f={look.tile}
-            gen={data.gen} list={mute.current === data.gen ? [] : seaFx.current.list} late={seaFx.current.late} head={{ hash: headHash ?? null, xy: hereXY, leave: hop.late }} filming={filming} />}
+            gen={data.gen} list={mute.current === data.gen ? [] : seaFx.current.list} late={fresh ?? new Map()} head={{ hash: headHash ?? null, xy: hereXY, leave: fresh ? hop.late : -1 }} filming={filming} />}
           {islands.length > 0 && (
             <div className="pointer-events-none absolute inset-3">
               {over(<>

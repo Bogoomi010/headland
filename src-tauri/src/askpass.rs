@@ -83,9 +83,9 @@ pub fn env(cmd: &mut Command) {
     cmd.env("SSH_ASKPASS_REQUIRE", "force");
 }
 
-/// 백그라운드 작업(자동 fetch): 아무도 기다리지 않으니 묻지 않고 바로 실패
+/// 백그라운드 작업(자동 fetch): 아무도 기다리지 않으니 묻지 않고 바로 실패. git 은 GIT_ASKPASS, core.askPass 를 SSH_ASKPASS 보다 먼저 씀 (GIT_ASKPASS 가 그 가운데 먼저)
 pub fn never(cmd: &mut Command) {
-    cmd.env("SSH_ASKPASS", NONE).env("SSH_ASKPASS_REQUIRE", "force").env_remove(ADDR).env_remove(TOKEN);
+    cmd.env("GIT_ASKPASS", NONE).env("SSH_ASKPASS", NONE).env("SSH_ASKPASS_REQUIRE", "force").env_remove(ADDR).env_remove(TOKEN);
 }
 
 /// askpass 모드 (main 맨 앞): ssh 가 `headland.exe "<질문>"` 으로 실행했을 때. 그 밖에는 None 이라 앱이 그대로 뜸

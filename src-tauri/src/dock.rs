@@ -69,7 +69,7 @@ static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 static DOCKED: AtomicBool = AtomicBool::new(false);
 thread_local! {
     static MAIN: Cell<HWND> = Cell::new(HWND::default());
-    static DRAG: Cell<Option<RECT>> = const { Cell::new(None) }; // 끌기(또는 크기 조절)를 시작한 순간의 창 자리. 끝나면 비움
+    static DRAG: Cell<Option<(RECT, i32)>> = const { Cell::new(None) }; // 끌기(또는 크기 조절)를 시작한 순간의 창 자리와 화면 배율(DPI). 끝나면 비움
     static DOCK: Cell<Option<Dock>> = const { Cell::new(None) };
     static AIM: Cell<Option<(HWND, Side)>> = const { Cell::new(None) }; // 끄는 중: 미리 보기 창이 지금 가리키는 탐색기 창과 변
     static SLIDE: Cell<Option<(RECT, Instant)>> = const { Cell::new(None) }; // 미끄러져 들어가는 중: 출발한 창 자리와 시각
@@ -130,7 +130,7 @@ unsafe extern "system" fn on_own(_: HWINEVENTHOOK, event: u32, hwnd: HWND, id_ob
     let ours = MAIN.get();
     if hwnd != ours || id_object != 0 /* OBJID_WINDOW: 창 자체 (안쪽 요소가 아님) */ { return; }
     match event {
-        EVENT_SYSTEM_MOVESIZESTART => DRAG.set(win_rect(ours)),
+        EVENT_SYSTEM_MOVESIZESTART => DRAG.set(win_rect(ours).map(|r| (r, px(96, ours)))),
         EVENT_SYSTEM_MOVESIZEEND => on_drop(),
         // Headland 를 앞으로 꺼내면 붙은 탐색기 창도 바로 뒤로 따라옴
         EVENT_SYSTEM_FOREGROUND => if let Some(d) = DOCK.get() { stack(ours, d.explorer) },
@@ -320,21 +320,23 @@ fn target(side: Side, size: i32, room: Option<i32>, e: &RECT, work: &RECT) -> RE
 }
 
 /// 끌어 놓은 것인지: 크기가 바뀌었으면 크기 조절이고, 자리가 그대로면 제목 줄을 누르기만 한 것.
-fn moved(from: &RECT, now: &RECT) -> bool {
+/// scaled: 그사이 화면 배율이 바뀜. 배율이 다른 모니터로 끌면 창 크기도 그 배율로 바뀌므로 크기는 보지 않음
+fn moved(from: &RECT, now: &RECT, scaled: bool) -> bool {
     let size = |r: &RECT| (r.right - r.left, r.bottom - r.top);
-    size(from) == size(now) && (from.left, from.top) != (now.left, now.top)
+    (scaled || size(from) == size(now)) && (from.left, from.top) != (now.left, now.top)
 }
 
 /// 끄는 중인 창을 지금 놓으면 붙을 탐색기 창과 변. 끄는 중이 아니거나(크기 조절 포함) 붙을 곳이 없으면 None.
 /// 미리 보기와 실제로 붙기가 이것 하나를 같이 써서, 보여 준 자리와 붙는 자리가 늘 같음.
 fn aim() -> Option<(HWND, Side)> {
     let ours = MAIN.get();
-    if !moved(&DRAG.get()?, &win_rect(ours)?) { return None; }
+    let (from, dpi) = DRAG.get()?;
+    if !moved(&from, &win_rect(ours)?, dpi != px(96, ours)) { return None; }
     let mut pt = POINT::default();
     // SAFETY: pt 는 유효한 POINT
     unsafe { GetCursorPos(&mut pt) }.ok()?;
     let ex = explorer_near(pt, &frame(ours)?, px(NEAR, ours))?;
-    let side = dock_side(&frame(ex)?, &work_area(ex), px(PANEL_W, ex), px(BAR_H, ex), pt)?;
+    let side = dock_side(&frame(ex)?, &work_area(ex), thickness(Side::Left, ex), thickness(Side::Top, ex), pt)?;
     Some((ex, side))
 }
 
@@ -365,8 +367,8 @@ fn on_drop() {
     let ours = MAIN.get();
     let hit = aim();
     preview(None);
-    let (Some(from), Some(now)) = (DRAG.take(), win_rect(ours)) else { return };
-    if !moved(&from, &now) {
+    let (Some((from, dpi)), Some(now)) = (DRAG.take(), win_rect(ours)) else { return };
+    if !moved(&from, &now, dpi != px(96, ours)) {
         // 붙은 채 크기를 조절함: 맞춘 두께는 기억하고 나머지는 탐색기 창에 다시 맞춤
         if let (Some(mut d), Some(f)) = (DOCK.get(), frame(ours)) {
             if !(d.tall && d.side.flat()) {
@@ -522,10 +524,11 @@ mod tests {
     #[test]
     fn drop_is_a_move_only() {
         let from = rc(100, 100, 500, 400);
-        assert!(moved(&from, &rc(300, 150, 700, 450))); // 끌어 옮김
-        assert!(!moved(&from, &from)); // 제목 줄을 누르기만 함
-        assert!(!moved(&from, &rc(100, 100, 600, 400))); // 오른쪽 가장자리로 크기 조절
-        assert!(!moved(&from, &rc(50, 100, 500, 400))); // 왼쪽 가장자리로 크기 조절 (자리도 바뀌지만 크기가 바뀜)
+        assert!(moved(&from, &rc(300, 150, 700, 450), false)); // 끌어 옮김
+        assert!(!moved(&from, &from, false)); // 제목 줄을 누르기만 함
+        assert!(!moved(&from, &rc(100, 100, 600, 400), false)); // 오른쪽 가장자리로 크기 조절
+        assert!(!moved(&from, &rc(50, 100, 500, 400), false)); // 왼쪽 가장자리로 크기 조절 (자리도 바뀌지만 크기가 바뀜)
+        assert!(moved(&from, &rc(2000, 150, 2600, 600), true)); // 배율이 1.5배인 옆 모니터로 끌어 옮김
     }
 
     #[test]

@@ -60,7 +60,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
   const [openMenu, menu] = useMenu();
 
   // 저장된 내용 기준의 계산 (걸리는 항목, 추적 안 된 항목, 무시 파일 목록). 고치던 글은 건드리지 않음
-  const loadReport = async () => {
+  const loadReport = async (r = rel) => {
     const [h, tr, un, fl] = await Promise.all([
       invoke<[string, number, string][]>('ignore_hits', { repo }).catch(() => []),
       tryGit(repo, ['ls-files', '-ci', '--exclude-standard']),
@@ -69,7 +69,10 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
     ]);
     setHits(h);
     setTracked(new Set(tr.ok ? lines(tr.out) : []));
-    setCands(un.ok ? lines(un.out) : []);
+    // 폴더째 추적 안 된 곳은 '이름/' 하나로 나옴: 그 안의 .gitignore 를 고칠 때는 안의 것을 따로 읽음 (첫 폴더까지만)
+    const news = un.ok ? lines(un.out) : [], at = r === MINE ? '' : r.slice(0, -ROOT.length);
+    const deep = at && news.some((p) => at.startsWith(p)) ? await tryGit(repo, ['ls-files', '-o', '--exclude-standard', '--', at]) : null;
+    setCands(deep?.ok ? [...new Set(lines(deep.out).map((p) => at + p.slice(at.length).replace(/\/.*/, '/')))] : news);
     if (fl.ok) setFiles([ROOT, ...lines(fl.out).filter((f) => f !== ROOT).sort()]);
   };
   const load = async (r: string) => {
@@ -79,7 +82,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
       const s = await invoke<string>('read_gitignore', { repo, rel: r });
       setBase(s); setText(s); setErr('');
     } catch (e) { setBase(null); setText(''); setErr(errText(e)); }
-    await loadReport();
+    await loadReport(r);
   };
   useEffect(() => { load(ROOT); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 열 때 한 번
 
@@ -87,6 +90,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
   const keep = async () => !dirty || await askOk(t('저장하지 않은 변경을 버릴까요?'));
   const close = async () => { if (await keep()) onClose(); };
   const save = async () => {
+    if (!dirty) return setSaved(true); // 고친 것이 없으면 쓰지 않음: 없던 .gitignore 가 빈 파일로 생기거나 줄 끝이 바뀌지 않게
     try {
       await invoke('write_gitignore', { repo, rel, base, text });
       await load(rel); // 저장하며 붙은 끝 줄바꿈과 새 계산까지 다시 읽음
@@ -104,7 +108,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
     const m = new Map<string, string[]>();
     // worktree 에서는 나만 무시 파일이 본 저장소의 .git 안에 있어 git 이 절대 경로로 알려 줌
     const mine = (src: string) => rel === MINE && src.split(String.fromCharCode(92)).join('/').endsWith('/info/exclude');
-    for (const [src, n, p] of hits) if (src === rel || mine(src)) { const k = baseLines[n - 1] ?? ''; m.set(k, [...(m.get(k) ?? []), p]); }
+    for (const [src, n, p] of hits) if (src === rel || mine(src)) { const k = baseLines[n - 1] ?? '', at = m.get(k); if (at) at.push(p); else m.set(k, [p]); }
     return m;
   }, [hits, rel, baseLines]);
 

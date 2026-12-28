@@ -397,7 +397,7 @@ export const SeaClouds = memo(function SeaClouds({ box: [bx, by, bw, bh], o }: {
 // 돛단배: 최근 merge 의 뱃길(d)을 들어온 섬에서 받은 섬 쪽으로 느리게 건너감 (반복). 돛 색 = 들어온 섬의 색. back = 왼쪽으로 가는 길 (배를 뒤집음)
 export function Boats({ list, f }: { list: { key: string; d: string; sea: string; color: string; back: boolean; len: number }[]; f: number }) {
   return list.map((b, j) => (
-    <g key={b.key + b.d} style={{ color: b.color }} pointerEvents="none" data-m="sail" data-d={b.d} data-wet={b.sea} data-p={j * 4} data-v={Math.round(Math.min(40, Math.max(14, b.len / (S * 0.9))))} opacity={0}>
+    <g key={b.key + b.d + b.sea} style={{ color: b.color }} pointerEvents="none" data-m="sail" data-d={b.d} data-wet={b.sea} data-p={j * 4} data-v={Math.round(Math.min(40, Math.max(14, b.len / (S * 0.9))))} opacity={0}>
       <g transform={`scale(${(b.back ? -1 : 1) * SEA_K * f} ${SEA_K * f})`}>
         <g data-m="rock" data-p={j * 0.7}>
           <path d="M-22 9q4 -3 8 0t8 0" fill="none" stroke="var(--sea-foam)" strokeWidth={2} strokeLinecap="round" />

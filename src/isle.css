@@ -127,20 +127,20 @@
   [data-btn="subtle"] { color: var(--color-brand-dark); }
   [data-btn][data-size="xs"] { border-width: 1.5px; border-radius: 8px; box-shadow: 0 2px 0 var(--ol); font-weight: 600; }
   [data-btn][data-size="xs"]:active:not(:disabled) { translate: 0 2px; }
-  :is(.ga-go, [data-btn="primary"]), :is(.ga-go, [data-btn="primary"]):hover:not(:disabled) { background: var(--sun); color: var(--on-sun); }
+  :is(.ga-go, [data-btn="primary"]) { background: var(--sun); color: var(--on-sun); }
   :is(.ga-go, [data-btn="primary"]):disabled:not([aria-busy="true"]) { background: color-mix(in srgb, var(--sun) 20%, var(--color-surface)); }
   :is(.ga-go, [data-btn="primary"]):hover:not(:disabled) { background: color-mix(in srgb, var(--sun) 88%, #fff); }
   [data-btn].\!bg-danger.bg-brand { --color-danger: #c93a2b; color: #fff; }
   [data-btn].\!bg-danger.bg-brand:disabled:not([aria-busy="true"]) { --color-danger: color-mix(in srgb, #c93a2b 38%, var(--color-surface)); color: color-mix(in srgb, var(--color-ink) 70%, var(--color-danger)); }
   /* 섬의 commit 파일을 연 코드 변경 패널: branch 패널 옆에 들어가면 고른 너비대로, 모자라면 branch 패널을 통째로 덮음 (일부만 비집고 나오지 않게) */
-  [data-diff-side] > section { min-width: 0; width: max(min(var(--want), var(--beside)), clamp(0px, (var(--want) - var(--beside)) * 9999, var(--whole))) !important; }
+  [data-beside] > section { min-width: 0; width: max(min(var(--want), var(--beside)), clamp(0px, (var(--want) - var(--beside)) * 9999, var(--whole))) !important; }
   /* 닫기 ✕: 판 위에 바로 놓임 */
   [data-btn][data-x] { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; box-shadow: none; background: none; font-size: 13px; }
   [data-btn][data-x]:hover { background: var(--color-fill); }
   [data-btn][data-x]:active { translate: none; }
 
   /* 채움색(지금 여기, 배지, 고른 칸)은 노랑 */
-  .bg-brand:not(.ga-key, .\!bg-danger, [role="switch"]), .bg-brand:not(.ga-key, .\!bg-danger, [role="switch"]):hover:not(:disabled) { background: var(--sun); color: var(--on-sun); }
+  .bg-brand:not(.ga-key, .\!bg-danger, [role="switch"]) { background: var(--sun); color: var(--on-sun); }
   [data-badge="brand"] { background: var(--sun); color: var(--on-sun); font-weight: 700; }
 
   /* ---------- 고르는 부품 ---------- */

@@ -14,6 +14,7 @@ import LongList from '../ui/LongList';
 import StatusIcon from '../ui/StatusIcon';
 import { SwapIcon } from '../ui/icons';
 import { useDragWidth } from '../ui/useDragWidth';
+import { useEsc } from '../ui/useEsc';
 import AmendCheck from '../ui/AmendCheck';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
 import { useSlow } from '../ui/useSlow';
@@ -115,6 +116,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
   const preview = useMemo(() => (cur ? previewOf(repo, cur.e, side, sideNames(sides)) : undefined), [cur, side, repo, sides]);
   useEffect(() => {
     if (!cur) { setDiff(null); if (open) setOpen(null); return; }
+    if (cur.key !== open) return setOpen(cur.key); // 옮겨 간 쪽을 기억: 옛 카드에 그 파일이 다시 생겨도 보던 쪽 그대로
     let live = true;
     const file = cur.e.file;
     const key = `${side ? 1 : 0}:${file}`;
@@ -134,13 +136,13 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 고른 파일과 그 상태가 바뀔 때만
   }, [open, cur?.key, changes]);
 
-  // Esc: 코드 뷰가 열려 있으면 그쪽이 먼저 받아 닫음 (DiffModal 이 캡처 단계에서 처리). 다음은 체크 해제, 그다음 창 닫기
+  // Esc: 코드 뷰가 열려 있으면 나중에 뜬 그쪽이 먼저 받아 닫음. 다음은 체크 해제, 그다음 창 닫기
+  useEsc(() => { if (sel.size) setSel(new Set()); else onClose(); });
   // Ctrl+A: 메시지 칸 밖에서는 모든 줄 체크
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // 위에 다른 창(blame, 충돌 해결, 확인이나 오류 창)이 떠 있으면 받지 않음 (코드 뷰는 data-diff-modal 이라 여기서 함께 걸림)
       if (document.querySelector('[data-diff-modal]') || document.querySelectorAll('[role="dialog"]').length > 1) return;
-      if (e.key === 'Escape') { if (sel.size) setSel(new Set()); else onClose(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !open && !(e.target instanceof Element && e.target.closest('textarea, input'))) {
         e.preventDefault();
         setSel(new Set(rows.map((r) => r.key)));
@@ -148,7 +150,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, rows, sel, open]);
+  }, [rows, open]);
 
   const card = (staged: boolean) => {
     const list = inZone(staged);
@@ -165,7 +167,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
         <div className="flex flex-none flex-wrap items-center gap-1.5 px-2.5 pt-2 pb-1">
           {zoneCheck(staged, `${zone}: ${t('전체 선택')}`)}
           <span className="ml-0.5 font-display text-body font-bold tracking-[-0.5px]">{zone}</span>
-          <Badge variant={staged ? 'success' : 'warn'} className="min-w-5 text-center font-bold">{list.length}</Badge>
+          <Badge variant={staged ? 'success' : 'warn'} className="min-w-5 text-center font-bold!">{list.length}</Badge>
           {/* stage(unstage)는 제목 옆 왼쪽(보라), 폐기와 삭제는 오른쪽 끝(빨강): 붙어 있으면 잘못 누르기 쉬움 */}
           <Button size="xs" variant="subtle" className="ml-1" disabled={!n || slow} title={n ? undefined : t('먼저 파일을 체크하세요')} onClick={() => move(staged, es.map((e) => e.file))}>{staged ? t('unstage') : t('stage')}</Button>
           {!staged && (
@@ -200,8 +202,8 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
   };
 
   const mRows = menu?.rows ?? [];
-  const mN = mRows.length;
-  const mEs = mRows.map((r) => r.e);
+  const mEs = [...new Map([...mRows].reverse().map((r) => [r.e.file, r.e])).values()].reverse(); // 두 카드에 모두 있는 파일(일부만 stage)은 하나로
+  const mN = mEs.length;
   const toStage = mRows.filter((r) => !r.staged).map((r) => r.e.file);
   const toUnstage = mRows.filter((r) => r.staged).map((r) => r.e.file);
 

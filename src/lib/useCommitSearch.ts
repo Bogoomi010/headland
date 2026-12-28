@@ -4,7 +4,7 @@
 // ponytail: 불러온 commit 의 변경 내용을 모두 훑어 몇 초 걸릴 수 있음. 입력이 멈추고 0.5초 뒤에 한 번만 실행. 더 느리면 Enter 로만 찾게 바꿀 것
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LOG_ARGS, parseLog, type Commit, type Row } from '../graph';
-import { matchCommits } from '../search';
+import { filePath, matchCommits } from '../search';
 import { ALL_REFS, lines, type Git } from './git';
 
 export type SearchMode = 'text' | 'file' | 'code';
@@ -44,16 +44,15 @@ export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, 
   // 패턴은 대소문자를 가리지 않음(icase. git 이 --follow 와 함께 받지 않는데, 패턴에는 어차피 듣지 않는 옵션)
   // (글자 그대로: `pages/[id].tsx` 의 기록을 볼 때 `[id]` 가 글자 묶음으로 읽혀 `i.tsx`, `d.tsx` 의 commit 까지 걸리지 않게)
   const fileLog = async (max: string[]) => {
-    // 탐색기에서 복사한 경로의 따옴표와 맨 앞의 / 는 떼고 봄
-    const path = applied.replace(/"/g, '').split(String.fromCharCode(92)).join('/').replace(/^\/+/, '');
-    const glob = /[*?]/.test(path);
+    const { path, glob, spec } = filePath(applied);
+    if (!path) return [];
     // 조용히: 저장소 밖을 가리키는 경로(치는 도중의 ../ 등)는 오류 창 없이 일치 없음으로
     const log = (p: string, ...opt: string[]) => git(['log', ...all, '--topo-order', ...max, ...opt, '--', p], true);
     // --follow 는 merge 를 빼므로, 두 부모와 모두 달라진 파일이 있는 merge(충돌을 손으로 푼 것)는 이름을 함께 받아 가려냄. -c: --diff-merges=combined 는 git 2.31 부터
     const own = glob ? '' : await log(path, '--follow', '-c', '--name-only', '--format=%x1e%H');
     const hit = (own ?? '').split('\x1e').map(lines).filter((r) => r.length > 1).map((r) => r[0]);
     // 그 경로의 파일이 없으면 이름의 일부로 보고 한 번 더 찾음 (파일 이름만 쳐도 나오게)
-    return hit.length ? hit : lines(await log(`:(top,icase)${glob ? path : `*${path}*`}`, '--format=%H'));
+    return hit.length ? hit : lines(await log(spec, '--format=%H'));
   };
   // 이미 본 commit 은 다시 읽지 않음: 더 불러오거나 새로고침해도 새로 온 것만
   const code = useRef({ q: '', seen: new Set<string>(), hit: new Set<string>() });
@@ -124,7 +123,7 @@ export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, 
       if (going === key) return;
       setGoing(key);
       const h = await further();
-      setGoing('');
+      setGoing((g) => (g === key ? '' : g)); // 그사이 시작한 다른 검색의 표시는 두고
       if (now.current !== key) return;
       if (h) { if (await reach(h, h.slice(0, 7))) select(h, true); return; }
       setDone(key);

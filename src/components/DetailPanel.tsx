@@ -125,7 +125,7 @@ export default function DetailPanel({ repo, commit: c, commits, remotes, branch,
           data-diff-side
           style={{ ['--sheet-w' as string]: 'var(--ga-right)' } as CSSProperties}
           className="fixed top-(--ga-top) right-(--ga-right) bottom-(--ga-bottom) left-0 z-10 flex animate-fade justify-end bg-black/35"
-          onClick={(e) => { if (e.target === e.currentTarget) close(); }}
+          onMouseDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) close(); }}
         >
           <DiffPanel file={cur.file} staged={false} data={diff} preview={preview} tag={{ text: c.hash.slice(0, 7), variant: 'neutral' }} onClose={close} />
         </div>

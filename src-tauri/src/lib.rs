@@ -1108,7 +1108,8 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
         return settled(&turn, || finish(git_in(repo, args)));
     }
     let end = |cmd| if matches!(args[0].as_str(), "diff" | "show" | "blame") { finish_max(cmd, DIFF_MAX) } else { finish(cmd) };
-    let Some(dd) = args.iter().position(|a| a == "--") else {
+    // stash 메시지가 `--` 이면 그것은 경로 구분이 아님
+    let Some(dd) = (0..args.len()).find(|&i| args[i] == "--" && (args[0] != "stash" || args[i - 1] != "-m")) else {
         return end(git_in(repo, args));
     };
     // 히스토리의 코드 검색: `--` 뒤는 경로가 아니라 찾아볼 commit 목록
@@ -2669,6 +2670,10 @@ mod tests {
         std::fs::rename(dir.join("old"), dir.join("renamed")).unwrap();
         git(&["add", "-A"]);
         write("part", "3\n"); // stage 한 뒤 또 고침
+        git(&["stash", "push", "-m", "--", "-u"]); // 메시지가 `--`
+        assert_eq!(git(&["status", "--porcelain"]), "");
+        assert!(git(&["stash", "list"]).trim_end().ends_with(": --"));
+        git(&["stash", "pop", "--index"]);
         git(&["stash", "push", "-u", "--", "part", "gone", "old", "renamed", "[p]", "새 파일"]);
         assert_eq!(git(&["status", "--porcelain"]), "M  other\n");
         let names = finish(git_in(&d, ["stash", "show", "--include-untracked", "--no-renames", "--name-only"])).unwrap();

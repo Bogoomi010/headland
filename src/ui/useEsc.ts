@@ -44,7 +44,9 @@ export function useTrap(box: RefObject<HTMLElement | null>, first = '') {
     const el = box.current!;
     boxes.push(el);
     if (!el.contains(document.activeElement)) ((first && el.querySelector<HTMLElement>(first)) || el).focus({ preventScroll: true });
-    return () => { boxes.splice(boxes.indexOf(el), 1); if (from?.isConnected) from.focus({ preventScroll: true }); };
+    const back = () => { if (from?.isConnected) from.focus({ preventScroll: true }); };
+    // 바깥을 눌러(mousedown) 닫으면 그 누름이 뒤이어 포커스를 body 로 옮기므로 한 번 더
+    return () => { boxes.splice(boxes.indexOf(el), 1); back(); requestAnimationFrame(() => { if (document.activeElement === document.body) back(); }); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 열 때 한 번
   }, []);
 }

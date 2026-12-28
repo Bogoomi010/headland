@@ -38,7 +38,7 @@ function Ask({ prompt, onDone }: { prompt: string; onDone: (answer: string | nul
       ) : (
         <input
           autoFocus
-          type={/passphrase|password|PIN/i.test(prompt) ? 'password' : 'text'}
+          type={!/^Username for /.test(prompt) && /passphrase|password|PIN/i.test(prompt) ? 'password' : 'text'} // 사용자 이름 질문에도 서버 주소가 들어 있어 그 안의 글자에 맞을 수 있음
           value={v}
           spellCheck={false}
           autoComplete="off"

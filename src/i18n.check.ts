@@ -15,6 +15,7 @@ assert.equal(txTest('fatal: not a git repository'), 'fatal: not a git repository
 assert.equal(fill('{n}개 선택, {n}', { n: 3 }), '3개 선택, 3');
 assert.deepEqual(['Discard {n} changes?', '{n} changed files', 'Deleted {n} remote branches', '{n} matches', '… and {n} more'].map((s) => fill(singular(s, { n: 1 }), { n: 1 })), ['Discard 1 change?', '1 changed file', 'Deleted 1 remote branch', '1 match', '… and 1 more']);
 assert.equal(singular('{n} files', { n: 2 }), '{n} files');
+assert.equal(singular('{n} repositories using', { n: 1 }), '{n} repository using');
 // 더 구체적인 키가 먼저: 일반 키가 앞에 있어도 반만 번역되지 않음
 assert.equal(makeTx({ '{cmd} 실패: {err}': '{cmd} failed: {err}', 'git 실행 실패: {e}': 'Could not run git: {e}' })('git 실행 실패: x'), 'Could not run git: x');
 

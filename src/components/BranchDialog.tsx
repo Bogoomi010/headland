@@ -69,9 +69,9 @@ function NewBranch({ branch, locals, remotes, startHash, startRef = '', startNam
       <label className="text-small text-gray">{t('새 branch')}
         <input autoFocus value={name} spellCheck={false} placeholder={t('feature/새-branch')} onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`} />
       </label>
-      <Choice on={from === 'head'} title={t('현재 위치 (HEAD)')} onPick={() => setFrom('head')} />
-      <Choice on={from === 'commit'} title={t('지정한 commit')} onPick={() => setFrom('commit')}>
-        <input value={hash} spellCheck={false} placeholder={t('commit 해시, branch, tag')} onChange={(e) => setHash(e.target.value)} className={`${fieldCls} mt-1.5 font-mono`} />
+      <Choice on={from === 'head'} title={t('현재 위치 (HEAD)')} onPick={() => { setFrom('head'); setErr(''); }} />
+      <Choice on={from === 'commit'} title={t('지정한 commit')} onPick={() => { setFrom('commit'); setErr(''); }}>
+        <input value={hash} spellCheck={false} placeholder={t('commit 해시, branch, tag')} onChange={(e) => { setHash(e.target.value); setErr(''); }} className={`${fieldCls} mt-1.5 font-mono`} />
         {!startRef && startHash && <div className="mt-1 text-small text-gray">{t('고른 commit이 채워져 있습니다')}</div>}
       </Choice>
       <label className="flex items-center gap-2 text-caption text-ink">

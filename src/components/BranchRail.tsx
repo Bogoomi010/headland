@@ -127,7 +127,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
   const needle = q.trim().toLowerCase();
   const hit = (name: string) => !needle || name.toLowerCase().includes(needle);
   useEffect(() => onFind?.(needle), [needle]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => onFind?.(''), []); // eslint-disable-line react-hooks/exhaustive-deps -- 닫히면(심플 화면의 팝오버) 지도도 원래대로
+  useEffect(() => () => { onFind?.(''); onHover(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 닫히면(심플 화면의 팝오버) 지도도, 가리키던 줄의 강조도 원래대로
   const find = (
     <div className="relative flex flex-none items-center">
       <SearchIcon size={13} className="pointer-events-none absolute left-2.5 text-silver" />

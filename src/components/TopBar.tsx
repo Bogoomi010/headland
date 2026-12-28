@@ -62,8 +62,8 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
   }, [open]);
   useEsc(() => setOpen(false), open);
   const curTab = active ? tabs.find((t) => samePath(t.path, active)) : undefined;

@@ -32,7 +32,7 @@ function retone(dim = getDim()) {
     setArc(laneArc(px));
   } catch { delete root().dataset.bgTone; setArc(null); }
 }
-new MutationObserver(() => retone()).observe(root(), { attributes: true, attributeFilter: ['data-theme'] });
+new MutationObserver(() => retone()).observe(root(), { attributes: true, attributeFilter: ['data-theme', 'data-isle'] });
 
 export const hasBackground = () => !!url;
 
@@ -64,7 +64,7 @@ export async function loadBackground() {
   if (url) { root().style.setProperty('--ga-bg', `url("${url}")`); root().dataset.bg = '1'; }
   else { root().style.removeProperty('--ga-bg'); delete root().dataset.bg; }
   img = null;
-  if (url) { const im = new Image(); im.src = url; try { await im.decode(); img = im; } catch { /* 못 읽는 그림: 톤은 테마 그대로 */ } }
+  if (url) { const im = new Image(); im.src = url; try { await im.decode(); if (im.src === url) img = im; /* 읽는 사이 배경을 바꾸거나 없앴으면 버림 */ } catch { /* 못 읽는 그림: 톤은 테마 그대로 */ } }
   retone();
 }
 

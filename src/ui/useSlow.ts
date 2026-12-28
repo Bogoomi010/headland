@@ -2,10 +2,11 @@
 import { useState } from 'react';
 
 export function useSlow() {
-  const [slow, setSlow] = useState(false);
+  const [n, setN] = useState(0); // 0.5초를 넘긴 작업의 수: 겹친 작업 중 하나가 먼저 끝나도 나머지는 도는 중
   const watch = async <T,>(p: Promise<T>) => {
-    const id = window.setTimeout(() => setSlow(true), 500);
-    try { return await p; } finally { clearTimeout(id); setSlow(false); }
+    let on = false;
+    const id = window.setTimeout(() => { on = true; setN((x) => x + 1); }, 500);
+    try { return await p; } finally { clearTimeout(id); if (on) setN((x) => x - 1); }
   };
-  return [slow, watch] as const;
+  return [n > 0, watch] as const;
 }

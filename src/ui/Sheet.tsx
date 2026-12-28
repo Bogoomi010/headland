@@ -20,7 +20,7 @@ export default function Sheet({ title, pic, onClose, left, children }: { title: 
       tabIndex={-1}
       style={{ ['--sheet-w' as string]: w } as CSSProperties}
       className="outline-none fixed inset-x-0 top-(--ga-sheet-top) bottom-(--ga-bottom) z-10 flex animate-fade justify-end bg-black/35 isle:gap-3 isle:p-3.5 isle:pt-1 isle:pb-4.5 isle:shadow-[0_calc(-1*var(--ga-sheet-top))_0_var(--veil),0_var(--ga-bottom)_0_var(--veil)]"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onMouseDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) onClose(); }}
     >
       {left}
       <section role="dialog" aria-modal="true" aria-label={title} style={{ width: w }} className="relative ga-plate flex h-full flex-none animate-slide flex-col border-l border-line bg-canvas shadow-subtle isle:overflow-hidden isle:bg-surface">

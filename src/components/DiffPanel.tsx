@@ -169,9 +169,8 @@ export function DiffModal(props: Props) {
   );
 }
 
-export default function DiffPanel({ file, staged, data, onClose, tag, preview, modal, icon, onPick }: Props) {
-  const key = `${staged ? 1 : 0}:${file}`;
-  const d = data && data.key === key ? data : null;
+export default function DiffPanel({ file, staged, data: got, onClose, tag, preview, modal, icon, onPick }: Props) {
+  const data = got?.key === `${staged ? 1 : 0}:${file}` ? got : null; // 다른 파일의 것은 쓰지 않음 (새 파일을 읽는 동안, 읽지 못했을 때)
   // HTML 과 SVG 는 미리보기와 코드 변경을 탭으로, 다른 그림과 PDF 는 미리보기만 (텍스트 diff 가 없음)
   const tabs = preview?.kind === 'html' || (!!preview && /\.svg$/i.test(file));
   const [tab, setTab] = useState<'preview' | 'code'>('preview');
@@ -180,7 +179,7 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
   // 코드 패널만의 라이트, 다크 (처음엔 앱 테마를 따르고, 한 번 누르면 그 값을 저장)
   const [look, setLook] = useState<Theme>(() => { const v = lsGet('ga.diff.theme'); return v === 'light' || v === 'dark' ? v : getTheme(); });
   const flipLook = () => { const n: Theme = look === 'dark' ? 'light' : 'dark'; setLook(n); lsSet('ga.diff.theme', n); };
-  const pickView = (v: View) => { setView(v); lsSet('ga.diff.view', v); setPick(new Set()); };
+  const pickView = (v: View) => { setView(v); lsSet('ga.diff.view', v); setPick(new Set()); anchor.current = -1; };
   // 부분 stage: 고른 줄은 변경 내용이 새로 오면 풀림
   const rows = onPick && data?.kind === 'lines' && !data.whole ? data.rows : null;
   const note = data?.kind !== 'lines' ? '' : onPick && data.whole ? t('바이너리 파일을 글로 바꿔 보여 준 것이라 줄이나 hunk로 나누지 못하고 파일 전체로만 stage할 수 있습니다.') : data.note;
@@ -252,10 +251,10 @@ export default function DiffPanel({ file, staged, data, onClose, tag, preview, m
         <span className="flex min-w-32 flex-1"><PathLabel path={file} /></span>
         {/* 줄을 고르는 동안은 단추 둘이 더 들어옴: 파일 이름이 잘리지 않게 표시와 줄 수를 뺌 */}
         {!icon && !pick.size && <Badge variant={tag?.variant ?? (staged ? 'success' : 'warn')}>{tag?.text ?? (staged ? t('commit에 포함') : t('작업 중'))}</Badge>}
-        {d?.kind === 'lines' && !pick.size && (d.add || d.del) ? (
-          <span className="flex-none font-mono text-small"><span className="text-success">{`+${d.add}`}</span><span className="ml-1.5 text-danger">{`−${d.del}`}</span></span>
+        {data?.kind === 'lines' && !pick.size && (data.add || data.del) ? (
+          <span className="flex-none font-mono text-small"><span className="text-success">{`+${data.add}`}</span><span className="ml-1.5 text-danger">{`−${data.del}`}</span></span>
         ) : null}
-        {!showPreview && d?.kind === 'lines' && (
+        {!showPreview && data?.kind === 'lines' && (
           <div role="radiogroup" aria-label={t('보기 방식')} className="flex flex-none rounded-btn bg-fill p-0.5">
             {(['unified', 'split'] as const).map((v) => (
               <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => pickView(v)}

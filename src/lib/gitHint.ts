@@ -43,7 +43,7 @@ function pick(raw: string, t: (ko: string) => string): string {
   if (/No changes - did you forget to use 'git add'/i.test(msg) && /git am --continue/.test(raw)) return t('git am 이 패치를 적용하지 못하고 멈췄습니다. 그 패치의 변경은 아직 파일에 들어가지 않았습니다. 변경을 직접 넣고 stage한 뒤 화면 위쪽 띠의 계속을 누르세요. 건너뛰기를 누르면 그 변경은 빠집니다.');
   // 충돌을 한쪽으로만 해결해 남는 변경이 없으면 --continue 가 거부됨: 건너뛰기로 넘어가야 함
   if (/is now empty|No changes - did you forget to use 'git add'/i.test(msg)) return t('충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 화면 위쪽 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.');
-  if (/pathspec .* did not match/i.test(msg)) return t('그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).');
+  if (/pathspec .* did not match any file\(s\) known to git/i.test(msg)) return t('그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).');
   if (/do not have the initial commit yet|does not have any commits yet|Not a valid object name HEAD/i.test(msg)) return t('아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.');
   if (/must be run in a work tree|cannot use bare repository/i.test(msg)) return t('작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.');
   if (/^git stash\b[\s\S]*CONFLICT/.test(msg)) return `${t('stash를 꺼내다 충돌했습니다. 변경을 열어 충돌 파일(! 표시)을 우클릭하고 충돌 해결에서 고르세요.')} ${t('넣어 둔 변경은 stash 목록에 그대로 있습니다.')}`;

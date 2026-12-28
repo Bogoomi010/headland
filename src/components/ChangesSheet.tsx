@@ -14,6 +14,7 @@ import StatusIcon from '../ui/StatusIcon';
 import LongList from '../ui/LongList';
 import { SwapIcon } from '../ui/icons';
 import { useDragWidth } from '../ui/useDragWidth';
+import { useEsc } from '../ui/useEsc';
 import AmendCheck from '../ui/AmendCheck';
 import { useSlow } from '../ui/useSlow';
 import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
@@ -215,7 +216,8 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
     zonesRef.current?.querySelector('[data-cur="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [selKey]);
 
-  // 키보드: ↑/↓ 파일 이동, Esc 는 변경 내용 패널 닫기 → 체크 해제 → 시트 닫기, Ctrl+A 는 메시지 칸 밖에서 모든 줄 체크
+  // 키보드: Esc 는 변경 내용 패널 닫기 → 체크 해제 → 시트 닫기, ↑/↓ 파일 이동, Ctrl+A 는 메시지 칸 밖에서 모든 줄 체크
+  useEsc(() => { if (sel) setSel(null); else if (checks.size) setChecks(new Set()); else onClose(); });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // 위에 다른 창(blame, 충돌 해결, 확인이나 오류 창)이 떠 있으면 받지 않음: 가려진 목록이 Ctrl+A 로 모두 체크되거나 선택이 옮겨 가지 않게
@@ -232,17 +234,12 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !(e.target instanceof Element && e.target.closest('textarea, input'))) {
         e.preventDefault();
         setChecks(new Set(rows.map((r) => r.key)));
-        return;
       }
-      if (e.key !== 'Escape') return;
-      if (sel) setSel(null);
-      else if (checks.size) setChecks(new Set());
-      else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setChecks 는 바뀌지 않음
-  }, [rows, sel, checks, onClose]);
+  }, [rows, sel]);
 
   const stagedCount = changes?.staged.length ?? 0;
   const running = committing || slow;
@@ -282,7 +279,6 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
               items={(Object.keys(SORT_LABEL) as SortKey[]).map((k) => ({
                 key: k,
                 title: t('{by}순으로 정렬, 다시 누르면 순서 반대로', { by: t(SORT_LABEL[k]) }),
-                sort: sort.asc ? 'ascending' : 'descending',
                 label: <>{t(SORT_LABEL[k])}<span className="text-silver">{sort.key === k ? (sort.asc ? ' ▲' : ' ▼') : ' ↕'}</span></>,
               }))}
             />
@@ -303,7 +299,7 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
                     {zoneCheck(z.staged, `${title}: ${t('전체 선택')}`)}
                     <span className="font-display text-body font-bold tracking-[-0.5px]">{title}</span>
                     <span className="text-small text-gray">{z.staged ? t('stage됨') : t('stage 안 됨')}</span>
-                    <Badge variant={z.staged ? 'success' : 'warn'} className="min-w-5 text-center font-bold">{z.entries.length}</Badge>
+                    <Badge variant={z.staged ? 'success' : 'warn'} className="min-w-5 text-center font-bold!">{z.entries.length}</Badge>
                     <Delta add={add} del={del} />
                     {/* stage(unstage)는 제목 옆 왼쪽(보라), 폐기와 삭제는 오른쪽 끝(빨강): 붙어 있으면 잘못 누르기 쉬움 */}
                     <Button size="xs" variant="subtle" disabled={!es.length || slow} title={es.length ? undefined : t('먼저 파일을 체크하세요')} onClick={() => move(z.staged, es.map((e) => e.file))}>{z.staged ? t('unstage') : t('stage')}</Button>

@@ -616,4 +616,9 @@ assert.deepEqual(lookFrom('{"fps":45,"off":"foam"}'), LOOK);
 assert.equal(LOOK.fps, 30);
 assert.deepEqual(['{"fps":60}', '{"fps":15}', '{"fps":0}', '{"fps":60,"rate":60}', '{"rate":60}'].map((s) => lookFrom(s).fps), [30, 15, 0, 60, 60]);
 for (const fps of [-1, 15, 30, 60, 0] as const) assert.equal(lookFrom(lookText({ ...LOOK, fps })).fps, fps);
+// 이름이 다른 원격 branch 를 추적하면 같은 이름의 짝이 아님 (끝부분만 같아도)
+const up = (u: string) => parseRefs(`refs/heads/login\taaa\t\t${u}`)[0].tracked;
+assert.deepEqual(['origin/login', 'origin/feature/login', 'origin/other', ''].map(up), [true, false, false, false]);
+assert.equal(parseCommits('h\x1f\x1f1\x1fkim\x1fleft\x1fright').get('h')!.subject, 'left\x1fright');
+assert.equal(parseCommits('h\x1f\x1f1\x1fkim').size, 0);
 console.log('islands ok');

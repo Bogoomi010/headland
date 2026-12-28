@@ -97,7 +97,7 @@ export default {
     '자식': 'Child',
     '변경 파일 {n}개': '{n} changed files',
     '{base} 에만 있는 commit {n}개의 변경은 되돌린 것처럼 보입니다.': 'Changes from the {n} commits only in {base} show up as reverted.',
-    '추적하지 않는 새 파일 {n}개는 나오지 않습니다.': '{n} untracked files are not shown.',
+    '추적하지 않는 새 파일 {n}개는 나오지 않습니다.': 'Not shown: {n} untracked files.',
     // GraphView
     '범위': 'Scope',
     '모든 branch': 'All branches',

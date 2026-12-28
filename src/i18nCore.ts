@@ -5,7 +5,7 @@ export const fill = (s: string, vars?: Record<string, string | number>) =>
 
 /** 영어 복수형: 값이 1 인 자리 뒤의 명사를 단수로 ('{n} changed files' → '{n} changed file') */
 export const singular = (s: string, vars: Record<string, string | number>) =>
-  s.replace(/\{(\w+)\} ((?:\w+ )?)(\w+?)(?:(ch)es|s)\b(?!\()/g, (m, k, adj, noun, ch) => (vars[k] === 1 ? `{${k}} ${adj}${noun}${ch ?? ''}` : m));
+  s.replace(/\{(\w+)\} ((?:\w+ )?)(\w+?)(?:(ch)es|(ie)s|s)\b(?!\()/g, (m, k, adj, noun, ch, ie) => (vars[k] === 1 ? `{${k}} ${adj}${noun}${ch ?? (ie ? 'y' : '')}` : m));
 
 /** 실행 중 받은 문장 번역기: 정확히 같은 키 → {자리}가 있는 키를 패턴으로 맞춰 자리 값을 옮김 */
 export function makeTx(dict: Record<string, string>) {

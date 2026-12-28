@@ -23,7 +23,7 @@ export type Flag = { name: string; local: boolean; island: number; index: number
 
 export const REF_ARGS = ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(symref:short)%09%(upstream:short)', 'refs/heads', 'refs/remotes'];
 /** tag: 이름, 가리키는 commit (주석 tag 는 벗겨 낸 commit) */
-export const TAG_ARGS = ['for-each-ref', '--format=%(refname:short)%09%(objectname)%09%(*objectname)', 'refs/tags'];
+export const TAG_ARGS = ['for-each-ref', '--format=%(refname:lstrip=2)%09%(objectname)%09%(*objectname)', 'refs/tags']; // refname:short 는 같은 이름의 branch 가 있으면 tags/v1 이 됨
 export function parseTags(raw: string): { name: string; hash: string }[] {
   return raw.split('\n').flatMap((l) => { const [name, obj, peeled] = l.replace(/\r$/, '').split('\t'); return name && obj ? [{ name, hash: peeled || obj }] : []; });
 }
@@ -35,7 +35,7 @@ export function parseRefs(raw: string): IRef[] {
     const [ref, tip, , up] = l.replace(/\r$/, '').split('\t');
     if (!tip || ref.endsWith('/HEAD')) continue;
     const local = ref.startsWith('refs/heads/');
-    out.push({ name: ref.replace(/^refs\/(heads|remotes)\//, ''), local, tip, tracked: local && !!up?.endsWith(ref.slice('refs/heads'.length)) });
+    out.push({ name: ref.replace(/^refs\/(heads|remotes)\//, ''), local, tip, tracked: local && up?.replace(/^[^/]+\//, '') === ref.slice('refs/heads/'.length) });
   }
   return out;
 }
@@ -53,8 +53,8 @@ export function defaultRef(raw: string): string | null {
 export function parseCommits(raw: string, none = ''): Map<string, ICommit> {
   const out = new Map<string, ICommit>();
   for (const l of raw.split('\n')) {
-    const [hash, parents, at, author, subject] = l.replace(/\r$/, '').split('\x1f');
-    if (subject === undefined) continue;
+    const [hash, parents, at, author, ...rest] = l.replace(/\r$/, '').split('\x1f'), subject = rest.join('\x1f'); // 제목에 \x1f 가 든 commit 이 있음
+    if (!rest.length) continue;
     const [parent, ...merged] = parents.split(' ');
     out.set(hash, { hash, parent: parent || null, merged, at: Number(at), author, subject: subject || none });
   }

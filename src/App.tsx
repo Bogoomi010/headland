@@ -292,7 +292,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const tagsNow = git(['tag', '--sort=-v:refname', '--sort=-creatordate'], auto).then((v) => { if (live.current.repo === r && newest()) setTags(lines(v)); });
     const railNow = loadRail(auto); // remotes 집합이 그래프 알약보다 먼저 필요: 히스토리는 이것이 끝난 뒤에 넣음
     // 멈춘 작업의 띠는 충돌 목록을 읽은 뒤에: 먼저 띄우면 충돌이 남았는데도 잠깐 '남은 충돌이 없다'고 나옴
-    const [nStaged, hd] = await Promise.all([loadChangesN().then(async (n) => { const o = await opNow, kept = !!o && await invoke<boolean>('autostash_held', { repo: r }).catch(() => false); if (live.current.repo === r) { setOp(o); setHeld(kept); } return n; }), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog(railNow, auto), railNow, tagsNow]);
+    const [nStaged, hd] = await Promise.all([loadChangesN(auto).then(async (n) => { const o = await opNow, kept = !!o && await invoke<boolean>('autostash_held', { repo: r }).catch(() => false); if (live.current.repo === r) { setOp(o); setHeld(kept); } return n; }), loadStashes().then(() => git(['rev-parse', '-q', '--verify', 'HEAD'], true)), loadLog(railNow, auto), railNow, tagsNow]);
     if (live.current.repo === r && newest()) setHead(hd?.trim() || null);
     // merge --squash 뒤: git 이 준비해 둔 메시지(가져온 commit 들의 목록)를 빈 commit 메시지 칸에 한 번만 채움.
     // stage 된 변경이 있을 때만: squash 를 폐기해도 git 은 .git/SQUASH_MSG 를 남겨 두므로, 그 뒤의 상관없는 commit 에 채워지지 않게
@@ -350,7 +350,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const [view, setViewState] = useState<Author | null>(loadView);
   const setView = (a: Author) => { setViewState(a); saveView(a); };
   const repoAuthor = repo ? authorOf(authors, repo) : undefined;
-  useEffect(() => { if (repo && repoAuthor && !inView(authors, view, repo)) { setView(repoAuthor); setToast({ text: t('이 저장소의 commit 작성자는 {name}입니다', { name: repoAuthor.name }), n: Date.now(), kind: 'changes' }); } }, [repo, repoAuthor?.name, repoAuthor?.email, authors.global?.name, authors.global?.email]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (repo && repoAuthor && !inView(authors, view, repo)) { setView(repoAuthor); setToast({ text: t('이 저장소의 commit 작성자는 {name}입니다', { name: repoAuthor.name || t('(정해지지 않음)') }), n: Date.now(), kind: 'changes' }); } }, [repo, repoAuthor?.name, repoAuthor?.email, authors.global?.name, authors.global?.email]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = (path: string) => inView(authors, view, path);
   const viewTabs = tabs.filter((x) => shown(x.path));
   const viewRecent = recent.filter(shown);
@@ -456,17 +456,19 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       w.once('tauri://error', (e) => setStatus(String(e.payload), true));
     } catch (e) { setStatus(String(e), true); }
   };
+  // clone 이나 저장소 열기 창에서 온 저장소: 창을 쓰는 중이면 목록에만 넣음. 열면 그 창의 동작이 새 저장소에 적용됨
+  const openFrom = useCallback(async (path: string) => {
+    if (!document.querySelector('[role="dialog"]') && !asking()) return openRepo(path);
+    const name = repoName(path);
+    if (!live.current.tabs.some((x) => samePath(x.path, path))) setTabs([...live.current.tabs, { path, name }]);
+    setStatus(t("'{name}' 저장소를 열린 목록에 넣었습니다. 쓰던 창을 닫은 뒤 저장소 단추에서 고르면 열립니다.", { name }));
+    return false;
+  }, [openRepo, setStatus]);
   // 그 창과 주고받는 것: 메인 창을 누르면(포커스를 받으면) 닫으라고 알림, 고른 저장소를 받아 엶, 최근 목록이 바뀌면 다시 읽음
   useEffect(() => {
     const subs = [
       getCurrentWindow().onFocusChanged(({ payload: on }) => { if (on) emitTo('opener', 'opener-close').catch(() => {}); }),
-      // 창을 쓰는 중에 clone 이 끝났으면 목록에만 넣음: 열면 그 창의 동작이 새 저장소에 적용됨
-      listen<string>('opener-open', (e) => {
-        if (!document.querySelector('[role="dialog"]') && !asking()) return void openRepo(e.payload);
-        const name = repoName(e.payload);
-        if (!live.current.tabs.some((x) => samePath(x.path, e.payload))) setTabs([...live.current.tabs, { path: e.payload, name }]);
-        setStatus(t("'{name}' 저장소를 열린 목록에 넣었습니다. 쓰던 창을 닫은 뒤 저장소 단추에서 고르면 열립니다.", { name }));
-      }),
+      listen<string>('opener-open', (e) => { void openFrom(e.payload); }),
       // 붙어 있는 탐색기를 따라 여는 것: 창이 떠 있으면 받지 않음 (확인을 기다리는 동작이 다른 저장소에 적용되지 않게, 끌어다 놓기와 같음)
       listen<string>('dock-open', (e) => { if (!document.querySelector('[role="dialog"]') && !asking()) openRepo(e.payload); else invoke('dock_forget').catch(() => {}); }), // 받지 않았으면 Rust 쪽 기억을 지워, 그 저장소 안에서 폴더를 옮길 때 다시 열리게
       listen('opener-recent', () => { const r = loadRecent(); live.current.recent = r; setRecentState(r); }),
@@ -672,7 +674,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const c = focusHash ? commits.find((x) => x.hash === focusHash) : null;
     if (!c) return null;
     const anc = reachable(commits, c.hash), desc = descendants(commits, c.hash);
-    return { hash: c.hash, set: new Set([...anc, ...desc]), label: c.refs.find((r) => r !== 'HEAD') ?? c.hash.slice(0, 7), anc: anc.size - 1, desc: desc.size - 1 };
+    return { hash: c.hash, set: new Set([...anc, ...desc]), label: c.refs.find((r) => r !== 'HEAD' && !r.endsWith('/HEAD')) ?? c.hash.slice(0, 7), anc: anc.size - 1, desc: desc.size - 1 };
   }, [commits, focusHash]);
   const search = useCommitSearch({ repo, commits, rows, git, limit, allBranches, selected: selectedHash, select, reach });
   useEffect(() => { if (fileLog && !search.q) { setFileLog(false); setToast(null); } }, [fileLog, search.q]);
@@ -803,10 +805,9 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const pushTrack = pushFor ? rail.local.find((i) => i.name === pushFor) ?? null : null;
   // push 창에서 고른 대상으로 실행 (창이 확인 역할)
   const doPush = async (args: string[]) => {
-    const local = pushFor;
     setPushFor('');
     // args: push [-u] <원격> <로컬[:원격 브랜치]>
-    const [remote, ref] = args.slice(-2);
+    const [remote, ref] = args.slice(-2), local = ref.split(':')[0].replace(/^refs\/heads\//, '');
     const target = `${remote}/${ref.slice(ref.indexOf(':') + 1).replace(/^refs\/heads\//, '')}`;
     // 원격의 끝이 이 branch 가 거쳐 온 commit 이면 이미 push 한 것을 고쳐 쓴 것: 거부되었을 때 pull 하라고 하지 않음 (고치기 전의 commit 이 다시 합쳐짐)
     const tip = (await gitHere(['rev-parse', '-q', '--verify', `refs/remotes/${target}`], true))?.trim();
@@ -969,7 +970,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       .then(loadChanges)
       .finally(() => { picking.current = false; });
   };
-  const copy = (text: string, okMsg: string) => navigator.clipboard.writeText(text).then(() => setStatus(okMsg), () => setStatus(t('경로 복사 실패'), true));
+  const copy = (text: string, okMsg: string) => navigator.clipboard.writeText(text).then(() => setStatus(okMsg), () => setStatus(t('복사 실패'), true));
   // 같은 파일이 두 번 들어오면(일부만 stage 된 파일) 앞의 것 하나만
   // 폐기, 삭제 전에 한 번 더 묻는 모달. 답을 기다렸다가 true(실행) 또는 false(취소)
   const [ask, setAsk] = useState<{ title: string; text: string; files: string[]; label: string; done: (ok: boolean) => void } | null>(null);
@@ -1028,12 +1029,14 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       else if (picked.has(f)) (/^:(160000|\d+ 160000) /.test(raw[i]) ? inner : same).push(f);
     }
     await done(t('변경 {n}개 폐기', { n: es.length - stuck.length - inner.length - same.length - kept.length - blocked.length }));
-    if (kept.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git clean', err: `${t('안에 다른 git 저장소가 있는 폴더는 폐기하지 않았습니다. 필요 없으면 탐색기에서 지우세요.')}\n\n${list(kept)}` }), true);
-    if (inner.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('submodule 안의 변경은 여기서 폐기할 수 없습니다. 그 폴더를 저장소로 열어 폐기하세요.')}\n\n${list(inner)}` }), true);
-    if (same.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('폐기해도 변경으로 남는 파일이 있습니다. 파일은 마지막 commit의 내용으로 돌아갔지만, .gitattributes의 줄바꿈이나 LFS 설정이 commit된 내용과 맞지 않으면 git이 늘 변경으로 봅니다. 그런 파일은 stage해서 commit하면 사라집니다.')}\n\n${list(same)}` }), true);
-    if (twins.size) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('저장소에 대소문자만 다른 두 파일이 함께 들어 있습니다. Windows는 둘을 한 파일로 다루어 한쪽이 늘 변경으로 보입니다. 한쪽을 저장소에서 빼거나(파일 메뉴의 추적 중지) 다른 운영체제에서 이름을 바꾼 commit이 필요합니다.')}\n\n${list([...twins])}` }), true);
-    if (blocked.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('그 자리에 새 파일이 있어 폐기하지 않은 것이 있습니다. 새 파일을 옮기거나 함께 고른 뒤 다시 하세요.')}\n\n${list(way.by)}` }), true);
-    if (stuck.length) setStatus(t('{cmd} 실패: {err}', { cmd: 'git restore', err: `${t('충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.', { n: stuck.length })}\n\n${list(stuck)}` }), true);
+    const left: string[] = []; // 폐기하지 못한 까닭들. 알림 창은 하나라 함께 적음
+    if (kept.length) left.push(`${t('안에 다른 git 저장소가 있는 폴더는 폐기하지 않았습니다. 필요 없으면 탐색기에서 지우세요.')}\n\n${list(kept)}`);
+    if (inner.length) left.push(`${t('submodule 안의 변경은 여기서 폐기할 수 없습니다. 그 폴더를 저장소로 열어 폐기하세요.')}\n\n${list(inner)}`);
+    if (same.length) left.push(`${t('폐기해도 변경으로 남는 파일이 있습니다. 파일은 마지막 commit의 내용으로 돌아갔지만, .gitattributes의 줄바꿈이나 LFS 설정이 commit된 내용과 맞지 않으면 git이 늘 변경으로 봅니다. 그런 파일은 stage해서 commit하면 사라집니다.')}\n\n${list(same)}`);
+    if (twins.size) left.push(`${t('저장소에 대소문자만 다른 두 파일이 함께 들어 있습니다. Windows는 둘을 한 파일로 다루어 한쪽이 늘 변경으로 보입니다. 한쪽을 저장소에서 빼거나(파일 메뉴의 추적 중지) 다른 운영체제에서 이름을 바꾼 commit이 필요합니다.')}\n\n${list([...twins])}`);
+    if (blocked.length) left.push(`${t('그 자리에 새 파일이 있어 폐기하지 않은 것이 있습니다. 새 파일을 옮기거나 함께 고른 뒤 다시 하세요.')}\n\n${list(way.by)}`);
+    if (stuck.length) left.push(`${t('충돌 파일 {n}개는 폐기하지 못했습니다 (마지막 commit에 없는 파일의 충돌). 파일 메뉴의 충돌 해결에서 고르거나, 멈춘 작업을 취소하세요.', { n: stuck.length })}\n\n${list(stuck)}`);
+    if (left.length) setStatus(t('{what} 실패: {err}', { what: t('폐기'), err: left.join('\n\n') }), true);
     return true;
   };
   // 멈춘 작업이 넣은 파일을 폐기하면 충돌이 풀린 것이 되어 그 변경이 빠진 채 이어짐: 확인 창에 함께 적음
@@ -1070,8 +1073,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (opBlocks()) return;
     const es = picked.filter((x) => !nested(x)); // git 은 담지 않으면서 빈 stash 를 만듦
     if (!es.length) return setStatus(t('안에 다른 git 저장소가 있는 폴더는 stash에 담을 수 없습니다.'), true);
-    const files = byFile(es).map((x) => x.file), all = byFile([...(changes?.staged ?? []), ...(changes?.unstaged ?? [])]).filter((x) => !nested(x)).length;
-    return exec(['stash', 'push', '-u', ...(files.length === all ? [] : ['--', ...withFrom(files, changes?.staged ?? [])])], t('stash 저장')); // 모두 골랐으면 경로 없이 (파일이 많아도 됨)
+    // 메뉴를 열어 둔 사이 변경이 더 생겼을 수 있어 지금의 목록과 견줌: 고르지 않은 것까지 들어가지 않게
+    const { staged = [], unstaged = [] } = changesNow.current ?? {}, files = byFile(es).map((x) => x.file), chosen = new Set(files);
+    const all = [...staged, ...unstaged].every((x) => nested(x) || chosen.has(x.file));
+    return exec(['stash', 'push', '-u', ...(all ? [] : ['--', ...withFrom(files, staged)])], t('stash 저장')); // 모두 골랐으면 경로 없이 (파일이 많아도 됨)
   };
   // 여러 파일 선택 메뉴: 선택 전체에 할 수 있는 것만 (열기, 탐색기, 충돌 해결, 기록은 한 파일 전용)
   const onFilesMenu = (ev: Pt, es: Entry[], staged: boolean) => {
@@ -1322,7 +1327,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       items = [
         mine ? { label: t('checkout {name}', { name: mine.name }), disabled: mine.name === branch || !!mine.worktree, title: mine.name === branch ? t('이미 이 branch에 있습니다') : mine.worktree ? t('다른 worktree 에서 checkout 중: {path}', { path: mine.worktree }) : undefined, onClick: () => doSwitch(mine.name) } : trackItem(name),
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
-        { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, title: noBranchMsg, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: name }); } },
+        { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, title: noBranchMsg, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: `refs/remotes/${name}` }); } },
         { label: t('현재 branch를 {name} 위로 rebase…', { name }), disabled: !branch, title: noBranchMsg, onClick: () => doRebase(name) },
         { label: t('현재 branch와 {name} 비교', { name }), onClick: () => setCmp({ base: curRef, target: name }) },
         { sep: true },
@@ -1342,7 +1347,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const merge = async () => {
       if (opBlocks()) return;
       if (!toCur && !(await doSwitch(d.dst))) return;
-      setDlg({ k: 'merge', src: d.src });
+      setDlg({ k: 'merge', src: d.local ? d.src : `refs/remotes/${d.src}` });
     };
     const away = toCur ? '' : rail.local.find((l) => l.name === d.dst)?.worktree; // 다른 worktree 에서 checkout 중이면 여기서는 merge 할 수 없음: 그 worktree 를 여는 항목만
     setMenu({ x: e.clientX, y: e.clientY, items: away ? [{ label: t('{name}: 다른 worktree에서 쓰는 중이라 여기서 merge할 수 없음', { name: d.dst }), disabled: true, onClick: () => {} }, { label: t('worktree 열기 ({path})', { path: away }), onClick: () => { openRepo(away); } }] : [
@@ -1823,7 +1828,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           recent={viewRecent}
           hidden={viewRecent.length < recent.length}
           report={setStatus}
-          onOpen={openRepo}
+          onOpen={openFrom}
           onRemoveRecent={removeRecent}
         />
       )}
@@ -1940,7 +1945,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           onPick={(hash) => { setBlame(null); closeSheet(); showCommit(hash); }} />
       )}
       {repo && conflictFile && (
-        <ConflictModal sides={sides} branch={branch} nameOf={(h) => commits.find((c) => c.hash === h)?.refs.find((n) => remotes.has(n))} key={conflictFile} repo={repo} file={conflictFile} onClose={() => setConflictFile(null)}
+        <ConflictModal sides={sides} branch={branch} nameOf={(h) => commits.find((c) => c.hash === h)?.refs.find((n) => remotes.has(n))} key={`${repo}\n${conflictFile}`} repo={repo} file={conflictFile} onClose={() => setConflictFile(null)}
           onError={(m) => setStatus(t('{what} 실패: {err}', { what: t('충돌 해결'), err: m }), true)}
           onDone={() => { const f = conflictFile; setConflictFile(null); exec(['add', '--', f], t('{file} 충돌 해결', { file: f.slice(f.lastIndexOf('/') + 1) })); }} />
       )}

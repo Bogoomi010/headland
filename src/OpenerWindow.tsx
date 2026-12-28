@@ -17,7 +17,7 @@ export default function OpenerWindow() {
   const [note, setNote] = useState<{ msg: string; err: boolean } | null>(null);
   // 메인 창과 같이, 지금 보는 작성자의 저장소만 최근 목록에 보임
   const authors = useRepoAuthors(recent);
-  const view = loadView();
+  const view = loadView(), mine = recent.filter((p) => inView(authors, view, p));
   const hold = useRef(false); // 폴더를 고르는 중이거나 clone 중: 메인 창을 눌러도 닫지 않음
   const close = () => { getCurrentWindow().close().catch(() => {}); };
 
@@ -56,7 +56,7 @@ export default function OpenerWindow() {
         <span data-tauri-drag-region className="flex-1 self-stretch font-display text-[12.5px] leading-9 font-semibold">{t('저장소 열기')}</span>
         <button type="button" title={t('닫기 (Esc)')} aria-label={t('닫기 (Esc)')} onClick={() => { if (!hold.current) close(); }} className="grid h-9 w-11.5 flex-none place-items-center text-ink transition-colors hover:bg-fill">✕</button>
       </div>
-      <StartScreen win clone={location.search.includes('clone=1')} recent={recent.filter((p) => inView(authors, view, p))} report={(msg, err) => setNote({ msg: tx(msg), err: !!err })} onOpen={onOpen} onRemoveRecent={onRemoveRecent} onHold={(v) => { hold.current = v; }} />
+      <StartScreen win clone={location.search.includes('clone=1')} recent={mine} hidden={mine.length < recent.length} report={(msg, err) => setNote({ msg: tx(msg), err: !!err })} onOpen={onOpen} onRemoveRecent={onRemoveRecent} onHold={(v) => { hold.current = v; }} />
       {/* clone 중의 인증 질문(처음 보는 서버, passphrase): 메인 창에도 뜨지만 이 창에 가려지므로 여기에도 띄움 */}
       <AskpassDialog />
       {note?.msg && <div role="status" className="flex-none border-t border-line px-4 py-2 text-small break-words text-gray">{note.err ? <ErrText text={note.msg} /> : note.msg}</div>}

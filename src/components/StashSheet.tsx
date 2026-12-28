@@ -11,6 +11,7 @@ import LongList from '../ui/LongList';
 import { arrowRows } from '../ui/arrowRows';
 import Sheet from '../ui/Sheet';
 import { useMenu } from '../ui/ContextMenu';
+import { useEsc } from '../ui/useEsc';
 import { t } from '../i18n';
 import { StatCell, statusLabel } from './ChangesSheet';
 import StatusIcon from '../ui/StatusIcon';
@@ -18,6 +19,7 @@ import DiffPanel, { diffData, textData, type DiffData } from './DiffPanel';
 import { revPreview, type PreviewData } from './Preview';
 
 type SFile = { file: string; from?: string; stat: Stat | undefined; untracked: boolean; code: string };
+const keyOf = (f: SFile) => (f.untracked ? '?' : '') + f.file; // 같은 경로가 추적 파일과 추적 안 된 파일 양쪽에 있을 수 있음 (rm --cached 뒤의 stash -u)
 
 const quote = (a: string) => (/[\s()"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
 const cmdText = (args: string[]) => 'git ' + args.map(quote).join(' ');
@@ -38,7 +40,7 @@ type Props = {
 export default function StashSheet({ repo, stashes, changeN, inner, newN, blocked, git, report, onReload, onClose }: Props) {
   const [selHash, setSelHash] = useState<string | null>(null); // 목록이 밀려도 같은 스태시를 가리키도록 해시로 기억
   const [files, setFiles] = useState<{ hash: string; list: SFile[] } | null>(null);
-  const [file, setFile] = useState<string | null>(null);
+  const [file, setFile] = useState<string | null>(null); // 고른 파일의 keyOf
   const [diff, setDiff] = useState<DiffData | null>(null);
   const [preview, setPreview] = useState<PreviewData>();
   const [msg, setMsg] = useState('');
@@ -61,8 +63,9 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
       const g = gitRef.current;
       const num = await g(['diff', '-M', '--numstat', '-z', `${hash}^1`, hash]);
       if (num === null) return;
-      const st = ((await g(['diff', '--name-status', '--no-renames', '-z', `${hash}^1`, hash])) ?? '').split('\0'); // 상태, 경로가 번갈아 나옴
-      const list: SFile[] = numRows(num).map((r) => ({ file: r.file, from: r.from, stat: r.bin ? 'bin' : r, untracked: false, code: r.from ? 'R' : st[st.findIndex((x, i) => i % 2 && x === r.file) - 1] ?? 'M' }));
+      const st = ((await g(['diff', '--name-status', '--no-renames', '-z', `${hash}^1`, hash])) ?? '').split('\0'), codes = new Map<string, string>(); // 상태, 경로가 번갈아 나옴
+      for (let i = 1; i < st.length; i += 2) codes.set(st[i], st[i - 1]);
+      const list: SFile[] = numRows(num).map((r) => ({ file: r.file, from: r.from, stat: r.bin ? 'bin' : r, untracked: false, code: r.from ? 'R' : codes.get(r.file) ?? 'M' }));
       if ((await g(['rev-parse', '--verify', '-q', `${hash}^3`], true)) !== null) {
         const names = await g(['show', '--name-only', '--format=', `${hash}^3`]);
         for (const f of lines(names)) list.push({ file: f, stat: undefined, untracked: true, code: '?' });
@@ -77,7 +80,7 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
   useEffect(() => { if (files) openRef.current?.scrollIntoView({ block: 'nearest' }); }, [files]);
 
   // 선택한 파일의 변경 내용
-  const cur = files && files.hash === selHash ? files.list.find((x) => x.file === file) ?? null : null;
+  const cur = files && files.hash === selHash ? files.list.find((x) => keyOf(x) === file) ?? null : null;
   useEffect(() => {
     setDiff(null);
     setPreview(undefined);
@@ -94,17 +97,11 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
     return () => { live = false; };
   }, [cur?.file, cur?.untracked, selHash]);
 
-  // Esc: 변경 내용 패널 → 시트
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // 위에 다른 창(blame, 충돌 해결, 확인이나 오류 창)이 떠 있으면 받지 않음
-      if (e.key !== 'Escape' || document.querySelector('[data-diff-modal]') || document.querySelectorAll('[role="dialog"]').length > 1) return;
-      if (file) setFile(null);
-      else onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [file, onClose]);
+  // Esc: 변경 내용 패널 → 시트. 글을 적던 메시지 칸의 것은 그 칸이 받음 (아래 onKeyDown)
+  useEsc((e) => {
+    if (e.isComposing || (e.target instanceof HTMLInputElement && e.target.type === 'text' && e.target.value)) return false;
+    if (file) setFile(null); else onClose();
+  });
 
   const run = async (args: string[], ask: string, clearSel = false): Promise<boolean> => {
     if (busy || !(await askOk(ask))) return false;
@@ -129,7 +126,7 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
     return out !== null;
   };
   const [openMenu, menu] = useMenu();
-  const drop = (s: { ref: string; subject: string }) => run(['stash', 'drop', s.ref], `${t('stash {ref}을(를) 삭제할까요?', { ref: s.ref })}\n\n${s.subject}\n\n${t('삭제하면 되돌리기 어렵습니다.')}`, true);
+  const drop = (s: { ref: string; subject: string }) => run(['stash', 'drop', s.ref], `${t('stash {ref}을(를) 삭제할까요?', { ref: s.ref })}\n\n${s.subject}\n\n${t('삭제하면 되돌리기 어렵습니다.')}`); // 펼쳐 둔 것을 지웠으면 위에서 접음
   const confirmRun = (args: string[], clearSel = false) => run(args, `${t('다음 명령을 실행할까요?')}\n\n${cmdText(args)}`, clearSel);
 
   const saveN = untracked ? changeN : changeN - newN;
@@ -145,7 +142,7 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
       title={t('stash')}
       pic="stash"
       onClose={onClose}
-      left={file && cur && <DiffPanel file={file} staged={false} data={diff} preview={preview} tag={{ text: cur.untracked ? t('새 파일') : t('stash'), variant: cur.untracked ? 'success' : 'brand' }} onClose={() => setFile(null)} />}
+      left={cur && <DiffPanel file={cur.file} staged={false} data={diff} preview={preview} tag={{ text: cur.untracked ? t('새 파일') : t('stash'), variant: cur.untracked ? 'success' : 'brand' }} onClose={() => setFile(null)} />}
     >
       <div className="flex-1 overflow-y-auto px-5 pt-3.5 pb-6">
         <div className="rounded-card border border-line bg-surface p-4 shadow-subtle">
@@ -174,7 +171,7 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
         </div>
 
         <div className="mt-4 mb-2 flex items-center gap-2 text-small font-semibold text-gray">
-          {t('저장된 stash')} <Badge variant="neutral" className="min-w-5 text-center font-bold">{stashes.length}</Badge>
+          {t('저장된 stash')} <Badge variant="neutral" className="min-w-5 text-center font-bold!">{stashes.length}</Badge>
         </div>
         {!stashes.length && <div className="py-8 text-center text-caption text-gray">{t('stash가 없습니다.')}</div>}
         <div className="flex flex-col gap-2">
@@ -208,7 +205,7 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
                       <span className="flex-1 text-small text-gray">{ready ? t('파일 {n}개', { n: files.list.length }) : t('불러오는 중...')}</span>
                       <Button variant="primary" disabled={busy} title={`git stash apply ${s.ref}`} onClick={() => confirmRun(['stash', 'apply', s.ref])}>{t('적용')}</Button>
                       <Button
-                        className="text-danger"
+                        className="!text-danger"
                         disabled={busy}
                         title={`git stash drop ${s.ref}`}
                         onClick={() => drop(s)}
@@ -217,12 +214,12 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
                     <div onKeyDown={arrowRows} className="px-1.5 pb-2">
                       {ready && <LongList items={files.list} row={(f) => (
                         <div
-                          key={(f.untracked ? '?' : '') + f.file}
+                          key={keyOf(f)}
                           data-row
                           role="button"
                           tabIndex={0}
-                          onClick={() => setFile(file === f.file ? null : f.file)}
-                          className={`flex cursor-pointer items-center gap-2 rounded-chip px-2 py-1 transition-colors ${file === f.file ? 'bg-brand-subtle shadow-[inset_2px_0_0_var(--color-brand)]' : 'hover:bg-fill'}`}
+                          onClick={() => setFile(file === keyOf(f) ? null : keyOf(f))}
+                          className={`flex cursor-pointer items-center gap-2 rounded-chip px-2 py-1 transition-colors ${file === keyOf(f) ? 'bg-brand-subtle shadow-[inset_2px_0_0_var(--color-brand)]' : 'hover:bg-fill'}`}
                         >
                           <StatusIcon code={f.code} label={statusLabel(f.code)} />
                           <PathLabel path={f.file} from={f.from} />

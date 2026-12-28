@@ -79,7 +79,7 @@ export function layout(commits: Commit[], keep = new Map<string, number>(), remo
   // 줄기(main 등)의 첫 부모 줄은 그 위의 branch 머리를 이어받음: 옛 commit 에서 갈라져 나간 branch 가 먼저 나와도, 갈라진 곳 아래의 기록이 그 branch 의 색과 이름을 갖지 않게
   const at = new Map(commits.map((c) => [c.hash, c])), trunkAt = new Map<string, string>();
   for (const re of TRUNKS) for (const c of commits) {
-    if (!c.refs.some((n) => re.test(n))) continue;
+    if (!c.refs.some((n) => !n.startsWith('tag: ') && re.test(n))) continue;
     let name = '';
     for (let x: Commit | undefined = c; x && !trunkAt.has(x.hash); x = at.get(x.parents[0])) { name = heir(name, pickOwnerRef(refsOf(x))) ?? ''; trunkAt.set(x.hash, name); }
   }

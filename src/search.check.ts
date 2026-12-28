@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { matchCommits } from './search.ts';
+import { filePath, matchCommits } from './search.ts';
 import type { Commit } from './graph.ts';
 
 const mk = (hash: string, subject: string, author: string): Commit => ({ hash, parents: [], refs: [], subject, author, time: 0 });
@@ -26,4 +26,9 @@ assert.equal(matchCommits(cs, '   ').size, 0);
 const body = new Map([['abcdef1234567890', 'fixes: shop-455']]);
 assert.deepEqual([...matchCommits(cs, 'SHOP-455 kim', body)], ['abcdef1234567890']);
 assert.deepEqual(m('SHOP-455'), []);
+// 파일 검색어
+assert.deepEqual(filePath('"C\\a b.ts"'), { path: 'C/a b.ts', glob: false, spec: ':(top,icase)*C/a b.ts*' });
+assert.equal(filePath('[id].tsx').spec, ':(top,icase)*[[]id].tsx*');
+assert.equal(filePath('src/*.t[sx]').spec, ':(top,icase)src/*.t[sx]');
+for (const q of ['/', '\\', '"']) assert.equal(filePath(q).path, '');
 console.log('search.check OK');

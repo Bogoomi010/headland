@@ -174,6 +174,12 @@ assert.ok(14 * 2 + 18 * laneGap(396, 18, 14) <= 396 * 0.4);
 for (const [w, n] of [[1100, 200], [396, 200], [396, 900]]) assert.ok(laneGap(w, n, 14) > 0 && 14 * 2 + n * laneGap(w, n, 14) <= w * 0.4 + 0.001);
 assert.equal(laneGap(0, 18, 14), 18);
 assert.deepEqual([238, 400, 600, 1500].map(pillMax), [1, 2, 3, 4]);
+// 이름이 '/main' 으로 끝나는 tag 는 줄기 branch 가 아님: 색이 tag 이름에 따라 바뀌지 않음
+{
+  const k = (hash: string, parents: string[], refs: string[] = []): Commit => ({ hash, parents, refs, subject: '', author: '', time: 0 });
+  const hues = (tag: string) => layout([k('m2', ['m1', 'b2'], ['dev']), k('b2', ['m1']), k('m1', ['a', 'b1']), k('b1', ['a']), k('a', [], [tag])]).rows.map((r) => r.color);
+  assert.deepEqual(hues('tag: rel/main'), hues('tag: v1'));
+}
 // 제목에 구분 글자가 있어도 한 줄, 그대로
 assert.deepEqual(parseLog(rec('c2', 'c1', '', 'a\x1eb\x1fc') + rec('c1', '', '', '하나')).map((c) => [c.hash, c.subject, c.author, c.time]), [['c2', 'a\x1eb\x1fc', '김', 1700000000], ['c1', '하나', '김', 1700000000]]);
 console.log('graph.check OK');

@@ -24,7 +24,7 @@ export const treeState = (w: Tree) => [
 
 export function uniqueFiles(es: Entry[]): Entry[] {
   const m = new Map<string, Entry>();
-  for (const e of es) m.set(e.file, { ...e, from: e.from ?? m.get(e.file)?.from }); // 이름을 바꿔 stage 한 뒤 또 고친 파일도 옛 이름을 앎
+  for (const e of es) { const was = m.get(e.file); m.set(e.file, { ...e, from: e.from ?? was?.from, added: e.code === 'A' || was?.added }); } // 이름을 바꿔 stage 한 뒤 또 고친 파일도 옛 이름을 앎
   return [...m.values()].sort((a, b) => a.file.localeCompare(b.file));
 }
 

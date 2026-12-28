@@ -21,6 +21,9 @@ assert.deepEqual(run(['a', 'b', 'c', 'd'], { key: 'change', asc: true }, st), ['
 // path: 같은 폴더 파일이 붙어 있음
 assert.deepEqual(run(['b/x.txt', 'a/z.txt', 'top.txt', 'b/a.txt', 'a/a.txt'], { key: 'path', asc: true }), ['top.txt', 'a/a.txt', 'a/z.txt', 'b/a.txt', 'b/x.txt']);
 
+// type: 숫자로는 같은 확장자(.1, .01)도 끼리끼리
+assert.deepEqual(run(['a.1', 'b.01', 'c.1'], { key: 'type', asc: true }), ['b.01', 'a.1', 'c.1']);
+
 // 입력 배열은 변경하지 않음
 const src = ['b', 'a'];
 run(src, { key: 'name', asc: true });

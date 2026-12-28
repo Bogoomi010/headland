@@ -113,4 +113,8 @@ assert.ok(!momentary(['stash', 'push'], 'fatal: bad object refs/stash') && momen
 assert.ok(!momentary(['log'], 'fatal: not a git repository'));
 for (const args of [['remote'], ['remote', '-v']]) assert.ok(momentary(args, "warning: unable to access 'C:/r/.git/config': Permission denied\nfatal: unknown error occurred while reading the configuration files"));
 assert.ok(!momentary(['remote', 'remove', 'x'], "warning: unable to access 'C:/r/.git/config': Permission denied\nfatal: unknown error occurred while reading the configuration files"));
+// 같은 글자로 시작하는 git add, git rm 의 실패는 commit 과 상관없음
+const say = (m: string) => gitErrorHint(m, (s) => s);
+assert.ok(say("error: pathspec 'a.txt' did not match any file(s) known to git"));
+assert.ok(!say("fatal: pathspec 'gone.txt' did not match any files"));
 console.log('hint ok');

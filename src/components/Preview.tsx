@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { Entry } from '../lib/changes';
+import { extOf } from '../sort';
 import { t, tx } from '../i18n';
 
 const TYPES: Record<string, string> = {
@@ -9,10 +10,9 @@ const TYPES: Record<string, string> = {
   svg: 'image/svg+xml', html: 'text/html;charset=utf-8', htm: 'text/html;charset=utf-8', pdf: 'application/pdf',
 };
 type PreviewKind = 'image' | 'html' | 'pdf';
-const extOf = (file: string) => file.slice(file.lastIndexOf('.') + 1).toLowerCase();
 function kindOf(file: string): PreviewKind | null {
   const x = extOf(file);
-  if (!TYPES[x]) return null;
+  if (typeof TYPES[x] !== 'string') return null; // 확장자가 constructor 여도
   return x === 'pdf' ? 'pdf' : x.startsWith('htm') ? 'html' : 'image';
 }
 
@@ -32,7 +32,7 @@ export function previewOf(repo: string, e: Entry, staged: boolean, sides: { ours
     if (e.code !== 'A') srcs.push({ label: t('이전 (마지막 commit)'), load: blob('HEAD', e.from ?? f) }); // 이름을 바꾼 파일은 마지막 commit 에 옛 이름으로 있음
     if (e.code !== 'D') srcs.push({ label: t('지금 (commit에 포함)'), load: blob('') });
   } else {
-    if (!e.untracked) srcs.push({ label: t('이전 (stage된 버전)'), load: blob('') });
+    if (!e.untracked && e.code !== 'A') srcs.push({ label: t('이전 (stage된 버전)'), load: blob('') }); // A: git add -N 으로 이름만 올린 새 파일
     if (e.code !== 'D') srcs.push({ label: t('지금 (작업 폴더)'), load: () => invoke<ArrayBuffer>('read_repo_bytes', { repo, rel: f }) });
   }
   // HTML, PDF 는 한 화면이라 '지금' 쪽만 (지워진 파일이면 이전 쪽)
@@ -42,8 +42,9 @@ export function previewOf(repo: string, e: Entry, staged: boolean, sides: { ours
 export function revPreview(repo: string, r: { file: string; from?: string }, a: string, b: string, patch: string): PreviewData | undefined {
   if (kindOf(r.file) !== 'image') return undefined;
   const blob = (rev: string, rel: string) => () => invoke<ArrayBuffer>('git_blob', { repo, rev, rel }), srcs: Src[] = [];
-  if (!/^new file mode/m.test(patch)) srcs.push({ label: t('이전'), load: blob(a, r.from ?? r.file) });
-  if (!/^deleted file mode/m.test(patch)) srcs.push({ label: t('이후'), load: b ? blob(b, r.file) : () => invoke<ArrayBuffer>('read_repo_bytes', { repo, rel: r.file }) });
+  const add = /^new file mode/m.test(patch), del = /^deleted file mode/m.test(patch); // 둘 다: 형식이 바뀐 파일(바로가기와 일반 파일), 양쪽이 다 있음
+  if (!add || del) srcs.push({ label: t('이전'), load: blob(a, r.from ?? r.file) });
+  if (!del || add) srcs.push({ label: t('이후'), load: b ? blob(b, r.file) : () => invoke<ArrayBuffer>('read_repo_bytes', { repo, rel: r.file }) });
   return { kind: 'image', srcs };
 }
 type Loaded = { url: string; size: number } | { err: string } | null;

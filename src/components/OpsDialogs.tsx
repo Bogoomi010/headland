@@ -100,7 +100,8 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
   repo: string; branch: string; locals: string[]; remotes: string[]; tags: string[]; initial?: string; done: Done; report: Report; onClose: () => void;
   kept: () => void; // merge 는 끝났는데 git 이 잠시 넣어 둔 변경(merge.autoStash)을 꺼내다 충돌해 stash 에 남았음을 알림
 }) {
-  const [src, setSrc] = useState(initial);
+  const [src, setSrc] = useState(initial); // 원격 branch 는 refs/remotes/ 까지: 이름이 같은 로컬 branch 와 가르려고
+  const name = src.replace(/^refs\/remotes\//, '');
   const [noFF, setNoFF] = useState(false);
   const [squash, setSquash] = useState(false); // commit 하나로 합쳐 가져오기: merge commit 없이 변경만 stage (--no-ff 와 함께 쓸 수 없음)
   const { err, setErr, on } = useErr('merge', report);
@@ -108,15 +109,15 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
   const submit = async () => {
     if (!src) return setErr(t('merge할 branch를 고르세요'));
     setBusy(true);
-    // tag 와 이름이 같은 로컬 branch: 이름만 넘기면 git 이 tag 를 merge 하므로 refs/heads/ 로 가리킴
-    const ref = locals.includes(src) && tags.includes(src) ? `refs/heads/${src}` : src;
+    // 이름이 같은 tag 나 로컬 branch 가 있을 때만 전체 이름으로 가리킴: 이름만 넘기면 git 이 그쪽을 merge 하고, 늘 전체 이름이면 merge commit 의 메시지에 그대로 적힘
+    const far = src !== name, ref = !tags.includes(name) && !(far && locals.includes(name)) ? name : far ? src : `refs/heads/${name}`;
     const top = async () => { const s = await tryGit(repo, ['rev-parse', '-q', '--verify', 'refs/stash']); return s.ok ? s.out.trim() : ''; };
     const before = await top();
     const r = await tryGit(repo, ['merge', ...(squash ? ['--squash', '--ff'] : noFF ? ['--no-ff'] : []), ref]);
     setBusy(false);
     if (r.ok && (await top()) !== before) { await done(''); kept(); onClose(); return; }
     if (r.ok && /^Already up to date/m.test(r.out)) { const m = t('이미 들어 있어 merge할 commit이 없습니다.'); if (on.current) setErr(m); else await done(m); return; }
-    if (r.ok) { await done(squash ? t('{src} 의 변경을 stage했습니다. 변경에서 확인한 뒤 commit하세요.', { src }) : t('{src} → {branch} merge 완료', { src, branch })); onClose(); return; }
+    if (r.ok) { await done(squash ? t('{src} 의 변경을 stage했습니다. 변경에서 확인한 뒤 commit하세요.', { src: name }) : t('{src} → {branch} merge 완료', { src: name, branch })); onClose(); return; }
     // 충돌로 멈췄으면 cherry-pick 처럼 창을 닫고 원문을 알림: 히스토리 위의 띠와 변경에서 이어 감
     if (isConflict(r.err)) { onClose(); report(failText('merge', r.err), true); }
     else setErr(r.err);
@@ -130,7 +131,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
           <select autoFocus={!initial} value={src} onChange={(e) => { setSrc(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`}>
             <option value="">{t('branch 선택…')}</option>
             <optgroup label={t('로컬')}>{locals.filter((l) => l !== branch).map((l) => <option key={l} value={l}>{l}</option>)}</optgroup>
-            <optgroup label={t('원격')}>{remotes.map((r) => <option key={r} value={r}>{r}</option>)}</optgroup>
+            <optgroup label={t('원격')}>{remotes.map((r) => <option key={r} value={`refs/remotes/${r}`}>{r}</option>)}</optgroup>
           </select>
         </label>
         <span aria-hidden className="pb-1.5 text-title text-brand">→</span>
@@ -138,7 +139,7 @@ export function MergeDialog({ repo, branch, locals, remotes, tags, initial = '',
           <div title={branch} className="mt-1 truncate rounded-btn border border-line bg-fill px-2.5 py-1.5 text-caption font-semibold text-ink">{branch || 'detached HEAD'}</div>
         </div>
       </div>
-      {src && branch && <div className="text-small text-gray">{t('{src} 의 commit이 {branch} 에 들어옵니다. {src} 는 바뀌지 않습니다.', { src, branch })}</div>}
+      {src && branch && <div className="text-small text-gray">{t('{src} 의 commit이 {branch} 에 들어옵니다. {src} 는 바뀌지 않습니다.', { src: name, branch })}</div>}
       <label className="flex items-center gap-2 text-caption text-ink">
         <input type="checkbox" checked={noFF && !squash} disabled={squash} onChange={(e) => setNoFF(e.target.checked)} className="accent-(--color-brand)" />{t('fast-forward할 수 있어도 merge commit 만들기 (--no-ff)')}
       </label>
@@ -160,8 +161,8 @@ export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { 
   const [push, setPush] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [made, setMade] = useState(''); // 만들었는데 push 가 실패한 tag: 다시 누르면 push 만 함
-  const onlyPush = !!made && name.trim() === made;
+  const [made, setMade] = useState(''); // 만들었는데 push 가 실패한 tag: 그대로 다시 누르면 push 만 함. 무엇이든 고쳤으면 새로 만듦 (이름이 같으면 이미 있다고 알림)
+  const now = JSON.stringify([name.trim(), from, target.trim(), msg.trim()]), onlyPush = made === now;
   const submit = async () => {
     const e = onlyPush ? '' : branchNameError(name, tags); // 태그 이름 규칙은 브랜치와 같음
     if (e) return setErr(t(e.replace(/branch/g, 'tag'))); // i18n-ok: 한국어 키 안의 단어 바꾸기
@@ -171,7 +172,7 @@ export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { 
     const at = target.trim();
     // 대상이 로컬 branch 이름이면 refs/heads/ 로 (이름이 같은 tag 가 있으면 git 이 경고만 하고 tag 쪽 commit 에 붙임)
     let ok = onlyPush || await exec(['tag', ...(msg.trim() ? ['-a', '--cleanup=whitespace', '-m', msg.trim()] /* 기본값은 # 으로 시작하는 줄을 지움 */ : []), n, ...(from === 'commit' ? ['--end-of-options', locals.includes(at) ? `refs/heads/${at}` : at] : [])], t('tag {n} 만듦', { n }));
-    if (ok) setMade(n);
+    if (ok) setMade(now);
     if (ok && push) ok = await exec(['push', remote, `refs/tags/${n}`], t('tag {n} push 완료', { n }));
     setBusy(false);
     if (ok) onClose();
@@ -181,9 +182,9 @@ export function TagDialog({ startHash, locals, tags, remote, exec, onClose }: { 
       <label className="text-small text-gray">{t('tag 이름')}
         <input autoFocus value={name} spellCheck={false} placeholder="v1.2.0" onChange={(e) => { setName(e.target.value); setErr(''); }} className={`${fieldCls} mt-1`} />
       </label>
-      <Choice on={from === 'head'} title={t('현재 위치 (HEAD)')} onPick={() => setFrom('head')} />
-      <Choice on={from === 'commit'} title={t('지정한 commit')} onPick={() => setFrom('commit')}>
-        <input value={target} list="tag-targets" spellCheck={false} placeholder={t('commit 해시, branch')} onChange={(e) => setTarget(e.target.value)} className={`${fieldCls} mt-1.5 font-mono`} />
+      <Choice on={from === 'head'} title={t('현재 위치 (HEAD)')} onPick={() => { setFrom('head'); setErr(''); }} />
+      <Choice on={from === 'commit'} title={t('지정한 commit')} onPick={() => { setFrom('commit'); setErr(''); }}>
+        <input value={target} list="tag-targets" spellCheck={false} placeholder={t('commit 해시, branch')} onChange={(e) => { setTarget(e.target.value); setErr(''); }} className={`${fieldCls} mt-1.5 font-mono`} />
         <datalist id="tag-targets">{locals.map((l) => <option key={l} value={l} />)}</datalist>
       </Choice>
       <label className="text-small text-gray">{t('메시지 (선택, 입력하면 주석 tag)')}
@@ -280,7 +281,7 @@ export function RemotePanel({ repo, exec, onAdded }: { repo: string; exec: Exec;
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto rounded-btn border border-line">
-        {list === null ? <div className="p-4 text-center text-caption text-gray">{t('불러오는 중…')}</div>
+        {list === null ? !err && <div className="p-4 text-center text-caption text-gray">{t('불러오는 중…')}</div>
           : list.length === 0 ? <div className="p-4 text-center text-caption text-gray">{t('원격 저장소가 없습니다')}</div>
           : list.map((r) => {
             const e = edit[r.name];

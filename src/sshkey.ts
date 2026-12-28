@@ -2,6 +2,7 @@
 
 /** 원격 주소의 서버 이름 (git@host:a/b.git, ssh://git@host:443/a/b, https://host/a/b). 못 읽으면 '' */
 export function remoteHost(url: string): string {
+  if (/^file:/i.test(url.trim())) return '';
   // 두 번째 꼴(host:경로)에서 한 글자는 서버가 아니라 Windows 드라이브(C:\…)
   const m = /^[a-z+]+:\/\/(?:[^@/]*@)?([^:/]+)/i.exec(url.trim()) ?? /^(?:[^@/]*@)?([^:/\\]{2,}):/.exec(url.trim());
   return m ? m[1].toLowerCase() : '';

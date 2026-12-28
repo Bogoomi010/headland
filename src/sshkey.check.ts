@@ -8,6 +8,7 @@ assert.equal(remoteHost('https://GitLab.com/a/b.git'), 'gitlab.com');
 assert.equal(remoteHost('https://user@git.example.kr:8443/a/b'), 'git.example.kr');
 assert.equal(remoteHost('C:\\repos\\b.git'), ''); // 로컬 경로는 서버 없음
 assert.equal(remoteHost('../b.git'), '');
+for (const u of ['file:///C:/repos/b.git', 'file:///srv/git/x.git', 'file://nas/b.git']) assert.equal(remoteHost(u), '');
 
 assert.equal(deniedHost('git@git.example.kr: Permission denied (publickey).\nfatal: Could not read from remote repository.'), 'git.example.kr');
 assert.equal(deniedHost("Warning: Permanently added 'x'\r\ngit@ssh.github.com: Permission denied (publickey).\r\n"), 'ssh.github.com');

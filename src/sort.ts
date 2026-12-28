@@ -21,7 +21,7 @@ export function sortFiles<T>(items: T[], s: SortState, get: (t: T) => Info): T[]
   const primary = (a: Info, b: Info): number => {
     switch (s.key) {
       case 'name': return col.compare(base(a.path), base(b.path));
-      case 'type': return col.compare(extOf(a.path), extOf(b.path));
+      case 'type': { const x = extOf(a.path), y = extOf(b.path); return col.compare(x, y) || (x < y ? -1 : x > y ? 1 : 0); } // .1 과 .01 은 숫자로는 같지만 다른 묶음
       case 'path': return col.compare(dir(a.path), dir(b.path)) || col.compare(base(a.path), base(b.path));
       case 'change': return change(a) - change(b);
     }

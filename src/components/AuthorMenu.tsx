@@ -46,8 +46,8 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
   }, [open]);
   useEsc(() => setOpen(false), open);
 
@@ -77,7 +77,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
         if (asGlobal) onChange(global, a); // 그전 전역 작성자로 보고 있었으면 새 전역 작성자로 옮겨 봄 (그대로 두면 저장소가 모두 가려짐)
       }
       setForm(null);
-    } catch (e2) { fail(e2); }
+    } catch (e2) { fail(e2); onChange(); } // 일부 저장소만 바뀐 채 실패했을 수 있음
     setBusy(false);
   };
   // 삭제: 이 작성자를 쓰는 저장소가 있으면 물어본 뒤, 그 저장소들의 저장소 값을 지워 전역 설정을 따르게 함
@@ -88,7 +88,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
       if (n > 0) await invoke('edit_author', { repos, oldName: a.name, oldEmail: a.email, name: '', email: '' });
       save(list.filter((x) => !same(x, a)));
       onChange(a, null);
-    } catch (e) { fail(e); }
+    } catch (e) { fail(e); onChange(); }
   };
   // 지금 연 저장소의 작성자를 이 줄의 작성자로 정함. 전역 설정 줄이면 저장소 값을 지워 전역 설정을 따르게 함
   const apply = async (a: Author, isGlobal: boolean) => {

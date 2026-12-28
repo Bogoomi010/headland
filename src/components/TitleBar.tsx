@@ -36,6 +36,9 @@ const win = (): Win | null => { try { return getCurrentWindow(); } catch { retur
 
 const AUTO_FETCH_MIN = [5, 10, 30];
 
+// 받아 둔 업데이트, 마지막으로 확인한 때, 확인하고 받는 중인 것. 제목 표시줄이 다시 만들어져도(언어 변경, 탐색기 위아래에 붙었다 떨어짐) 이어지게 밖에 둠
+let update: Update | null = null, last = 0, job: Promise<void> | undefined;
+
 // authorMenu: 작성자 전환 메뉴 (App 이 만들어 넘김). autoMin: 자동 fetch 간격(분), 0 = 끔 (수동 fetch). onSshKeys: SSH 키 등록 창 열기
 export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, okQuit }: { authorMenu: ReactNode; autoMin: number; onAutoMin: (min: number) => void; onSshKeys: () => void; okQuit: () => Promise<boolean> }) {
   const [maximized, setMaximized] = useState(false);
@@ -55,28 +58,23 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (!menu.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
   }, [open]);
   useEsc(() => setOpen(false), open);
 
   // 자동 업데이트: 켤 때와 창에 다시 들어올 때(5분에 한 번까지) 새 버전을 확인해 뒤에서 받아 두고, 다 받으면 녹색 버튼을 띄움. 누르면 설치하고 다시 켬
   // 개발 빌드는 확인 안 함, 확인이나 받기 실패(오프라인 등)는 조용히 넘기고 다음 확인 때 다시 시도
-  const [ready, setReady] = useState<Update | null>(null);
+  const [ready, setReady] = useState(update);
   const [installing, setInstalling] = useState(false);
   useEffect(() => {
     if (import.meta.env.DEV) return;
-    let last = 0;
-    let busy = false;
-    let done = false;
     const look = () => {
-      if (done || busy || Date.now() - last < 5 * 60_000) return;
-      busy = true;
-      last = Date.now();
-      check()
-        .then(async (u) => { if (u) { await u.download(); done = true; setReady(u); } })
-        .catch(() => {})
-        .finally(() => { busy = false; });
+      if (!update && !job && Date.now() - last >= 5 * 60_000) {
+        last = Date.now();
+        job = check().then(async (u) => { if (u) { await u.download(); update = u; } }).catch(() => {}).finally(() => { job = undefined; });
+      }
+      job?.then(() => setReady(update));
     };
     look();
     addEventListener('focus', look);

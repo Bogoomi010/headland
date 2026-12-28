@@ -52,9 +52,11 @@
   --radius-badge: 6px;
   --radius-chip: 8px;
 
-  /* 그림자 */
-  --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.03);
-  --shadow-micro: 0 1px 4px rgba(16, 24, 40, 0.04);
+  /* 그림자. 짙기는 변수로: Tailwind 가 이 값을 shadow-subtle 유틸리티에 그대로 박아 넣어, 테마마다 --shadow-* 를 바꾸는 것은 먹지 않음 */
+  --shade: rgba(0, 0, 0, 0.03);
+  --shade-micro: rgba(16, 24, 40, 0.04);
+  --shadow-subtle: 0 4px 24px var(--shade);
+  --shadow-micro: 0 1px 4px var(--shade-micro);
 
   /* 글자 크기: 명세의 16px 본문 대신 데스크톱 밀도를 위해 14px 사용 */
   --text-display: 28px;
@@ -119,8 +121,8 @@
   --lane-l: 46%;
   --ink-l0: 0;
   --ink-l1: 0.5;
-  --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.03);
-  --shadow-micro: 0 1px 4px rgba(16, 24, 40, 0.04);
+  --shade: rgba(0, 0, 0, 0.03);
+  --shade-micro: rgba(16, 24, 40, 0.04);
 }
 :root[data-theme="dark"],
 :root[data-bg-tone="dark"] .ga-bg,
@@ -156,8 +158,8 @@
   --lane-l: 64%;
   --ink-l0: 0.78;
   --ink-l1: 1;
-  --shadow-subtle: 0 4px 24px rgba(0, 0, 0, 0.35);
-  --shadow-micro: 0 1px 4px rgba(0, 0, 0, 0.4);
+  --shade: rgba(0, 0, 0, 0.35);
+  --shade-micro: rgba(0, 0, 0, 0.4);
 }
 /* 배경 그림 위에서는 ref 알약의 반투명 바탕이 그림 색에 묻히므로, 영역의 바탕색 위에 색을 얹어 불투명하게 (ui/RefPill.tsx 의 --pill-base) */
 :root[data-bg] .ga-bg {

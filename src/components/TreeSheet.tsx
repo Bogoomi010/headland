@@ -41,8 +41,8 @@ export default function TreeSheet({ path, tree, onOpen, onClose }: { path: strin
     const id = window.setInterval(() => { if (!document.hidden) void read(); }, 4000);
     return () => { live = false; window.clearInterval(id); };
   }, [path, cur, untracked, from, base]);
-  const code = entry?.code; // 새 파일과 지운 파일은 있는 쪽만
-  const preview = useMemo(() => (cur ? revPreview(path, { file: cur, from }, 'HEAD', '', untracked || code === 'A' || base === EMPTY ? 'new file mode' : code === 'D' ? 'deleted file mode' : '') : undefined), [path, cur, from, untracked, code, base, seen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gone = entry?.code === 'D', fresh = untracked || !!entry?.added || base === EMPTY; // 새 파일과 지운 파일은 있는 쪽만, 새로 stage 한 뒤 지운 파일은 어느 쪽에도 없음
+  const preview = useMemo(() => (cur && !(fresh && gone) ? revPreview(path, { file: cur, from }, 'HEAD', '', fresh ? 'new file mode' : gone ? 'deleted file mode' : '') : undefined), [path, cur, from, fresh, gone, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Overlay onClose={onClose} className="gap-2.5">
       <section role="dialog" aria-modal="true" aria-label={name} className="flex h-full w-72 flex-none flex-col overflow-hidden rounded-card border border-line bg-surface mid:w-52">
