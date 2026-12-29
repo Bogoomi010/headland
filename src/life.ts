@@ -6,20 +6,20 @@ export type Spot = { x: number; y: number; flip: boolean; sec: number; far: numb
 const line = (x0: number, y0: number, x1: number, y1: number, r: number, n: number) => Array.from({ length: n }, (_, j) => [x0 + ((x1 - x0) * j) / (n - 1), y0 + ((y1 - y0) * j) / (n - 1), r]);
 // w = 나올 비중, sec = 길이, off = 섬 칸 가운데에서 띄울 거리 (칸 반지름의 배수)
 const SPEC: Record<Kind, { w: number; sec: number; off: number; body: number[][] }> = {
-  kraken: { w: 1, sec: 13, off: 4, body: line(-90, 0, 90, 0, 120, 3) },
+  kraken: { w: 2, sec: 13, off: 4, body: line(-90, 0, 90, 0, 120, 3) },
   whale: { w: 2, sec: 13, off: 2.5, body: line(-130, 40, 80, -25, 75, 4) },
   dolphin: { w: 3, sec: 7, off: 2.5, body: line(-330, 45, 240, -80, 60, 8) },
   gull: { w: 3, sec: 0, off: 0, body: [] },
   fish: { w: 2, sec: 20, off: 2.5, body: line(-260, 60, 260, -55, 65, 7) },
-  turtle: { w: 1, sec: 26, off: 2.5, body: line(-160, 64, 160, -64, 50, 5) },
+  turtle: { w: 2, sec: 26, off: 2.5, body: line(-160, 64, 160, -64, 50, 5) },
   bottle: { w: 1, sec: 40, off: 2.5, body: line(-100, -15, 100, 15, 40, 4) },
 };
 // 멀리서 봐도 보이게 키우는 것: 그림에서의 너비 (그림 px). 화면에서 MIN px 보다 작으면 그만큼 키움. 나머지는 키우면 집보다 커져 그대로 둠
 export const WIDE: Partial<Record<Kind, number>> = { kraken: 340, whale: 182 }, MIN = 40;
 const KINDS = Object.keys(SPEC) as Kind[];
 
-/** 다음 것이 나오기까지 (ms): 1분 반에서 3분 반 */
-export const gapMs = (rand: () => number) => 90_000 + rand() * 120_000;
+/** 다음 것이 나오기까지 (ms): 40초에서 80초. 생물마다 7~9분에 한 번꼴 */
+export const gapMs = (rand: () => number) => 40_000 + rand() * 40_000;
 
 /** 다음에 나올 것: 비중대로, 바로 앞에 나온 것은 빼고 */
 export function nextKind(last: Kind | null, rand: () => number): Kind {

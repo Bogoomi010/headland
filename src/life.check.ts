@@ -39,11 +39,12 @@ for (const k of KINDS) for (let n = 0; n < 400; n++) {
   assert.equal(place(k, view, cells, [], PX, S, 0.1, rand)?.k ?? 1, 1);
 }
 assert.equal(far.size, KINDS.length, '멀리서도 자리를 찾음');
-// 순서: 같은 것이 이어지지 않고, 모두 나오고, 간격은 1분 반에서 3분 반
+// 순서: 같은 것이 이어지지 않고, 모두 나오고, 간격은 40초에서 80초, 생물은 저마다 평균 10분 안에 한 번
 let last: Kind | null = null;
-const seen = new Set<Kind>();
-for (let n = 0; n < 500; n++) { const k = nextKind(last, rand); assert.notEqual(k, last); seen.add((last = k)); const g = gapMs(rand); assert(g >= 90_000 && g <= 210_000); }
-assert.equal(seen.size, KINDS.length);
+const seen = new Map<Kind, number>();
+let all = 0;
+for (let n = 0; n < 20000; n++) { const k = nextKind(last, rand); assert.notEqual(k, last); seen.set((last = k), (seen.get(k) ?? 0) + 1); const g = gapMs(rand); assert(g >= 40_000 && g <= 80_000); all += g; }
+for (const k of KINDS) assert(all / (seen.get(k) ?? 0) < (k === 'bottle' ? 20 : 10) * 60_000, `${k}: 너무 드묾`);
 const art = JSON.parse(readFileSync(new URL('./assets/life/art.json', import.meta.url), 'utf8'));
 for (const k of Object.keys(art)) assert(readFileSync(new URL(`./assets/life/${k}.png`, import.meta.url)).length > 0);
 // 우편 비행기: 화면 밖에서 와서 over 에 칸 바로 위를 지나고, 끊기지 않게 돌아 온 쪽 화면 밖으로 나감. 상자가 놓이기까지 3.5초를 넘지 않고, 멀리서도 36px

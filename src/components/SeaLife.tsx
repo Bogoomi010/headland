@@ -1,4 +1,4 @@
-// 카툰 바다에 가끔 지나가는 것 (크라켄, 고래, 돌고래 떼, 갈매기, 물고기 그림자 떼, 바다거북, 병): "섬 장식" 층. 한 번에 하나만, 몇 분에 한 번. 무엇이 어디에 나올지는 life.ts, 그림은 tools/planet/life.py 로 구운 PNG.
+// 카툰 바다에 가끔 지나가는 것 (크라켄, 고래, 돌고래 떼, 갈매기, 물고기 그림자 떼, 바다거북, 병): "섬 장식" 층. 한 번에 하나만, 1분 남짓에 한 번. 무엇이 어디에 나올지는 life.ts, 그림은 tools/planet/life.py 로 구운 PNG.
 // 나와 있을 때만 요소가 있고(없을 때는 타이머 하나뿐) 움직임은 바다의 시계(useSeaClock)가 movers 로 부름
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { gapMs, nextKind, place, type Kind, type Spot } from '../life';
@@ -159,10 +159,12 @@ const Life = memo(function Life({ ev }: { ev: Event }) {
   return <g ref={g} data-m="life" data-life={ev.kind} pointerEvents="none" transform={`translate(${ev.x.toFixed(1)} ${ev.y.toFixed(1)}) scale(${(ev.flip ? -PX : PX) * ev.k} ${PX * ev.k})`} />;
 });
 
+// 다음 것이 나올 시각과 바로 앞에 나온 것: 지도를 나갔다 와도(worktree 화면, 다른 저장소) 기다린 시간이 이어지게 컴포넌트 밖에 둠 (지도는 한 번에 하나)
+const due = { current: 0 }, last: { current: Kind | null } = { current: null };
 // on = 창이 보이고 섬 장식이 켜짐 (꺼지면 나와 있던 것은 사라지고, 다시 켜지면 남은 시간을 이어 기다림). cells = 섬 칸의 가운데, lanes = 피할 점들 (돛단배의 뱃길, 이름표), busy = fetch, pull, push 중 (비행기, 화물선이 지나가므로 미룸)
 export function SeaLife({ on, busy, view, px, cells, lanes }: { on: boolean; busy: boolean; view: Box; px: number; cells: { x: number; y: number }[]; lanes: () => number[][] }) {
   const [ev, setEv] = useState<Event | null>(null), [skips, skip] = useState(0);
-  const live = useRef({ busy, view, px, cells, lanes }), due = useRef(0), last = useRef<Kind | null>(null);
+  const live = useRef({ busy, view, px, cells, lanes });
   live.current = { busy, view, px, cells, lanes };
   useEffect(() => {
     if (!on) { setEv(null); return; }
