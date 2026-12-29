@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Thing } from '../planet';
 import { alive, popOf, sway, thumpAt, windAt, type Flight, type Gust } from '../wind';
-import { ART, PX, url } from './IslandPlanet';
+import { ART, PX, fit, url } from './IslandPlanet';
 import { MOOR, movers, type Splash } from './IslandSea';
 
 const S = 11; // IslandMap 의 칸 반지름과 같게
@@ -16,6 +16,9 @@ const MOVES: Record<string, [number, number, number]> = {
   tree_a: [TREE, 1, 0.8], tree_b: [TREE, 1.1, 0.9], trees: [TREE, 0.75, 1], flag_head: [FLAG, 1, 1.6], flag_tag: [FLAG, 1, 1.6],
   grain: [FIELD, 1, 0.7], dirt: [FIELD, 0.6, 1], fountain: [WATER, 1, 1], well: [WATER, 1, 1], blacksmith: [FIRE, 1, 1], tent: [FIRE, 1, 1],
 };
+// 테마의 나무(themes.ts 의 ta, tb)도 휨. 돌, 수정, 통, 등처럼 단단한 것은 멈춘 그림
+const HARD = new Set(['stoneage_tb', 'pirate_tb', 'west_ta', 'west_tb', 'steam_tb', 'neon_tb', 'space_tb', 'icy_ta', 'spooky_tb', 'funfair_tb']);
+const moveOf = (art: string) => MOVES[art] ?? (/_t[ab]$/.test(art) && !HARD.has(art) ? MOVES.tree_a : STILL);
 export type Pin = { key: string; hash: string; art: string; x: number; y: number }; // 깃발 (branch, tag)
 
 const VERT = `attribute vec2 q; uniform vec4 box, cam, wind; uniform vec2 pop, at; uniform float ph; uniform highp int kind; varying vec2 uv, p0; varying float lit;
@@ -118,7 +121,7 @@ export function TownWind({ box, towns, hashOf, at, pins, f, gen, list, late, hea
     if (fresh && !first && head.xy && head.hash !== s.head && head.leave >= 0) s.gusts.push({ x: head.xy[0], y: head.xy[1], t0: now + head.leave + 600, p: 0.6 }); // 등대가 내려앉는 울림
     const make = (key: string, hash: string, art: string, i: number, x: number, y: number): Leaf => {
       const was = old.get(key), wait = late.get(hash) ?? (hash === s.head ? head.leave + 250 : 0);
-      return { key, hash, art, i, x, y, move: MOVES[art] ?? STILL, ph: (x * 0.7 + y * 1.3) % 6.28, born: was?.born ?? (first ? -1e9 : now + Math.max(0, wait)), b: was?.b ?? 0, v: was?.v ?? 0 };
+      return { key, hash, art, i, x, y, move: moveOf(art), ph: (x * 0.7 + y * 1.3) % 6.28, born: was?.born ?? (first ? -1e9 : now + Math.max(0, wait)), b: was?.b ?? 0, v: was?.v ?? 0 };
     };
     s.leaves = [
       ...towns.flatMap((town, i) => town.map(({ k, art }) => { const [x, y] = at(i, k), h = hashOf(i, k); return make(`${h}:${art}`, h, art, i, x, y); }).sort((a, b) => a.y - b.y || a.x - b.x)),
@@ -160,7 +163,7 @@ export function TownWind({ box, towns, hashOf, at, pins, f, gen, list, late, hea
           q = { m: e?.getScreenCTM() ?? m, o: e ? Number(getComputedStyle(e.closest('.fx-op') ?? e).opacity) : 1 };
           seen.set(l.i, q);
         }
-        const [w, h, ox, oy] = ART[l.art], [kind, soft, hz] = l.move, z = PX * s.scale * q.m.a, age = (now - l.born) / 1000, [sx, sy] = popOf(age), press = thumpAt(l.x, l.y, now, s.gusts) * (kind === FIELD ? 0 : 0.07);
+        const [w, h, ox, oy] = ART[l.art], [kind, soft, hz] = l.move, z = PX * s.scale * q.m.a * fit(l.art), age = (now - l.born) / 1000, [sx, sy] = popOf(age), press = thumpAt(l.x, l.y, now, s.gusts) * (kind === FIELD ? 0 : 0.07);
         const wind = kind ? windAt(l.x, l.y, now, s.calm, s.gusts, s.flights) : 0;
         if (kind) sway(l, wind * soft, dt, hz);
         const stir = Math.min(1.2, Math.abs(wind) + Math.abs(l.b) * 0.6 + Math.abs(l.v) * 0.08); // 잎과 천이 떨리는 정도: 바람이 불거나 흔들리는 동안

@@ -1,15 +1,15 @@
 // worktree 화면 (섬 지도의 한 단계 위, worktree 가 둘 이상일 때): worktree 하나가 테마 섬 하나, 가운데에 큰 건물 하나 (갈라진 뒤 바뀐 줄이 많을수록 큼).
-// 섬을 누르면 그 worktree 의 섬 지도(IslandMap)로 들어감. 우클릭이나 이름판의 색 단추로 테마를 고름.
+// 섬을 누르면 그 worktree 의 섬 지도(IslandMap)로 들어감: 그 안의 branch 섬들도 같은 테마. 우클릭이나 이름판의 색 단추로 테마를 고름.
 // 섬의 모양과 자리는 lands.ts, 테마와 건물 크기는 themes.ts
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { disc, baseOf, isle, spots } from '../lands';
 import { REF_ARGS, ringsOf, type Box, type Cell } from '../islands';
-import { lsGet, lsSet, type Git } from '../lib/git';
-import { treeState, type Tree } from '../lib/trees';
+import type { Git } from '../lib/git';
+import { keepThemes, themesOf, treeState, type Tree } from '../lib/trees';
 import { awake as awakeNow, calm as still, subscribeUi } from '../lib/uiMode';
 import { TILT } from '../planet';
-import { artOf, assign, isTheme, linesOf, scaleOf, THEMES, tierOf, type Slot, type Theme } from '../themes';
+import { artOf, linesOf, scaleOf, THEMES, tierOf, type Slot, type Theme } from '../themes';
 import { useEsc } from '../ui/useEsc';
 import { t } from '../i18n';
 import { LABEL, lookOf, textWidth, useZoom, ZOOM_OUT } from './IslandMap';
@@ -25,13 +25,6 @@ const CLIFF = S * 0.75;
 const xy = (c: Cell) => [S * Math.sqrt(3) * (c[0] + c[1] / 2), S * 1.5 * c[1] * TILT];
 const outline = (cells: Cell[]) => ringsOf(cells).map((g) => 'M' + g.map(([X, Y]) => `${((X * S * Math.sqrt(3)) / 2).toFixed(1)} ${((Y * S * TILT) / 2).toFixed(1)}`).join('L') + 'Z').join('');
 const PLAZA = outline(disc(1));
-
-// worktree 테마 기억: ga.map.themes 에 [worktree 폴더(소문자), 테마] 목록, 나중에 정한 것이 뒤에. 저장소가 아니라 폴더로 기억해 어느 worktree 에서 열어도 같은 테마
-const themeRows = (): [string, Theme][] => { try { const v = JSON.parse(lsGet('ga.map.themes') ?? '[]'); return Array.isArray(v) ? v.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && isTheme(e[1])) : []; } catch { return []; } };
-const keepThemes = (add: Map<string, Theme>) => {
-  const m = new Map([...add].map(([p, k]) => [p.toLowerCase(), k]));
-  lsSet('ga.map.themes', JSON.stringify([...themeRows().filter(([p]) => !m.has(p)), ...m].slice(-500)));
-};
 
 // 갈라진 뒤 바뀐 줄 수: base...head 마다 한 번만 읽음 (commit 이 같으면 결과도 같음)
 const lineMemo = new Map<string, number>();
@@ -73,11 +66,7 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
   const [lid, setLid] = useState<HTMLDivElement | null>(null);
 
   const pathKey = JSON.stringify(trees.map((w) => w.path)), [themeN, setThemeN] = useState(0), [themeFor, setThemeFor] = useState<string | null>(null);
-  const themes = useMemo(() => {
-    const paths: string[] = JSON.parse(pathKey), kept = new Map(themeRows()), got = assign(paths, (p) => kept.get(p.toLowerCase())), add = new Map([...got].filter(([p]) => !kept.has(p.toLowerCase())));
-    if (add.size) keepThemes(add);
-    return got;
-  }, [pathKey, themeN]);
+  const themes = useMemo(() => themesOf(JSON.parse(pathKey)), [pathKey, themeN]);
   const pickTheme = useCallback((path: string, k: Theme) => { keepThemes(new Map([[path, k]])); setThemeN((n) => n + 1); }, []);
   const [picking, setPicking] = useState<'left' | 'right' | false>(false); // 테마 판을 놓은 쪽: 테마를 고를 땅의 반대쪽 (바뀌는 모습이 보이게)
   const askTheme = (path: string) => { const l = map.lands.find((x) => x.path === path); setThemeFor(path); setPicking(l && l.x > zoom.view[0] + zoom.view[2] / 2 ? 'left' : 'right'); };

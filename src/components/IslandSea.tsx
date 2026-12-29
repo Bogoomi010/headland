@@ -1,7 +1,7 @@
 // 카툰 바다: 섬 지도(IslandMap)와 worktree 지도(TreeMap)에 끼워 넣는 층과 모양.
 // 크기는 모두 지도 단위 (칸 반지름 S 에 맞춘 배율 k): 확대, 축소해도 칸과 같은 비율. 색은 지도 칸의 CSS 변수(--sea-*, styles.css 의 [data-sea])로 하늘 세 벌.
 // 움직임은 모두 한 시계(useSeaClock)가 돌림: data-m(움직임 종류)이 붙은 요소의 transform, opacity 를 고른 FPS 간격으로 DOM 에 바로 씀 (React 는 다시 그리지 않음)
-import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { hashOf, type Box } from '../islands';
 import { HULL, ORIGIN, bow, flyAt, type Post } from '../life';
 import { TILT } from '../planet';
@@ -222,14 +222,14 @@ export const shore = (d: string, i: number, foam: boolean, loop: boolean, c: num
 // 섬 땅: 굵은 남색 외곽선과 모래 띠 (IslandMap 의 바탕 땅 자리). data-i 는 칸 사이를 눌렀을 때 그 섬으로
 export const lateBy = (ms: number) => ({ animationDelay: `${ms}ms`, animationFillMode: 'backwards' });
 // late = 늦게 솟는 칸들의 둘레와 그 시각(ms): 땅도 그 칸과 함께 나타남. gen 이 key: 지난 장면의 요소를 이어 쓰면 이미 끝난 효과라 늦추지 못하고 바로 보임
-export const sand = (d: string, i: number, late?: { d: string; ms: number; gen?: number }) => (
-  <>
-    <path d={d} data-i={i} fill={INK} stroke={INK} strokeWidth={S * 0.95} strokeLinejoin="round" />
-    {late && <path key={`ink${late.gen}`} d={late.d} data-i={i} fill={INK} stroke={INK} strokeWidth={S * 0.95} strokeLinejoin="round" className="fx-fade" style={lateBy(late.ms)} />}
-    <path d={d} data-i={i} fill="var(--sea-sand)" stroke="var(--sea-sand)" strokeWidth={S * 0.45} strokeLinejoin="round" />
-    {late && <path key={`sand${late.gen}`} d={late.d} data-i={i} fill="var(--sea-sand)" stroke="var(--sea-sand)" strokeWidth={S * 0.45} strokeLinejoin="round" className="fx-fade" style={lateBy(late.ms)} />}
-  </>
-);
+// themed = worktree 테마가 있는 지도: 외곽선 대신 worktree 섬(TreeMap)과 같은 절벽. 색은 지도 칸의 변수 (themes.ts)
+const EDGE: [string, number, number][] = [[INK, 0.95, 0], ['var(--sea-sand)', 0.45, 0]]; // 색, 굵기, 아래로 내린 거리 (칸 반지름의 배수)
+export const DROP = 0.75; // 절벽의 높이
+const CLIFF: typeof EDGE = [['var(--cliff2)', 0.6, DROP], ['var(--cliff1)', 0.6, 0.42], ['var(--sea-sand)', 0.6, 0.08]];
+export const sand = (d: string, i: number, themed: boolean, late?: { d: string; ms: number; gen?: number }) => (themed ? CLIFF : EDGE).map(([col, w, dy], j) => {
+  const at = { 'data-i': i, fill: col, stroke: col, strokeWidth: S * w, strokeLinejoin: 'round' as const, transform: dy ? `translate(0 ${S * dy})` : undefined };
+  return <Fragment key={j}><path d={d} {...at} />{late && <path key={late.gen} d={late.d} {...at} className="fx-fade" style={lateBy(late.ms)} />}</Fragment>;
+});
 // 칸의 빛 반사 (ty = 지도 세로 배율: 누운 칸에서는 반사도 같이 눌림)
 export const gloss = (x: number, y: number, f: number, ty: number) => (
   <path d={`M${(x - S * 0.42 * f).toFixed(1)} ${(y - S * 0.3 * f * ty).toFixed(1)}q${(S * 0.25 * f).toFixed(1)} ${(-S * 0.32 * f * ty).toFixed(1)} ${(S * 0.58 * f).toFixed(1)} ${(-S * 0.32 * f * ty).toFixed(1)}`}

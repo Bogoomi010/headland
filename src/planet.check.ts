@@ -1,7 +1,8 @@
 // node src/planet.check.ts
 import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { smoky, village } from './planet.ts';
+import { THEME_KEYS, townArt } from './themes.ts';
 
 // 가운데에서 바깥으로 도는 육각 칸 (시험용 섬 모양)
 const D = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]], spiral: [number, number][] = [[0, 0]];
@@ -38,5 +39,12 @@ for (const by of [1, 2, 5, 40]) assert.deepEqual(spots(by), spots(0));
 for (const n of [120, 300, 890, 2250]) {
   const field = isle(n).filter((t) => ['grain', 'dirt', 'barn'].includes(t.art)).map((t) => spiral[t.k]), near = (a: number[]) => field.some((b) => D.some(([q, r]) => a[0] + q === b[0] && a[1] + r === b[1]));
   assert.ok(field.length >= 5 && field.every(near), `${n}: 외딴 밭 ${field.filter((a) => !near(a)).length}/${field.length}`);
+}
+// worktree 테마: 가장 큰 섬까지 나오는 마을 그림이 모두 그 테마의 그림으로 바뀌고, 그 그림이 있음. 분재 정원은 마을 그림 그대로
+const themed = JSON.parse(readFileSync(new URL('./assets/themes/art.json', import.meta.url), 'utf8')), all = new Set([1, 5, 40, 100, 890, 2250].flatMap((n) => isle(n)).map((t) => t.art));
+assert.ok(all.size > 35, String(all.size));
+for (const k of THEME_KEYS) for (const a of all) {
+  const to = townArt(k, a);
+  assert.ok(k === 'bonsai' ? to === a : themed[to] && existsSync(new URL(`./assets/themes/${to}.webp`, import.meta.url)), `${k} ${a} ${to}`);
 }
 console.log('planet ok');

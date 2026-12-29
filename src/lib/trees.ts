@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { parseStatus, type Entry } from './changes';
-import { tryGit } from './git';
+import { lsGet, lsSet, tryGit } from './git';
 import { t } from '../i18n';
+import { assign, isTheme, type Theme } from '../themes';
 
 // wait = 아직 status 를 읽지 못함, err = 읽기 실패. files: stage 여부를 합친 파일마다 한 줄. branch '' = HEAD 분리 (rebase 중이면 rebase 하던 branch)
 type Status = { path: string; branch: string; head: string; op: string; files: Entry[]; conflicts: number; cur: boolean; wait?: boolean; err?: string };
@@ -12,6 +13,24 @@ type Status = { path: string; branch: string; head: string; op: string; files: E
 export type Tree = Status & { name: string; ahead?: number; behind?: number };
 type Source = { path: string; branch: string; head: string; prunable: boolean; cur: boolean };
 const EVERY = 4000;
+
+// worktree 테마 기억: ga.map.themes 에 [worktree 폴더(소문자), 테마] 목록, 나중에 정한 것이 뒤에. 저장소가 아니라 폴더로 기억해 어느 worktree 에서 열어도 같은 테마
+const themeRows = (): [string, Theme][] => { try { const v = JSON.parse(lsGet('ga.map.themes') ?? '[]'); return Array.isArray(v) ? v.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && isTheme(e[1])) : []; } catch { return []; } };
+export const keepThemes = (add: Map<string, Theme>) => {
+  const m = new Map([...add].map(([p, k]) => [p.toLowerCase(), k]));
+  lsSet('ga.map.themes', JSON.stringify([...themeRows().filter(([p]) => !m.has(p)), ...m].slice(-500)));
+};
+/** worktree 마다의 테마. 처음 보는 worktree 는 골라서 기억해 둠 */
+export function themesOf(paths: string[]): Map<string, Theme> {
+  const kept = new Map(themeRows()), got = assign(paths, (p) => kept.get(p.toLowerCase())), add = new Map([...got].filter(([p]) => !kept.has(p.toLowerCase())));
+  if (add.size) keepThemes(add);
+  return got;
+}
+/** 지금 연 폴더의 테마 (섬 지도의 섬들). worktree 가 하나뿐이면(trees 가 빔) 새로 고르지 않고 기억만 따름, 없으면 분재 정원 */
+export const themeOf = (trees: Tree[], repo: string): Theme => {
+  const cur = trees.find((w) => w.cur)?.path;
+  return (cur ? themesOf(trees.map((w) => w.path)).get(cur) : new Map(themeRows()).get(repo.toLowerCase())) ?? 'bonsai';
+};
 
 // git 이 주는 사실만: 변경 파일 수, 충돌 수, 멈춘 작업, 원격과의 차이
 export const treeState = (w: Tree) => [

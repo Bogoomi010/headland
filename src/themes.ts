@@ -1,4 +1,4 @@
-// worktree 섬의 테마: 땅 색, 어느 그림을 쓰는지, 어느 worktree 에 어느 테마를 줄지, 바뀐 줄 수에 따른 건물 크기.
+// worktree 의 테마 (worktree 섬과, 그 안의 섬 지도의 branch 섬들): 땅 색, 어느 그림을 쓰는지, 어느 worktree 에 어느 테마를 줄지, 바뀐 줄 수에 따른 건물 크기.
 // 그림은 src/assets/themes 의 <테마>_<칸>.webp (tools/planet/themes2.py 가 구움). 분재 정원만 마을 그림(src/assets/planet)을 그대로 씀. 이름은 ThemePicker
 export type Slot = '1' | '2' | '3' | '4' | '5' | '6' | 'ta' | 'tb'; // 크기 1~6 건물, 나무 둘
 
@@ -33,6 +33,16 @@ export const isTheme = (k: unknown): k is Theme => (THEME_KEYS as unknown[]).inc
 
 const BONSAI: Record<Slot, string> = { 1: 'work_1', 2: 'work_2', 3: 'work_3', 4: 'work_4', 5: 'work_5', 6: 'work_6', ta: 'tree_a', tb: 'tree_b' };
 export const artOf = (theme: Theme, slot: Slot) => (theme === 'bonsai' ? BONSAI[slot] : `${theme}_${slot}`);
+// 섬 지도의 마을(planet.ts 의 village)을 테마 그림으로: 마을 그림의 이름 → 칸. 자리는 village 가 정한 그대로라 테마를 바꿔도 옮겨 가지 않음.
+// 천막은 오두막(2), 집은 지붕 색마다의 집, 밭은 숲. village 에서 이웃 칸을 비우는 큰 그림에만 큰 건물(3~6)
+const TOWN: Record<string, Slot | 'ha' | 'hb' | 'hc' | 'prop' | 'shop'> = {
+  tent: '2', home_a_blue: 'ha', home_a_red: 'hb', home_a_yellow: 'hc', home_a_green: 'ha', home_b_blue: 'ha', home_b_red: 'hb', home_b_yellow: 'hc', home_b_green: 'hb',
+  tree_a: 'ta', tree_b: 'tb', grain: 'ta', dirt: 'tb', stump: 'ta', hill: 'ta', rock_a: 'tb', rock_b: 'tb', rock_c: 'ta', wheelbarrow: 'tb', trees: '3',
+  well: 'prop', fountain: 'prop', mountain: 'prop', archery: 'prop', lumber: 'shop', market: 'shop', tavern: 'shop', fair: 'shop', barn: 'shop',
+  lumbermill: '3', blacksmith: '3', tower: '3', tower_b: '3', mine: '3', observatory: '3', windmill: '4', hall: '4', bell: '4', library: '4', barracks: '4', church: '5', cathedral: '5', castle: '6',
+};
+/** 마을 그림 이름 → 이 테마의 그림 이름. 분재 정원은 마을 그림 그대로 */
+export const townArt = (theme: Theme, art: string) => (theme === 'bonsai' ? art : `${theme}_${TOWN[art]}`);
 // 작은 건물(1~3)은 그림이 한두 칸 크기라 섬 가운데에서 잘 보이게 키움
 export const scaleOf = (theme: Theme, tier: number) => (tier > 3 ? THEMES[theme].f[tier - 4] : [2.2, 2.1, 1.7][tier - 1]);
 
