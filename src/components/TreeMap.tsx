@@ -1,7 +1,7 @@
 // worktree 화면 (섬 지도의 한 단계 위, worktree 가 둘 이상일 때): worktree 하나가 테마 섬 하나, 가운데에 큰 건물 하나 (갈라진 뒤 바뀐 줄이 많을수록 큼).
-// 섬을 누르면 그 worktree 의 섬 지도(IslandMap)로 들어감: 그 안의 branch 섬들도 같은 테마. 우클릭이나 이름판의 색 단추로 테마를 고름.
+// 섬을 누르면 그 worktree 의 섬 지도(IslandMap)로 들어감: 그 안의 branch 섬들도 같은 테마. 우클릭은 branch 목록의 worktree 메뉴와 같고, 테마는 그 메뉴나 이름판의 색 단추로 고름.
 // 섬의 모양과 자리는 lands.ts, 테마와 건물 크기는 themes.ts
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { disc, baseOf, isle, spots } from '../lands';
 import { REF_ARGS, ringsOf, type Box, type Cell } from '../islands';
@@ -10,11 +10,13 @@ import { keepThemes, themesOf, treeState, type Tree } from '../lib/trees';
 import { awake as awakeNow, calm as still, subscribeUi } from '../lib/uiMode';
 import { TILT } from '../planet';
 import { artOf, linesOf, scaleOf, THEMES, tierOf, type Slot, type Theme } from '../themes';
+import type { MenuItem } from '../ui/ContextMenu';
 import { useEsc } from '../ui/useEsc';
 import { t } from '../i18n';
 import { LABEL, lookOf, textWidth, useZoom, ZOOM_OUT } from './IslandMap';
 import { ART, PX, url } from './IslandPlanet';
 import { SeaBack, SeaClouds, SeaDefs, shore, useSeaClock, useSeaMirror } from './IslandSea';
+import { dots, SeaLife } from './SeaLife';
 import ThemePicker from './ThemePicker';
 
 const S = 11; // IslandMap 의 칸 반지름과 같게
@@ -57,7 +59,7 @@ const cut = (s: string, w: number, size: number, weight: number, mid = false) =>
   return at(n);
 };
 
-export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stamp: string; trees: Tree[]; onEnter: (path: string) => void }) {
+export default function TreeMap({ git, stamp, trees, onEnter, onMenu }: { git: Git; stamp: string; trees: Tree[]; onEnter: (path: string) => void; onMenu: (e: MouseEvent, path: string, lead: MenuItem[]) => void }) {
   const box = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
   const awake = useSyncExternalStore(subscribeUi, awakeNow), noMotion = useSyncExternalStore(subscribeUi, still);
   const [look] = useState(lookOf), calm = noMotion || look.fps < 0, has = (l: (typeof look.off)[number]) => !look.off.includes(l); // 하늘, 움직임은 섬 지도의 지도 설정을 따름
@@ -126,10 +128,15 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
     const tier = w.branch && w.branch === base.name ? 6 : tierOf(linesAt(w.head)), art = artOf(theme, String(tier) as Slot), f = scaleOf(theme, tier) * BIG; // 기본 branch 는 갈라진 것이 없는 원래 땅: 가장 큰 건물
     return [{ l, w, theme, T: THEMES[theme], tier, art, f }];
   }).sort((a, b) => a.l.y - b.l.y);
-  const door = (w: Tree) => ({ className: 'cursor-pointer', onClick: () => onEnter(w.path), onContextMenu: (e: MouseEvent) => { e.preventDefault(); askTheme(w.path); } });
+  const door = (w: Tree) => ({ className: 'cursor-pointer', onClick: () => onEnter(w.path), onContextMenu: (e: MouseEvent) => { e.preventDefault(); onMenu(e, w.path, [{ label: t('테마 고르기'), onClick: () => askTheme(w.path) }, { sep: true }]); } });
   const tip = (w: Tree) => <title>{[w.path, w.branch || 'detached HEAD', treeState(w)].filter(Boolean).join('\n')}</title>;
   // 이름판은 구름에 가리지 않게 그 위의 층(lid)에. portal 이라 휠, 옮기기 이벤트는 지도 svg 로 올라감
-  const signs = shown.map(({ l, w, T, art, f }) => <g key={l.path} transform={`translate(${l.x} ${l.y})`} {...door(w)}>{tip(w)}{sign(w, T, Math.min(-ART[art][3] * PX * f, -S * 3))}</g>);
+  const signs = shown.map(({ l, w, T, art, f }) => <g key={l.path} data-sign={l.path} transform={`translate(${l.x} ${l.y})`} {...door(w)}>{tip(w)}{sign(w, T, Math.min(-ART[art][3] * PX * f, -S * 3))}</g>);
+  // 바다 생물이 피할 점들: 섬 위로 솟은 건물과 이름판까지
+  const lifeKeep = () => [...(box.current?.querySelectorAll<SVGGElement>('[data-tree], [data-sign]') ?? [])].flatMap((e) => {
+    const l = map.lands.find((x) => x.path === (e.dataset.tree ?? e.dataset.sign)), b = e.getBBox();
+    return l ? dots({ x: l.x + b.x, y: l.y + b.y, width: b.width, height: b.height }) : [];
+  });
 
   return (
     <main className="flex min-w-0 flex-1 flex-col pt-10.5">
@@ -153,6 +160,7 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
                   aria-label={[w.name, w.branch || 'detached HEAD', treeState(w)].filter(Boolean).join(', ')}
                   onKeyDown={(e) => { if (e.key === 'Enter') onEnter(w.path); }}>
                   {tip(w)}
+                  {w.cur && [CLIFF, 0].map((dy) => <Fragment key={dy}>{blob('#ffd23f', dy, 0.52 + (12 * px) / S)}</Fragment>)}{/* 지금 연 worktree: 섬 지도의 현재 섬과 같은 노란 띠 */}
                   {blob(T.c2, CLIFF, 0.52)}{blob(T.c1, CLIFF * 0.55, 0.52)}{blob(T.rim, S * 0.11, 0.52)}{blob(T.g, 0, 0.07)}
                   <path d={PLAZA} fill={T.rim} stroke={T.rim} strokeWidth={S * 0.15} strokeLinejoin="round" />
                   {things.sort((a, b) => a[0] - b[0]).map((x) => x[1])}
@@ -161,7 +169,10 @@ export default function TreeMap({ git, stamp, trees, onEnter }: { git: Git; stam
             })}
             {lid && createPortal(over(<g pointerEvents="auto">{signs}</g>), lid)}
           </svg>
-          {has('clouds') && <div className="pointer-events-none absolute inset-3">{over(<SeaClouds box={map.view} o={0.5} />)}</div>}
+          <div className="pointer-events-none absolute inset-3">{over(<>
+            <SeaLife on={has('decor') && awake && !calm} busy={false} view={zoom.view} px={px} cells={map.pts} lanes={lifeKeep} />
+            {has('clouds') && <SeaClouds box={map.view} o={0.5} />}
+          </>)}</div>
           <div ref={setLid} className="pointer-events-none absolute inset-3 select-none" />
         </div>
         {picking && (

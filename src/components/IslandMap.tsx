@@ -32,7 +32,7 @@ import { Boats, DROP, Lighthouse, MOOR, Reply, SEA_LOOP, SeaBack, SeaClouds, Sea
 import { PX, PlanetDefs, town } from './IslandPlanet';
 import { TownWind, type Pin } from './TownWind';
 import { TownLife } from './TownLife';
-import { SeaLife } from './SeaLife';
+import { dots, SeaLife } from './SeaLife';
 import { postTo } from '../life';
 import { chase, filmPath, filmWait, frameOf } from '../film';
 import { TILT, village, type Thing } from '../planet';
@@ -55,7 +55,7 @@ export const colorOf = (isl: { name: string; local: boolean; seed?: string }) =>
 const MAX = 3000; // ponytail: 모든 branch 를 합쳐 최근 3000 commit 만 읽음. 더 오래된 commit 은 섬에서 빠짐
 const OWN = 200; // 읽는 범위가 찼을 때 따로 읽는 현재 branch 의 commit 수 (본섬에 없는 것 중 최근)
 const ANIM = 400; // ponytail: 한 번에 움직이는 칸 수의 한도. 넘으면 움직임 없이 그림
-// 본섬 기억 (원격 기본 branch 가 없는 저장소): ga.map.main 에 [저장소 경로(소문자), branch] 목록, 최근에 쓴 MAINS 개만.
+// 본섬 기억 (원격 기본 branch 가 없는 저장소): ga.map.main 에 [저장소 경로(소문자), branch] 목록, 최근에 쓴 MAINS 개만. 저장소 경로 = 본 worktree 의 폴더 (IslandMap 의 seat).
 // 앱을 다시 켜도, 다른 branch 를 checkout 한 채 켜도 본섬이 그대로
 const MAINS = 50;
 const mainsOf = (): [string, string][] => { try { const v = JSON.parse(lsGet('ga.map.main') ?? '[]'); return Array.isArray(v) ? (v.filter(Array.isArray) as [string, string][]) : []; } catch { return []; } };
@@ -1137,6 +1137,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
     ro.observe(node);
     return () => ro.disconnect();
   }, []);
+  const seat = trees[0]?.path ?? repo; // 섬 자리, 주인, 본섬 기억의 열쇠: 본 worktree 의 폴더. 같은 저장소의 섬은 어느 worktree 에서 들어와도 같은 자리, 같은 주인
   const treeKey = trees.map((w) => w.path).join('\n'), theme = useMemo(() => themeOf(trees, repo), [treeKey, repo]), themed = theme !== 'bonsai'; // eslint-disable-line react-hooks/exhaustive-deps
   const [data, setData] = useState<Data | null>(null);
   const [sel, setSel] = useState<string | null>(null); // 왼쪽 패널: 고른 섬(branch 이름)
@@ -1219,7 +1220,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
       // fetch --prune) 더 오래된 commit 이 끝으로 들어와 본섬 뿌리가 자라고 이웃 섬들이 자리를 옮기지 않게. 새 commit 이 쌓이면 끝이 다시 밀려남. 앱을 다시 켜면 풀림
       if (last.current?.limited) stickEnd(top, last.current.commits);
       const limited = read >= MAX || top.size < read; // 이번 목록의 끝이 잘림 (더 오래된 commit 이 있음)
-      const { first, keep } = mainOf(list, top, defaultRef(refs ?? ''), branch, keptMain(repo));
+      const { first, keep } = mainOf(list, top, defaultRef(refs ?? ''), branch, keptMain(seat) ?? keptMain(repo));
       const alone = lone && loneHead(list, top, lone);
       if (alone) list.push(alone);
       // 읽는 범위가 찼으면 현재 branch 의 commit 은 따로 읽어 더함: 오래된 branch 를 checkout 해도 지금 있는 섬은 늘 보이게. 본섬에 다 들어간 branch 면 끝 commit 하나
@@ -1231,9 +1232,9 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
       }
       raw.current = { key, v: [refs, log, tagRaw, mine], gap: look.gap };
       const extra = [...parseCommits(mine ?? '', t('(메시지 없음)'))].filter(([h]) => !top.has(h)), commits = new Map([...extra, ...top]);
-      if (keep) keepMain(repo, keep);
+      if (keep) keepMain(seat, keep);
       // 섬의 뿌리 기억: 제 이름, 없으면 이번에 없어진 같은 끝의 섬(이름을 바꿈), 그다음 seedOf + '~' (로컬 짝을 만들거나 지움)
-      const rows = seedRows(repo), roots = new Map(rows.flatMap((e) => (typeof e[4] === 'string' ? [[e[0], e[4]] as const] : [])));
+      const kept0 = seedRows(seat).length ? seat : repo, rows = seedRows(kept0), roots = new Map(rows.flatMap((e) => (typeof e[4] === 'string' ? [[e[0], e[4]] as const] : [])));
       // 지난번 섬: 지도를 처음 그리면(앱을 켬, 히스토리 화면에서 돌아옴) 기억해 둔 섬들 (지도가 닫혀 있는 동안 이름을 바꾼 branch 도 알아봄)
       const prev = last.current, was = prev?.islands ?? rowIslands(rows), now = new Set(list.map((r) => r.name + r.local));
       const had = new Set([...was, ...(prev?.flags ?? [])].map((x) => x.name + x.local));
@@ -1245,9 +1246,9 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
       seen.current = names;
       // 섬은 지난번 자리에 (keptSeeds). 본섬이 커져 그 자리가 좁아지면 새 자리를 찾음: 바뀐 섬은 옛 자리에서 미끄러져 옴
       const ren = renamed(islands, was), spotOf = keptSeeds(rows, islands, ren), sea = seasOf(islands);
-      const loose = new Set(seedsGrouped(repo) ? [] : islands.filter((x, i) => !x.local || sea[i].length > 1)); // 해역 전의 기억: 해역에 들어가는 섬만 한 번 새로
+      const loose = new Set(seedsGrouped(kept0) ? [] : islands.filter((x, i) => !x.local || sea[i].length > 1)); // 해역 전의 기억: 해역에 들어가는 섬만 한 번 새로
       const map = place(islands, (x) => (loose.has(x) ? undefined : spotOf(x))), at = new Map<string, [number, number]>(), moved = new Map<number, [number, number]>();
-      if (islands.length) keepSeeds(repo, islands, map.cells);
+      if (islands.length) keepSeeds(seat, islands, map.cells);
       map.cells = apart(map.cells, look.gap); // 섬 간격: 기억은 벌리기 전 자리로, 그 뒤의 계산(옮긴 섬, 날아오는 칸, 가라앉는 섬)은 벌린 자리로
       islands.forEach((x, i) => {
         const n = xy(map.cells[i][0]) as [number, number], o = seenAt.current.get(x.name + x.local);
@@ -1697,10 +1698,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
   const lifeKeep = () => [
     ...recent.flatMap((m) => { const n = Math.ceil(qLen(m.q) / S); return Array.from({ length: n + 1 }, (_, j) => qAt(m.q, j / n)); }),
     ...shape!.names.map((p) => [p.x, p.y]),
-    ...[...(box.current?.querySelectorAll<SVGRectElement>('rect[data-label], [data-current-label] rect') ?? [])].flatMap((e) => {
-      const { x, y, width: w, height: h } = e.getBBox(), nx = Math.ceil(w / S), ny = Math.ceil(h / S);
-      return Array.from({ length: (nx + 1) * (ny + 1) }, (_, k) => [x + (w * (k % (nx + 1))) / nx, y + (h * Math.floor(k / (nx + 1))) / ny]);
-    }),
+    ...[...(box.current?.querySelectorAll<SVGRectElement>('rect[data-label], [data-current-label] rect') ?? [])].flatMap((e) => dots(e.getBBox())),
   ];
   const lateMine = curI >= 0 ? islands[curI].commits.map((h) => seaFx.current.late.get(h)) : [], lateMs = Math.min(...lateMine.map((x) => x ?? Infinity));
   const lateRim = lateMs < Infinity ? { ms: lateMs, d: outline(cells[curI].filter((_, k) => lateMine[k] === undefined)) } : null;

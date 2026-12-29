@@ -159,7 +159,12 @@ const Life = memo(function Life({ ev }: { ev: Event }) {
   return <g ref={g} data-m="life" data-life={ev.kind} pointerEvents="none" transform={`translate(${ev.x.toFixed(1)} ${ev.y.toFixed(1)}) scale(${(ev.flip ? -PX : PX) * ev.k} ${PX * ev.k})`} />;
 });
 
-// 다음 것이 나올 시각과 바로 앞에 나온 것: 지도를 나갔다 와도(worktree 화면, 다른 저장소) 기다린 시간이 이어지게 컴포넌트 밖에 둠 (지도는 한 번에 하나)
+/** 네모 안을 칸 반지름마다 한 점으로: 바다 생물이 피할 점들 (lanes) */
+export const dots = ({ x, y, width: w, height: h }: { x: number; y: number; width: number; height: number }) => {
+  const nx = Math.ceil(w / S), ny = Math.ceil(h / S);
+  return Array.from({ length: (nx + 1) * (ny + 1) }, (_, k) => [x + (w * (k % (nx + 1))) / Math.max(1, nx), y + (h * Math.floor(k / (nx + 1))) / Math.max(1, ny)]);
+};
+// 다음 것이 나올 시각과 바로 앞에 나온 것: 섬 지도와 worktree 화면, 다른 저장소를 오가도 기다린 시간이 이어지게 컴포넌트 밖에 둠 (바다는 한 번에 하나)
 const due = { current: 0 }, last: { current: Kind | null } = { current: null };
 // on = 창이 보이고 섬 장식이 켜짐 (꺼지면 나와 있던 것은 사라지고, 다시 켜지면 남은 시간을 이어 기다림). cells = 섬 칸의 가운데, lanes = 피할 점들 (돛단배의 뱃길, 이름표), busy = fetch, pull, push 중 (비행기, 화물선이 지나가므로 미룸)
 export function SeaLife({ on, busy, view, px, cells, lanes }: { on: boolean; busy: boolean; view: Box; px: number; cells: { x: number; y: number }[]; lanes: () => number[][] }) {
