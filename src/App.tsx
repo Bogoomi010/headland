@@ -1233,6 +1233,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   };
   // 다른 worktree 에서 checkout 중인 branch 는 git 이 전환을 거부함: 메뉴에서 막고 까닭을 알림
   const awayOf = (n: string) => { const path = rail.local.find((l) => l.name === n)?.worktree; return path ? { disabled: true, title: t('다른 worktree 에서 checkout 중: {path}', { path }) } : {}; };
+  const isDead = (n: string) => rail.worktrees.some((w) => w.prunable && w.branch === n), deadMsg = t('이 branch를 쓰던 worktree의 폴더가 없습니다. branch 목록에서 그 worktree의 기록을 먼저 정리하세요.');
+  // 로컬 branch 를 지울 수 없는 까닭 (메뉴와 삭제 창). 다른 worktree 에서 쓰는 branch 는 git 이 거부함 (폴더가 없어진 worktree 의 것도 기록이 남아 있는 동안)
+  const keepWhy = (n: string) => (n === branch ? t('현재 branch는 지울 수 없습니다. 먼저 다른 branch로 전환하세요.') : isDead(n) ? deadMsg : awayOf(n).title);
+  const cmpWith = (name: string) => (branch ? t('현재 branch와 {name} 비교', { name }) : t('HEAD와 {name} 비교', { name }));
+  const noRemoteMsg = rail.names.length ? undefined : t('이 저장소에는 등록된 원격이 없습니다. 저장소 설정의 원격에서 추가하세요.'); // 주고받을 곳이 없어 항목이 꺼진 까닭
   // lead: 메뉴 맨 위에 덧붙일 항목 (지도 우클릭의 cherry-pick, branch 전환 목록)
   const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string, lead: MenuItem[] = []) => {
     const openAway = (path: string): MenuItem[] => (path ? [{ label: t('worktree 열기 ({path})', { path }), onClick: () => { hopTo(path); } }] : []);
@@ -1243,12 +1248,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       const up = it?.upstream && !it.track.gone ? it.upstream : '';
       const isCur = name === branch;
       const away = !isCur && it?.worktree ? it.worktree : '';
-      const dead = rail.worktrees.some((w) => w.prunable && w.branch === name);
+      const dead = isDead(name);
       const r = up ? splitRemote(up) : null;
       // tag 와 이름이 같은 branch: 이름만 넘기면 git 이 tag 쪽을 고르므로(merge, rebase, 비교) refs/heads/ 로 가리킴
       const ref = tags.includes(name) ? `refs/heads/${name}` : name;
       const onIt = isCur ? t('이미 이 branch에 있습니다') : undefined, awayMsg = away ? t('다른 worktree 에서 checkout 중: {path}', { path: away }) : undefined;
-      const deadMsg = t('이 branch를 쓰던 worktree의 폴더가 없습니다. branch 목록에서 그 worktree의 기록을 먼저 정리하세요.');
       items = [
         // 다른 worktree 에서 checkout 중인 branch 는 여기서 checkout 할 수 없음 (git 이 거부): 그 worktree 를 여는 항목을 대신 냄
         ...openAway(away),
@@ -1258,20 +1262,19 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('{name} 을(를) 새 worktree 로 열기…', { name }), disabled: isCur || !!away || dead, title: dead ? deadMsg : onIt ?? awayMsg, onClick: () => setDlg({ k: 'worktree', branch: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: isCur || !branch, title: onIt ?? noBranchMsg, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: name }); } },
         { label: t('현재 branch를 {name} 위로 rebase…', { name }), disabled: isCur || !branch, title: onIt ?? noBranchMsg, onClick: () => doRebase(ref) },
-        { label: t('현재 branch와 {name} 비교', { name }), disabled: isCur, title: onIt, onClick: () => setCmp({ base: curRef, target: ref }) },
+        { label: cmpWith(name), disabled: isCur, title: onIt, onClick: () => setCmp({ base: curRef, target: ref }) },
         { sep: true },
-        { ...fetchItem(r?.remote ?? rail.names[0] ?? 'origin'), disabled: !rail.names.length, title: rail.names.length ? undefined : t('이 저장소에는 등록된 원격이 없습니다. 저장소 설정의 원격에서 추가하세요.') }, // 등록된 원격이 없으면 받아 올 곳이 없음
+        { ...fetchItem(r?.remote ?? rail.names[0] ?? 'origin'), disabled: !!noRemoteMsg, title: noRemoteMsg },
         { label: up ? t('pull {upstream} (추적됨)', { upstream: up }) : t('pull (추적 중인 원격 없음)'), disabled: !up || !isCur, title: up && !isCur ? t('현재 branch만 pull할 수 있습니다. 먼저 이 branch로 전환하세요.') : undefined, onClick: doPull },
         { label: up ? t('{upstream}(으)로 push (추적됨)', { upstream: up }) : t('push (추적 중인 원격 없음)'), disabled: !up, onClick: async () => { if (r && await askOk(t('{name} → {upstream}(으)로 push 할까요?\n\ngit push {remote} {name}:{branch}', { name, upstream: up, remote: r.remote, branch: r.branch }))) doPush(pushArgs(name, { kind: 'pick', remoteBranch: up }, r.remote, tags)); } },
-        { label: t('push…'), onClick: () => openPush(name) },
-        { label: t('원격 branch 추적'), sub: [
+        { label: t('push…'), disabled: !!noRemoteMsg, title: noRemoteMsg, onClick: () => openPush(name) },
+        { label: t('원격 branch 추적'), disabled: !rail.remote.length && !it?.upstream, title: noRemoteMsg, sub: [
           ...rail.remote.map((rb): MenuItem => ({ label: rb === up ? `${rb}  ✓` : rb, disabled: rb === up, onClick: () => exec(['branch', '-u', rb, name], t('{name} → {upstream} 추적', { name, upstream: rb })) })),
           ...(it?.upstream ? [{ sep: true } as MenuItem, { label: t('추적 해제'), onClick: () => exec(['branch', '--unset-upstream', name], t('{name} 추적 해제', { name })) }] : []),
         ] },
         { sep: true },
         { label: t('{name} 이름 변경…', { name }), onClick: () => setDlg({ k: 'rename', name }) },
-        // 다른 worktree 에서 쓰는 branch 는 git 이 삭제도 거부함 (폴더가 없어진 worktree 의 것도 기록이 남아 있는 동안)
-        { label: t('{name} 삭제', { name }), danger: true, disabled: isCur || !!away || dead, title: isCur ? t('현재 branch는 지울 수 없습니다. 먼저 다른 branch로 전환하세요.') : dead ? deadMsg : away ? awayMsg : undefined, onClick: () => doDeleteLocal(name) },
+        { label: t('{name} 삭제', { name }), danger: true, disabled: !!keepWhy(name), title: keepWhy(name), onClick: () => doDeleteLocal(name) },
       ];
     } else if (kind === 'worktree') {
       // name = worktree 폴더 경로
@@ -1322,11 +1325,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: ref }) },
         { label: t('{name} checkout (HEAD 분리)', { name }), onClick: async () => { if (!opBlocks() && await askOk(`${t('branch 가 아니라 tag {name} 을(를) checkout할까요? HEAD 가 분리됩니다.', { name })}\n\ngit switch --detach ${ref}`) && await orphanOk() && await switchTo(name, ['--detach', ref])) jumpTo('tag: ' + name); } },
         { sep: true },
-        { label: t('현재 branch와 {name} 비교', { name }), onClick: () => setCmp({ base: curRef, target: ref }) },
+        { label: cmpWith(name), onClick: () => setCmp({ base: curRef, target: ref }) },
         { label: t('선택한 commit과 비교'), disabled: !selected || selected.refs.includes('tag: ' + name), title: !selected || selected.refs.includes('tag: ' + name) ? t('먼저 비교할 다른 commit을 고르세요') : undefined, onClick: () => { void cmpSel(selected!); } },
         { sep: true },
         // 원격이 하나면 바로, 여럿이면 하위 메뉴에서 고름
-        rs.length === 1 ? { label: t('{remote} 에 push', { remote: rs[0] }), onClick: () => pushTag(rs[0]) } : { label: t('push'), sub: rs.map((r): MenuItem => ({ label: r, onClick: () => pushTag(r) })) },
+        rs.length === 1 ? { label: t('{remote} 에 push', { remote: rs[0] }), disabled: !!noRemoteMsg, title: noRemoteMsg, onClick: () => pushTag(rs[0]) } : { label: t('push'), sub: rs.map((r): MenuItem => ({ label: r, onClick: () => pushTag(r) })) },
         { label: t('tag 이름 복사'), onClick: () => copy(name, t('tag 이름 복사됨: {name}', { name })) },
         { sep: true },
         { label: t('{name} 삭제', { name }), danger: true, onClick: async () => {
@@ -1335,7 +1338,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           const lost = own.ok && own.out.trim() ? `\n\n${lostText(own).text}` : '';
           if (await askOk(`${t("tag '{name}' 을(를) 삭제할까요? 이 PC 의 tag 만 지워지고 원격 서버의 tag 는 그대로입니다.", { name })}${lost}\n\ngit tag -d ${name}`)) exec(['tag', '-d', '--', name], t('tag {name} 삭제', { name }));
         } },
-        rs.length === 1 ? { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, onClick: () => dropTag(rs[0]) } : { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, sub: rs.map((r): MenuItem => ({ label: r, danger: true, onClick: () => dropTag(r) })) },
+        rs.length === 1 ? { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, disabled: !!noRemoteMsg, title: noRemoteMsg, onClick: () => dropTag(rs[0]) } : { label: t('{name} 삭제 (원격 서버)', { name }), danger: true, sub: rs.map((r): MenuItem => ({ label: r, danger: true, onClick: () => dropTag(r) })) },
       ];
     } else {
       const { remote: rn, branch: rb } = splitRemote(name);
@@ -1346,7 +1349,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('{name} 에서 새 branch…', { name }), onClick: () => setDlg({ k: 'branch', tab: 'new', from: name }) },
         { label: t('현재 branch로 {name} merge', { name }), disabled: !branch, title: noBranchMsg, onClick: () => { if (!opBlocks()) setDlg({ k: 'merge', src: `refs/remotes/${name}` }); } },
         { label: t('현재 branch를 {name} 위로 rebase…', { name }), disabled: !branch, title: noBranchMsg, onClick: () => doRebase(name) },
-        { label: t('현재 branch와 {name} 비교', { name }), onClick: () => setCmp({ base: curRef, target: name }) },
+        { label: cmpWith(name), onClick: () => setCmp({ base: curRef, target: name }) },
         { sep: true },
         fetchItem(rn),
         { sep: true },
@@ -1528,7 +1531,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         { label: t('soft: 변경을 stage한 채로 남김'), onClick: () => reset('soft') },
         { label: t('mixed: 변경을 작업 폴더에 남김'), onClick: () => reset('mixed') },
       ] },
-      { label: t('이 commit을 revert…'), onClick: async () => {
+      { label: t('이 commit을 revert…'), disabled: !branch, title: noBranchMsg, onClick: async () => {
         if (opBlocks()) return;
         // merge commit 은 첫 부모(받은 branch) 쪽을 남김: 들어온 변경만 되돌아감. 불러온 히스토리 밖의 commit 은 부모 수를 물어봄
         const n = c?.parents.length ?? ((await git(['show', '-s', '--format=%P', hash])) ?? '').trim().split(' ').length;
@@ -1948,7 +1951,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         <PushDialog key={pushFor} local={pushFor} upstream={pushTrack.upstream} ahead={pushTrack.track.ahead} remoteBranches={rail.remote} remotes={rail.names} tags={tags} locals={rail.local.map((l) => l.name)} onCancel={closePush} onPush={doPush} />
       )}
       {repo && dlg?.k === 'branch' && (
-        <BranchDialog tab={dlg.tab} repo={repo} branch={branch} locals={rail.local} remotes={rail.remote} startHash={dlg.at ?? selectedHash ?? ''} startRef={dlg.from} startName={dlg.name} exec={dialogExec} switchTo={switchTo} done={done} report={setStatus} leaveOk={orphanOk} onClose={closeDlg} />
+        <BranchDialog tab={dlg.tab} repo={repo} branch={branch} locals={rail.local} remotes={rail.remote} startHash={dlg.at ?? selectedHash ?? ''} startRef={dlg.from} startName={dlg.name} exec={dialogExec} switchTo={switchTo} done={done} report={setStatus} leaveOk={orphanOk} keepWhy={keepWhy} onClose={closeDlg} />
       )}
       {repo && dlg?.k === 'merge' && (
         <MergeDialog repo={repo} branch={branch} locals={rail.local.map((l) => l.name)} remotes={rail.remote} tags={tags} initial={dlg.src} done={done} report={setStatus} kept={() => setStatus(keptMsg(), true)} onClose={closeDlg} />

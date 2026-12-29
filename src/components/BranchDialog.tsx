@@ -25,6 +25,7 @@ type Props = {
   done: Done;
   report: Report;
   leaveOk?: (to: string) => Promise<boolean>; // 분리된 HEAD 에서 다른 곳으로 전환할 때: 어느 branch 에도 없는 commit 을 떠나도 되는지
+  keepWhy: (name: string) => string | undefined; // 그 로컬 branch 를 지울 수 없는 까닭
   onClose: () => void;
 };
 
@@ -82,14 +83,14 @@ function NewBranch({ branch, locals, remotes, startHash, startRef = '', startNam
   );
 }
 
-function DeleteBranches({ repo, branch, locals, remotes, exec, done, report, onClose, tabs }: Props & { tabs: ReactNode }) {
+function DeleteBranches({ repo, branch, locals, remotes, exec, done, report, keepWhy, onClose, tabs }: Props & { tabs: ReactNode }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
   const { err, setErr } = useErr('branch', report);
-  const rows = [...locals.map((l) => ({ name: l.name, remote: false, gone: l.track.gone })), ...remotes.map((r) => ({ name: r, remote: true, gone: false }))];
+  const rows = [...locals.map((l) => ({ name: l.name, remote: false, gone: l.track.gone, off: keepWhy(l.name) })), ...remotes.map((r) => ({ name: r, remote: true, gone: false, off: undefined }))];
   // 추적하던 원격 branch 가 서버에서 지워진 로컬 branch (fetch --prune 뒤에 드러남): 정리 후보라 한 번에 고르게 함
-  const gone = rows.filter((r) => r.gone && r.name !== branch).map((r) => r.name);
+  const gone = rows.filter((r) => r.gone && !r.off).map((r) => r.name);
   // 고른 것의 키: 로컬과 원격을 가름 (로컬 branch 이름이 `origin/foo` 처럼 원격 branch 와 같을 수 있음)
   const id = (r: { name: string; remote: boolean }) => (r.remote ? 'r:' : 'l:') + r.name;
   const count = rows.filter((r) => sel.has(id(r))).length; // 일부만 지워지고 실패했을 때, 이미 지운 것은 세지 않음
@@ -139,11 +140,11 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, report, onC
         {rows.map((r) => {
           const cur = !r.remote && r.name === branch;
           return (
-            <label key={(r.remote ? 'r:' : 'l:') + r.name} title={cur ? t('현재 branch는 삭제할 수 없습니다') : r.name}
-              className={`flex items-center gap-2 border-b border-line px-2.5 py-1.5 text-caption last:border-b-0 ${cur ? 'opacity-45' : 'cursor-pointer hover:bg-fill'}`}>
-              <input type="checkbox" disabled={cur} checked={sel.has(id(r))} onChange={() => toggle(id(r))} className="accent-(--color-danger)" />
+            <label key={(r.remote ? 'r:' : 'l:') + r.name} title={r.off || r.name}
+              className={`flex items-center gap-2 border-b border-line px-2.5 py-1.5 text-caption last:border-b-0 ${r.off ? 'opacity-45' : 'cursor-pointer hover:bg-fill'}`}>
+              <input type="checkbox" disabled={!!r.off} checked={sel.has(id(r))} onChange={() => toggle(id(r))} className="accent-(--color-danger)" />
               <span className="min-w-0 flex-1 truncate text-ink">{r.name}</span>
-              {cur && <Badge variant="brand">{t('현재')}</Badge>}
+              {cur && <Badge variant="brand">{t('현재')}</Badge>}{!cur && r.off && <Badge variant="neutral" className="flex-none">worktree</Badge>}
               {r.gone && <Badge variant="neutral" className="flex-none text-silver">{t('원격 삭제됨')}</Badge>}
               <span className="w-8 flex-none text-right text-small text-gray">{r.remote ? t('원격') : t('로컬')}</span>
             </label>

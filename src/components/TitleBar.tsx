@@ -171,7 +171,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
             <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
               <div>
                 <div className="text-body font-medium">{t('심플 화면')}</div>
-                <div className="text-small text-gray">{t('히스토리를 가운데에, 조작은 위아래에')}</div>
+                <div className="text-small text-gray">{t('목록 없이 보기만 가운데에, 조작은 위아래에')}</div>
               </div>
               <Switch label={t('심플 화면')} checked={simple} onChange={setSimple} />
             </div>
@@ -221,7 +221,10 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
             {/* 배경: 이미지 파일을 골라 히스토리 뒤에 깔기 (두 화면 공통). 초기화 아이콘은 배경이 있을 때만 */}
             <div className="mt-3.5 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-body font-medium">{t('배경')}</div>
+                <div>
+                  <div className="text-body font-medium">{t('배경')}</div>
+                  <div className="text-small text-gray">{t('히스토리 뒤에 까는 그림')}</div>
+                </div>
                 <span className="flex gap-1.5">
                   <button type="button" onClick={pickBg} className="ga-key flex h-7 items-center gap-1.5 rounded-btn border border-line px-2.5 text-caption text-ink transition-colors hover:bg-fill"><ImageIcon size={15} className="text-gray" />{t('이미지')}</button>
                   {bg && <button type="button" title={t('배경 초기화')} aria-label={t('배경 초기화')} onClick={() => changeBg('')} className="ga-key grid size-7 place-items-center rounded-btn border border-line text-gray transition-colors hover:bg-fill hover:text-ink"><ResetIcon size={15} /></button>}

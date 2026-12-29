@@ -116,7 +116,6 @@ export default {
     'merge되지 않은 commit이 있는 branch가 있습니다. 강제로 삭제할까요?': 'Some branches have unmerged commits. Force delete them?',
     '원격 branch {n}개 삭제': 'Deleted {n} remote branches',
     'branch {n}개 삭제': 'Deleted {n} branches',
-    '현재 branch는 삭제할 수 없습니다': 'The current branch cannot be deleted',
     '현재': 'Current',
     'merge 상태에 관계없이 강제 삭제': 'Force delete regardless of merge status',
     // push
@@ -405,7 +404,6 @@ export default {
     'merge되지 않은 commit이 있는 branch가 있습니다. 강제로 삭제할까요?': 'merge されていない commit を含む branch があります。強制削除しますか?',
     '원격 branch {n}개 삭제': 'リモート branch {n} 件を削除しました',
     'branch {n}개 삭제': 'branch {n} 件を削除しました',
-    '현재 branch는 삭제할 수 없습니다': '現在の branch は削除できません',
     '현재': '現在',
     'merge 상태에 관계없이 강제 삭제': 'merge 状態に関係なく強制削除',
     '보낼 원격 branch를 고르세요': 'push 先のリモート branch を選択してください',
@@ -693,7 +691,6 @@ export default {
     'merge되지 않은 commit이 있는 branch가 있습니다. 강제로 삭제할까요?': '部分 branch 包含未 merge 的 commit。要强制删除吗？',
     '원격 branch {n}개 삭제': '已删除 {n} 个远程 branch',
     'branch {n}개 삭제': '已删除 {n} 个 branch',
-    '현재 branch는 삭제할 수 없습니다': '无法删除当前 branch',
     '현재': '当前',
     'merge 상태에 관계없이 강제 삭제': '无论 merge 状态如何都强制删除',
     '보낼 원격 branch를 고르세요': '请选择要 push 到的远程 branch',
