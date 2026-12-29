@@ -452,7 +452,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     try {
       const old = await WebviewWindow.getByLabel('opener');
       if (old) { await old.setFocus(); return; }
-      const w = new WebviewWindow('opener', { url: `index.html?win=opener${clone ? '&clone=1' : ''}`, title: t('저장소 열기'), width: 600, height: 560, minWidth: 420, minHeight: 320, decorations: false, parent: 'main', center: true, ...BROWSER_ARGS });
+      const w = new WebviewWindow('opener', { url: `index.html?win=opener${clone ? '&clone=1' : ''}`, title: t('저장소 열기'), width: 600, height: 560, minWidth: 420, minHeight: 320, decorations: false, transparent: true, shadow: false, parent: 'main', center: true, ...BROWSER_ARGS });
       w.once('tauri://error', (e) => setStatus(String(e.payload), true));
     } catch (e) { setStatus(String(e), true); }
   };

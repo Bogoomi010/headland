@@ -49,7 +49,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
   useEffect(() => {
     let off: (() => void) | undefined;
     let dead = false;
-    const sync = async () => { try { setMaximized(await win()!.isMaximized()); } catch { /* 브라우저 미리보기 */ } };
+    const sync = async () => { try { const m = await win()!.isMaximized(); setMaximized(m); document.documentElement.toggleAttribute('data-max', m); } catch { /* 브라우저 미리보기 */ } };
     sync();
     try { win()?.onResized(sync).then((u) => { if (dead) u(); else off = u; }).catch(() => {}); } catch { /* 무시 */ }
     return () => { dead = true; off?.(); };
