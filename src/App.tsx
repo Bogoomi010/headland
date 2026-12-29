@@ -1182,7 +1182,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const slash = f.lastIndexOf('/');
     const dir = slash > 0 ? f.slice(0, slash) : '';
     const base = f.slice(slash + 1);
-    const ext = extName(f);
+    const ext = extName(f), goneMsg = e.code === 'D' ? t('삭제된 파일입니다') : undefined;
     const ignore = async (pattern: string) => { if (await askOk(t('.gitignore 에 추가할까요?\n\n{pattern}', { pattern }))) call('add_gitignore', t('무시'), { pattern }).then((ok) => { if (ok) done(t('.gitignore 에 {pattern} 추가', { pattern })); }); };
     const items: MenuItem[] = [
       staged
@@ -1190,13 +1190,13 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         : { label: t('stage'), onClick: () => stage([f], t('{file} stage', { file: base })) },
       ...resolveMenu(f),
       { sep: true },
-      { label: t('열기'), disabled: e.code === 'D', onClick: () => call('open_path', t('열기'), { rel: f }) },
+      { label: t('열기'), disabled: !!goneMsg, title: goneMsg, onClick: () => call('open_path', t('열기'), { rel: f }) },
       { label: t('탐색기에서 보기'), onClick: () => call('reveal_path', t('탐색기에서 보기'), { rel: f }) },
       { label: t('경로 복사'), onClick: () => copy(f, t('경로 복사됨: {path}', { path: f })) },
       { label: t('stash'), onClick: () => stashFiles([e]) },
       { sep: true },
       { label: t('변경 폐기'), danger: true, onClick: () => discardFiles([e]) },
-      { label: t('파일 삭제'), danger: true, disabled: e.code === 'D', onClick: () => deleteFiles([e]) },
+      { label: t('파일 삭제'), danger: true, disabled: !!goneMsg, title: goneMsg, onClick: () => deleteFiles([e]) },
       ...(e.untracked ? [{ label: t('무시'), sub: [
         { label: t('이 파일만  (/{path})', { path: f }), onClick: () => ignore('/' + ignoreEsc(f)) },
         ...(ext ? [{ label: t('같은 확장자 전체  (*.{ext})', { ext }), onClick: () => ignore('*.' + ignoreEsc(ext)) }] : []),
@@ -1207,7 +1207,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       } } as MenuItem] : []),
       { sep: true },
       { label: t('이 파일 기록 보기'), onClick: () => { setSheet(null); showFileLog(f); } },
-      { label: t('blame'), disabled: e.untracked || e.code === 'A' || e.code === 'D', onClick: () => setBlame({ file: f, rev: '' }) },
+      { label: t('blame'), disabled: e.untracked || e.code === 'A' || !!goneMsg, title: goneMsg ?? (e.untracked || e.code === 'A' ? t('아직 commit된 적이 없는 파일입니다') : undefined), onClick: () => setBlame({ file: f, rev: '' }) },
     ];
     setMenu({ x: ev.clientX, y: ev.clientY, items });
   };
@@ -1689,7 +1689,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   // 가끔 쓰는 기능 모음 (위 테두리의 점 세 개)
   const onMore = (at: Pt) => setMenu({ x: at.clientX, y: at.clientY, items: [
     { label: t('새 branch, branch 삭제'), onClick: () => onAction('branch') },
-    { label: t('merge'), disabled: !cur, onClick: () => onAction('merge') },
+    { label: t('merge'), disabled: !cur || !branch, title: noBranchMsg, onClick: () => onAction('merge') },
     { label: t('tag'), onClick: () => onAction('tag') },
     { label: t('reflog'), onClick: () => onAction('reflog') },
     { label: t('변경 폐기'), danger: true, disabled: !changeN, title: changeN ? undefined : t('폐기할 변경이 없습니다'), onClick: () => onAction('discard') },
@@ -1832,6 +1832,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         onFetch={doFetch}
         track={curTrack && { upstream: curTrack.upstream, ...curTrack.track }}
         unborn={!!branch && !headHash}
+        noBranch={noBranchMsg}
         onPush={() => curTrack && openPush(branch)}
         onPull={doPull}
         onSheet={openSheet}

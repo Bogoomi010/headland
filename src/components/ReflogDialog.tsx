@@ -10,7 +10,7 @@ type Props = {
   git: Git;
   loaded: (hash: string) => boolean; // 그 commit 이 지금 히스토리에 불려 와 있는지
   onBranch: (hash: string) => void; // 그 commit 에서 새 branch 창 열기
-  onShow: (hash: string) => void; // 히스토리에서 그 commit 고르기
+  onShow: (hash: string) => void; // 가운데 보기(히스토리나 섬 지도)에서 그 commit 고르기
   onCopy: (hash: string) => void;
   onClose: () => void;
 };
@@ -47,7 +47,7 @@ export default function ReflogDialog({ git, loaded, onBranch, onShow, onCopy, on
       extra={cur && (
         <span className="flex gap-2">
           <Button size="xs" onClick={() => onCopy(cur.hash)}>{t('SHA 복사')}</Button>
-          <Button size="xs" disabled={!loaded(cur.hash)} title={loaded(cur.hash) ? undefined : t('지금 히스토리에 없는 commit입니다. 새 branch를 만들면 보입니다.')} onClick={() => onShow(cur.hash)}>{t('히스토리에서 보기')}</Button>
+          <Button size="xs" disabled={!loaded(cur.hash)} title={loaded(cur.hash) ? undefined : t('지금 화면에 없는 commit입니다. 새 branch를 만들면 보입니다.')} onClick={() => onShow(cur.hash)}>{t('이 commit으로 이동')}</Button>
         </span>
       )}
     >
@@ -66,7 +66,7 @@ export default function ReflogDialog({ git, loaded, onBranch, onShow, onCopy, on
               className={`flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-caption transition-colors ${i === sel ? 'bg-brand-subtle shadow-[inset_2px_0_0_var(--color-brand)]' : 'hover:bg-fill'}`}
             >
               <span className="w-8 flex-none text-right font-mono text-small text-silver">{e.n}</span>
-              <span className="min-w-0 flex-1 truncate text-ink" title={`${e.action}\n${e.subject}`}>{e.action.replace(/\b[0-9a-f]{40,64}\b/g, (h) => h.slice(0, 7))}</span>
+              <span className="min-w-0 flex-1 truncate text-ink" title={`${e.action}\n${e.subject}`}>{(e.action || e.subject).replace(/\b[0-9a-f]{40,64}\b/g, (h) => h.slice(0, 7))}</span>
               <span className="flex-none text-small whitespace-nowrap text-gray">{relTime(e.time)}</span>
               <span className="flex-none font-mono text-small text-silver">{e.hash.slice(0, 7)}</span>
             </button>

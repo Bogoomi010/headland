@@ -1,5 +1,5 @@
 // blame 창: 파일의 줄마다 그 줄을 마지막으로 고친 commit(짧은 해시, 작성자, 날짜)을 왼쪽에 보여 줌. 창 전체를 덮고 Esc 나 어두운 바깥으로 닫음
-// 같은 commit 이 이어지는 줄은 한 묶음: 첫 줄에만 정보를 적고 묶음마다 바탕을 번갈아 칠함. 묶음을 누르면 히스토리에서 그 commit 을 고름
+// 같은 commit 이 이어지는 줄은 한 묶음: 첫 줄에만 정보를 적고 묶음마다 바탕을 번갈아 칠함. 묶음을 누르면 가운데 보기(히스토리나 섬 지도)에서 그 commit 을 고름
 // 묶음 우클릭: 그 commit 직전의 내용으로 다시 blame (줄을 마지막으로 고친 commit 이 서식 정리 같은 것일 때 그 앞을 따라감). 머리의 뒤로 버튼으로 돌아옴
 // 직전 판은 git 이 알려 준 부모 commit 과 그때의 파일 이름(previous 줄)으로 봄: 그 commit 이 파일 이름을 바꿨어도 옛 이름으로 따라감
 import { useEffect, useMemo, useState } from 'react';
@@ -99,7 +99,7 @@ export default function BlameModal({ repo, file: firstFile, rev: first, onPick, 
       </section>
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
-          { label: t('히스토리에서 보기'), onClick: () => onPick(menu.row.hash) },
+          { label: t('이 commit으로 이동'), onClick: () => onPick(menu.row.hash) },
           // 그 commit 이 파일을 처음 만들었으면 직전 판이 없음
           { label: t('이 commit 직전의 내용으로 blame'), disabled: !menu.row.prev, onClick: () => { const p = menu.row.prev; if (p) setRevs([...revs, { rev: p.hash, file: p.file }]); } },
         ]} />

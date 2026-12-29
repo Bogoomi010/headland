@@ -26,6 +26,7 @@ type Props = {
   onFetch: () => void;
   track: { upstream: string; ahead: number; behind: number; gone: boolean } | null; // 현재 브랜치 원격 추적 (분리된 HEAD 면 null)
   unborn: boolean; // 아직 commit 이 없는 저장소
+  noBranch?: string; // 현재 branch 가 없어 merge 할 수 없는 까닭
   onPush: () => void;
   onPull: () => void;
   onSheet: (s: 'changes' | 'stash') => void;
@@ -159,7 +160,7 @@ function Tool({ icon, pic, label, title, onClick, disabled, busy, count = 0 }: {
   );
 }
 
-export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, track, unborn, onPush, onPull, onSheet, onAction, net }: Props) {
+export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, track, unborn, noBranch, onPush, onPull, onSheet, onAction, net }: Props) {
   const bar = <i aria-hidden className="mx-1 h-9 w-px flex-none bg-line isle:mx-1.25 @max-[74rem]/top:isle:mx-0.75 isle:h-10 isle:w-0.5 isle:rounded-full @max-[74rem]/top:mx-0.5 @max-[74rem]/top:h-5" />;
   return (
     // 창이 좁아지면(@container/top): 74rem 아래는 버튼 이름을 빼고 아이콘만(이름은 툴팁), 44rem 아래는 현재 branch 알약도 뺌(branch 지도에 보임). 섬 테마는 단추가 커서 62rem 아래에서 더 좁히고 저장소 수도 뺌: 저장소와 branch 이름이 먼저 보이게
@@ -182,10 +183,10 @@ export default function TopBar({ tabs, active, cur,branchTick, branchFrom, chang
           <Tool pic="stash" icon={<StashIcon />} label={t('stash')} count={stashN} title={t('stash 목록, apply, 새 stash')} onClick={() => onSheet('stash')} />
           {bar}
           <Tool pic="branch" icon={<BranchIcon />} label={t('branch')} title={t('새 branch, branch 삭제')} onClick={() => onAction('branch')} />
-          <Tool pic="merge" icon={<MergeIcon />} label={t('merge')} disabled={!cur} title={t('다른 branch를 현재 branch로 merge')} onClick={() => onAction('merge')} />
+          <Tool pic="merge" icon={<MergeIcon />} label={t('merge')} disabled={!cur || !!noBranch} title={noBranch ?? t('다른 branch를 현재 branch로 merge')} onClick={() => onAction('merge')} />
           <Tool pic="tag" icon={<TagLargeIcon />} label={t('tag')} title={t('tag 만들기')} onClick={() => onAction('tag')} />
           <Tool icon={<ReflogIcon />} label={t('reflog')} title={t('HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)')} onClick={() => onAction('reflog')} />
-          <Tool icon={<DiscardIcon />} label={t('폐기')} disabled={!changeN} title={t('작업 중인 변경 되돌리기')} onClick={() => onAction('discard')} />
+          <Tool icon={<DiscardIcon />} label={t('폐기')} disabled={!changeN} title={changeN ? t('작업 중인 변경 되돌리기') : t('폐기할 변경이 없습니다')} onClick={() => onAction('discard')} />
           {bar}
           <Tool icon={<IgnoreIcon />} label={t('무시 목록')} title={t('.gitignore 편집')} onClick={() => onAction('ignore')} />
           <Tool icon={<SettingsIcon />} label={t('저장소 설정')} title={t('원격 저장소, commit 작성자')} onClick={() => onAction('settings')} />
