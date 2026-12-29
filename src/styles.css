@@ -269,30 +269,13 @@
 /* 창 모서리: 창 바탕이 투명해서 여기서 깎은 모양이 곧 창의 모양 (Windows 가 깎아 주는 것은 8px 까지). 최대화하면 각지게.
    Windows 의 그림자는 8px 모서리 모양이라 틈이 보여서 끄고(shadow: false) 테두리 선으로 대신.
    html 의 투명한 그림은 body 의 배경이 깎이지 않는 canvas 로 번지지 않게 */
-html:not(.ghost-win) {
+html {
   --win-r: 20px;
   background: linear-gradient(transparent, transparent);
   body { clip-path: inset(0 round var(--win-r)); }
   body::after { content: ''; position: fixed; inset: 0; z-index: 9999; border: 1px solid color-mix(in srgb, var(--color-ink) 22%, transparent); border-radius: var(--win-r); pointer-events: none; }
   &[data-max] { --win-r: 0px; body::after { display: none; } }
 }
-/* 붙을 자리 미리 보기 창 (main.tsx 의 Ghost): 투명한 창 전체가 놓으면 차지할 자리, 탐색기 창과 맞닿을 변은 빛 띠 */
-html.ghost-win, html.ghost-win body { background: transparent; }
-.dock-ghost {
-  position: fixed; inset: 0; display: grid; place-items: center; border: 2px dashed var(--color-brand); border-radius: 8px;
-  background: color-mix(in srgb, var(--color-brand) 16%, transparent);
-}
-.dock-ghost::before {
-  content: ''; position: absolute; background: var(--color-brand);
-  box-shadow: 0 0 14px 3px color-mix(in srgb, var(--color-brand) 70%, transparent);
-}
-.dock-ghost[data-side="right"]::before { inset: -2px auto -2px -2px; width: 3px; }
-.dock-ghost[data-side="left"]::before { inset: -2px -2px -2px auto; width: 3px; }
-.dock-ghost[data-side="top"]::before { inset: auto -2px -2px -2px; height: 3px; }
-.dock-ghost[data-side="bottom"]::before { inset: -2px -2px auto -2px; height: 3px; }
-/* 바탕 화면이 어떤 색이든 읽히게 글자는 채운 딱지 위에 */
-.dock-ghost > div { padding: 6px 14px; border-radius: 8px; background: var(--color-brand); color: #fff; font-weight: 700; text-align: center; white-space: nowrap; }
-.dock-ghost small { display: block; font-weight: 500; opacity: 0.85; }
 @keyframes fx-dock-veil { 0%, 46% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes fx-dock-glow { 0%, 21% { opacity: 0; } 24%, 50% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes fx-dock-in { from { opacity: 0; transform: translate(var(--dock-dx, 0), var(--dock-dy, 0)); } }

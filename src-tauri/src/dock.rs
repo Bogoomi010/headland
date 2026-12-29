@@ -5,6 +5,8 @@
 //! 붙어 있는 동안 탐색기 창을 따라 움직이고(자리, 크기, 최소화, 앞뒤 순서), Headland 창을 끌어 다른 곳에 놓으면 떨어져 원래 크기로 돌아감.
 //! 모든 상태와 훅 콜백은 메인 스레드(창 메시지 루프)에서만 다룸. 탐색기 폴더 읽기와 git 확인만 따로 스레드에서 함.
 
+pub mod ghost;
+
 use std::cell::{Cell, RefCell};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -89,25 +91,6 @@ pub fn start(app: &tauri::AppHandle) {
     unsafe {
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MOVESIZEEND, None, Some(on_own), pid, 0, WINEVENT_OUTOFCONTEXT);
         SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, None, Some(on_own), pid, 0, WINEVENT_OUTOFCONTEXT);
-    }
-    // 미리 보기 창은 끄는 도중에 만들면 끌기가 멈칫하므로, 앱이 뜨고 조금 뒤에 만들어 숨겨 둠
-    // ponytail: 쓰지 않는 동안에도 webview 하나를 차지함. 아까우면 직접 그리는 창(GDI)으로
-    let app = app.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(2));
-        make_ghost(&app);
-    });
-}
-
-/// 미리 보기 창을 만들어 숨겨 둠: 클릭이 통과하는 투명한 창이고 내용은 화면(main.tsx 의 Ghost)이 그림.
-/// 메인 창이 주인이라 늘 메인 창 바로 위에 뜨고 메인 창과 함께 닫힘.
-fn make_ghost(app: &tauri::AppHandle) {
-    let Some(main) = app.get_webview_window("main") else { return };
-    let Ok(b) = tauri::WebviewWindowBuilder::new(app, "ghost", tauri::WebviewUrl::App("index.html?win=ghost".into())).parent(&main) else { return };
-    // 자료 폴더가 같은 창끼리 브라우저 옵션이 다르면 WebView2 가 창을 만들지 못함: 메인 창(tauri.conf.json)과 같게
-    let args = app.config().app.windows.first().and_then(|w| w.additional_browser_args.clone()).unwrap_or_default();
-    if let Ok(w) = b.additional_browser_args(&args).title("Headland").transparent(true).decorations(false).shadow(false).resizable(false).skip_taskbar(true).focused(false).visible(false).build() {
-        let _ = w.set_ignore_cursor_events(true);
     }
 }
 
@@ -345,21 +328,13 @@ fn thickness(side: Side, ex: HWND) -> i32 {
     DOCK.get().filter(|o| o.side.flat() == side.flat()).map_or(px(if side.flat() { BAR_H } else { PANEL_W }, ex), |o| o.size)
 }
 
-/// 미리 보기 창을 붙을 자리에 띄우거나(Some) 숨김(None). 가리키는 곳이 그대로면 아무 일도 없음.
+/// 미리 보기 창을 붙을 자리에 띄우거나(Some) 없앰(None). 가리키는 곳이 그대로면 아무 일도 없음.
 fn preview(hit: Option<(HWND, Side)>) {
-    // 미리 보기 창이 아직 없으면(앱이 막 뜸) 기억하지 않고 다음 움직임에 다시 해 봄
-    let Some(ghost) = APP.get().and_then(|a| a.get_webview_window("ghost")) else { return };
-    let Ok(g) = ghost.hwnd() else { return };
     if AIM.replace(hit) == hit { return; }
-    let _ = ghost.emit_to("ghost", "dock-aim", hit.map_or("", |(_, side)| side.name()));
-    let at = hit.and_then(|(ex, side)| Some(target(side, thickness(side, ex), None, &frame(ex)?, &work_area(ex))));
-    // SAFETY: 창 핸들만 넘김. 활성화하지 않아 끌기를 방해하지 않음
-    unsafe {
-        match at {
-            Some(t) => { let _ = SetWindowPos(HWND(g.0 as _), None, t.left, t.top, t.right - t.left, t.bottom - t.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW); }
-            None => { let _ = ShowWindow(HWND(g.0 as _), SW_HIDE); }
-        }
-    }
+    let at = hit.and_then(|(ex, side)| Some((side, target(side, thickness(side, ex), None, &frame(ex)?, &work_area(ex)), px(96, ex) as f32 / 96.0)));
+    let Some((side, at, scale)) = at else { return ghost::hide() };
+    let dark = APP.get().and_then(|a| a.get_webview_window("main")).is_some_and(|w| w.theme().is_ok_and(|t| t == tauri::Theme::Dark));
+    ghost::show(MAIN.get(), at, side, scale, dark);
 }
 
 /// 메인 창을 끌거나 크기 조절한 것이 끝남. 끌어 놓은 것이면: 미리 보기가 가리키던 곳에 붙고, 붙을 곳이 없으면 (붙어 있었다면) 떨어짐.

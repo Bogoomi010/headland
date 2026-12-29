@@ -1,11 +1,11 @@
-import { Component, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Component, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import OpenerWindow from './OpenerWindow';
-import { listen } from '@tauri-apps/api/event';
+import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import Button from './ui/Button';
-import { dockSide, loadUi, showSimple, subscribeUi, type DockSide } from './lib/uiMode';
+import { dockSide, loadUi, showSimple, subscribeUi } from './lib/uiMode';
 import { loadBackground, resetOnInstall } from './lib/background';
 import './styles.css';
 import { applyTheme, getTheme } from './lib/theme';
@@ -63,6 +63,11 @@ function Root() {
   const lang = useSyncExternalStore(subscribeLang, getLang);
   const simple = useSyncExternalStore(subscribeUi, showSimple);
   const dock = useSyncExternalStore(subscribeUi, dockSide);
+  // 탐색기 창에 붙을 자리의 미리 보기는 Rust 가 그림 (dock/ghost.rs): 거기 쓸 글과 글꼴을 언어에 맞춰 알림
+  useEffect(() => {
+    const text = [t('왼쪽에 붙음'), t('오른쪽에 붙음'), t('위에 붙음'), t('아래에 붙음'), t('세로 패널'), t('가로 띠')];
+    invoke('dock_words', { text, font: { ko: 'Malgun Gothic', en: 'Segoe UI', ja: 'Yu Gothic UI', zh: 'Microsoft YaHei UI' }[lang] }).catch(() => {});
+  }, [lang]);
   return (
     <>
       <App key={lang} simple={simple} dock={dock} />
@@ -72,35 +77,9 @@ function Root() {
   );
 }
 
-// 붙을 자리 미리 보기 창 (dock.rs 가 ?win=ghost 로 만들어 숨겨 두고, Headland 창을 끄는 동안 붙을 자리에 띄움).
-// 투명한 창 전체가 "놓으면 Headland 가 차지할 자리" 이고, 탐색기 창과 맞닿을 변은 빛 띠 (styles.css 의 dock-ghost)
-function Ghost() {
-  const [side, setSide] = useState<DockSide>('');
-  useEffect(() => {
-    const un = listen<DockSide>('dock-aim', (e) => setSide(e.payload));
-    // 메인 창에서 언어를 바꾸면 이 창도 새 문구로
-    // 메인 창이 저장하는 값(섬 자리 기억은 수백 KB)은 이 창에도 통째로 전달됨. 숨어 있는 창은 하는 일이 없어 GC 가 돌지 않고 쌓이기만 하므로
-    // (200KB 를 300번 쓰면 260MB) 같은 크기를 잠깐 잡아 V8 이 GC 할 때를 알게 함
-    const onStore = (e: StorageEvent) => { if (e.key === 'ga.lang') location.reload(); else new Uint8Array(((e.oldValue?.length ?? 0) + (e.newValue?.length ?? 0)) * 2); };
-    window.addEventListener('storage', onStore);
-    return () => { un.then((f) => f()); window.removeEventListener('storage', onStore); };
-  }, []);
-  if (!side) return null;
-  const name = { left: t('왼쪽에 붙음'), right: t('오른쪽에 붙음'), top: t('위에 붙음'), bottom: t('아래에 붙음') }[side];
-  return (
-    <div className="dock-ghost" data-side={side}>
-      <div>{name}<small>{side === 'left' || side === 'right' ? t('세로 패널') : t('가로 띠')}</small></div>
-    </div>
-  );
-}
-
 // 문서 제목은 창마다 다르게: 작업 관리자의 WebView2 렌더러 프로세스 이름이 이 제목을 따름 (네이티브 창 제목은 창을 만들 때 정한 그대로)
 const win = new URLSearchParams(location.search).get('win');
-if (win === 'ghost') {
-  document.title = `Headland: ${t('붙을 자리 미리 보기')}`;
-  document.documentElement.classList.add('ghost-win');
-  createRoot(document.getElementById('root')!).render(<Ghost />);
-} else if (win === 'opener') {
+if (win === 'opener') {
   // 따로 뜨는 저장소 열기 창 (메인 창이 ?win=opener 로 엶): 화면 종류, 배경 그림, 설치 뒤 되돌리기는 메인 창의 일이라 하지 않음
   document.title = `Headland: ${t('저장소 열기')}`;
   createRoot(document.getElementById('root')!).render(<Guard><OpenerWindow /></Guard>);

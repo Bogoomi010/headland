@@ -40,12 +40,8 @@ def rect(h, visible=True):  # visible: 눈에 보이는 테두리 (보이지 않
         u.GetWindowRect(W.HWND(h), ctypes.byref(r))
     return [r.left, r.top, r.right, r.bottom]
 
-def through(h): return bool(u.GetWindowLongW(h, -20) & 0x20)  # 클릭이 통과하는 창 (WS_EX_TRANSPARENT)
-
-def tauri(ghost):  # Headland 의 메인 창, 또는 미리 보기 창
-    for h in tops():
-        if cls(h) == 'Tauri Window' and through(h) == ghost and (ghost or u.IsWindowVisible(h)): return h
-    return 0
+def tauri(ghost):  # Headland 의 메인 창, 또는 미리 보기 창 (dock/ghost.rs. 띄우는 동안만 있음)
+    return next((h for h in tops() if cls(h) == ('HeadlandDockGhost' if ghost else 'Tauri Window') and u.IsWindowVisible(h)), 0)
 
 def explorers(): return [h for h in tops() if cls(h) == 'CabinetWClass']
 

@@ -26,7 +26,7 @@
 3. `vm.ps1 push <exe>` 로 exe 를 넣는다. 시험 저장소는 `vm.ps1 ps` 로 `C:\ga` 아래에 새로 `git init` 해서 쓴다.
 4. 앱 띄우기: `vm.ps1 run 'set "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222" && headland.exe' -NoWait`
 5. 조작
-   - 화면 안(DOM): 호스트에서 `CDP_HOST=<게스트 IP>:9223 node tools/vm/cdp.mjs '<식>'`. 미리 보기 창은 `CDP_WIN=ghost`.
+   - 화면 안(DOM): 호스트에서 `CDP_HOST=<게스트 IP>:9223 node tools/vm/cdp.mjs '<식>'`. 저장소 열기 창은 `CDP_WIN=opener`. 붙을 자리 미리 보기 창은 Rust 가 직접 그려(`dock/ghost.rs`) DOM 이 없으므로 화면 캡처로 봅니다.
    - 창과 마우스: `vm.ps1 run 'python\python.exe win.py <명령>'` (명령 목록은 `tools\vm\win.py` 머리말).
    - 화면 찍기: `vm.ps1 shot <png>`.
 6. 끝나면 `vm.ps1 down`.
