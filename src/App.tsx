@@ -368,7 +368,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     setMsg((cur) => { if (prev) drafts.set(prev, cur === fill ? '' : cur); return drafts.get(to) ?? ''; });
   }, []);
   const openTurn = useRef(0), openDone = useRef(0); // 여는 순번, 화면을 차지한 것 중 가장 나중 순번
-  const openRepo = useCallback(async (path: string): Promise<boolean> => {
+  // hop: 같은 저장소의 다른 worktree 로 옮겨 감. 보던 worktree 의 탭을 바꿔 끼움 (섬을 드나들 때마다 같은 저장소가 열린 목록에 쌓이지 않게)
+  const openRepo = useCallback(async (path: string, hop = false): Promise<boolean> => {
     const input = path.trim().replace(/^"(.*)"$/, '$1'); // 탐색기의 "경로로 복사"는 따옴표를 붙임
     if (!input) return false;
     const turn = ++openTurn.current;
@@ -383,7 +384,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     let tab = live.current.tabs.find((t) => samePath(t.path, root));
     if (!tab) {
       tab = { path: root, name: repoName(root) };
-      setTabs([...live.current.tabs, tab]);
+      const made = tab, all = live.current.tabs, from = hop && turn >= openDone.current ? all.findIndex((x) => samePath(x.path, live.current.repo)) : -1;
+      setTabs(from < 0 ? [...all, made] : all.map((x, i) => (i === from ? made : x)));
     }
     if (turn < openDone.current) return true; // 느린 폴더를 여는 사이에 다른 저장소를 열었음: 탭만 더하고 화면은 나중 것 그대로
     openDone.current = turn;
@@ -416,6 +418,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     return true;
   }, [refresh, setStatus, setTop, swapMsg]);
 
+  const hopTo = (path: string) => openRepo(path, true);
   // 열어 둔 저장소가 하나도 없을 때: 화면 전체가 저장소 열기
   const showStart = () => { swapMsg(''); live.current.repo = ''; setRepo(''); setSheet(null); saveActive(''); unwatch(); };
   // 보고 있던 폴더를 밖에서 지움(터미널의 git worktree remove 등): 없는 폴더의 옛 화면을 남기지 않고 본 worktree 로, 없으면 시작 화면으로. 지웠다 다시 만드는 중일 수 있어 잠시 뒤에 확인
@@ -1215,9 +1218,11 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const rb = splitRemote(name).branch, as = fitCase(rb, rail.local.map((l) => l.name));
     return { label: t('{name} checkout (로컬 branch 만들기)', { name }), onClick: async () => { if (!opBlocks() && await askOk(t("'{name}' 을(를) 추적하는 로컬 branch '{local}' 를 만들고 전환할까요?\n\ngit switch --track {name}", { name, local: as }) + carried) && await orphanOk()) switchTo(name, as === rb ? ['--track', name] : ['--create', as, '--track', name]); } };
   };
+  // 다른 worktree 에서 checkout 중인 branch 는 git 이 전환을 거부함: 메뉴에서 막고 까닭을 알림
+  const awayOf = (n: string) => { const path = rail.local.find((l) => l.name === n)?.worktree; return path ? { disabled: true, title: t('다른 worktree 에서 checkout 중: {path}', { path }) } : {}; };
   // lead: 메뉴 맨 위에 덧붙일 항목 (지도 우클릭의 cherry-pick, branch 전환 목록)
   const onBranchMenu = (e: Pt, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string, lead: MenuItem[] = []) => {
-    const openAway = (path: string): MenuItem[] => (path ? [{ label: t('worktree 열기 ({path})', { path }), onClick: () => { openRepo(path); } }] : []);
+    const openAway = (path: string): MenuItem[] => (path ? [{ label: t('worktree 열기 ({path})', { path }), onClick: () => { hopTo(path); } }] : []);
     const fetchItem = (remote: string): MenuItem => ({ label: t('fetch {remote}', { remote }), onClick: () => fetchFrom(remote) });
     let items: MenuItem[];
     if (kind === 'local') {
@@ -1285,7 +1290,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         await refresh({ auto: true });
       };
       items = [
-        { label: t('worktree 열기'), disabled: w.cur || w.prunable, title: w.cur ? t('지금 열려 있는 worktree입니다') : w.prunable ? t('이 worktree의 폴더가 없습니다') : undefined, onClick: () => { openRepo(name); } },
+        { label: t('worktree 열기'), disabled: w.cur || w.prunable, title: w.cur ? t('지금 열려 있는 worktree입니다') : w.prunable ? t('이 worktree의 폴더가 없습니다') : undefined, onClick: () => { hopTo(name); } },
         { label: t('탐색기에서 보기'), disabled: w.prunable, title: w.prunable ? t('이 worktree의 폴더가 없습니다') : undefined, onClick: () => { invoke('open_folder', { path: name }).catch((er) => setStatus(String(er), true)); } },
         { label: t('경로 복사'), onClick: () => copy(name, t('경로 복사됨: {path}', { path: name })) },
         { sep: true },
@@ -1293,8 +1298,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           const gone = rail.worktrees.filter((x) => x.prunable).map((x) => x.path);
           if (await askOk(`${t('폴더가 없어진 worktree 의 기록을 정리할까요?\n폴더를 지운 것이 아니라 옮겼다면 정리하지 말고, 옮긴 폴더를 이 앱에서 여세요. 정리하면 그 폴더에서 stage한 내용과 branch에 없는 commit을 잃습니다.')}\n\n${list(gone)}\n\ngit worktree prune`)) exec(['worktree', 'prune'], t('worktree 기록 정리함'));
         } } as MenuItem] : []),
-        // 주 worktree 는 git 이 제거를 거부하고, 지금 연 폴더는 여기서 지울 수 없음. 폴더가 없어진 것은 기록 정리로
-        { label: t('worktree 제거…'), danger: true, disabled: w.main || w.cur || w.prunable, title: w.main ? t('저장소의 원래 폴더라 제거할 수 없습니다') : w.cur ? t('지금 열려 있는 worktree입니다') : w.prunable ? t('이 worktree의 폴더가 없습니다') : undefined, onClick: drop },
+        // 주 worktree 와 잠긴 worktree 는 git 이 제거를 거부하고, 지금 연 폴더는 여기서 지울 수 없음. 폴더가 없어진 것은 기록 정리로
+        { label: t('worktree 제거…'), danger: true, disabled: w.main || w.cur || w.prunable || w.locked, title: w.main ? t('저장소의 원래 폴더라 제거할 수 없습니다') : w.cur ? t('지금 열려 있는 worktree입니다') : w.prunable ? t('이 worktree의 폴더가 없습니다') : w.locked ? t('잠겨 있는 worktree 라서 옮기거나 제거할 수 없습니다. 터미널에서 git worktree unlock <폴더> 로 잠금을 푼 뒤 다시 하세요.') : undefined, onClick: drop },
       ];
     } else if (kind === 'tag') {
       // tag 이름은 늘 refs/tags/<이름> 으로 넘김: branch 와 이름이 같거나 '-' 로 시작해도 다른 ref 나 옵션으로 읽히지 않게
@@ -1354,7 +1359,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       setDlg({ k: 'merge', src: d.local ? d.src : `refs/remotes/${d.src}` });
     };
     const away = toCur ? '' : rail.local.find((l) => l.name === d.dst)?.worktree; // 다른 worktree 에서 checkout 중이면 여기서는 merge 할 수 없음: 그 worktree 를 여는 항목만
-    setMenu({ x: e.clientX, y: e.clientY, items: away ? [{ label: t('{name}: 다른 worktree에서 쓰는 중이라 여기서 merge할 수 없음', { name: d.dst }), disabled: true, onClick: () => {} }, { label: t('worktree 열기 ({path})', { path: away }), onClick: () => { openRepo(away); } }] : [
+    setMenu({ x: e.clientX, y: e.clientY, items: away ? [{ label: t('{name}: 다른 worktree에서 쓰는 중이라 여기서 merge할 수 없음', { name: d.dst }), disabled: true, onClick: () => {} }, { label: t('worktree 열기 ({path})', { path: away }), onClick: () => { hopTo(away); } }] : [
       { label: toCur ? t('현재 branch로 {name} merge', { name: d.src }) : t('{dst} checkout 후 {src} merge', { dst: d.dst, src: d.src }), onClick: () => { void merge(); } },
       ...(toCur && d.hash ? [pickItem(d.hash)] : []),
     ] });
@@ -1366,7 +1371,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       if (!ref.name) return setMenu({ x: e.clientX, y: e.clientY, items }); // 분리된 HEAD: branch 의 메뉴가 없음
       return onBranchMenu(e, ref.local ? 'local' : 'remote', ref.name, [{ label: `commit ${ref.hash.slice(0, 7)}`, sub: items }, { sep: true }]);
     }
-    const sw: MenuItem = { label: t('checkout'), sub: rail.local.map((l) => ({ label: l.name === branch ? `${l.name}  ✓` : l.name, disabled: l.name === branch || !!l.worktree, onClick: () => doSwitch(l.name) })) };
+    const sw: MenuItem = { label: t('checkout'), sub: rail.local.map((l) => ({ label: l.name === branch ? `${l.name}  ✓` : l.name, ...(l.name === branch ? { disabled: true } : awayOf(l.name)), onClick: () => doSwitch(l.name) })) };
     if (!rail.local.length) return;
     if (branch) onBranchMenu(e, 'local', branch, [sw, { sep: true }]);
     else setMenu({ x: e.clientX, y: e.clientY, items: [sw] });
@@ -1492,7 +1497,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     const ask = (text: string, cmd: string) => askOk(`${text}\n\n${cmd}`);
     const heads = (c?.refs ?? []).filter((n) => n !== branch && rail.local.some((l) => l.name === n));
     const far = (c?.refs ?? []).filter((n) => remotes.has(n) && !n.endsWith('/HEAD') && !localOf(n)).slice(0, 5); // 로컬에 없는 원격 branch
-    const busy = (n: string) => !!rail.local.find((l) => l.name === n)?.worktree; // 다른 worktree 에서 checkout 중이면 git 이 전환을 거부함
+    const goTo = (n: string, label: string): MenuItem => ({ label, ...awayOf(n), onClick: () => doSwitch(n) });
     const reset = async (mode: 'soft' | 'mixed') => {
       if (opBlocks()) return;
       if (await ask(t('현재 branch({branch})를 commit {hash} (으)로 reset할까요?\n이 commit 뒤의 commit은 branch에서 빠지고, 그 변경은 파일에 남습니다. 이미 push한 commit이면 원격과 어긋납니다.', { branch, hash: h }), `git reset --${mode} ${h}`) && await stillOn('reset')) exec(['reset', `--${mode}`, hash], t('{hash} (으)로 reset 완료', { hash: h }));
@@ -1501,8 +1506,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     return [
       // 이 commit 에 로컬 branch 가 많으면 메뉴가 화면을 넘치므로 하위 메뉴로 묶음
       ...(heads.length > 5
-        ? [{ label: t('branch checkout'), sub: heads.map((n): MenuItem => ({ label: n, disabled: busy(n), onClick: () => doSwitch(n) })) } as MenuItem]
-        : heads.map((n): MenuItem => ({ label: t('checkout {name}', { name: n }), disabled: busy(n), onClick: () => doSwitch(n) }))),
+        ? [{ label: t('branch checkout'), sub: heads.map((n) => goTo(n, n)) } as MenuItem]
+        : heads.map((n) => goTo(n, t('checkout {name}', { name: n })))),
       ...far.map(trackItem),
       { label: t('이 commit을 checkout (HEAD 분리)'), disabled: here && !branch, title: branch ? undefined : hereMsg, onClick: async () => { if (!opBlocks() && await ask(t('branch 가 아니라 commit {hash} 을(를) checkout할까요? HEAD 가 분리됩니다.', { hash: h }), `git switch --detach ${h}`) && await orphanOk(hash)) switchTo(h, ['--detach', hash]); } },
       { label: t('현재 branch로 이 commit을 merge…'), disabled: here || !branch, title: hereMsg ?? noBranchMsg, onClick: async () => { if (!opBlocks() && await ask(t('commit {hash} 을(를) 현재 branch({branch})로 merge할까요?', { hash: h, branch }), `git merge ${h}`) && await stillOn('merge')) runOrStop('merge', [hash]); } },
@@ -1550,7 +1555,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (name === branch) { setStatus(t("'{name}' 은(는) 이미 현재 branch입니다", { name })); return true; }
     // 다른 worktree 에서 쓰는 branch 는 git 이 전환을 거부함: 그 worktree 를 열지 물음
     const away = rail.local.find((l) => l.name === name)?.worktree;
-    if (away) { if (await askOk(t("'{name}' branch는 다른 worktree에서 checkout 중입니다. 그 worktree를 열까요?\n\n{path}", { name, path: away }))) openRepo(away); return false; }
+    if (away) { if (await askOk(t("'{name}' branch는 다른 worktree에서 checkout 중입니다. 그 worktree를 열까요?\n\n{path}", { name, path: away }))) hopTo(away); return false; }
     const dead = rail.worktrees.find((w) => w.prunable && w.branch === name)?.path;
     if (opBlocks() || !(await askOk((dead ? t("'{name}' branch를 쓰던 worktree의 폴더가 없습니다. 그 기록을 정리하고 전환할까요?\n폴더를 지운 것이 아니라 옮겼다면 정리하지 말고, 옮긴 폴더를 이 앱에서 여세요.\n\ngit worktree remove {path}\ngit switch {to}", { name, path: dead, to: name }) : t("'{name}' branch로 전환할까요?\n\ngit switch {name}", { name })) + carried)) || !(await orphanOk())) return false;
     if (dead && (await git(['worktree', 'remove', dead])) === null) return false;
@@ -1706,7 +1711,8 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       onSwitch={doSwitch}
       onTrack={onTrackRemote}
       onMenu={onBranchMenu}
-      onWorktree={openRepo}
+      onWorktree={hopTo}
+      onCommit={showCommit}
       simple={simple}
       onFind={setRailFind}
     />
@@ -1850,7 +1856,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           <div className="flex min-h-0 flex-1">
             {/* 저장소가 열리고 첫 읽기(branch, HEAD, ref)가 끝난 뒤에만: 시작 화면이나 실행 직후의 빈 저장소로 git 을 부르지 않게 */}
             {repo && !loaded && <main className="flex min-w-0 flex-1 items-center justify-center text-caption text-gray"><span className="ga-pill flex items-center gap-2 isle:px-3.5 isle:py-1.5"><span className="fx-spin text-brand" />{t('불러오는 중…')}</span></main>}
-            {repo && loaded && topNow.current && <TreeMap git={git} stamp={refStamp} trees={allTrees} onMenu={(e, path, lead) => onBranchMenu(e, 'worktree', path, lead)} onEnter={(path) => (samePath(path, repo) ? setTop(false) : void openRepo(path))} />}
+            {repo && loaded && topNow.current && <TreeMap git={git} stamp={refStamp} trees={allTrees} onMenu={(e, path, lead) => onBranchMenu(e, 'worktree', path, lead)} onEnter={(path) => (samePath(path, repo) ? setTop(false) : void hopTo(path))} />}
             {repo && loaded && !topNow.current && <IslandMap key={repo} repo={repo} trees={allTrees} stamp={`${refStamp}\n${tags.join('\n')}`} git={git} branch={branch} head={headHash} logBad={logBad} onMenu={onMapMenu} onBranchDrop={onMapBranchDrop} onFileMenu={commitFileMenu} onTints={(j) => { setTints(j); const go = mapWant.current; mapWant.current = null; go?.(); }} onSwitch={(name, local) => (local ? void doSwitch(name) : onTrackRemote(name))} ctl={mapCtl} find={railFind} busy={net?.kind ?? null} answer={answers} onBack={allTrees.length > 1 ? () => { mapWant.current = null; setTop(true); } : undefined} />}
           </div>
         </div>
@@ -1901,7 +1907,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
         </div>
         )}
       </div>
-      {treeFor && <TreeSheet key={treeFor} path={treeFor} tree={allTrees.find((w) => w.path === treeFor)} onClose={() => setTreeFor(null)} onOpen={() => { setTreeFor(null); openRepo(treeFor); }} />}
+      {treeFor && <TreeSheet key={treeFor} path={treeFor} tree={allTrees.find((w) => w.path === treeFor)} onClose={() => setTreeFor(null)} onOpen={() => { setTreeFor(null); hopTo(treeFor); }} />}
       {bar ? null : simple && repo ? simpleBottom : line && (
         <footer className={`ga-pill truncate px-4 py-1.25 text-small text-gray isle:fixed isle:max-w-[60vw] isle:px-3 ${sheet ? 'isle:bottom-4.5 isle:left-3.5 isle:z-20' : `isle:right-3.5 isle:z-5 ${center === 'island' ? 'isle:bottom-14' : 'isle:bottom-4.5'}`}`}>{line}</footer>
       )}
@@ -1964,7 +1970,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       {repo && dlg?.k === 'ignore' && <IgnoreDialog repo={repo} exec={exec} done={done} onClose={closeDlg} />}
       {repo && dlg?.k === 'settings' && <RepoSettingsDialog repo={repo} exec={exec} known={[...authors.byRepo.values()]} onAuthor={reloadAuthors} onRemote={fetchFrom} onClose={closeDlg} />}
       {repo && dlg?.k === 'worktree' && (
-        <WorktreeDialog repo={repo} branch={dlg.branch} report={setStatus} onClose={closeDlg} onDone={(p, on) => { if (!on) return void done(t('worktree 만듦: {path}', { path: p })); closeDlg(); setTop(false, p); openRepo(p).then(() => setStatus(t('worktree 만듦: {path}', { path: p }))); }} />
+        <WorktreeDialog repo={repo} home={rail.worktrees.find((w) => w.main)?.path ?? repo} branch={dlg.branch} report={setStatus} onClose={closeDlg} onDone={(p, on) => { if (!on) return void done(t('worktree 만듦: {path}', { path: p })); closeDlg(); setTop(false, p); hopTo(p).then(() => setStatus(t('worktree 만듦: {path}', { path: p }))); }} />
       )}
       {repo && dlg?.k === 'rename' && (
         <PromptDialog

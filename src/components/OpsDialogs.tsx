@@ -57,10 +57,10 @@ export function PullDialog({ repo, upstream, ahead, behind, onPull, onClose }: {
 }
 
 // ---------- 새 worktree ----------
-// branch 하나를 다른 폴더에 따로 checkout 해 둠 (git worktree add <폴더> <branch>). 기본 자리는 지금 저장소 폴더 옆
-export function WorktreeDialog({ repo, branch, onDone, report, onClose }: { repo: string; branch: string; onDone: (path: string, on: boolean) => void; report: Report; onClose: () => void }) {
-  const [parent, setParent] = useState(() => parentDir(repo));
-  const [name, setName] = useState(() => `${repoName(repo)}-${branch.replace(/[\\/]/g, '-')}`);
+// branch 하나를 다른 폴더에 따로 checkout 해 둠 (git worktree add <폴더> <branch>). 기본 자리와 이름은 본 worktree(home) 의 폴더를 따름: 어느 worktree 에서 만들어도 같게
+export function WorktreeDialog({ repo, home, branch, onDone, report, onClose }: { repo: string; home: string; branch: string; onDone: (path: string, on: boolean) => void; report: Report; onClose: () => void }) {
+  const [parent, setParent] = useState(() => parentDir(home));
+  const [name, setName] = useState(() => `${repoName(home)}-${branch.replace(/[\\/]/g, '-')}`);
   const [busy, setBusy] = useState(false);
   const { err, setErr, on } = useErr('worktree', report);
   const dest = parent.trim() && name.trim() ? `${parent.trim().replace(/[\\/]+$/, '')}\\${name.trim()}` : '';

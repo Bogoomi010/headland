@@ -82,11 +82,11 @@ assert.deepEqual(toSplit([{ t: 'add', n: 1, s: 'A' }, { t: 'del', o: 1, s: 'z' }
   for (const rs of [[was, now], [was, nl, now, nl]]) assert.deepEqual([...inlineMarks(rs).values()], enc);
   for (const rs of [[was, nl, now], [was, now, nl], [{ ...was, s: '}' }, { ...now, s: '}' }]]) assert.ok(![...inlineMarks(rs).values()].some((v) => v[2]));
 }
-// worktree 목록: 주 worktree, branch 가 있는 것, HEAD 분리, 폴더가 없어진 것
+// worktree 목록: 주 worktree, branch 가 있는 것, HEAD 분리(잠김), 폴더가 없어진 것
 assert.deepEqual(
-  parseWorktrees('worktree C:/r/main\nHEAD aaa\nbranch refs/heads/main\n\nworktree C:/r/w a\nHEAD bbb\nbranch refs/heads/feat/x\n\nworktree C:/r/d\nHEAD ccc\ndetached\n\nworktree C:/r/gone\nHEAD ddd\nbranch refs/heads/o\nprunable gitdir file points to non-existent location\n\n'),
-  [{ path: 'C:\\r\\main', head: 'aaa', branch: 'main', prunable: false, main: true }, { path: 'C:\\r\\w a', head: 'bbb', branch: 'feat/x', prunable: false, main: false },
-    { path: 'C:\\r\\d', head: 'ccc', branch: '', prunable: false, main: false }, { path: 'C:\\r\\gone', head: 'ddd', branch: 'o', prunable: true, main: false }],
+  parseWorktrees('worktree C:/r/main\nHEAD aaa\nbranch refs/heads/main\n\nworktree C:/r/w a\nHEAD bbb\nbranch refs/heads/feat/x\n\nworktree C:/r/d\nHEAD ccc\ndetached\nlocked\n\nworktree C:/r/gone\nHEAD ddd\nbranch refs/heads/o\nprunable gitdir file points to non-existent location\n\n'),
+  [{ path: 'C:\\r\\main', head: 'aaa', branch: 'main', prunable: false, locked: false, main: true }, { path: 'C:\\r\\w a', head: 'bbb', branch: 'feat/x', prunable: false, locked: false, main: false },
+    { path: 'C:\\r\\d', head: 'ccc', branch: '', prunable: false, locked: true, main: false }, { path: 'C:\\r\\gone', head: 'ddd', branch: 'o', prunable: true, locked: false, main: false }],
 );
 // bare 저장소: 그 묶음은 빠지고, 딸린 worktree 는 주 worktree 가 아님 (제거할 수 있음)
 { // worktree 이름: 폴더 이름이 겹치면 갈리는 윗폴더부터

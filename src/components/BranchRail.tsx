@@ -11,7 +11,7 @@ import { glide, inSight } from '../lib/uiMode';
 // worktree: 이 branch 를 checkout 해 둔 worktree 의 경로 (없으면 ''. 현재 branch 는 지금 연 폴더)
 export type RailItem = { name: string; upstream: string; track: { ahead: number; behind: number; gone: boolean }; worktree: string };
 // main: 주 worktree (제거할 수 없음), cur: 지금 연 폴더
-export type RailWorktree = { path: string; head: string; branch: string; prunable: boolean; main: boolean; cur: boolean };
+export type RailWorktree = { path: string; head: string; branch: string; prunable: boolean; locked: boolean; main: boolean; cur: boolean };
 // names: 등록된 원격의 이름들 (git remote). remote 는 원격 branch 들
 export type Rail = { local: RailItem[]; remote: string[]; worktrees: RailWorktree[]; names: string[] };
 
@@ -27,6 +27,7 @@ type Props = {
   onTrack: (remote: string) => void; // 원격 branch 더블클릭: 같은 이름의 로컬 branch 만들기 창
   onMenu: (e: MouseEvent, kind: 'local' | 'remote' | 'tag' | 'worktree', name: string) => void; // 우클릭 메뉴 (worktree 는 name 이 폴더 경로)
   onWorktree: (path: string) => void; // worktree 더블클릭: 그 폴더를 저장소로 열기
+  onCommit: (hash: string) => void; // commit 하나를 가운데 보기에서 골라 보임
   simple?: boolean; // 심플 화면: 추적 칩은 '추적' 글자 없이 구름 아이콘만
   onFind?: (needle: string) => void; // 찾는 글자(소문자, 앞뒤 공백 뺌)가 바뀔 때: 섬 지도가 맞는 섬만 또렷하게
 };
@@ -120,7 +121,7 @@ function Section({ id, title, count, icon, first, force, children }: { id: strin
   );
 }
 
-export default function BranchRail({ rail, tags, branch, settleTick, colorOf, onJump, onHover, onSwitch, onTrack, onMenu, onWorktree, simple, onFind }: Props) {
+export default function BranchRail({ rail, tags, branch, settleTick, colorOf, onJump, onHover, onSwitch, onTrack, onMenu, onWorktree, onCommit, simple, onFind }: Props) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   // 이름으로 찾기: 로컬 branch, 원격 branch, tag 를 이름에 이 글자가 든 것만 남김 (대소문자 구분 없음). 찾는 동안은 폴더와 구역을 모두 펼침
   const [q, setQ] = useState('');
@@ -295,7 +296,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
             onContextMenu={(e) => onMenu(e, 'tag', n.full)}
           />
         ));
-  // worktree: 폴더 이름과 거기서 checkout 중인 branch. 클릭은 그 branch 로 이동, 더블클릭은 그 폴더를 저장소로 열기
+  // worktree: 폴더 이름과 거기서 checkout 중인 branch. 클릭은 그 branch 로(HEAD 가 분리돼 있으면 그 commit 으로) 이동, 더블클릭은 그 폴더를 저장소로 열기
   const baseName = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
   const wts = rail.worktrees.filter((w) => hit(baseName(w.path)) || hit(w.branch));
   const wtList = wts.map((w) => (
@@ -307,7 +308,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
             current={w.cur}
             color={w.branch ? colorOf(w.branch) : ''}
             glyph={<FolderIcon className="flex-none text-gray" />}
-            onClick={() => { if (w.branch) onJump(w.branch); }}
+            onClick={() => { if (w.branch) onJump(w.branch); else if (w.head) onCommit(w.head); }}
             onDoubleClick={() => { if (!w.cur && !w.prunable) onWorktree(w.path); }}
             onContextMenu={(e) => onMenu(e, 'worktree', w.path)}
           >

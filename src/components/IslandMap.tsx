@@ -497,7 +497,7 @@ function Card({ data, api }: { data: Data; api: Api<Hover> }) {
       {tagged.length > 0 && <div className="truncate font-mono text-micro text-tag">{tagged.map((n) => `tag ${n}`).join(', ')}</div>}
       <div className="mt-1 line-clamp-2 text-caption break-words text-ink">{c.subject}</div>
       <div className="mt-1 flex gap-2 font-mono text-micro text-silver">
-        <span>{hash.slice(0, 8)}</span><span>{fmtDate(c.at)}</span><span className="truncate">{c.author}</span>
+        <span>{hash.slice(0, 7)}</span><span>{fmtDate(c.at)}</span><span className="truncate">{c.author}</span>
       </div>
       {state && <div className="mt-1 text-micro font-medium text-gray">{state}</div>}
     </div>
@@ -583,7 +583,7 @@ const Rows = memo(function Rows({ data, i, pick, onPick, onMenu, ring, color }: 
         <i style={{ background: color(c) }} className="absolute top-2.5 left-3 box-content size-2 rounded-full border-2 border-surface" />
         <div title={c.subject} className="truncate text-caption text-ink">{c.subject}</div>
         <div className="flex gap-2 font-mono text-micro whitespace-nowrap text-silver">
-          <span>{h.slice(0, 8)}</span><span>{fmtDate(c.at)}</span>
+          <span>{h.slice(0, 7)}</span><span>{fmtDate(c.at)}</span>
           {marks.map((f) => <span key={f.name} onContextMenu={(e) => { e.stopPropagation(); onMenu(e, h, f); }} className="min-w-0 truncate text-tag">{f.name}</span>)}
         </div>
       </div>
@@ -1477,7 +1477,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
         <div key={h} role="button" tabIndex={0} onClick={() => { ring.current?.(null); jump(h); }} onKeyDown={(e) => { if (e.key === 'Enter') jump(h); }}
           onMouseEnter={() => ring.current?.(h)} onMouseLeave={() => ring.current?.(null)}
           className="flex cursor-pointer gap-2 rounded-btn py-0.5 font-mono text-small hover:bg-fill">
-          <span className="text-silver">{h.slice(0, 8)}</span>
+          <span className="text-silver">{h.slice(0, 7)}</span>
           <span className="truncate text-tag">{nameAt(...where.get(h)!).name}</span>
         </div>
       ))}
@@ -1949,7 +1949,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
         <Drawer open={!!picked} side="right" max={drawerMax}>
           {picked && spot && (
             <>
-              <Head kind={t('commit')} title={picked.hash.slice(0, 8)} mono onClose={() => setPick(null)} />
+              <Head kind={t('commit')} title={picked.hash.slice(0, 7)} mono onClose={() => setPick(null)} />
               <Message key={picked.hash} git={git} hash={picked.hash} subject={picked.subject} />
               <Stats items={[
                 [t('작성자'), picked.author],
