@@ -8,7 +8,7 @@ import { app as conf } from '../src-tauri/tauri.conf.json';
 import { LOG_ARGS, parseLog, layout, reachable, descendants, type Commit } from './graph';
 import { cancelNet, ALL_REFS, runGit, tryGit, failText, lines, laneVar, lsGet, lsSet, askOk, asking, lostBy, lostText, list, type Git, type Report } from './lib/git';
 import { makeTurns } from './lib/turns';
-import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, type RepoTab } from './lib/repos';
+import { loadTabs, saveTabs, loadActive, saveActive, loadRecent, saveRecent, pushRecent, repoName, rootOrInit, samePath, noFolder, unplugged, type RepoTab } from './lib/repos';
 import { parseStatus, parseNumstat, parseWorktrees, treeName, ignoreEsc, extName, goneOnDiscard, unstageArgs, withFrom, caseTwins, inWay, nested, type Changes, type Entry, type DRow } from './lib/changes';
 import { parseStashList, type Stash } from './lib/stash';
 import { useCommitSearch } from './lib/useCommitSearch';
@@ -355,6 +355,15 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
   const viewTabs = tabs.filter((x) => shown(x.path));
   const viewRecent = recent.filter(shown);
   const setRecent = (r: string[]) => { live.current.recent = r; setRecentState(r); saveRecent(r); };
+  // 없어진 폴더를 열린 저장소와 최근 저장소에서 뺌
+  const forget = (gone: string[]) => { const left = (p: string) => !gone.some((g) => samePath(g, p)); setTabs(live.current.tabs.filter((x) => left(x.path))); setRecent(live.current.recent.filter(left)); };
+  // worktree 가 제거됨(이 앱의 메뉴, 터미널, 다른 도구). 첫 worktree 가 같을 때만 같은 저장소의 앞뒤 목록으로 봄
+  const hadTrees = useRef<string[]>([]);
+  useEffect(() => {
+    const was = hadTrees.current, now = rail.worktrees.map((w) => w.path), gone = was.filter((p) => !now.some((x) => samePath(x, p)));
+    hadTrees.current = now;
+    if (gone.length && now.length && samePath(was[0], now[0])) forget(gone);
+  }, [rail.worktrees]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 경로 검증 → 탭 추가/활성화 → 새로고침. 성공 여부 반환
   // worktree 가 둘 이상인 저장소는 worktree 화면(TreeMap)부터 보임. 거기서 섬 지도로 들어간 저장소를 기억해, 탭을 오가도 보던 화면 그대로
@@ -377,6 +386,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     try {
       root = await rootOrInit(input);
     } catch (e) {
+      if (noFolder(e) && !(await unplugged(input))) forget([input]);
       setStatus(String(e).trim(), true);
       return false;
     }
@@ -427,12 +437,10 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     let id = 0, off = false, cut = false;
     const look = async () => {
       // 다른 프로그램이 쓰고 있어 빈 폴더만 남은 것도 없어진 것: 저장소가 아니거나, 바깥 저장소의 하위 폴더가 됨
-      const none = (e: unknown) => String(e).startsWith('폴더가 없습니다'); // i18n-ok: Rust 오류 문장과 맞춤
-      const gone = await invoke<string>('repo_root', { path: lost }).then((r) => !samePath(r, lost), (e) => none(e) || String(e).startsWith('git 저장소가 아닙니다')); // i18n-ok: 위와 같음
+      const gone = await invoke<string>('repo_root', { path: lost }).then((r) => !samePath(r, lost), (e) => noFolder(e) || String(e).startsWith('git 저장소가 아닙니다')); // i18n-ok: Rust 오류 문장과 맞춤
       if (off) return;
       // 드라이브나 공유 폴더째로 없으면 연결이 끊긴 것(절전에서 깨어난 직후 등): 닫지 않고, 돌아오면 감시까지 다시 시작
-      const drive = /^([a-z]:|\\\\[^\\]+\\[^\\]+)/i.exec(lost)?.[0];
-      if (gone && drive && samePath(live.current.repo, lost) && await invoke('repo_root', { path: `${drive}\\` }).then(() => false, none)) {
+      if (gone && samePath(live.current.repo, lost) && await unplugged(lost)) {
         cut = true;
         if (!off) id = window.setTimeout(look, 5000);
         return;
@@ -440,7 +448,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
       setLost('');
       if (!samePath(live.current.repo, lost)) return;
       if (!gone) { if (cut) window.dispatchEvent(new Event('ga-refresh')); return; }
-      setTabs(live.current.tabs.filter((x) => !samePath(x.path, lost)));
+      forget([lost]);
       const home = treePaths.current[0];
       if (!home || samePath(home, lost) || !(await openRepo(home))) showStart();
       setStatus(t('보고 있던 저장소가 없어져 닫았습니다: {path}', { path: lost }), true);
@@ -519,7 +527,12 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
 
   useEffect(() => {
     const a = loadActive();
-    if (a) openRepo(a);
+    if (a) void openRepo(a).then(async (ok) => {
+      if (ok || live.current.repo || live.current.recent.some((p) => samePath(p, a))) return;
+      // 꺼져 있는 동안 폴더가 없어짐: 켜 둔 동안 없어졌을 때처럼 남은 저장소로. 열린 것부터, 다음은 최근 것
+      for (const p of [...live.current.tabs.map((x) => x.path), ...live.current.recent]) if (await invoke('repo_root', { path: p }).then(() => true, () => false) && await openRepo(p)) break;
+      setStatus(t('보고 있던 저장소가 없어져 닫았습니다: {path}', { path: a }), true);
+    });
   }, []);
 
   useEffect(() => {
@@ -1280,11 +1293,6 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
           if (!(await askOk(`${sub ? t('이 worktree 에는 submodule 이 있어 강제로만 제거할 수 있습니다. commit하지 않은 변경과, submodule 안에서 만들고 push하지 않은 commit은 사라집니다. 제거할까요?') : t('이 worktree 에 commit하지 않은 변경이나 추적하지 않는 파일이 있습니다. 그래도 제거하면 그 내용은 사라집니다. 제거할까요?')}\n\ngit worktree remove --force ${name}`))) return;
           r = await tryGit(repo, ['worktree', 'remove', '--force', name]);
         }
-        // 폴더를 다 못 지우고 실패해도(그 폴더를 쓰는 프로그램이 있을 때) git 은 worktree 기록을 먼저 지움: 목록에서 빠졌는지 다시 봄
-        const left = await tryGit(repo, ['worktree', 'list', '--porcelain']);
-        const gone = left.ok && !parseWorktrees(left.out).some((x) => samePath(x.path, name));
-        // 지워진 폴더가 열린 저장소나 최근 저장소에 있으면 거기서도 뺌 (지금 연 폴더는 제거 대상이 될 수 없음)
-        if (gone) { setTabs(live.current.tabs.filter((x) => !samePath(x.path, name))); setRecent(live.current.recent.filter((p) => !samePath(p, name))); }
         if (r.ok) setStatus(t('worktree 제거함'));
         else setStatus(t('{cmd} 실패: {err}', { cmd: 'git worktree remove', err: r.err }), true);
         await refresh({ auto: true });

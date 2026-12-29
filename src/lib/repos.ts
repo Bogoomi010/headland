@@ -17,6 +17,13 @@ export async function rootOrInit(path: string): Promise<string> {
   }
 }
 
+// repo_root 의 오류가 폴더가 없다는 것인지. 드라이브나 공유 폴더째로 없으면(unplugged) 연결이 끊긴 것이라 없어졌다고 보지 않음
+export const noFolder = (e: unknown) => String(e).startsWith('폴더가 없습니다'); // i18n-ok: Rust 오류 문장과 맞춤
+export const unplugged = async (path: string) => {
+  const drive = /^([a-z]:|\\\\[^\\]+\\[^\\]+)/i.exec(path)?.[0];
+  return !!drive && invoke('repo_root', { path: `${drive}\\` }).then(() => false, noFolder);
+};
+
 const RECENT_MAX = 10;
 
 export const repoName = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
