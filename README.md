@@ -1,6 +1,6 @@
 # Headland
 
-범용 git 클라이언트. 커밋 연결 구조 가시화 중심. (이전 이름 GitAssist, v0.1.72 까지 Bonsai. 설정 키 `ga.*` 와 앱 식별자 `com.bogoomi010.gitassist` 는 설정이 이어지게 그대로. Bonsai 가 깔린 PC 는 설치 프로그램이 옮김: `src-tauri/windows/hooks.nsh`)
+범용 git 클라이언트. 커밋 연결 구조 가시화 중심. (이전 이름 GitAssist, v0.1.72 까지 Bonsai. 설정 키 `ga.*` 는 설정이 이어지게 그대로. 앱 식별자는 v0.1.82 까지 `com.bogoomi010.gitassist`, 그 뒤 `com.bogoomi010.headland`. 예전 앱이 깔린 PC 는 설치 폴더를 설치 프로그램이(`src-tauri/windows/hooks.nsh`), 설정 폴더를 앱이 처음 켤 때(`lib.rs` 의 `move_old_settings`) 옮김)
 
 ## 화면 종류
 화면은 두 가지이고 타이틀바 ⚙ 설정의 "심플 화면" 토글로 바꿈 (고른 적이 없으면 심플). 상태와 git 흐름은 같고 배치만 다름 (`App` 의 `simple`), 바꿔도 열린 저장소와 선택은 그대로.
@@ -32,7 +32,7 @@
   - 작은 창(960x515)으로 시작 (`lib.rs` 의 `SIMPLE_SIZE`). 노멀은 1280x820 (`NORMAL_SIZE`). 두 크기 모두 작업 영역(작업 표시줄을 뺀 화면)보다 크면 그만큼 줄여 가운데에 놓음(`fit_size`. 배율 150% 노트북은 논리 1280x720)
   - 창 고정: 타이틀바의 압정 버튼으로 창을 다른 창들 위에 항상 띄움 (`setAlwaysOnTop`, 권한 `core:window:allow-set-always-on-top`). 켜면 버튼이 보라색. 켠 상태는 저장하지 않아 앱을 다시 열면 꺼져 있음. 버튼의 처음 상태는 창에 물어 맞춤(`isAlwaysOnTop`, 권한 `core:window:allow-is-always-on-top`): 언어를 바꾸거나 화면을 전환해 제목 표시줄이 다시 만들어져도 어긋나지 않음
   - 설치할 때마다 처음 값으로: NSIS 설치 프로그램(`src-tauri/windows/hooks.nsh`)이 설치 끝에 `ui-mode.txt` 를 지워 심플 화면으로 되돌리고, 표시 파일 `install-reset.txt` 를 남김. 앱은 다음 실행 때 표시를 보고(`take_install_reset`) 배경 투명도를 20%로 되돌린 뒤 표시를 지움. 업데이트로 설치될 때(`/UPDATE`)는 되돌리지 않음
-- 고른 값: 앱 설정 폴더(`%APPDATA%com.bogoomi010.gitassist`)의 `ui-mode.txt` (`simple` 또는 `normal`). 웹뷰 저장소가 아니라 파일인 이유는 창이 뜨기 전에 Rust 가 읽어 창 크기를 맞추기 위해서. 개발 빌드는 `ui-mode-dev.txt` 를 써서 설치본의 설정과 섞이지 않음
+- 고른 값: 앱 설정 폴더(`%APPDATA%\com.bogoomi010.headland`)의 `ui-mode.txt` (`simple` 또는 `normal`). 웹뷰 저장소가 아니라 파일인 이유는 창이 뜨기 전에 Rust 가 읽어 창 크기를 맞추기 위해서. 개발 빌드는 `ui-mode-dev.txt` 를 써서 설치본의 설정과 섞이지 않음
 - 토글하면 창 크기도 그 화면의 크기로 바뀜 (최대화된 창은 그대로)
 | 층 | 구성 |
 |---|---|

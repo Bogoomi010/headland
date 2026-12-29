@@ -36,5 +36,5 @@
 - 저장소는 앱의 정식 입구로 연다: `window.__TAURI__.event.emitTo('main', 'opener-open', 경로)`. localStorage 를 직접 바꾸면 앱이 닫힐 때 자기 상태로 덮어쓴다.
 - 강제 종료하면 시험 창의 localStorage 가 저장되지 않는다. 닫을 때는 `getCurrentWindow().close()` 를 쓴다 (창이 닫히며 연결이 끊겨 `cdp.mjs` 는 TIMEOUT 으로 끝난다).
 - `up` 직후의 첫 실행은 웹뷰가 뜨는 데 1~3분 걸린다. 그동안 창은 비어 있고 페이지는 `about:blank` 이다. 죽은 것이 아니니 기다린다.
-- 앱을 다시 띄우기 전에 이전 `headland.exe` 와 그 웹뷰(`msedgewebview2.exe` 중 명령줄에 `com.bogoomi010.gitassist` 가 든 것)가 끝났는지 본다. 웹뷰 옵션(`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`)이 다른 인스턴스가 겹치면 새 앱이 `failed to create webview ... 0x8007139F` 로 바로 죽는다 (이벤트 로그에는 0xc0000409).
+- 앱을 다시 띄우기 전에 이전 `headland.exe` 와 그 웹뷰(`msedgewebview2.exe` 중 명령줄에 `com.bogoomi010.headland` 가 든 것)가 끝났는지 본다. 웹뷰 옵션(`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`)이 다른 인스턴스가 겹치면 새 앱이 `failed to create webview ... 0x8007139F` 로 바로 죽는다 (이벤트 로그에는 0xc0000409).
 - `vm.ps1 run` 은 콘솔 창 없이 돌린다. 콘솔 창이 뜨면 시험하는 창을 가리고 포커스를 가져가 마우스 시험이 빗나간다.

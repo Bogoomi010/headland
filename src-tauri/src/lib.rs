@@ -1498,6 +1498,40 @@ fn mode_file(app: &tauri::AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join(name))
 }
 
+/// v0.1.82 까지의 앱 식별자. 설정 폴더의 이름이 식별자라, 바뀐 이름의 폴더로 한 번 옮김.
+const OLD_ID: &str = "com.bogoomi010.gitassist";
+
+/// 옛 폴더 안의 것을 하나씩 새 폴더로. 새 폴더에 이미 있는 것은 옛 폴더에 두고, 다 옮겨 비면 옛 폴더를 지움. 옮기지 못한 것이 있으면 false.
+fn move_items(old: &Path, new: &Path) -> bool {
+    let Ok(items) = std::fs::read_dir(old) else { return true };
+    let _ = std::fs::create_dir_all(new);
+    let mut ok = true;
+    for e in items.flatten() {
+        let to = new.join(e.file_name());
+        if !to.exists() { ok &= std::fs::rename(e.path(), to).is_ok(); }
+    }
+    let _ = std::fs::remove_dir(old);
+    ok
+}
+
+/// 옛 식별자의 설정(화면 종류, 배경)과 웹뷰 자료(EBWebView, localStorage 의 설정)를 이어받음. 웹뷰가 폴더를 잡기 전, 창을 만들기 전에 부름.
+/// 업데이트 직후에는 이전 앱의 웹뷰가 아직 파일을 잡고 있을 수 있어 잠깐 기다림. 끝내 못 옮기면 이번에는 옛 폴더를 그대로 쓰고 다음에 켤 때 다시 옮김.
+fn move_old_settings(app: &tauri::AppHandle) {
+    // 식별자를 바꿔 만든 시험용 앱이 설치본의 설정을 가져가지 않게
+    if app.config().identifier != "com.bogoomi010.headland" { return; }
+    let (Ok(config), Ok(data)) = (app.path().app_config_dir(), app.path().app_local_data_dir()) else { return };
+    move_items(&config.with_file_name(OLD_ID), &config);
+    let old = data.with_file_name(OLD_ID);
+    const FOLDER: &str = "WEBVIEW2_USER_DATA_FOLDER";
+    // 옛 폴더로 켜졌던 앱이 다시 켠 경우 그 값을 물려받음
+    if std::env::var_os(FOLDER).is_some_and(|v| v == *old.as_os_str()) { unsafe { std::env::remove_var(FOLDER) } }
+    for _ in 0..30 {
+        if move_items(&old, &data) { return; }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if !data.join("EBWebView").exists() { unsafe { std::env::set_var(FOLDER, &old) } }
+}
+
 /// 고른 적이 없으면 simple.
 fn read_mode(app: &tauri::AppHandle) -> &'static str {
     let saved = mode_file(app).and_then(|f| std::fs::read_to_string(f).ok());
@@ -1948,7 +1982,7 @@ async fn delete_files(repo: String, files: Vec<String>) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .manage(WatchState(Mutex::new(None)))
         .plugin(tauri_plugin_dialog::init())
         // 자동 업데이트: 켤 때 headland-releases 의 latest.json 확인 (App.tsx), 설치 뒤 다시 켜기
@@ -1982,13 +2016,36 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![git, read_repo_file, line_counts, repo_root, git_init, git_clone, watch_repo, unwatch_repo, open_folder, open_terminal, open_path, reveal_path, add_gitignore, read_gitignore, write_gitignore, ignore_hits, repo_identity, set_repo_identity, global_identity, set_global_identity, repo_authors, edit_author, auto_fetch, read_repo_bytes, git_blob, ui_mode, set_ui_mode, dock_room, dock_forget, dock_words, net_cancel, background, set_background, take_install_reset, delete_files, stage_lines, discard_lines, resolve_conflict, repo_state, autostash_held, rebase_head, repair_moved, squash_msg, askpass::askpass_reply, sshkey::ssh_keys, sshkey::ssh_keygen, sshkey::open_url, keylogin::key_login_name, keylogin::key_login_start, keylogin::key_login_poll])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error while running tauri application");
+    move_old_settings(app.handle());
+    app.run(|_, _| {});
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_settings_move_once() {
+        let dir = std::env::temp_dir().join(format!("ga_oldid_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (old, new) = (dir.join("old"), dir.join("new"));
+        let read = |p: PathBuf| std::fs::read_to_string(p).unwrap();
+        assert!(move_items(&old, &new) && !new.exists()); // 처음 깐 PC: 아무것도 만들지 않음
+        std::fs::create_dir_all(old.join("EBWebView")).unwrap();
+        std::fs::write(old.join("EBWebView/db"), "old").unwrap();
+        std::fs::write(old.join("ui-mode.txt"), "normal").unwrap();
+        let held = std::fs::File::open(old.join("EBWebView/db")).unwrap();
+        assert!(!move_items(&old, &new) && !new.join("EBWebView").exists()); // 이전 앱의 웹뷰가 잡고 있음: 통째로 남음
+        drop(held);
+        assert!(move_items(&old, &new) && !old.exists());
+        assert_eq!((read(new.join("EBWebView/db")), read(new.join("ui-mode.txt"))), ("old".into(), "normal".into()));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("ui-mode.txt"), "simple").unwrap();
+        assert!(move_items(&old, &new) && read(new.join("ui-mode.txt")) == "normal"); // 이미 옮긴 뒤에는 새 것을 지킴
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn status_waits_for_a_running_checkout() {

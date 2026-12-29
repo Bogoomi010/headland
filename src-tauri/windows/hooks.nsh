@@ -8,10 +8,33 @@
 
 ; The app was called Bonsai up to v0.1.72. The installer template keys everything on the product name, so without this
 ; an update would land in a new folder next to the old app and leave no shortcut (update mode never creates one).
-; The identifier (com.bogoomi010.gitassist) did not change, so settings carry over by themselves.
 !define OLD_KEY "Software\bogoomi010\Bonsai"
 !define OLD_UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\Bonsai"
+
+; Up to v0.1.82 the identifier was com.bogoomi010.gitassist and this key was Software\bogoomi010\Headland. The app itself moves the settings
+; folders on its next start (move_old_settings in lib.rs). The install folder is read from the key before any page shows, and the
+; "uninstall first" choice needs it too, so copy it as soon as the installer window is up. Silent mode has no window: also in PREINSTALL.
+!define KEY "Software\Bogoomi010\Headland"
+!define KEY_0182 "Software\bogoomi010\Headland"
+!macro TAKE_OLD_FOLDER
+  ReadRegStr $R8 HKCU "${KEY}" ""
+  ReadRegStr $R9 HKCU "${KEY_0182}" ""
+  ${If} $R8 == ""
+  ${AndIf} $R9 != ""
+    WriteRegStr HKCU "${KEY}" "" $R9
+    ${If} $INSTDIR == "$LOCALAPPDATA\Headland"
+      StrCpy $INSTDIR $R9
+    ${EndIf}
+  ${EndIf}
+!macroend
+!define MUI_CUSTOMFUNCTION_GUIINIT TakeOldFolder
+Function TakeOldFolder
+  !insertmacro TAKE_OLD_FOLDER
+FunctionEnd
+
 !macro NSIS_HOOK_PREINSTALL
+  !insertmacro TAKE_OLD_FOLDER
+  SetOutPath $INSTDIR
   ReadRegStr $R8 HKCU "${OLD_KEY}" ""
   ${If} $R8 != ""
   ${AndIf} ${FileExists} "$R8\bonsai.exe"
@@ -50,16 +73,17 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
-  ; Shown in the Windows app list. The template would write "bogoomi010", which must stay as the registry key name (see build.rs)
-  WriteRegStr SHCTX "${UNINSTKEY}" "Publisher" "Bogoomi010"
   !insertmacro REMOVE_OLD_APP
+  DeleteRegKey HKCU "${KEY_0182}"
+  DeleteRegKey /ifempty HKCU "Software\bogoomi010"
   Push $0
   ClearErrors
   ${GetOptions} $CMDLINE "/UPDATE" $0
   IfErrors 0 headland_keep_settings
-  CreateDirectory "$APPDATA\com.bogoomi010.gitassist"
-  Delete "$APPDATA\com.bogoomi010.gitassist\ui-mode.txt"
-  FileOpen $0 "$APPDATA\com.bogoomi010.gitassist\install-reset.txt" w
+  Delete "$APPDATA\com.bogoomi010.gitassist\ui-mode.txt" ; not moved yet
+  CreateDirectory "$APPDATA\${BUNDLEID}"
+  Delete "$APPDATA\${BUNDLEID}\ui-mode.txt"
+  FileOpen $0 "$APPDATA\${BUNDLEID}\install-reset.txt" w
   FileClose $0
   headland_keep_settings:
   Pop $0
