@@ -125,8 +125,9 @@ export function ErrText({ text }: { text: string }) {
 }
 
 // 오류 알림 모달: 할 일 안내 + 원문(줄바꿈 유지, 복사), 확인으로 닫기
+// note: 오류가 아니라 끝난 일에 덧붙이는 안내 (본문 = 실행할 명령)
 // onSshKey: 서버가 SSH 키를 거절한 오류면 "SSH 키 등록" 버튼으로 그 서버의 등록 창을 엶
-export function ErrorDialog({ title, body: raw, hint: given, onClose, onSshKey }: { title: string; body: string; hint?: string; onClose: () => void; onSshKey?: (host: string) => void }) {
+export function ErrorDialog({ title, body: raw, hint: given, note, onClose, onSshKey }: { title: string; body: string; hint?: string; note?: boolean; onClose: () => void; onSshKey?: (host: string) => void }) {
   const [copied, setCopied] = useState(false);
   const body = raw.replace(/[^\n]*\r(?!\n)/g, ''); // git 의 진행 표시는 CR 로 같은 줄을 덮어 씀: 터미널처럼 마지막 것만 남김
   const hint = given || gitErrorHint(`${title}\n${body}`, t); // 제목(git stash 충돌 등)까지 보고 고름
@@ -134,9 +135,9 @@ export function ErrorDialog({ title, body: raw, hint: given, onClose, onSshKey }
   const copy = () => navigator.clipboard?.writeText(body).then(() => setCopied(true), () => {});
   return (
     <Dialog title={title} width={640} onClose={onClose} onSubmit={onClose} submitLabel={t('확인')} noCancel
-      extra={<span className="flex gap-2"><Button size="xs" onClick={copy}>{copied ? t('복사됨') : t('오류 내용 복사')}</Button>{host !== null && <Button size="xs" variant="subtle" onClick={() => onSshKey!(host)}>{t('SSH 키 등록')}</Button>}</span>}>
+      extra={<span className="flex gap-2"><Button size="xs" onClick={copy}>{copied ? t('복사됨') : note ? t('복사') : t('오류 내용 복사')}</Button>{host !== null && <Button size="xs" variant="subtle" onClick={() => onSshKey!(host)}>{t('SSH 키 등록')}</Button>}</span>}>
       {hint && <div className="rounded-btn bg-warn-subtle px-3 py-2 text-caption text-ink">{hint}</div>}
-      <pre className="m-0 max-h-80 min-h-0 overflow-auto rounded-btn bg-canvas px-3 py-2.5 font-mono text-small whitespace-pre-wrap break-all text-danger">{shown(body, !!hint)}</pre>
+      <pre className={`m-0 max-h-80 min-h-0 overflow-auto rounded-btn bg-canvas px-3 py-2.5 font-mono text-small whitespace-pre-wrap break-all ${note ? 'text-ink' : 'text-danger'}`}>{shown(hint ? body.replace(t('넣어 둔 변경은 stash 목록에 그대로 있습니다.'), '').trimEnd() : body, !!hint)}</pre>{/* 그 글은 안내에 이미 있음 (gitErrorHint) */}
     </Dialog>
   );
 }

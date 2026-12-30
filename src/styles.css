@@ -314,4 +314,8 @@ html {
   :is([data-on], [data-current='true'], [aria-selected='true'], [aria-pressed='true'], [role='radio'][aria-checked='true'], .bg-brand-subtle:not(span:not([role='checkbox']), [data-btn], .font-sans)) { outline: 2px solid Highlight; outline-offset: -2px; }
   :is([data-on], [data-current='true'], [aria-selected='true'], [aria-pressed='true'], [role='radio'][aria-checked='true'], .bg-brand-subtle):focus-visible { outline: 2px solid ButtonText; outline-offset: -2px; }
   button.bg-brand { border: 1px solid ButtonText; }
+  /* 나란히 보기는 추가, 삭제한 줄을 바탕색으로만 알림: 시스템 바탕과 글자색 위에 반투명으로 (코드 창의 테마가 시스템과 반대여도 읽히게) */
+  .bg-add-bg { forced-color-adjust: none; color: CanvasText; background: rgba(20, 158, 97, 0.25); }
+  .bg-del-bg { forced-color-adjust: none; color: CanvasText; background: rgba(217, 45, 75, 0.25); }
+  :root[data-isle] body { background: Canvas; } /* 바다(그라데이션)가 지워지면 창이 투명해 바탕 화면이 비침 */
 }

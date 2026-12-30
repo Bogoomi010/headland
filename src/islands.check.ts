@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { LONE, loneHead, carry, flights, heirs, into, reached, seenOf, trimSea, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, tone, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qDir, qLen, seaSpans, hullSpans, laySeaNames, portAt, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
+import { foundOn, LONE, loneHead, carry, flights, heirs, into, reached, seenOf, narrow, trimSea, rootsOf, lens, cellKey, claim, claimHere, defaultRef, edgeMoves, mainOf, shade, readSizes, freshTiles, labelCands, layLabels, keptSeeds, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, renamed, seedAll, seedOf, pathOf, seasOf, stickEnd, parseTags, lookFrom, lookText, LOOK, qAt, qDir, qLen, seaSpans, hullSpans, laySeaNames, portAt, tileIndex, twins, ringsOf, pieces, apart, NEIGHBORS, jitter, cellRef, tipOf, type Cell, type Island, type ICommit } from './islands.ts';
 
 // refs: origin/HEAD 는 빼고, 로컬과 원격을 구분
 const refs = parseRefs([
@@ -334,6 +334,19 @@ const seeds = (list: Island[]) => (seedAll(list, new Map(), (x) => ({ exp2: 'exp
 assert.deepEqual(seeds(split('exp', 'exp2')), ['exp', 'exp2', 'a', 'a']);
 assert.deepEqual(seeds(split('exp2', 'exp')), ['exp', "exp'", 'a', 'a']);
 assert.deepEqual(place(renames, (x) => seedAt(ren.get(x) ?? x)).cells[2], was[2]);
+// 로컬 branch 의 이름만 바꾸면(원격은 옛 이름) 섬은 로컬 것 그대로: 바꾼 바로 다음 읽기도, 섬이 옛 이름의 seed 를 물려받은 그다음 읽기도. 로컬 branch 를 지우면 원격이 이어받음
+{
+  const cs = parseCommits(['a||1', 'b|a|2', 'm|b|3', 'o1|b|4', 'o2|o1|5'].map((l) => l.replace(/\|/g, '\x1f') + '\x1fk\x1fs').join('\n'));
+  const main = { name: 'main', local: true, tip: 'm', tracked: true }, far = { name: 'origin/old', local: false, tip: 'o2' };
+  const isle = (name: string): Island => ({ name, local: true, parent: 0, fork: 1, commits: ['o1', 'o2'] }), flag = [{ name: 'origin/old', local: false, island: 1, index: 1 }];
+  const owner = (rows: Parameters<typeof rootsOf>[0], was: string, mine: string[]) => {
+    const list = [main, ...mine.map((name) => ({ name, local: true, tip: 'o2', tracked: name === 'old' })), far];
+    return claimHere(list, cs, ['main'], 'main', rootsOf(rows, [isle(was)], flag, list)).islands[1].name;
+  };
+  assert.equal(owner([['old~', 0, 0, null, 'o1'], ['oldtrue', 0, 0, null, 'o1', 'o2']], 'old', ['new']), 'new');
+  assert.equal(owner([['old~', 0, 0, null, 'o1'], ['newtrue', 0, 0, 'old', 'o1', 'o2']], 'new', ['new']), 'new');
+  assert.equal(owner([['old~', 0, 0, null, 'o1'], ['oldtrue', 0, 0, null, 'o1', 'o2']], 'old', []), 'origin/old');
+}
 // 해역 길: 원격은 [remote, 다음 마디], 로컬은 ['', 첫 마디], 마지막 마디(섬 이름)는 빼고 두 단계까지. 작은 해역은 그 마디의 섬이 둘 이상일 때만 (대소문자 구분 없이)
 {
   const P = (name: string, local = false) => pathOf({ name, local });
@@ -369,6 +382,16 @@ assert.deepEqual(place(renames, (x) => seedAt(ren.get(x) ?? x)).cells[2], was[2]
   const c = place(list, (x) => old.get(x.name)).cells, mates = [13, 14, 15];
   const pair = Math.min(...mates.flatMap((a) => mates.map((b) => (a === b ? Infinity : hd(c[a][0], c[b][0]))))), near = Math.min(...mates.map((m) => hd(c[16][0], c[m][0])));
   assert.ok(near <= pair * 2, `새 원격 섬이 제 해역에서 떨어짐 (${near}, 해역 안 ${pair})`);
+}
+// 원격 섬들이 놓인 뒤 하나씩 생기는 로컬 섬은 원격 해역의 띠(바다 3칸) 안에 놓이지 않음, 로컬 섬이 있는 쪽의 새 원격 섬도
+{
+  const g = (name: string, n: number, fork: number, local = true): Island => ({ name, local, parent: 0, fork, commits: Array.from({ length: n }, (_, k) => `${name}-${k}`) }), at = new Map<string, Cell>();
+  const list = [{ ...g('main', 60, 0), parent: -1 }, ...Array.from({ length: 9 }, (_, j) => g(`origin/r${j}`, 3 + j, 6 * j + 5, false))];
+  for (let k = 0; k <= 12; k++) {
+    const c = place(list, (x) => at.get(x.name)).cells;
+    list.forEach((x, i) => { at.set(x.name, c[i][0]); list.forEach((y, j) => x.local && !y.local && assert.ok(Math.min(...c[i].flatMap((a) => c[j].map((b) => hd(a, b)))) > 3, `${x.name} 가 ${y.name} 의 해역 안`)); });
+    list.push(g(k % 4 ? `l${k}` : `origin/n${k}`, 2 + (k % 5), 59 - k * 2, !!(k % 4)));
+  }
 }
 // 본섬 여백: 새로 놓으면 본섬이 아닌 모든 섬의 칸이 본섬 칸에서 4 칸 넘게 (바다 4 칸). 기억된 자리는 본섬과 바다 2 칸이면 제자리, 1 칸이면 새 자리로
 {
@@ -516,9 +539,13 @@ assert.deepEqual([cs[24].x + 15, cs[24].y + 5], [20, 0]); // 가장 넓은 줄(y
   }
 }
 
-// 칸 진하기: 섬 안 순서로만. 바닷가 100, 큰 섬 가운데 28, 작은 섬은 폭이 좁고 칸 하나는 중간
-assert.deepEqual([tone(0, 100), tone(99, 100), tone(0, 1), tone(0, 2), tone(1, 2), tone(0, 3), tone(2, 3)], [28, 100, 70, 76, 100, 52, 100]);
-for (let k = 1; k < 50; k++) assert.ok(tone(k, 50) >= tone(k - 1, 50));
+// 칸 진하기: 고친 줄 수의 다섯 단계 (경계는 아래 단계), 모르면 가운데. 출력 읽기: 바이너리(-)는 0줄, 이름 바꾼 줄, 출력에 없는 commit 은 0
+assert.deepEqual([0, 10, 11, 30, 31, 100, 300, 301, 20000, undefined].map(shade), [26, 26, 44, 44, 62, 62, 81, 100, 100, 62]);
+{
+  const m = new Map<string, number>();
+  readSizes('@a\n\n12\t6\tREADME.md\n-\t-\tlogo.png\n1\t0\tsrc/{x => y}.ts\n@b\n', ['a', 'b', 'c'], m);
+  assert.deepEqual([...m], [['a', 19], ['b', 0], ['c', 0]]);
+}
 // pushedNow: 새로 원격에 올라간 것만, 지난번을 모르거나 원격이 없었으면 없음
 assert.deepEqual(pushedNow(new Set(['a']), new Set(['a', 'b'])), ['b']);
 assert.deepEqual(pushedNow(null, new Set(['a'])), []);
@@ -531,6 +558,12 @@ assert.equal(trimSea([-500, -250, 2000, 1000], winA(1000, 500), winA(400, 200), 
 assert.deepEqual(trimSea([-500, -250, 2000, 1000], winA(1000, 500), winA(2000, 1000), [0, 0, 1000, 500]), [-500, -250, 2000, 1000]);
 const panel = carry([0, 0, 1000, 500], { l: 0, t: 0, w: 1000, h: 500 }, { l: 300, t: 0, w: 700, h: 500 }, 2), seen = seenOf(panel, [700, 500]);
 assert.deepEqual([seen[2] / 700, seen[0] + (500 - 300)], [1, 500]);
+// 옆 창이 다 열려 24px 이던 칸에서 맞춘 범위를 넓어진 칸으로 이어 가면 지도 전체의 수십 배 (섬이 점만 해짐): narrow 가 지도 전체에서 멈춤. 안 넘으면 그대로
+const slit = carry([0, 0, 1000, 500], winA(24, 400), winA(588, 400), 2);
+assert.ok(slit[2] > 15000);
+assert.deepEqual(narrow([-1000, -500, 4000, 2000], 1000), [500, 250, 1000, 500]);
+assert.ok(Math.abs(narrow(slit, 1000)[2] - 1000) < 1e-6);
+assert.deepEqual(narrow([10, 20, 300, 150], 1000), [10, 20, 300, 150]);
 // into: 밖의 사각형은 가장 적게 옮겨 들이고, 보이면 그대로, 이 배율로 안 들어가면 null
 assert.deepEqual(into([0, 0, 100, 50], [120, 10, 130, 20], [200, 100]), [30, 0, 100, 50]);
 assert.deepEqual(into([0, 0, 100, 50], [10, 10, 20, 20], [200, 100]), [0, 0, 100, 50]);
@@ -622,4 +655,8 @@ const up = (u: string) => parseRefs(`refs/heads/login\taaa\t\t${u}`)[0].tracked;
 assert.deepEqual(['origin/login', 'origin/feature/login', 'origin/other', ''].map(up), [true, false, false, false]);
 assert.equal(parseCommits('h\x1f\x1f1\x1fkim\x1fleft\x1fright').get('h')!.subject, 'left\x1fright');
 assert.equal(parseCommits('h\x1f\x1f1\x1fkim').size, 0);
+// 찾기: 자기 섬이 없는 branch 와 tag 도 얹힌 섬이 남음
+const onMap = [{ name: 'main', local: true, parent: -1, fork: -1, commits: ['a'] }, { name: 'x', local: true, parent: 0, fork: 0, commits: ['b'] }], marks = [{ name: 'origin/X', island: 1 }, { name: 'merged', island: 0 }];
+assert.deepEqual(['x', 'origin/', 'merg', 'none'].map((f) => [...foundOn(onMap, marks, f)!]), [[1], [1], [0], []]);
+assert.equal(foundOn(onMap, marks, ''), null);
 console.log('islands ok');

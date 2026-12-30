@@ -4,6 +4,8 @@ export type SortState = { key: SortKey; asc: boolean };
 type Info = { path: string; add?: number; del?: number; bin?: boolean };
 
 const col = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
+/** 이름순: 숫자는 수로(file2, file10), 대소문자 구분 없이. git 이 준 바이트 순서 대신 목록과 고르기 상자가 함께 씀 */
+export const byName = (a: string, b: string) => col.compare(a, b);
 const base = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 const dir = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 

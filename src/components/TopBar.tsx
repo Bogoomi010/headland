@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { RepoTab } from '../lib/repos';
 import { samePath } from '../lib/repos';
 import { inSight } from '../lib/uiMode';
@@ -6,7 +6,7 @@ import { BranchIcon, ChangesIcon, ChevronIcon, DiscardIcon, ReflogIcon, FetchIco
 import Roll from '../ui/Roll';
 import Pic, { type PicName } from '../ui/Pic';
 import { t } from '../i18n';
-import { useEsc } from '../ui/useEsc';
+import { useAway, useEsc } from '../ui/useEsc';
 
 export type CurBranch = { name: string; color: string };
 
@@ -24,14 +24,18 @@ type Props = {
   watching: boolean;
   onReload: () => void;
   onFetch: () => void;
+  fetchCmd: string; // fetch 단추가 실행할 명령
   track: { upstream: string; ahead: number; behind: number; gone: boolean } | null; // 현재 브랜치 원격 추적 (분리된 HEAD 면 null)
-  unborn: boolean; // 아직 commit 이 없는 저장소
-  noBranch?: string; // 현재 branch 가 없어 merge 할 수 없는 까닭
+  noRemote?: string; // 등록된 원격이 없어 fetch 할 수 없는 까닭
+  pushWhy: string; // push 할 수 없는 까닭 ('' = 할 수 있음)
+  mergeWhy: string; // 지금 merge 할 수 없는 까닭 ('' = 할 수 있음)
+  pullWhy: string; // 지금 pull 할 수 없는 까닭
   onPush: () => void;
   onPull: () => void;
   onSheet: (s: 'changes' | 'stash') => void;
   onAction: (a: TopAction) => void;
-  net: 'fetch' | 'pull' | 'push' | null; // 진행 중인 원격 작업
+  net: 'fetch' | 'pull' | 'push' | 'other' | null; // 진행 중인 원격 작업 (other: 다른 저장소의 것. 단추만 막음)
+  netWhy: string; // 원격 작업이 도는 동안 단추를 막는 까닭 ('' = 없음)
 };
 
 export type TopAction = 'branch' | 'merge' | 'tag' | 'reflog' | 'discard' | 'ignore' | 'settings' | 'explorer' | 'terminal';
@@ -60,12 +64,7 @@ function BranchPill({ cur, tick, from }: { cur: CurBranch; tick: number; from: s
 function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 'active' | 'onTab' | 'onClose' | 'onAdd'>) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [open]);
+  useAway(box, () => setOpen(false), open);
   useEsc(() => setOpen(false), open);
   const curTab = active ? tabs.find((t) => samePath(t.path, active)) : undefined;
   const pick = (f: () => void) => { setOpen(false); f(); };
@@ -160,7 +159,7 @@ function Tool({ icon, pic, label, title, onClick, disabled, busy, count = 0 }: {
   );
 }
 
-export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, track, unborn, noBranch, onPush, onPull, onSheet, onAction, net }: Props) {
+export default function TopBar({ tabs, active, cur,branchTick, branchFrom, changeN, stashN, watching, onTab, onClose, onAdd, onReload, onFetch, fetchCmd, track, noRemote, pushWhy, mergeWhy, pullWhy, onPush, onPull, onSheet, onAction, net, netWhy }: Props) {
   const bar = <i aria-hidden className="mx-1 h-9 w-px flex-none bg-line isle:mx-1.25 @max-[74rem]/top:isle:mx-0.75 isle:h-10 isle:w-0.5 isle:rounded-full @max-[74rem]/top:mx-0.5 @max-[74rem]/top:h-5" />;
   return (
     // 창이 좁아지면(@container/top): 74rem 아래는 버튼 이름을 빼고 아이콘만(이름은 툴팁), 44rem 아래는 현재 branch 알약도 뺌(branch 지도에 보임). 섬 테마는 단추가 커서 62rem 아래에서 더 좁히고 저장소 수도 뺌: 저장소와 branch 이름이 먼저 보이게
@@ -175,18 +174,18 @@ export default function TopBar({ tabs, active, cur,branchTick, branchFrom, chang
         <div className="flex max-w-[calc(100%-7rem)] flex-none flex-wrap mid:max-w-[calc(100%-7rem)] items-center justify-end gap-0.5 py-0.5 ga-plate isle:max-w-[calc(100%-7rem)]! isle:min-h-16 isle:gap-0 isle:bg-surface isle:px-1.75">
           {/* 실시간 감시가 켜져 있으면 자동 반영되므로 숨김. 감시 시작에 실패했을 때만 수동 새로고침 */}
           {!watching && <><Tool icon={<RefreshIcon />} label={t('새로고침')} title={t('실시간 감시가 꺼져 있어 직접 새로고침합니다')} onClick={onReload} />{bar}</>}
-          <Tool pic="fetch" icon={<FetchIcon />} label={t('fetch')} busy={net === 'fetch'} disabled={!!net} title="git fetch --prune" onClick={onFetch} />
-          <Tool pic="pull" icon={<PullIcon />} label={t('pull')} count={track?.behind} busy={net === 'pull'} disabled={!!net || !track?.upstream || track.gone} title={track?.gone ? t('원격 branch({upstream})가 삭제됨 — merge가 끝났다면 로컬 branch 정리 후보', { upstream: track.upstream }) : track?.upstream ? `git pull (${track.upstream})` : t('추적 중인 원격 branch가 없습니다')} onClick={onPull} />
-          <Tool pic="push" icon={<PushIcon />} label={t('push')} count={track?.ahead} busy={net === 'push'} disabled={!!net || !track} title={!track ? (unborn ? t('아직 commit이 없습니다. 첫 commit을 만든 뒤에 push할 수 있습니다') : t('branch에 있을 때만 push 할 수 있습니다')) : track.upstream ? `git push (${track.upstream})` : t('원격에 처음 push: git push -u origin')} onClick={onPush} />
+          <Tool pic="fetch" icon={<FetchIcon />} label={t('fetch')} busy={net === 'fetch'} disabled={!!netWhy || !!noRemote} title={netWhy || noRemote || fetchCmd} onClick={onFetch} />
+          <Tool pic="pull" icon={<PullIcon />} label={t('pull')} count={track?.behind} busy={net === 'pull'} disabled={!!netWhy || !!pullWhy} title={netWhy || pullWhy || (track ? `git pull (${track.upstream})` : 'git pull')} onClick={onPull} />
+          <Tool pic="push" icon={<PushIcon />} label={t('push')} count={track?.ahead} busy={net === 'push'} disabled={!!netWhy || !!pushWhy} title={netWhy || pushWhy || (track?.upstream && !track.gone ? `git push (${track.upstream})` : t('추적 중인 원격 branch가 없습니다. 누르면 push할 곳을 고릅니다.'))} onClick={onPush} />
           {bar}
           <Tool pic="changes" icon={<ChangesIcon />} label={t('변경')} count={changeN} title={t('변경사항: stage, diff, commit')} onClick={() => onSheet('changes')} />
           <Tool pic="stash" icon={<StashIcon />} label={t('stash')} count={stashN} title={t('stash 목록, apply, 새 stash')} onClick={() => onSheet('stash')} />
           {bar}
           <Tool pic="branch" icon={<BranchIcon />} label={t('branch')} title={t('새 branch, branch 삭제')} onClick={() => onAction('branch')} />
-          <Tool pic="merge" icon={<MergeIcon />} label={t('merge')} disabled={!cur || !!noBranch} title={noBranch ?? t('다른 branch를 현재 branch로 merge')} onClick={() => onAction('merge')} />
+          <Tool pic="merge" icon={<MergeIcon />} label={t('merge')} disabled={!cur || !!mergeWhy} title={mergeWhy || t('다른 branch를 현재 branch로 merge')} onClick={() => onAction('merge')} />
           <Tool pic="tag" icon={<TagLargeIcon />} label={t('tag')} title={t('tag 만들기')} onClick={() => onAction('tag')} />
           <Tool icon={<ReflogIcon />} label={t('reflog')} title={t('HEAD 가 거쳐 온 기록 (branch에서 빠진 commit 되살리기)')} onClick={() => onAction('reflog')} />
-          <Tool icon={<DiscardIcon />} label={t('폐기')} disabled={!changeN} title={changeN ? t('작업 중인 변경 되돌리기') : t('폐기할 변경이 없습니다')} onClick={() => onAction('discard')} />
+          <Tool icon={<DiscardIcon />} label={t('폐기')} disabled={!changeN} title={changeN ? t('작업 중인 변경 폐기') : t('폐기할 변경이 없습니다')} onClick={() => onAction('discard')} />
           {bar}
           <Tool icon={<IgnoreIcon />} label={t('무시 목록')} title={t('.gitignore 편집')} onClick={() => onAction('ignore')} />
           <Tool icon={<SettingsIcon />} label={t('저장소 설정')} title={t('원격 저장소, commit 작성자')} onClick={() => onAction('settings')} />

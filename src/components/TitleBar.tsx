@@ -12,7 +12,7 @@ import { calm, centerView, inSight, isSimple, restOn, setCenterView, setMotion, 
 import { getDim, hasBackground, setBackground, setDim } from '../lib/background';
 import { message, open as pickFile } from '@tauri-apps/plugin-dialog';
 import { LANGS, getLang, setLang, t, tx } from '../i18n';
-import { useEsc } from '../ui/useEsc';
+import { useAway, useEsc } from '../ui/useEsc';
 
 const svg = { width: 10, height: 10, viewBox: '0 0 10 10', fill: 'none', stroke: 'currentColor', strokeWidth: 1 } as const;
 
@@ -55,12 +55,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
     return () => { dead = true; off?.(); };
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!menu.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [open]);
+  useAway(menu, () => setOpen(false), open);
   useEsc(() => setOpen(false), open);
 
   // 자동 업데이트: 켤 때와 창에 다시 들어올 때(5분에 한 번까지) 새 버전을 확인해 뒤에서 받아 두고, 다 받으면 녹색 버튼을 띄움. 누르면 설치하고 다시 켬

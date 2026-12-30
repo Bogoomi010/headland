@@ -1,5 +1,6 @@
 // 섬 지도의 계산 (React 의존 없음): commit 을 branch 별 섬으로 나누고, 섬을 육각 칸으로 배치
 // 섬 = 그 branch 에만 있는 commit 들. 칸 하나가 commit 하나, 섬 가운데가 오래된 commit, 바닷가가 최근 commit
+import { splitRemote } from './push.ts';
 
 export type Cell = [number, number]; // 육각 축 좌표 (q, r)
 export const NEIGHBORS: Cell[] = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]; // 이웃 칸, 둘레를 도는 순서
@@ -20,6 +21,9 @@ export type Island = { name: string; local: boolean; parent: number; fork: numbe
 export const tipOf = (x: Island) => x.commits[x.tip ?? x.commits.length - 1];
 /** 자기 commit 없이 다른 섬의 칸을 가리키기만 하는 branch */
 export type Flag = { name: string; local: boolean; island: number; index: number };
+/** 이름에 찾는 글자(소문자)가 든 섬들. 자기 섬이 없는 branch 와 tag(marks)는 얹힌 섬으로 (브랜치 지도에서 그 줄을 누르면 가는 섬). 찾지 않으면 null */
+export const foundOn = (islands: Island[], marks: { name: string; island: number }[], find: string): Set<number> | null => (find
+  ? new Set([...islands.map((x, island) => ({ name: x.name, island })), ...marks].filter((x) => x.name.toLowerCase().includes(find)).map((x) => x.island)) : null);
 
 export const REF_ARGS = ['for-each-ref', '--format=%(refname)%09%(objectname)%09%(symref:short)%09%(upstream:short)', 'refs/heads', 'refs/remotes'];
 /** tag: 이름, 가리키는 commit (주석 tag 는 벗겨 낸 commit) */
@@ -35,7 +39,7 @@ export function parseRefs(raw: string): IRef[] {
     const [ref, tip, , up] = l.replace(/\r$/, '').split('\t');
     if (!tip || ref.endsWith('/HEAD')) continue;
     const local = ref.startsWith('refs/heads/');
-    out.push({ name: ref.replace(/^refs\/(heads|remotes)\//, ''), local, tip, tracked: local && up?.replace(/^[^/]+\//, '') === ref.slice('refs/heads/'.length) });
+    out.push({ name: ref.replace(/^refs\/(heads|remotes)\//, ''), local, tip, tracked: local && !!up && splitRemote(up).branch === ref.slice('refs/heads/'.length) });
   }
   return out;
 }
@@ -90,7 +94,7 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
   const len = (h: string | null) => { let n = 0; for (; h && commits.has(h); h = commits.get(h)!.parent) n++; return n; };
   const mine = new Map(refs.filter((r) => r.local && r.name !== LONE && commits.has(r.tip)).map((r) => [r.name, r]));
   const order = refs.filter((r) => commits.has(r.tip)).map((r) => {
-    const twin = r.local ? undefined : mine.get(r.name.replace(/^[^/]+\//, ''));
+    const twin = r.local ? undefined : mine.get(splitRemote(r.name).branch);
     return { r, twin: !!twin, pub: twin ? !!twin.tracked : !r.local || !!r.tracked, n: Math.min(len(r.tip), twin ? len(twin.tip) : Infinity) };
   }).sort((a, b) => rank(a.r) - rank(b.r) || Number(a.r.name === LONE) - Number(b.r.name === LONE) || Number(b.pub) - Number(a.pub) || b.n - a.n || Number(b.r.local) - Number(a.r.local) || a.r.name.localeCompare(b.r.name));
   const owner = new Map<string, number>(), chain = order.map((): string[] => []); // commit → order 번호, 차지한 commit (끝부터)
@@ -117,7 +121,7 @@ export function claim(refs: IRef[], commits: Map<string, ICommit>, first: string
   // join: 원격 commit 은 갈라진 자리 바로 다음에 넣어 로컬에만 있는 commit 이 바깥(새것 쪽)에 옴. 원격 branch 는 제 끝 칸의 깃발
   // 로컬 짝이 깃발(자기 commit 없음)이거나 갈라진 자리가 로컬 섬 밖(rebase 한 쪽)이면 넣지 않음: 섬의 다리가 로컬 branch 가 갈라진 자리에서 나오게
   if (join) order.forEach(({ r, twin }, j) => {
-    const l = twin ? order.findIndex((o) => o.r.local && o.r.name === r.name.replace(/^[^/]+\//, '')) : -1;
+    const l = twin ? order.findIndex((o) => o.r.local && o.r.name === splitRemote(r.name).branch) : -1;
     if (l < 0 || !chain[j].length || !chain[l].length) return;
     const L = [...chain[l]].reverse(), R = [...chain[j]].reverse(), f = L.indexOf(commits.get(R[0])!.parent ?? '');
     if (f < 0) return;
@@ -196,7 +200,7 @@ export function cellRef(islands: Island[], flags: Flag[], near: Set<string>, i: 
  * HEAD 분리(branch = '')에 추적하는 branch 도 없으면 아무것도 고르지 않음 (claim 의 나머지 순서대로)
  */
 export function mainOf(refs: IRef[], commits: Map<string, ICommit>, def: string | null, branch: string, kept: string | null): { first: string[]; keep: string | null } {
-  if (def) return { first: [def.replace(/^[^/]+\//, ''), def], keep: null };
+  if (def) return { first: [splitRemote(def).branch, def], keep: null };
   const locals = refs.filter((r) => r.local && commits.has(r.tip));
   if (kept && locals.some((r) => r.name === kept)) return { first: [kept], keep: kept };
   const std = locals.find((r) => r.name === 'main') ?? locals.find((r) => r.name === 'master');
@@ -211,14 +215,24 @@ export function mainOf(refs: IRef[], commits: Map<string, ICommit>, def: string 
 }
 
 /**
- * 칸 색의 진하기(%): 섬 안의 순서로만 정함 (날짜와 상관없음). k = 섬의 몇 번째 commit (0 = 가장 오래된 것), n = 섬의 commit 수.
- * 바닷가(가장 최근)가 100, 가운데로 갈수록 옅어져 큰 섬의 가운데는 28. 작은 섬은 옅어지는 폭을 줄임 (칸 둘이면 76..100),
- * 칸 하나뿐인 섬은 중간(70)
+ * 칸 색의 진하기(%): 그 commit 이 고친 줄 수(더한 줄 + 지운 줄)로 다섯 단계. 10, 30, 100, 300 줄에서 끊음
+ * (줄 수는 가운데 값이 수십 줄인데 큰 것은 만 줄을 넘어 그대로 비례하면 거의 모든 칸이 옅어짐). 아직 모르면 가운데 단계
  */
-export function tone(k: number, n: number): number {
-  if (n <= 1) return 70;
-  const floor = Math.max(28, 100 - 24 * (n - 1));
-  return Math.round(floor + (100 - floor) * Math.pow(k / (n - 1), 1.5));
+export function shade(lines: number | undefined): number {
+  if (lines === undefined) return 62;
+  const i = [10, 30, 100, 300].findIndex((s) => lines <= s);
+  return [26, 44, 62, 81, 100][i < 0 ? 4 : i];
+}
+
+/** SIZE_ARGS + 해시들의 출력을 commit 별 고친 줄 수로 into 에 더함. 출력에 없는 asked(줄을 세지 않은 commit)는 0 */
+export const SIZE_ARGS = ['log', '--no-walk', '--format=@%H', '--numstat', '-M', '-m', '--first-parent']; // merge 는 첫 부모와 비교 (commit 파일 목록과 같음)
+export function readSizes(out: string, asked: string[], into: Map<string, number>) {
+  let cur = '';
+  for (const l of out.split('\n')) {
+    if (l[0] === '@') into.set((cur = l.slice(1)), 0);
+    else if (cur) { const m = /^(\d+)\t(\d+)\t/.exec(l); if (m) into.set(cur, into.get(cur)! + Number(m[1]) + Number(m[2])); }
+  }
+  for (const h of asked) if (!into.has(h)) into.set(h, 0);
 }
 
 /** 원격 branch 에서 닿는 commit (push 된 것). 원격 branch 가 하나도 없으면 null (push 여부를 따질 수 없음) */
@@ -273,12 +287,12 @@ const toHex = (x: number, y: number): Cell => {
 
 export const hashOf = (s: string) => [...s].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7);
 /** 섬의 모양, 자리, 색을 정하는 이름: 원격 branch 는 remote 이름을 뺀 것 (origin/x 를 따라가는 로컬 x 를 만들거나 x 를 지워도 모양과 색이 그대로) */
-export const seedOf = (isl: { name: string; local: boolean; seed?: string }) => isl.seed ?? (isl.local ? isl.name : isl.name.replace(/^[^/]+\//, ''));
+export const seedOf = (isl: { name: string; local: boolean; seed?: string }) => isl.seed ?? (isl.local ? isl.name : splitRemote(isl.name).branch);
 /**
  * 섬의 해역 길 (지금 이름, 원래 글자대로): 원격 branch 는 [remote 이름, 그다음 마디], 로컬은 ['', 첫 마디]. 마지막 마디는 섬 이름이라 넣지 않고 두 단계까지
  * (origin/Debug/branch01 → origin > Debug, origin/dev → origin, feature/ui/button → 로컬 > feature, main → 로컬)
  */
-export const pathOf = (isl: { name: string; local: boolean }) => { const p = isl.name.split('/'); return isl.local ? ['', ...p.slice(0, Math.min(1, p.length - 1))] : [p[0], ...p.slice(1, Math.min(2, p.length - 1))]; };
+export const pathOf = (isl: { name: string; local: boolean }) => { const { remote, branch } = isl.local ? { remote: '', branch: isl.name } : splitRemote(isl.name); return [remote, ...branch.split('/').slice(0, -1).slice(0, 1)]; };
 /** 섬마다 그려지는 해역 길: 작은 해역(두 번째 마디)은 같은 큰 해역(또는 로컬) 안에 그 마디의 섬이 둘 이상일 때만 (대소문자 구분 없이). 원격은 늘 큰 해역 */
 export function seasOf(islands: { name: string; local: boolean }[]) {
   const raw = islands.map(pathOf), key = (p: string[]) => p.join('/').toLowerCase(), n = new Map<string, number>();
@@ -294,6 +308,19 @@ export function renamed(islands: Island[], old: Island[]) {
   const now = new Set(islands.map(key)), was = new Set(old.map(key));
   const lost = new Map(old.filter((o) => !now.has(key(o))).map((o) => [tip(o), o]));
   return new Map(islands.flatMap((x) => { const o = was.has(key(x)) ? undefined : lost.get(tip(x)); return o ? [[x, o] as const] : []; }));
+}
+/**
+ * 섬의 뿌리 기억 (claim 의 kept): 제 이름, 없으면 이번에 없어진 같은 끝의 섬(이름을 바꿈), 그다음 seedOf + '~' (로컬 짝을 만들거나 지움).
+ * 같은 commit 에 뿌리를 기억하는 로컬 섬이 있으면 원격 branch 는 seedOf 기억을 쓰지 않음: 로컬 branch 의 이름만 바꾸면 그 섬이 옛 이름의 seed 를 물려받는데,
+ * 옛 이름의 원격 branch 가 같은 열쇠로 그 땅을 가져가지 않게
+ */
+export function rootsOf(rows: [string, number, number, (string | null)?, string?, string?][], was: Island[], flags: Flag[], list: IRef[]) {
+  const key = (x: { name: string; local: boolean }) => x.name + x.local, now = new Set(list.map(key)), had = new Set([...was, ...flags].map(key));
+  const roots = new Map(rows.flatMap((e) => (typeof e[4] === 'string' ? [[e[0], e[4]] as const] : [])));
+  const lost = new Map(was.filter((x) => !now.has(key(x))).map((x) => [tipOf(x), key(x)]));
+  const own = (r: IRef) => roots.get(key(r)) ?? (had.has(key(r)) ? undefined : roots.get(lost.get(r.tip) ?? ''));
+  const held = new Set(list.filter((r) => r.local && own(r)).map((r) => r.tip));
+  return (r: IRef) => own(r) ?? (!r.local && held.has(r.tip) ? undefined : roots.get(seedOf(r) + '~'));
 }
 /**
  * 섬마다 seed 를 정함: 이름을 바꾼 섬(ren)은 옛 섬의 seedOf, 아니면 기억해 둔 것(kept).
@@ -490,7 +517,7 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
     else later.push(i);
   }
   // 로컬 섬 먼저(원격 해역은 로컬 섬들이 차지한 범위 밖에서 시작), 그 안에서 번호 순. 부모 섬이 아직 없으면 뒤로 미룸 (fit 은 부모 섬의 칸을 봄)
-  const sea = seasOf(islands).map((p) => p.join('/').toLowerCase().split('/'));
+  const sea = seasOf(islands).map((p) => p.map((s) => s.toLowerCase()));
   const under = (j: number, i: number, d: number) => sea[j].length >= d && sea[j].slice(0, d).join('/') === sea[i].slice(0, d).join('/');
   later.sort((a, b) => Number(!islands[a].local) - Number(!islands[b].local) || a - b);
   for (let q = 0; q < later.length; q++) {
@@ -511,12 +538,17 @@ export function place(islands: Island[], kept?: (isl: Island) => Cell | undefine
     // (rim 을 쓰면 로컬 섬이 나중에 자라 rim 이 커질 때 새 섬이 제 해역 옆이 아니라 먼 곳으로 감)
     const rim = P[0] ? cells.reduce((m, c, j) => (c && islands[j].local ? Math.max(m, ...c.map((x) => Math.hypot(...(xy(x) as [number, number])))) : m), 0) : -Infinity;
     const lim = P[0] && mates.length ? Math.min(...mates.map((p) => Math.hypot(p[0], p[1]))) : rim;
-    const outside = (c: Cell) => Math.hypot(...(xy(c) as [number, number])) > lim;
+    // 남의 해역 띠(윤곽에서 바다 두 칸 남짓, IslandMap 의 SEA_BAND) 안에도 놓지 않음: 나중에 생긴 로컬 섬이 ORIGIN 바다의 섬처럼 보이지 않게
+    const foreign = (c: Cell, rad: number) => {
+      for (let q = -rad; q <= rad; q++) for (let r = Math.max(-rad, -rad - q); r <= Math.min(rad, rad - q); r++) { const o = owner.get(cellKey([c[0] + q, c[1] + r])); if (o !== undefined && sea[o][0] !== P[0]) return true; }
+      return false;
+    };
+    const outside = (c: Cell) => Math.hypot(...(xy(c) as [number, number])) > lim && !foreign(c, 3);
     if (!mates.length && P[0]) { edge = rim + 3 * SQ; extra = 5; }
     const need = (c: Cell) => f.need(c) + extra;
     const pc = mates.length ? [0, 1].map((k) => mates.reduce((s, p) => s + p[k], 0) / mates.length) : f.pc, len = mates.length ? 0 : Math.max(f.len, edge);
     const spot = (a: number, d: number) => toHex(pc[0] + Math.cos(a) * d, pc[1] + Math.sin(a) * d);
-    const reach = (a: number) => { let d = len + SQ; for (let k = 0; k < 200 && !(clear(spot(a, d), need(spot(a, d))) && outside(spot(a, d))); k++) d += SQ; return d; };
+    const reach = (a: number) => { let d = len + SQ; for (let k = 0; k < 200 && !(clear(spot(a, d), need(spot(a, d))) && outside(spot(a, d)) && !foreign(spot(a, d), need(spot(a, d)) + 2)); k++) d += SQ; return d; };
     const dirs = mates.length ? Array.from({ length: 12 }, (_, k) => (k * Math.PI) / 6) : [0, 0.45, -0.45, 0.9, -0.9].map((o) => ang0 + o);
     const rs = dirs.map(reach), ang = dirs[rs.indexOf(Math.min(...rs))];
     // 처음 키워 본 제 모양(free)을 다음 씨앗들에 먼저 옮겨 대 봄: 큰 섬도 씨앗마다 다시 키우지 않게.
@@ -860,6 +892,11 @@ export function carry(v: Box, o: Area, r: Area, a: number): Box {
   const k = Math.max(v[2] / o.w, v[3] / o.h), vw = Math.min(r.w * k, r.h * k * a), vh = vw / a;
   const cx = v[0] + v[2] / 2 + (r.l + r.w / 2 - o.l - o.w / 2) * k, cy = v[1] + v[3] / 2 + (r.t + r.h / 2 - o.t - o.h / 2) * k;
   return [cx - vw / 2, cy - vh / 2, vw, vh];
+}
+/** 범위 v 를 너비가 max 를 넘지 않게, 가운데를 두고 줄임 */
+export function narrow(v: Box, max: number): Box {
+  const k = Math.min(1, max / v[2]), w = v[2] * k, h = v[3] * k;
+  return [v[0] + (v[2] - w) / 2, v[1] + (v[3] - h) / 2, w, h];
 }
 /** 지도 전체(base)보다 넓게 보던 범위 v 를 창 크기가 바뀐 뒤(칸 o 에서 r 로) 다시 정함: 창이 줄면 섬의 화면 크기를 두고 둘레의 바다부터 줄임. 바다가 다 줄면 null (지도 전체). 창이 커지면 v 그대로 */
 export function trimSea(v: Box, o: Area, r: Area, base: Box): Box | null {

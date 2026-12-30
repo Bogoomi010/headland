@@ -1,6 +1,6 @@
 // node src/push.check.ts
 import assert from 'node:assert';
-import { branchNameError, fitCase, pushArgs, strayUpstream } from './push.ts';
+import { knowRemotes, splitRemote, cloneUrl, branchNameError, fitCase, pushArgs, strayUpstream } from './push.ts';
 
 assert.deepEqual(pushArgs('feat/a', { kind: 'pick', remoteBranch: 'origin/develop' }, 'origin'), ['push', 'origin', 'feat/a:develop']);
 assert.deepEqual(pushArgs('feat/a', { kind: 'pick', remoteBranch: 'upstream/rel/1.0' }, 'origin'), ['push', 'upstream', 'feat/a:rel/1.0']);
@@ -29,4 +29,10 @@ for (const [v, taken, want] of [
 // 추적하는 원격 branch 가 따로 집이 있는 branch 의 것
 assert.ok(strayUpstream('feat', 'origin/main', ['feat', 'main']) && strayUpstream('feat', 'origin/main', ['feat']) && strayUpstream('feat', 'origin/dev', ['feat', 'dev']));
 assert.ok(!strayUpstream('main', 'origin/main', ['main']) && !strayUpstream('feat', 'origin/feat-server', ['feat', 'main']) && !strayUpstream('feat', '', ['main']));
+// 붙여 넣은 clone 명령에서 주소만
+assert.deepEqual(['https://h/a.git', 'git clone https://h/a.git', 'git clone https://h/a.git dir', 'git clone "C:/a b/c.git" d', '"C:/a b"', 'C:/a b', 'git clone -b dev https://h/a.git'].map(cloneUrl),
+  ['https://h/a.git', 'https://h/a.git', 'https://h/a.git', 'C:/a b/c.git', 'C:/a b', 'C:/a b', '-b dev https://h/a.git']);
+// 이름에 '/' 가 든 원격: 원격 이름을 알아야 나눌 수 있음
+knowRemotes(['origin', 'team/fork']);
+assert.deepEqual(['origin/feature/x', 'team/fork/feature/x', 'team/x'].map(splitRemote), [{ remote: 'origin', branch: 'feature/x' }, { remote: 'team/fork', branch: 'feature/x' }, { remote: 'team', branch: 'x' }]);
 console.log('push ok');

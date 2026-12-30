@@ -4,7 +4,9 @@ export function gitErrorHint(raw: string, t: (ko: string) => string): string {
   const kept = t('넣어 둔 변경은 stash 목록에 그대로 있습니다.'), held = raw.includes(kept);
   // 변경을 stash 에 넣고도 전환이 실패한 글(App 의 switchTo): 'stash 한 뒤 다시' 안내는 틀림
   if (held && /would be overwritten by checkout/i.test(raw)) return kept;
-  const hint = pick(raw, t);
+  const why = pick(raw, t);
+  // clone 은 끝났는데 파일을 꺼내다 멈춘 것: 까닭의 안내대로 다시 clone 하면 폴더가 이미 있다고 또 막힘
+  const hint = /Clone succeeded, but checkout failed/.test(raw) ? [t('저장소는 다 받았고, 파일을 꺼내다 멈췄습니다. 다시 clone하지 말고 그 폴더를 여세요. 까닭을 해결한 뒤 "폐기"에서 전체를 골라 폐기하면 파일이 나옵니다.'), why].filter(Boolean).join(' ') : why;
   // autostash 를 되돌리지 못하고 실패한 것도 변경이 어디 있는지 알림
   if (!held && !/Your changes are safe in the stash/i.test(raw)) return hint;
   return hint.includes(kept) ? hint : [hint, kept].filter(Boolean).join(' ');
@@ -14,6 +16,7 @@ function pick(raw: string, t: (ko: string) => string): string {
   // 파일을 쓰다 멈춘 실패(잠긴 파일, LFS 받기)에 함께 붙임
   const some = () => t('그사이 일부 파일은 이미 바뀌어 변경으로 남았을 수 있습니다. 하기 전에 없던 변경이면 폐기한 뒤 다시 하세요.');
   const msg = shown(raw, true); // git 의 도움말에 든 글자(already exists 등)로 다른 안내가 골라지지 않게
+  if (hookSaid(msg)) return t('git이 할 일은 끝났고, 그 뒤에 도는 hook만 실패했습니다. 그 hook이 하던 일(의존성 설치, LFS 파일 처리 등)은 되지 않았을 수 있습니다.'); // hook 의 글에 든 말로 다른 안내가 골라지지 않게 맨 먼저
   if (/^program not found$/im.test(msg)) return t('이 PC 에서 git 을 찾지 못했습니다. Git for Windows(git-scm.com)를 설치한 뒤 앱을 껐다가 다시 켜세요.');
   if (/cannot change to .*No such file/i.test(msg)) return t('저장소 폴더를 찾을 수 없습니다. 폴더를 옮기거나 지웠는지, 드라이브나 네트워크 폴더의 연결이 끊겼는지 확인하세요.');
   // LFS 서버의 오류는 인증, 연결 문구를 함께 담고 있어 먼저 둠
@@ -22,10 +25,14 @@ function pick(raw: string, t: (ko: string) => string): string {
     return t('commit 작성자의 이름과 이메일이 정해져 있지 않습니다. 화면 오른쪽 위의 작성자 단추를 눌러 작성자를 추가한 뒤 다시 하세요.');
   // 이때 git 이 함께 내는 'stash 하라'는 안내도 거부되므로 아래의 commit, stash 안내보다 먼저 둠
   if (/: needs merge$|because you have unmerged files|Cannot do a .* reset in the middle of a merge/im.test(msg)) return t('충돌을 아직 해결하지 않은 파일이 있어 할 수 없습니다. 변경을 열어 충돌 파일(! 표시)을 우클릭하고 충돌 해결에서 고른 뒤 다시 하세요.');
-  if (/untracked working tree files would be (overwritten|removed)/i.test(msg))
-    return t('추적하지 않는 같은 이름의 파일이 있습니다. 옮기거나 지운 뒤 다시 하세요.');
-  if (/would be overwritten by (merge|checkout)|Please commit your changes or stash them/i.test(msg))
-    return t('작업 중인 변경이 겹쳐서 멈췄습니다. 그 파일들을 commit하거나 stash(또는 폐기)한 뒤 다시 하세요.');
+  if (/staged content different from both the/i.test(msg)) return t('stage한 내용이 지금 파일과도, 마지막 commit과도 다릅니다. 지금 내용을 stage하거나 unstage한 뒤 다시 하세요.');
+  // 겹치지 않아도 stage 한 것이 있으면 merge 를 시작하지 않음 (fast-forward 만 됨). 겹친 파일은 탭으로, 이것은 빈칸 둘로 들여 씀
+  if (/would be overwritten by merge:\r?\n {2}\S/.test(msg)) return t('stage한 변경이 있으면 merge할 수 없습니다. commit하거나 unstage(또는 stash)한 뒤 다시 하세요.');
+  // 새 파일과 고친 파일이 함께 막기도 함: 한쪽만 알리면 치우고 다시 했을 때 또 막힘
+  const inWay = [/untracked working tree files would be (overwritten|removed)/i.test(msg) && t('추적하지 않는 같은 이름의 파일이 있습니다. 옮기거나 지운 뒤 다시 하세요.'),
+    /(?<!untracked working tree files )would be overwritten by (merge|checkout)|Please commit your changes or stash them/i.test(msg) && t('작업 중인 변경이 겹쳐서 멈췄습니다. 그 파일들을 commit하거나 stash(또는 폐기)한 뒤 다시 하세요.')].filter(Boolean);
+  if (/could not fetch \w+ from promisor remote/i.test(msg)) return t('필요한 내용을 그때그때 원격에서 받는 저장소입니다 (git clone --filter). 지금은 원격에서 받지 못해 이 내용이 이 PC에 없습니다. 네트워크 연결과 저장소 설정의 원격 주소를 확인한 뒤 다시 하세요.');
+  if (inWay.length) return inWay.join(' ');
   if (/would be overwritten by (cherry-pick|revert)/i.test(msg))
     return t('stage한 변경이 있으면 cherry-pick이나 revert를 할 수 없습니다. commit하거나 unstage(또는 stash)한 뒤 다시 하세요.');
   if (/cannot rebase: |Your index contains uncommitted changes/i.test(msg))
@@ -38,13 +45,17 @@ function pick(raw: string, t: (ko: string) => string): string {
   if (/cannot delete branch .* (used by worktree|checked out) at/i.test(msg)) return t('다른 worktree 에서 checkout 중인 branch는 지울 수 없습니다. 그 worktree 를 열어 다른 branch로 전환하거나, branch 목록에서 그 worktree 를 제거한 뒤 다시 하세요.');
   if (/not a git repository: .*worktrees/i.test(msg)) return t('본 저장소와의 연결이 끊긴 worktree 입니다 (본 저장소 폴더를 옮겼거나 지웠음). 옮긴 것이면 터미널로 본 저장소 폴더에 가서 git worktree repair <이 worktree 의 폴더> 를 실행하세요.');
   if (/cannot (remove|move) a locked working tree/i.test(msg)) return t('잠겨 있는 worktree 라서 옮기거나 제거할 수 없습니다. 터미널에서 git worktree unlock <폴더> 로 잠금을 푼 뒤 다시 하세요.');
+  if (/is being (rebased|bisected) at/i.test(msg)) return t('rebase나 bisect를 하는 중인 branch는 이름을 바꿀 수 없습니다. 그 작업을 마치거나 취소한 뒤 다시 하세요.');
   if (/already (used by worktree|checked out) at/i.test(msg)) return t('이 branch는 다른 worktree 에서 checkout 중입니다. branch 목록의 우클릭 메뉴에서 그 worktree 를 열 수 있습니다.');
   // git am 은 3-way 가 아니면 충돌 표시 없이 멈춤: 아래의 건너뛰기 안내를 따르면 패치의 변경을 잃음. 'git am --continue' 는 hint: 줄일 수 있어 원문에서 찾음
   if (/No changes - did you forget to use 'git add'/i.test(msg) && /git am --continue/.test(raw)) return t('git am 이 패치를 적용하지 못하고 멈췄습니다. 그 패치의 변경은 아직 파일에 들어가지 않았습니다. 변경을 직접 넣고 stage한 뒤 화면 위쪽 띠의 계속을 누르세요. 건너뛰기를 누르면 그 변경은 빠집니다.');
   // 충돌을 한쪽으로만 해결해 남는 변경이 없으면 --continue 가 거부됨: 건너뛰기로 넘어가야 함
   if (/is now empty|No changes - did you forget to use 'git add'/i.test(msg)) return t('충돌을 해결하고 나니 이 commit에 남는 변경이 없습니다. 화면 위쪽 띠의 건너뛰기를 누르면 이 commit을 빼고 이어서 진행합니다.');
+  if (/Aborting commit due to empty commit message/i.test(msg)) return t('commit 메시지가 비어 있어 git 이 멈췄습니다. 변경의 commit 메시지 칸에 메시지를 적은 뒤 다시 하세요.');
+  if (/fatal: no tag message/i.test(msg)) return t('tag에 서명하도록 설정되어 있어 (git 설정 tag.gpgSign) 메시지 없는 tag는 만들 수 없습니다. 메시지를 적은 뒤 다시 하세요.');
+  if (/fatal: (LF|CRLF) would be replaced by/i.test(msg)) return t('줄바꿈(LF, CRLF)이 바뀔 파일은 담지 않도록 설정되어 있습니다 (git 설정 core.safecrlf=true). 편집기에서 그 파일의 줄바꿈을 맞추거나, 터미널에서 git config core.safecrlf warn 을 실행한 뒤 다시 하세요.');
   if (/pathspec .* did not match any file\(s\) known to git/i.test(msg)) return t('그 commit에는 이 파일이 없습니다 (그 commit에서 지웠거나 이름을 바꾼 파일).');
-  if (/do not have the initial commit yet|does not have any commits yet|Not a valid object name HEAD/i.test(msg)) return t('아직 commit이 하나도 없는 저장소에서는 할 수 없는 작업입니다. 먼저 첫 commit을 만드세요.');
+  if (/do not have the initial commit yet|does not have any commits yet|Not a valid object name HEAD/i.test(msg)) return t('현재 branch에 아직 commit이 없어 할 수 없습니다. 먼저 첫 commit을 만드세요.');
   if (/must be run in a work tree|cannot use bare repository/i.test(msg)) return t('작업 폴더가 없는 저장소입니다 (bare 저장소이거나 .git 폴더 안). 파일이 있는 작업 폴더를 여세요.');
   if (/^git stash\b[\s\S]*CONFLICT/.test(msg)) return `${t('stash를 꺼내다 충돌했습니다. 변경을 열어 충돌 파일(! 표시)을 우클릭하고 충돌 해결에서 고르세요.')} ${t('넣어 둔 변경은 stash 목록에 그대로 있습니다.')}`;
   if (/CONFLICT/.test(msg)) return t('충돌이 생겼습니다. 변경을 열어 충돌 파일(! 표시)을 우클릭하고 충돌 해결에서 고르세요. 멈춘 작업(merge, rebase, cherry-pick, revert)은 화면 위쪽 띠에서 계속하거나 취소할 수 있습니다.');
@@ -56,7 +67,7 @@ function pick(raw: string, t: (ko: string) => string): string {
   if (/dubious ownership/i.test(msg)) return t('이 폴더의 소유자가 지금 Windows 사용자와 달라서 git 이 거부했습니다. 오류 내용에 적힌 git config --global --add safe.directory 명령을 터미널에서 한 번 실행하면 열립니다.');
   if (/cannot switch branch (while|in the middle)/i.test(msg)) return t('merge나 rebase 같은 작업이 멈춰 있는 동안에는 branch를 전환할 수 없습니다. 화면 위쪽 띠에서 계속하거나 취소한 뒤 다시 하세요.');
   if (/Not possible to fast-forward/i.test(msg)) return t('fast-forward할 수 있을 때만 merge하도록 설정되어 있습니다 (git 설정 merge.ff=only). 서로 갈라져 있으니 rebase하거나, merge 창에서 "fast-forward할 수 있어도 merge commit 만들기 (--no-ff)"를 켜고 merge하세요.');
-  if (/refusing to merge unrelated histories/i.test(msg)) return t('두 쪽에 공통 조상 commit이 없습니다 (서로 다른 저장소에서 시작한 기록). 이 앱에서는 합칠 수 없습니다.');
+  if (/refusing to merge unrelated histories/i.test(msg)) return t('두 쪽에 공통 조상 commit이 없습니다. 기록의 일부만 받은 저장소(git clone --depth)라면 터미널에서 git fetch --unshallow 를 실행한 뒤 다시 하세요. 서로 다른 저장소에서 시작한 기록이면 이 앱에서는 합칠 수 없습니다.');
   if (/(index file '|indexing |remove |lstat ')(\S*\/)?(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.[^\s'/]*)?(['\s:]|$)/im.test(msg)) return t('Windows가 장치 이름으로 쓰는 이름(nul, con, aux 등)의 파일이 있어 git이 담지 못했습니다. 명령을 잘못 적어 생긴 파일일 때가 많습니다. 변경에서 그 파일을 우클릭해 파일 삭제로 지운 뒤 다시 하세요.');
   if (/does not have a commit checked out/i.test(msg)) return t('안에 commit이 하나도 없는 다른 git 저장소가 있는 폴더라 담을 수 없습니다. 그 저장소가 필요 없으면 폴더 안의 .git 폴더를 지우고, 따로 쓰는 저장소면 .gitignore에 추가한 뒤 다시 하세요.');
   if (/invalid path '/i.test(msg)) return t('Windows 에서 쓸 수 없는 이름의 파일이 저장소에 있습니다 (오류 내용의 invalid path). 이 PC 에서는 그 파일을 꺼낼 수 없으니, 다른 운영체제에서 이름을 바꾼 commit을 원격에 올린 뒤 다시 하세요.');
@@ -90,6 +101,7 @@ function pick(raw: string, t: (ko: string) => string): string {
     return t('로그인은 되었지만 이 계정에는 그 저장소에 대한 권한이 없습니다. 저장소 관리자에게 권한을 요청하세요. 다른 계정으로 로그인된 것이면 Windows 자격 증명 관리자에서 그 서버의 항목을 지운 뒤 다시 하세요.');
   if (/returned error: (429|5\d\d)/i.test(msg)) return t('원격 서버가 요청을 처리하지 못했습니다 (서버 쪽 문제이거나 요청이 너무 많음). 잠시 뒤 다시 하세요.');
   if (/repository .*not found|does not appear to be a git repository|repository '.*' does not exist|'remote-[^']*' is not a git command|protocol '[^']*' is not supported/i.test(msg)) return t('그 주소에서 저장소를 찾지 못했습니다. 주소가 맞는지, 그 저장소를 볼 권한이 있는지 확인하세요. 이미 연 저장소의 원격 주소는 저장소 설정에서 고칩니다.');
+  if (/could not create (work tree dir|leading directories|directory of) .*: Invalid argument/i.test(msg)) return t('Windows에서 폴더 이름으로 쓸 수 없는 이름입니다 (: * ? " < > | 글자, 끝의 점, con이나 nul 같은 이름). 폴더 이름을 바꾼 뒤 다시 하세요.');
   // 아래 인증 안내의 'Permission denied' 보다 먼저: Program Files 같은 곳에 clone
   if (/could not create (work tree dir|leading directories).*Permission denied/i.test(msg)) return t('그 자리에 폴더를 만들 권한이 없습니다. 저장 위치를 문서 폴더처럼 쓸 수 있는 곳으로 바꾼 뒤 다시 하세요.');
   if (/Permission denied \(publickey/i.test(msg)) return t('서버가 이 PC 의 SSH 키를 모릅니다. 공개 키를 서버에 등록한 뒤 다시 하세요.');
@@ -97,6 +109,7 @@ function pick(raw: string, t: (ko: string) => string): string {
     return t('인증에 실패했습니다. 사용자 이름과 비밀번호(GitHub 처럼 비밀번호를 받지 않는 서버는 토큰)를 확인한 뒤 다시 하세요.');
   if (/Could not resolve host|unable to access|Connection (refused|timed out)/i.test(msg)) return t('원격 서버에 연결하지 못했습니다. 네트워크와 원격 주소를 확인하세요.');
   if (/\[rejected\].*\(already exists\)/i.test(msg)) return t('원격에 같은 이름의 tag가 이미 있고 다른 commit을 가리킵니다. 원격의 tag를 옮기려면 tag 우클릭 메뉴에서 원격 서버의 tag를 먼저 삭제한 뒤 다시 push하세요.');
+  if (/would clobber existing tag/i.test(msg)) return t('원격에서 다른 commit으로 옮긴 tag가 있는데, git은 이 PC에 있는 같은 이름의 tag를 덮어쓰지 않습니다. 오류 내용의 tag를 이 PC에서 삭제한 뒤 다시 하세요.');
   if (/already exists/i.test(msg)) return t('같은 이름이 이미 있습니다. 다른 이름으로 하거나, 있던 것을 먼저 지우세요.');
   if (/invalid reference: |not a valid object name: '|Failed to resolve '.*' as a valid ref/i.test(msg)) return t('그 이름이나 해시의 commit이 이 저장소에 없습니다. 철자를 확인하고, 원격에 방금 올라온 것이면 먼저 fetch하세요.');
   if (/bad config line \d+ in file|unexpected line in .*packed-refs/i.test(msg)) return t('오류 내용에 적힌 파일의 그 줄을 git이 읽지 못합니다. 메모장으로 그 파일을 열어 그 줄을 고치거나 지운 뒤 다시 하세요.');
@@ -110,8 +123,18 @@ function pick(raw: string, t: (ko: string) => string): string {
   return '';
 }
 
+// 끝난 명령의 출력에 Rust(hooked)가 붙인 post-checkout hook 의 실패 글 ('' = 실패하지 않음)
+export const hookSaid = (out: string) => /post-checkout hook:\n[\s\S]*/.exec(out)?.[0] ?? '';
+
 // 창에 보일 원문: 파일마다 나오는 줄 끝 경고는 뺌 (수백 줄에 묻혀 진짜 오류가 보이지 않음). 앱의 안내가 있으면(hinted) 그와 겹치는 git 의 터미널용 도움말(hint: 줄)도 뺌
 export const shown = (msg: string, hinted: boolean) => msg.replace(hinted ? /^(hint:|warning: in the working copy of ).*(\n|$)/gm : /^warning: in the working copy of .*(\n|$)/gm, '').trimEnd() || msg;
+
+// 지금 commit 할 수 없는 까닭 ('' = 할 수 있음). 충돌이 남은 파일이 하나라도 있으면 git 은 다른 파일만의 commit 도 거부함. amend 는 메시지만 고칠 수도 있음
+export const commitWhy = (op: string, staged: number, amend: boolean, msg: string, conflicts: number, t: (s: string, v?: Record<string, string | number>) => string) =>
+  conflicts ? t('충돌 파일 {n}개를 해결한 뒤 stage하세요. 파일 우클릭 메뉴에 충돌 해결이 있습니다.', { n: conflicts })
+    : op === 'rebase' || op === 'am' ? t('{op} 진행 중에는 commit 버튼 대신 화면 위쪽 띠의 계속을 누르세요. 여기서 commit하면 옮기던 commit의 작성자와 메시지가 바뀝니다.', { op })
+    : !staged && !amend ? t('먼저 commit할 파일을 stage하세요')
+      : !msg.trim() ? t('commit 메시지를 쓰면 commit할 수 있습니다') : '';
 
 // 바깥의 git 이 ref 나 index 를 이름 바꾸기로 갈아 끼우는 순간에 읽으면 Windows 에서는 한 번 실패하고 바로 다시 하면 됨 (여러 worktree 에서 함께 commit, rebase 할 때).
 // 저장소를 바꿀 수 없는 읽기 명령만 다시 함. status 는 갓 만든 저장소에서도 'does not have any commits yet' 로 실패하지 않으므로 그것도 잠깐의 실패

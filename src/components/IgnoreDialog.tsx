@@ -3,7 +3,7 @@
 // 두 목록을 좌우로 나란히 두면 같은 줄의 경로끼리 짝처럼 읽혀서 위아래로 나누고 아래는 바탕색을 달리함
 // 내용은 글(text) 하나로 들고 있고 목록은 그 글의 줄을 보여 주는 것이라, 주석과 빈 줄, 줄 순서가 그대로 남음
 // 줄 끝(CRLF)과 BOM 은 Rust 쪽이 원래 파일대로 지킴
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { Exec, Done } from './BranchDialog';
@@ -127,6 +127,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
     addMany([p]);
     setAdd('');
   };
+  const once = (e: MouseEvent) => { if (e.detail === 2) e.stopPropagation(); }; // 누르면 다음 줄이 그 자리로 올라옴: 더블클릭의 둘째 클릭은 치지 않음
   const removeLine = (i: number) => { setText(ls.filter((_, j) => j !== i).join('\n')); edited(); };
 
   // 패턴은 무시 파일이 있는 폴더 기준: 하위 폴더의 .gitignore 를 고칠 때는 그 폴더 안 항목만, 그 폴더 기준 경로로
@@ -174,10 +175,10 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
       const m = r.ok ? /^(.*?):(\d+):(.*)\t/.exec(r.out) : null; // <패턴 파일>:<줄>:<패턴> 탭 <경로>
       if (!m) return setProbeOut({ text: r.ok || !r.err ? t('무시되지 않음') : /is outside repository/.test(r.err) ? t('저장소 밖의 경로는 시험할 수 없습니다') : r.err, hit: false });
       const v = { file: m[1], line: m[2], pattern: m[3] };
-      setProbeOut(m[3].startsWith('!') ? { text: t('무시되지 않음 (예외 줄: {file} {line}번째 줄 {pattern})', v), hit: false } : { text: t('무시됨: {file} {line}번째 줄 {pattern}', v), hit: true });
+      setProbeOut(m[3].startsWith('!') ? { text: t('무시되지 않음 (예외 줄: {file} {line}번째 줄 {pattern})', v), hit: false } : tracked.has(p.replace(/\\/g, '/')) ? { text: t('추적 중이라 무시되지 않음 ({file} {line}번째 줄 {pattern})', v), hit: false } : { text: t('무시됨: {file} {line}번째 줄 {pattern}', v), hit: true });
     }, 300);
     return () => { live = false; window.clearTimeout(id); };
-  }, [probe, base, repo]);
+  }, [probe, base, repo, tracked]);
 
   const off = base === null;
   const patternN = ls.filter((l) => l.trim() && !l.trim().startsWith('#')).length;
@@ -208,7 +209,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
         <div className="flex h-96 min-h-44 flex-col gap-2">
           <div className="flex min-h-0 flex-[3] flex-col overflow-hidden rounded-btn border border-line">
             <div className={colHead}><span>{t('무시 규칙 {n}줄', { n: patternN })}</span><span>{t('걸리는 항목')}</span></div>
-            <div data-ignore-rows className="min-h-0 flex-1 overflow-y-auto p-1">
+            <div data-ignore-rows onClickCapture={once} className="min-h-0 flex-1 overflow-y-auto p-1">
               {!patternN && <div className="px-1.5 py-6 text-center text-small text-gray">{t('무시 규칙이 없습니다')}</div>}
               {ls.map((raw, i) => {
                 const l = raw.trim();
@@ -239,7 +240,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
           </div>
           <div className="flex min-h-0 flex-[2] flex-col overflow-hidden rounded-btn border border-dashed border-line bg-canvas">
             <div className={colHead}><span>{t('아직 무시하지 않은 새 파일과 폴더 {n}개', { n: local.length })}</span><span>{t('+ 를 눌러 무시 규칙에 넣기')}</span></div>
-            <div data-ignore-cands className="min-h-0 flex-1 overflow-y-auto p-1">
+            <div data-ignore-cands onClickCapture={once} className="min-h-0 flex-1 overflow-y-auto p-1">
               {!local.length && <div className="px-1.5 py-6 text-center text-small text-gray">{t('무시하지 않은 새 파일이 없습니다')}</div>}
               {local.slice(0, SHOW_MAX).map((p) => {
                 const isDir = p.endsWith('/');

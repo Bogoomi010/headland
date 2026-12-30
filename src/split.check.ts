@@ -1,6 +1,6 @@
 // node src/split.check.ts — 좌우 비교 보기 줄 짝짓기
 import assert from 'node:assert';
-import { treeName, goneOnDiscard, inlineMarks, shownPart, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, toSplit, unstageArgs, noPick, cachedArgs, caseTwins, inWay } from './lib/changes.ts';
+import { headPath, treeName, goneOnDiscard, inlineMarks, shownPart, parseWorktrees, parseBlame, parseConflicts, parseDiff, parseReflog, parseStatus, parseSubs, toSplit, unstageArgs, noPick, cachedArgs, caseTwins, inWay } from './lib/changes.ts';
 import { makeTurns } from './lib/turns.ts';
 
 // 충돌 구간: Rust resolve_markers 의 검사와 같은 입력. 충돌 밖의 ======= 는 보통 글자, 원본 구간은 버림
@@ -44,6 +44,10 @@ assert.deepEqual(parseReflog(''), []);
   assert.deepEqual(st.unstaged.map((e) => `${e.file}:${e.code}`), ['new.txt:M', 'add.txt:M', 'e.txt:M']);
   assert.deepEqual(unstageArgs(['new.txt', 'add.txt'], st.staged), ['reset', '-q', '--', 'new.txt', 'old.txt', 'add.txt']);
   assert.deepEqual(goneOnDiscard(st.unstaged, st.staged).map((e) => e.file), ['add.txt']);
+  // 마지막 commit 안에서의 경로: 추적을 중지한 파일(D 와 ? 두 줄)은 새 파일이 아님
+  const cut = parseStatus(['D  cut.txt', '?? cut.txt', '?? n.txt', ''].join('\0'));
+  assert.deepEqual([...st.unstaged.map((e) => headPath(st.staged, e)), ...cut.unstaged.map((e) => headPath(cut.staged, e))], ['old.txt', '', 'e.txt', 'cut.txt', '']);
+  assert.deepEqual(goneOnDiscard(cut.unstaged, cut.staged).map((e) => e.file), ['n.txt']);
 }
 
 // 충돌 파일: XY 가 unmerged 짝인 것만 (그냥 추가, 수정은 아님)
@@ -94,6 +98,9 @@ assert.deepEqual(
   assert.deepEqual(all.map((p) => treeName(p, all)), ['a\\app', 'b\\App', 'web']);
   assert.equal(treeName('C:\\r\\web\\'), 'web');
 }
+// submodule: 다른 commit 에 있을 뿐인 것(false)과 안쪽 파일이 바뀐 것(true), 보통 파일은 나오지 않음
+const oid = 'a'.repeat(40);
+assert.deepEqual([...parseSubs(['1 .M N... 100644 100644 100644', '1 .M SC.. 160000 160000 160000', '1 .M S..U 160000 160000 160000', '1 MM SCM. 160000 160000 160000'].map((l, i) => `${l} ${oid} ${oid} libs/o ${i}`).join('\0') + '\0')], [['libs/o 1', false], ['libs/o 2', true], ['libs/o 3', true]]);
 assert.deepEqual(parseWorktrees('worktree C:/r/bare.git\nbare\n\nworktree C:/r/w\nHEAD aaa\nbranch refs/heads/main\n\n').map((w) => w.main), [false]);
 // 줄, hunk 고르기를 막는 파일과 stage 된 이름 변경의 diff 인자
 {

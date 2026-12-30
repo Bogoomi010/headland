@@ -46,7 +46,8 @@ assert.deepEqual(all[0], [0, 0]);
 assert.equal(new Set(all.map(String)).size, 60);
 for (let n = 1; n < 60; n++) assert.deepEqual(spots(n), all.slice(0, n), `${n}`);
 // 좁고 긴 창: 옆보다 위아래로 길게
-const tall = spots(12, true), span = (j: 0 | 1) => Math.max(...tall.map((c) => c[j])) - Math.min(...tall.map((c) => c[j]));
+assert.ok(spots(12, 7).every((c) => c[1] === 0)); // 납작한 띠에서는 한 줄
+const tall = spots(12, 0.6), span = (j: 0 | 1) => Math.max(...tall.map((c) => c[j])) - Math.min(...tall.map((c) => c[j]));
 assert.deepEqual(tall[0], [0, 0]);
 assert.ok(new Set(tall.map(String)).size === 12 && span(1) >= span(0) * 2, `${span(0)} ${span(1)}`);
 

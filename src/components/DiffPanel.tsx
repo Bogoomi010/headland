@@ -64,6 +64,7 @@ export async function conflictData(git: Git, key: string, { file, xy = '' }: Ent
   if (out === TOO_BIG || out.includes('diff --git')) return diffData(key, out);
   const { ours, theirs } = sideNames(sides);
   const gone = (now: string, other: string): DiffData => ({ key, kind: 'msg', text: t('한쪽에서 지웠거나 이름을 바꾼 파일입니다. 우클릭 메뉴의 충돌 해결에서 “{now}” 을(를) 고르면 지금 내용대로 남고, “{other}” 을(를) 고르면 이 파일이 지워집니다.', { now, other }) });
+  if (xy === 'DD') return { key, kind: 'msg', text: t('양쪽 모두 지웠거나 이름을 바꾼 파일입니다. 우클릭 메뉴의 충돌 해결에서 어느 쪽을 골라도 이 이름은 목록에서 빠집니다.') };
   if (/DU|UA/.test(xy)) return gone(theirs, ours);
   if (/UD|AU/.test(xy)) return gone(ours, theirs);
   const d = diffData(key, (await git(['diff', '-R', '--theirs', '--', file])) ?? '');
@@ -203,16 +204,17 @@ export default function DiffPanel({ file, staged, data: got, onClose, tag, previ
       return x;
     });
   };
+  // 누르면 다음 hunk 가 그 자리로 올라옴: 더블클릭의 둘째 클릭은 치지 않음
   const hunkBtn = (h: number) => {
     const idx: number[] = [];
     for (let k = h + 1; k < rows!.length && rows![k].t !== 'hunk'; k++) if (changed(k)) idx.push(k);
     return (
       <>
-        <button type="button" data-btn="" data-size="xs" onClick={() => onPick!(idx, rows!)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-ink transition-colors hover:bg-brand-subtle">
+        <button type="button" data-btn="" data-size="xs" onClick={(e) => { if (e.detail !== 2) onPick!(idx, rows!); }} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-ink transition-colors hover:bg-brand-subtle">
           {staged ? t('unstage hunk') : t('stage hunk')}
         </button>
         {!staged && (
-          <button type="button" data-btn="danger" data-size="xs" onClick={() => onPick!(idx, rows!, true)} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-danger transition-colors hover:bg-danger-subtle">
+          <button type="button" data-btn="danger" data-size="xs" onClick={(e) => { if (e.detail !== 2) onPick!(idx, rows!, true); }} className="mr-2.5 flex-none rounded-chip bg-fill px-1.5 font-sans text-small text-danger transition-colors hover:bg-danger-subtle">
             {t('hunk 폐기')}
           </button>
         )}

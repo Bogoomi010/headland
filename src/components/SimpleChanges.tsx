@@ -4,7 +4,8 @@
 // 줄을 다른 카드로 끌어 놓으면 stage 또는 unstage (체크한 줄을 끌면 그 카드에서 체크한 것 전부). 더블클릭하면 코드 뷰가 창 전체 모달로 열림
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Git } from '../lib/git';
-import { cachedArgs, noPick, workArgs, unstageArgs, type Changes, type Entry, type DRow } from '../lib/changes';
+import { cachedArgs, headPath, noPick, workArgs, unstageArgs, type Changes, type Entry, type DRow } from '../lib/changes';
+import { commitWhy } from '../lib/gitHint';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import Pic from '../ui/Pic';
@@ -20,6 +21,7 @@ import { rowKey, useFileChecks, type CheckRow } from '../ui/useFileChecks';
 import { useSlow } from '../ui/useSlow';
 import { t } from '../i18n';
 import { calm } from '../lib/uiMode';
+import { byName } from '../sort';
 import { statusLabel } from './ChangesSheet';
 import { DiffModal, conflictData, diffData, keepDiff, newFileData, sideNames, type DiffData, type Sides } from './DiffPanel';
 import { previewOf } from './Preview';
@@ -27,7 +29,7 @@ import { previewOf } from './Preview';
 type Row = CheckRow;
 // 이름순. 충돌 파일은 맨 위 (먼저 풀어야 할 것이라)
 const toRows = (staged: boolean, es: Entry[]): Row[] =>
-  [...es].sort((a, b) => Number(b.code === 'U') - Number(a.code === 'U') || a.file.localeCompare(b.file)).map((e) => ({ key: rowKey(staged, e.file), staged, e }));
+  [...es].sort((a, b) => Number(b.code === 'U') - Number(a.code === 'U') || byName(a.file, b.file)).map((e) => ({ key: rowKey(staged, e.file), staged, e }));
 
 type Props = {
   repo: string;
@@ -39,7 +41,7 @@ type Props = {
   onCommit: () => void;
   committing: boolean; // commit 이 도는 중 (hook 이 있으면 오래 걸림)
   amend: boolean; // 마지막 commit 수정(amend)으로 commit
-  canAmend: boolean;
+  amendWhy: string; // 지금 amend 할 수 없는 까닭 ('' = 할 수 있음)
   onAmend: (on: boolean) => void;
   onClose: () => void; // 닫기 요청 (✕, Esc): 받는 쪽이 leaving 을 켜면 아래로 내려간 뒤 onGone
   leaving: boolean;
@@ -47,6 +49,7 @@ type Props = {
   onDiscard: (es: Entry[]) => void; // 고른 파일의 변경 폐기 (확인은 받는 쪽에서)
   onDelete: (es: Entry[]) => void; // 고른 파일을 디스크에서 삭제
   onIgnore: (es: Entry[]) => void; // 고른 새 파일을 .gitignore 에 추가
+  stashWhy: string; // 지금 stash 할 수 없는 까닭 ('' = 할 수 있음)
   onStash: (es: Entry[]) => void; // 고른 파일만 stash
   onBlame: (file: string) => void; // 줄마다 마지막으로 고친 commit 보기
   banner: ReactNode; // 멈춘 작업의 띠 (없으면 비어 있음)
@@ -55,7 +58,7 @@ type Props = {
   onLines: (file: string, staged: boolean, picked: number[], lines: DRow[], drop?: boolean) => void; // 코드 뷰에서 고른 줄만 stage(staged 이면 unstage)
 };
 
-export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, canAmend, onAmend, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, onStash, onBlame, banner, sides, resolveMenu, onLines }: Props) {
+export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, amendWhy, onAmend, onClose, leaving, onGone, onDiscard, onDelete, onIgnore, stashWhy, onStash, onBlame, banner, sides, resolveMenu, onLines }: Props) {
   // 화면에 놓인 순서(왼쪽 Unstaged 먼저)와 같게: Shift 범위 선택이 이 순서를 따름
   const rows = useMemo<Row[]>(() => [...toRows(false, changes?.unstaged ?? []), ...toRows(true, changes?.staged ?? [])], [changes]);
   const stagedN = changes?.staged.length ?? 0;
@@ -64,7 +67,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
   const fileN = useMemo(() => new Set(rows.map((r) => r.e.file)).size, [rows]);
   const [slow, watch] = useSlow(); // stage, unstage: 파일이 많으면 수 초가 걸려 그동안 commit 단추에 실행 중이라고 보이고 다시 누르지 못하게 함
   const running = committing || slow;
-  const canCommit = !running && !!msg.trim() && (stagedN > 0 || amend); // amend 는 메시지만 고칠 수도 있음
+  const off = commitWhy(sides, stagedN, amend, msg, changes?.conflicts.length ?? 0, t), canCommit = !running && !off;
 
   const run = (args: string[]) => watch((async () => { if ((await git(args)) !== null) await onReload(); })());
   // 옮긴 파일이 반대쪽 카드로 날아가는 연출(FLIP): 카드가 overflow-hidden 이라 줄 자체를 움직이면 잘리므로,
@@ -203,7 +206,7 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
 
   const mRows = menu?.rows ?? [];
   const mEs = [...new Map([...mRows].reverse().map((r) => [r.e.file, r.e])).values()].reverse(); // 두 카드에 모두 있는 파일(일부만 stage)은 하나로
-  const mN = mEs.length;
+  const mN = mEs.length, goneAll = mEs.every((e) => e.code === 'D'), goneMsg = goneAll ? t('삭제된 파일입니다') : undefined;
   const toStage = mRows.filter((r) => !r.staged).map((r) => r.e.file);
   const toUnstage = mRows.filter((r) => r.staged).map((r) => r.e.file);
 
@@ -243,8 +246,8 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
             className="block min-w-0 flex-1 field-sizing-content resize-none rounded-chip border border-line bg-canvas px-2.5 py-1.5 text-caption text-ink outline-none transition-colors placeholder:text-silver focus:border-brand"
           />
           <div className="flex flex-none flex-col justify-end gap-1.5">
-            <AmendCheck on={amend} can={canAmend} onChange={onAmend} />
-            <Button variant="primary" className="max-h-8 flex-1" disabled={!canCommit} title={!stagedN && !amend ? t('먼저 commit할 파일을 stage하세요') : !msg.trim() ? t('commit 메시지를 쓰면 commit할 수 있습니다') : 'Ctrl+Enter'} onClick={onCommit}>{running ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedN })}</Button>
+            <AmendCheck on={amend} why={amendWhy} onChange={onAmend} />
+            <Button variant="primary" className="max-h-8 flex-1" disabled={!canCommit} title={off || 'Ctrl+Enter'} onClick={onCommit}>{running ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedN })}</Button>
           </div>
         </div>
         </div>
@@ -259,14 +262,13 @@ export default function SimpleChanges({ repo, changes, msg, onMsg, git, onReload
             ...(toStage.length ? [{ label: mN > 1 ? t('stage ({n}개)', { n: toStage.length }) : t('stage'), onClick: () => move(false, toStage) }] : []),
             ...(toUnstage.length ? [{ label: mN > 1 ? t('unstage ({n}개)', { n: toUnstage.length }) : t('unstage'), onClick: () => move(true, toUnstage) }] : []),
             ...(mN === 1 ? resolveMenu(mEs[0].file) : []),
-            { label: mN > 1 ? t('stash ({n}개)', { n: mN }) : t('stash'), onClick: () => onStash(mEs) },
-            ...(mN === 1 ? [{ label: t('blame'), disabled: mEs[0].untracked || mEs[0].code === 'A' || mEs[0].code === 'D', onClick: () => onBlame(mEs[0].file) }] : []),
-            { sep: true },
+            { label: mN > 1 ? t('stash ({n}개)', { n: mN }) : t('stash'), disabled: !!stashWhy, title: stashWhy || undefined, onClick: () => onStash(mEs) },
+            ...(mN === 1 ? [{ label: t('blame'), disabled: !headPath(changes?.staged ?? [], mEs[0]) || goneAll, title: goneMsg ?? (headPath(changes?.staged ?? [], mEs[0]) ? undefined : t('아직 commit된 적이 없는 파일입니다')), onClick: () => onBlame(mEs[0].file) }] : []),
             // 새 파일만 고른 경우에만 (추적 중인 파일은 무시해도 계속 추적됨)
-            { label: mN > 1 ? t('.gitignore 에 추가 ({n}개)', { n: mN }) : t('.gitignore 에 추가'), disabled: !mEs.every((e) => e.untracked), onClick: () => onIgnore(mEs) },
+            ...(mEs.every((e) => e.untracked) ? [{ sep: true } as const, { label: mN > 1 ? t('.gitignore 에 추가 ({n}개)', { n: mN }) : t('.gitignore 에 추가'), onClick: () => onIgnore(mEs) }] : []),
             { sep: true },
             { label: mN > 1 ? t('변경 폐기 ({n}개)', { n: mN }) : t('변경 폐기'), danger: true, onClick: () => onDiscard(mEs) },
-            { label: mN > 1 ? t('파일 삭제 ({n}개)', { n: mN }) : t('파일 삭제'), danger: true, onClick: () => onDelete(mEs) },
+            { label: mN > 1 ? t('파일 삭제 ({n}개)', { n: mN }) : t('파일 삭제'), danger: true, disabled: goneAll, title: goneMsg, onClick: () => onDelete(mEs) },
           ]}
         />
       )}

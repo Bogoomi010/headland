@@ -97,7 +97,7 @@ export default function Preview({ file, kind, srcs }: PreviewData & { file: stri
   }, [sig, srcs]);
 
   const box = (it: Loaded, body: (url: string) => ReactNode) =>
-    it === null ? <div className="p-6 text-center text-caption text-gray">{t('불러오는 중...')}</div>
+    it === null ? <div className="p-6 text-center text-caption text-gray">{t('불러오는 중…')}</div>
       : 'err' in it ? <div className="p-6 text-center text-caption text-danger">{it.err}</div>
       : body(it.url);
 

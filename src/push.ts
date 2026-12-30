@@ -1,11 +1,14 @@
-// push 대상 선택 → git push 인자. 원격 이름은 원격 브랜치의 첫 '/' 앞 (ponytail: '/' 들어간 원격 이름은 미지원, 필요하면 git remote 로 목록 받기)
+// push 대상 선택 → git push 인자
 export type PushTarget =
   | { kind: 'pick'; remoteBranch: string } // 기존 원격 브랜치 (예: origin/develop). 추적 연결은 바꾸지 않음
   | { kind: 'same' } // 같은 이름으로 새로 만들기 + 추적 연결
   | { kind: 'other'; name: string }; // 다른 이름으로 새로 만들기 + 추적 연결
 
+// 원격 branch 이름을 원격과 branch 로 나누는 곳은 여기 하나. 보통은 첫 '/' 에서 나누지만 이름에 '/' 가 든 원격(team/fork)은 글자만으로 알 수 없어, 지금 저장소의 원격 이름을 받아 둠
+let slashed: string[] = [];
+export const knowRemotes = (names: string[]) => { slashed = names.filter((n) => n.includes('/')); };
 export const splitRemote = (rb: string) => {
-  const i = rb.indexOf('/');
+  const i = slashed.find((n) => rb.startsWith(n + '/'))?.length ?? rb.indexOf('/');
   return { remote: rb.slice(0, i), branch: rb.slice(i + 1) };
 };
 
@@ -50,3 +53,6 @@ export function fitCase(name: string, taken: string[]): string {
   }
   return at + last;
 }
+
+// 명령을 통째로 붙여 넣은 것(git clone <주소> <폴더>)은 주소만 씀. 옵션이 있으면 뜻이 달라지므로 그대로 두어 거부되게 함
+export const cloneUrl = (v: string) => v.trim().replace(/^git +clone +(?:"([^"]+)"|([^\s"-]\S*)).*$/i, '$1$2').replace(/^git +clone +/i, '').replace(/^"(.*)"$/, '$1');

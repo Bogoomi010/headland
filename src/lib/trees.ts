@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { parseStatus, type Entry } from './changes';
 import { lsGet, lsSet, tryGit } from './git';
 import { t } from '../i18n';
+import { byName } from '../sort';
 import { assign, isTheme, type Theme } from '../themes';
 
 // wait = 아직 status 를 읽지 못함, err = 읽기 실패. files: stage 여부를 합친 파일마다 한 줄. branch '' = HEAD 분리 (rebase 중이면 rebase 하던 branch)
@@ -44,12 +45,12 @@ export const treeState = (w: Tree) => [
 export function uniqueFiles(es: Entry[]): Entry[] {
   const m = new Map<string, Entry>();
   for (const e of es) { const was = m.get(e.file); m.set(e.file, { ...e, from: e.from ?? was?.from, added: e.code === 'A' || was?.added }); } // 이름을 바꿔 stage 한 뒤 또 고친 파일도 옛 이름을 앎
-  return [...m.values()].sort((a, b) => a.file.localeCompare(b.file));
+  return [...m.values()].sort((a, b) => byName(a.file, b.file));
 }
 
 async function read(w: Source): Promise<Status> {
   const base = { path: w.path, branch: w.branch, head: w.head, cur: w.cur };
-  const st = await tryGit(w.path, ['status', '--porcelain=v1', '-z', '-uall']);
+  const st = await tryGit(w.path, ['status', '--porcelain=v1', '-z', '-uall', '--find-renames']);
   if (!st.ok) return { ...base, op: '', files: [], conflicts: 0, err: st.err }; // 잠긴 worktree 의 폴더가 없음, 본 저장소를 옮겨 연결이 끊김
   const s = parseStatus(st.out);
   const op = await invoke<string>('repo_state', { repo: w.path }).catch(() => '');

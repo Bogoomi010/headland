@@ -22,9 +22,11 @@ type Props = {
   onClose: () => void;
 };
 
-// 충돌 표시에 git 이 적은 이름을 알아볼 말로: stash 를 꺼낸 충돌, pull 한 commit(hash 전체)
+// 충돌 표시에 git 이 적은 이름을 알아볼 말로: stash 를 꺼낸 충돌, revert, pull 한 commit(hash 전체)
 const sideName = (label: string, { sides, branch, nameOf }: Pick<Props, 'sides' | 'branch' | 'nameOf'>) => (label === 'HEAD' ? sides === 'rebase' ? t('HEAD (올라탈 branch)') : branch ? t('{name} (현재 branch)', { name: branch }) : t('HEAD (현재 branch)')
   : label === 'Updated upstream' ? t('현재 branch (commit된 내용)') : label === 'Stashed changes' ? t('내 변경 (stash에 넣었던 내용)')
+  : label.startsWith('parent of ') ? t('되돌린 쪽 ({commit} 전의 내용)', { commit: label.slice(10) }) // revert
+  : sides === 'rebase' && /^[0-9a-f]{7,40} \(/.test(label) ? t('내 commit {commit}', { commit: label })
   : /^[0-9a-f]{40,64}$/.test(label) ? nameOf(label) ?? t('가져온 commit {hash}', { hash: label.slice(0, 10) }) : label);
 const KEEP = 3; // 충돌 앞뒤로 보여 줄 그대로인 줄 수 (나머지는 접음)
 

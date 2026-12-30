@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { sortFiles, type SortState } from './sort.ts';
+import { byName, sortFiles, type SortState } from './sort.ts';
 
 const run = (paths: string[], s: SortState, st: Record<string, { add?: number; del?: number; bin?: boolean }> = {}) =>
   sortFiles(paths, s, (p) => ({ path: p, ...st[p] }));
@@ -23,6 +23,9 @@ assert.deepEqual(run(['b/x.txt', 'a/z.txt', 'top.txt', 'b/a.txt', 'a/a.txt'], { 
 
 // type: 숫자로는 같은 확장자(.1, .01)도 끼리끼리
 assert.deepEqual(run(['a.1', 'b.01', 'c.1'], { key: 'type', asc: true }), ['b.01', 'a.1', 'c.1']);
+
+// branch 고르기 상자: 숫자는 수로, 대소문자 구분 없이
+assert.deepEqual(['Zeta', 'alpha', 'feature/10', 'feature/2', 'main'].sort(byName), ['alpha', 'feature/2', 'feature/10', 'main', 'Zeta']);
 
 // 입력 배열은 변경하지 않음
 const src = ['b', 'a'];

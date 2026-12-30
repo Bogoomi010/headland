@@ -12,6 +12,7 @@ import RefPill from '../ui/RefPill';
 import Segmented from '../ui/Segmented';
 import { t } from '../i18n';
 import { glide } from '../lib/uiMode';
+import { useAway } from '../ui/useEsc';
 
 const ROW_H = 30;
 const PAD = 14;
@@ -371,12 +372,7 @@ export default function GraphView(p: Props) {
   const [sOpen, setSOpen] = useState(false);
   const sbarRef = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!sOpen) return;
-    const onDown = (e: PointerEvent) => { if (!(e.target instanceof Node && sbarRef.current?.contains(e.target))) setSOpen(false); };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [sOpen]);
+  useAway(sbarRef, () => setSOpen(false), sOpen);
   // 펼친 검색 묶음은 위 띠의 오른쪽에 맞추되, 왼쪽이 창에서 12px 안으로 들어오게 모자란 만큼만 오른쪽으로 옮김 (창 오른쪽에서도 12px 는 남김). 창, 위 띠, 묶음의 너비가 바뀌면 다시 잼
   useLayoutEffect(() => {
     const el = sbarRef.current, pop = popRef.current;
@@ -395,7 +391,7 @@ export default function GraphView(p: Props) {
   // Enter 가 할 일: 아직 가 보지 않은 일치가 있으면 그리로, 마지막 일치이거나 일치가 없으면 더 오래된 commit 에서 찾음
   const found = !search.more ? undefined : search.order.length && search.order[search.order.length - 1] !== selected ? t('(불러온 {n}개 중, Enter 로 이동)', { n: p.count }) : t('(불러온 {n}개 중, Enter 로 더 찾기)', { n: p.count });
   const head = (
-      <div ref={sbarRef} className={simple ? '@container/sbar relative flex min-w-0 flex-1 items-center gap-2' : '@container/top flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-4 py-2.5'}>
+      <div ref={sbarRef} className={simple ? '@container/sbar relative flex min-w-0 flex-1 items-center gap-2' : '@container/top flex flex-none flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-4 py-2.5'}>
         {/* 범위 선택: 심플 화면에서는 위 띠의 branch 버튼 바로 오른쪽에 놓임 */}
         <Segmented
           small

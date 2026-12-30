@@ -1,9 +1,12 @@
 // 오류 안내: git 이 실제로 내는 문구가 맞는 안내로 가는지 (앞 규칙이 뒤 규칙의 문구를 가로채지 않는지)
 import assert from 'node:assert';
-import { gitErrorHint, momentary, shown } from './lib/gitHint.ts';
+import { commitWhy, gitErrorHint, hookSaid, momentary, shown } from './lib/gitHint.ts';
 
 const http = (tail: string) => `fatal: unable to access 'https://git.example.com/a/b.git/': ${tail}`;
 const cases: [string, string][] = [
+  [' ! [rejected]        v1         -> v1  (would clobber existing tag)', '이 PC에서 삭제한 뒤'],
+  ["error: unable to create file a/b: Filename too long\nfatal: unable to checkout working tree\nwarning: Clone succeeded, but checkout failed.", '다시 clone하지 말고'],
+  [`git switch: ${hookSaid("\npost-checkout hook:\nSwitched to branch 'a'\nhusky - post-checkout script failed (code 127)\nnpm: command not found")}`, 'hook만 실패했습니다'],
   ["fatal: cannot change to 'C:\\r\\gone': No such file or directory", '저장소 폴더를 찾을 수 없습니다'],
   [`remote: Permission to a/b.git denied to c.\n${http('The requested URL returned error: 403')}`, '권한이 없습니다'],
   [http('The requested URL returned error: 503'), '원격 서버가 요청을 처리하지 못했습니다'],
@@ -45,7 +48,12 @@ const cases: [string, string][] = [
   ['a.txt: needs merge\nerror: cannot rebase: You have unstaged changes.\nerror: Please commit or stash them.', '충돌을 아직 해결하지 않은 파일'],
   ["error: Committing is not possible because you have unmerged files.\nhint: Fix them up in the work tree, and then use 'git add/rm <file>'", '충돌을 아직 해결하지 않은 파일'],
   ['error: The following untracked working tree files would be overwritten by checkout:\n\ta.txt\nPlease move or remove them before you switch branches.\nAborting', '옮기거나 지운 뒤'],
-  ['fatal: Not a valid object name HEAD', 'commit이 하나도 없는 저장소'],
+  ['error: Your local changes to the following files would be overwritten by merge:\n  s.txt\nMerge with strategy ort failed.', 'stage한 변경이 있으면 merge'],
+  ['error: Your local changes to the following files would be overwritten by merge:\n\ta.txt\nPlease commit your changes or stash them before you merge.\nerror: The following untracked working tree files would be overwritten by merge:\n\tb.txt\nPlease move or remove them before you merge.\nAborting', '다시 하세요. 작업 중인 변경이 겹쳐서'],
+  ["fatal: could not create work tree dir 'C:\\r\\a?b': Invalid argument", '폴더 이름으로 쓸 수 없는'],
+  ["fatal: could not create leading directories of 'C:/r/a?b/.git': Invalid argument", '폴더 이름으로 쓸 수 없는'],
+  ['error: the following file has staged content different from both the\nfile and the HEAD:\n    a.txt\n(use -f to force removal)', 'stage한 내용이 지금 파일과도'],
+  ['fatal: Not a valid object name HEAD', '현재 branch에 아직 commit이 없어'],
   ['no such ref was fetched: origin/x', '추적하던 원격 branch가 없습니다'],
   ["error: cannot delete branch 'a' used by worktree at 'C:/r/w'", '지울 수 없습니다'],
   ["fatal: 'a' is already used by worktree at 'C:/r/w'", '다른 worktree 에서 checkout 중입니다'],
@@ -117,4 +125,16 @@ assert.ok(!momentary(['remote', 'remove', 'x'], "warning: unable to access 'C:/r
 const say = (m: string) => gitErrorHint(m, (s) => s);
 assert.ok(say("error: pathspec 'a.txt' did not match any file(s) known to git"));
 assert.ok(!say("fatal: pathspec 'gone.txt' did not match any files"));
+assert.ok(say("fatal: branch refs/heads/side is being rebased at C:/r").startsWith('rebase'));
+// 메시지를 써도 충돌이 남아 있으면 commit 할 수 없음
+const why = (n: number, amend: boolean, msg: string, left: number, op = '') => commitWhy(op, n, amend, msg, left, (s) => s);
+assert.ok(why(1, false, 'm', 2).startsWith('충돌') && why(0, true, 'm', 1).startsWith('충돌'));
+assert.ok(why(0, false, 'm', 0) && why(1, false, ' ', 0) && !why(1, false, 'm', 0) && !why(0, true, 'm', 0));
+assert.ok(why(1, false, 'm', 0, 'rebase').includes('계속을') && !why(1, false, 'm', 0, 'merge') && !why(1, false, 'm', 0, 'stash')); // rebase 는 띠의 계속으로, merge 는 commit 으로도 마침
+// 메시지가 빈 commit 을 cherry-pick 하다 충돌을 풀고 계속하면 git 이 거부함
+assert.ok(gitErrorHint('Aborting commit due to empty commit message.', (s) => s).includes('메시지 칸'));
+// 사용자 설정(tag.gpgSign, core.safecrlf) 때문에 거부된 것
+assert.ok(gitErrorHint('fatal: no tag message?', (s) => s).includes('tag.gpgSign') && gitErrorHint('fatal: LF would be replaced by CRLF in a.txt', (s) => s).includes('core.safecrlf'));
+assert.ok(!gitErrorHint("warning: in the working copy of 'a.txt', LF will be replaced by CRLF the next time Git touches it", (s) => s));
+assert.ok(gitErrorHint("fatal: 'C:/x.git' does not appear to be a git repository\nfatal: Could not read from remote repository.\nfatal: could not fetch 85b500ed from promisor remote", (s) => s).includes('--filter'));
 console.log('hint ok');

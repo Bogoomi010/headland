@@ -46,7 +46,8 @@ export function loadTabs(): RepoTab[] {
   }
   return [];
 }
-export const saveTabs = (tabs: RepoTab[]) => lsSet('ga.repos', JSON.stringify(tabs));
+// 앱을 두 번 켜면 창마다 목록이 따로인데 저장하는 자리는 하나: 이 창이 바꾼 것(was 에서 now 로)만 고쳐, 다른 창에서 연 저장소가 다음에 켤 때 빠지지 않게
+export const saveTabs = (was: RepoTab[], now: RepoTab[]) => lsSet('ga.repos', JSON.stringify([...now, ...loadTabs().filter((x) => ![...was, ...now].some((y) => samePath(x.path, y.path)))]));
 
 export const loadActive = () => lsGet('ga.activeRepo') ?? '';
 export const saveActive = (path: string) => lsSet('ga.activeRepo', path);

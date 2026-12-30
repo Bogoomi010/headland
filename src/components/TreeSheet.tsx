@@ -13,7 +13,8 @@ import { treeName } from '../lib/changes';
 import { treeState, type Tree } from '../lib/trees';
 import { t } from '../i18n';
 
-const EMPTY = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'; // git 의 빈 tree
+// git 의 빈 tree: 해시가 64자인 저장소(SHA-256)는 값이 다름
+const empty = (head: string) => (head.length === 64 ? '6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321' : '4b825dc642cb6eb9a060e54bf8d69288fbee4904');
 
 export default function TreeSheet({ path, tree, onOpen, onClose }: { path: string; tree?: Tree; onOpen: () => void; onClose: () => void }) {
   const files = tree?.files ?? [];
@@ -23,7 +24,7 @@ export default function TreeSheet({ path, tree, onOpen, onClose }: { path: strin
   const [diff, setDiff] = useState<DiffData | null>(null);
   const [seen, look] = useReducer((n: number) => n + 1, 0); // 그림도 글처럼 다시 읽게 (내용이 같으면 Preview 가 그대로 둠)
   // 보는 동안에도 그 worktree 에서 고치는 중일 수 있어 몇 초마다 다시 읽음
-  const base = /^0*$/.test(tree?.head ?? 'HEAD') ? EMPTY : 'HEAD'; // commit 이 아직 없는 branch(worktree add --orphan)는 빈 tree 와 비교
+  const unborn = !!tree && /^0*$/.test(tree.head), base = unborn ? empty(tree.head) : 'HEAD'; // commit 이 아직 없는 branch(worktree add --orphan)는 빈 tree 와 비교
   useEffect(() => {
     if (!cur) return;
     let live = true;
@@ -41,7 +42,7 @@ export default function TreeSheet({ path, tree, onOpen, onClose }: { path: strin
     const id = window.setInterval(() => { if (!document.hidden) void read(); }, 4000);
     return () => { live = false; window.clearInterval(id); };
   }, [path, cur, untracked, from, base]);
-  const gone = entry?.code === 'D', fresh = untracked || !!entry?.added || base === EMPTY; // 새 파일과 지운 파일은 있는 쪽만, 새로 stage 한 뒤 지운 파일은 어느 쪽에도 없음
+  const gone = entry?.code === 'D', fresh = untracked || !!entry?.added || unborn; // 새 파일과 지운 파일은 있는 쪽만, 새로 stage 한 뒤 지운 파일은 어느 쪽에도 없음
   const preview = useMemo(() => (cur && !(fresh && gone) ? revPreview(path, { file: cur, from }, 'HEAD', '', fresh ? 'new file mode' : gone ? 'deleted file mode' : '') : undefined), [path, cur, from, fresh, gone, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Overlay onClose={onClose} className="gap-2.5">
@@ -52,7 +53,7 @@ export default function TreeSheet({ path, tree, onOpen, onClose }: { path: strin
         </div>
         <div className="px-3 pt-2 text-small text-gray">
           {tree?.branch && <div className="truncate">{tree.branch}</div>}
-          <div>{!tree || tree.wait ? t('불러오는 중...') : treeState(tree) || t('변경이 없습니다')}</div>
+          <div>{!tree || tree.wait ? t('불러오는 중…') : treeState(tree) || t('변경이 없습니다')}</div>
           {tree?.err && <div className="mt-1 break-words"><div className="text-ink">{gitErrorHint(tree.err, t)}</div><div className="mt-1 text-danger">{tree.err}</div></div>}
         </div>
         <div onKeyDown={arrowRows} className="min-h-0 flex-1 overflow-y-auto px-1.5 py-2">

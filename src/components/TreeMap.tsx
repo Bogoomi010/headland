@@ -11,7 +11,7 @@ import { awake as awakeNow, calm as still, subscribeUi } from '../lib/uiMode';
 import { TILT } from '../planet';
 import { artOf, linesOf, scaleOf, THEMES, tierOf, type Slot, type Theme } from '../themes';
 import type { MenuItem } from '../ui/ContextMenu';
-import { useEsc } from '../ui/useEsc';
+import { useAway, useEsc } from '../ui/useEsc';
 import { t } from '../i18n';
 import { LABEL, lookOf, textWidth, useZoom, ZOOM_OUT } from './IslandMap';
 import { ART, PX, url } from './IslandPlanet';
@@ -72,12 +72,7 @@ export default function TreeMap({ git, stamp, trees, onEnter, onMenu }: { git: G
   const pickTheme = useCallback((path: string, k: Theme) => { keepThemes(new Map([[path, k]])); setThemeN((n) => n + 1); }, []);
   const [picking, setPicking] = useState<'left' | 'right' | false>(false); // 테마 판을 놓은 쪽: 테마를 고를 땅의 반대쪽 (바뀌는 모습이 보이게)
   const askTheme = (path: string) => { const l = map.lands.find((x) => x.path === path); setThemeFor(path); setPicking(l && l.x > zoom.view[0] + zoom.view[2] / 2 ? 'left' : 'right'); };
-  useEffect(() => {
-    if (!picking) return;
-    const onDown = (e: Event) => { if (!panel.current?.contains(e.target as Node)) setPicking(false); };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [picking]);
+  useAway(panel, () => setPicking(false), !!picking);
   useEsc(() => setPicking(false), !!picking);
 
   const [raw, setRaw] = useState('');
@@ -88,8 +83,8 @@ export default function TreeMap({ git, stamp, trees, onEnter, onMenu }: { git: G
   // 자리와 모양은 worktree 목록이나 지도 칸의 가로세로 비가 바뀔 때만. 칸이 지도보다 가로로 넓으면 남는 폭만큼 섬을 옆으로 벌림 (높이에 맞춰 작아진 지도에서 이름판이 잘리지 않게)
   const [shape, setShape] = useState(() => (innerWidth - 52) / Math.max(1, innerHeight - 226)); // 지도 칸의 비. 처음은 위아래 단추 줄을 뺀 어림값, 그린 뒤에는 잰 값
   const map = useMemo(() => {
-    const paths: string[] = JSON.parse(pathKey), cells = spots(paths.length, shape < 1), across = cells.map((c) => c[0]), down = cells.map((c) => c[1]);
-    const high = (Math.max(...down) - Math.min(...down)) * H + ROOF + S * 9, wide = Math.min(2.4, Math.max(1, (shape * high) / ((Math.max(...across) - Math.min(...across) + 0.9) * W)));
+    const paths: string[] = JSON.parse(pathKey), cells = spots(paths.length, shape), across = cells.map((c) => c[0]), down = cells.map((c) => c[1]);
+    const high = (Math.max(...down) - Math.min(...down)) * H + ROOF + S * 9, wide = Math.min(shape > 4 ? 5 : 2.4, Math.max(1, (shape * high) / ((Math.max(...across) - Math.min(...across) + 0.9) * W)));
     const at = cells.map(([x, y]) => [x * W * wide, y * H]);
     const lands = paths.map((path, i) => { const { ground, trees: wood } = isle(path); return { path, x: at[i][0], y: at[i][1], d: outline(ground), wood, pts: ground.map(xy).map(([x, y]) => ({ x: x + at[i][0], y: y + at[i][1] })) }; });
     const xs = lands.map((l) => l.x), ys = lands.map((l) => l.y), x0 = Math.min(...xs) - W * wide * 0.45, y0 = Math.min(...ys) - ROOF - S * 3;

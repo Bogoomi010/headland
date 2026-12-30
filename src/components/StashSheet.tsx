@@ -1,4 +1,4 @@
-// 스태시 시트: 새 스태시 저장, 목록, 선택한 스태시의 파일/변경 내용, 적용, 꺼내기, 삭제
+// 스태시 시트: 새 스태시 저장, 목록, 선택한 스태시의 파일/변경 내용, 적용, 제거
 import { useEffect, useRef, useState } from 'react';
 import { askOk, lines, relTime, type Git, type Report } from '../lib/git';
 import { numRows, type Stat } from '../lib/changes';
@@ -30,7 +30,7 @@ type Props = {
   changeN: number;
   inner: boolean; // 안에 다른 git 저장소가 있어 담지 못하는 폴더가 있음 (changeN 에는 없음)
   newN: number; // changeN 가운데 추적 안 된 파일
-  blocked: string; // 비어 있지 않으면 새 stash 를 막고 이 글을 알림 (멈춘 merge 등이 있을 때)
+  blocked: string; // 비어 있지 않으면 새 stash 를 막고 이 글을 알림 (멈춘 merge 등이 있는 동안의 stash 는 그 작업을 말없이 없앰)
   git: Git;
   report: Report;
   onReload: () => Promise<void>;
@@ -126,13 +126,12 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
     return out !== null;
   };
   const [openMenu, menu] = useMenu();
-  const drop = (s: { ref: string; subject: string }) => run(['stash', 'drop', s.ref], `${t('stash {ref}을(를) 삭제할까요?', { ref: s.ref })}\n\n${s.subject}\n\n${t('삭제하면 되돌리기 어렵습니다.')}`); // 펼쳐 둔 것을 지웠으면 위에서 접음
+  const drop = (s: { ref: string; subject: string }) => run(['stash', 'drop', s.ref], `${t('stash {ref}을(를) 제거할까요?', { ref: s.ref })}\n\n${s.subject}\n\n${t('제거하면 되돌리기 어렵습니다.')}`); // 펼쳐 둔 것을 지웠으면 위에서 접음
   const confirmRun = (args: string[], clearSel = false) => run(args, `${t('다음 명령을 실행할까요?')}\n\n${cmdText(args)}`, clearSel);
 
   const saveN = untracked ? changeN : changeN - newN;
   const pushArgs = ['stash', 'push', ...(msg.trim() ? ['-m', msg.trim()] : []), ...(untracked ? ['-u'] : [])];
   const savePush = async () => {
-    if (blocked) return report(blocked, true); // 멈춘 merge 등이 있는 동안의 stash 는 그 작업을 말없이 없앰
     if (await confirmRun(pushArgs, true)) setMsg('');
   };
 
@@ -147,7 +146,7 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
       <div className="flex-1 overflow-y-auto px-5 pt-3.5 pb-6">
         <div className="rounded-card border border-line bg-surface p-4 shadow-subtle">
           <h3 className="m-0 font-display text-body font-bold tracking-[-0.5px]">{t('새 stash')}</h3>
-          <div className="mt-0.5 text-small text-gray">{saveN > 0 ? t('현재 변경 {n}개 파일을 잠시 치워 둠', { n: saveN }) : changeN ? t("저장할 변경이 없습니다. 추적 안 된 파일만 있다면 '추적 안 된 파일 포함'을 켜세요.") : inner ? t('안에 다른 git 저장소가 있는 폴더는 stash에 담을 수 없습니다.') : t('변경된 파일이 없습니다.')}</div>
+          <div className="mt-0.5 text-small text-gray">{blocked || (saveN > 0 ? t('현재 변경 {n}개 파일을 잠시 치워 둠', { n: saveN }) : changeN ? t("저장할 변경이 없습니다. 추적 안 된 파일만 있다면 '추적 안 된 파일 포함'을 켜세요.") : inner ? t('안에 다른 git 저장소가 있는 폴더는 stash에 담을 수 없습니다.') : t('변경된 파일이 없습니다.'))}</div>
           <input
             value={msg}
             placeholder={t('메시지 (선택)')}
@@ -167,7 +166,7 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
             {t('추적 안 된 파일 포함')}
           </label>
           <code className="my-3 block rounded-chip bg-canvas px-2.5 py-2 font-mono text-small break-all text-gray">{cmdText(pushArgs)}</code>
-          <Button variant="primary" disabled={saveN <= 0 || busy} onClick={savePush}>{t('현재 변경 저장')}</Button>
+          <Button variant="primary" disabled={!!blocked || saveN <= 0 || busy} title={blocked || undefined} onClick={savePush}>{t('현재 변경 저장')}</Button>
         </div>
 
         <div className="mt-4 mb-2 flex items-center gap-2 text-small font-semibold text-gray">
@@ -202,7 +201,7 @@ export default function StashSheet({ repo, stashes, changeN, inner, newN, blocke
                 {on && (
                   <div className="border-t border-line">
                     <div className="flex items-center gap-2 px-3 py-2">
-                      <span className="flex-1 text-small text-gray">{ready ? t('파일 {n}개', { n: files.list.length }) : t('불러오는 중...')}</span>
+                      <span className="flex-1 text-small text-gray">{ready ? t('파일 {n}개', { n: files.list.length }) : t('불러오는 중…')}</span>
                       <Button variant="primary" disabled={busy} title={`git stash apply ${s.ref}`} onClick={() => confirmRun(['stash', 'apply', s.ref])}>{t('적용')}</Button>
                       <Button
                         className="!text-danger"

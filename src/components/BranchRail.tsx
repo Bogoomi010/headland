@@ -5,13 +5,14 @@ import Badge from '../ui/Badge';
 import { ChevronIcon, CloudIcon, FolderIcon, LaptopIcon, SearchIcon, TagIcon } from '../ui/icons';
 import { useDragWidth } from '../ui/useDragWidth';
 import { buildTree, type TreeNode } from '../tree';
+import { splitRemote } from '../push';
 import { t, tc } from '../i18n';
-import { glide, inSight } from '../lib/uiMode';
+import { glide } from '../lib/uiMode';
 
 // worktree: 이 branch 를 checkout 해 둔 worktree 의 경로 (없으면 ''. 현재 branch 는 지금 연 폴더)
-export type RailItem = { name: string; upstream: string; track: { ahead: number; behind: number; gone: boolean }; worktree: string };
+export type RailItem = { name: string; upstream: string; near?: boolean /* 로컬 branch 를 추적함 */; track: { ahead: number; behind: number; gone: boolean }; worktree: string };
 // main: 주 worktree (제거할 수 없음), cur: 지금 연 폴더
-export type RailWorktree = { path: string; head: string; branch: string; prunable: boolean; locked: boolean; main: boolean; cur: boolean };
+export type RailWorktree = { path: string; head: string; branch: string; held?: string; prunable: boolean; locked: boolean; main: boolean; cur: boolean };
 // names: 등록된 원격의 이름들 (git remote). remote 는 원격 branch 들
 export type Rail = { local: RailItem[]; remote: string[]; worktrees: RailWorktree[]; names: string[] };
 
@@ -153,21 +154,21 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
     setShown(next);
     lsSet('ga.rail.simple.open', next.join(','));
   };
-  // 브랜치 전환: 현재 행이 가려져 있으면 스크롤 + 행 하이라이트 한 번 (폴더 펼침 렌더 뒤에 찾도록 rAF)
   const asideRef = useRef<HTMLElement>(null);
+  // 현재 행이 가려져 있으면 가운데로 스크롤. 반환 false = 그 행이 아직 없음
+  const showCur = (behavior?: ScrollBehavior) => {
+    const el = asideRef.current?.querySelector<HTMLElement>('[data-current="true"]'), box = asideRef.current?.getBoundingClientRect();
+    if (!el || !box) return false;
+    const r = el.getBoundingClientRect();
+    if (r.top < box.top || r.bottom > box.bottom) el.scrollIntoView({ block: 'center', behavior });
+    return true;
+  };
+  // 브랜치 전환: 현재 행이 보이게 + 행 하이라이트 한 번 (폴더 펼침 렌더 뒤에 찾도록 rAF)
   const [flash, setFlash] = useState(0);
   useEffect(() => {
     if (!settleTick) return;
     setFlash(settleTick);
-    const raf = requestAnimationFrame(() => {
-      const el = asideRef.current?.querySelector<HTMLElement>('[data-current="true"]');
-      const box = asideRef.current?.getBoundingClientRect();
-      if (!el || !box) return;
-      const r = el.getBoundingClientRect();
-      if (r.top < box.top || r.bottom > box.bottom) {
-        el.scrollIntoView({ block: 'center', behavior: glide() });
-      }
-    });
+    const raf = requestAnimationFrame(() => { showCur(glide()); });
     const t = window.setTimeout(() => setFlash(0), 1200);
     return () => { cancelAnimationFrame(raf); window.clearTimeout(t); };
   }, [settleTick]);
@@ -204,6 +205,12 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
       );
     });
 
+  // 목록을 펼치거나 저장소를 열면 현재 branch 가 보이게 (한 번만: 그 뒤의 새로고침은 사용자가 둔 자리 그대로). 접힌 폴더에 있으면 위에서 펼친 다음 렌더에서
+  const shownCur = useRef(false);
+  useLayoutEffect(() => {
+    shownCur.current = rail.local.length > 0 && (shownCur.current || showCur());
+  });
+
   const { width, handle } = useDragWidth('ga.rail.width', 248, 160, () => 560, 'right');
   // 심플 화면: 구역 창마다 따로 끄는 너비 (긴 branch 이름을 보려고 한 창만 넓힐 수 있게)
   const paneW = {
@@ -217,7 +224,6 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
     if (!simple) return;
-    inSight(asideRef.current?.querySelector('[data-current="true"]') ?? null); // 펼치자마자 현재 branch 가 보이게
     const fit = () => { const el = rootRef.current; if (el) setRoom(innerWidth - el.getBoundingClientRect().left - 12); };
     fit();
     addEventListener('resize', fit);
@@ -261,7 +267,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
                 <span title={t('원격 추적: {upstream}', { upstream: it.upstream })} className={`inline-flex h-4.5 max-w-28 min-w-0 shrink items-center gap-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-track)_16%,transparent)] px-1.5 text-[11px] leading-4.5 text-(--color-sky) isle:bg-transparent isle:px-0.5 isle:text-gray ${it.upstream.slice(it.upstream.indexOf('/') + 1) === it.name ? 'flex-wrap' : ''} ${ahead && behind ? '@max-[280px]/rail:hidden' : ahead || behind ? it.worktree && !current ? '@max-[240px]/rail:hidden' : '@max-[180px]/rail:hidden' : ''}`}>
                   <CloudIcon size={11} />
                   {/* 원격 이름이 같으면 '추적' 한 마디, 다르면 원격 이름. 심플 화면과 좁은 목록(280px 아래)은 '추적' 글자를 빼고 구름만 (툴팁에 원격 이름). '추적' 이 다 들어가지 않으면 다음 줄로 넘어가 보이지 않음(flex-wrap): 'T.' 처럼 잘려 남지 않게. 이름이 먼저 보이게 칩이 줄어듦 */}
-                  {it.upstream.slice(it.upstream.indexOf('/') + 1) !== it.name ? <span className={`truncate ${current || ahead || behind ? '@max-[280px]/rail:hidden' : '@max-[200px]/rail:hidden'}`}>{it.upstream}</span> : !simple && <span className="truncate @max-[280px]/rail:hidden">{t('추적')}</span>}
+                  {splitRemote(it.upstream).branch !== it.name ? <span className={`truncate ${current || ahead || behind ? '@max-[280px]/rail:hidden' : '@max-[200px]/rail:hidden'}`}>{it.upstream}</span> : !simple && <span className="truncate @max-[280px]/rail:hidden">{t('추적')}</span>}
                 </span>
               ) : !gone && (
                 <span title={t('원격 branch를 추적하지 않는 로컬 전용 branch')} className="inline-flex h-4.5 flex-none items-center rounded-full border border-dashed border-line px-1.5 text-gray isle:border-0 isle:px-0.5"><LaptopIcon size={12} /></span>

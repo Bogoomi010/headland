@@ -43,7 +43,8 @@ export default function BlameModal({ repo, file: firstFile, rev: first, onPick, 
     });
     return () => { live = false; };
   }, [repo, file, rev]);
-  const rows = useMemo(() => (raw ? parseBlame(raw) : []), [raw]);
+  const bin = !!raw?.includes('\0');
+  const rows = useMemo(() => (raw && !bin ? parseBlame(raw) : []), [raw, bin]);
   // 묶음 번호의 홀짝으로 바탕을 번갈아 칠함
   const band = useMemo(() => { let k = 0; return rows.map((r) => (r.first ? ++k : k) % 2 === 0); }, [rows]);
   const numW = `calc(${String(rows.length).length}ch + 1rem)`; // 줄 번호 칸: 만 줄이 넘어도 번호가 꺾이지 않게
@@ -60,6 +61,7 @@ export default function BlameModal({ repo, file: firstFile, rev: first, onPick, 
         <div data-scroll tabIndex={-1} className="flex-1 overflow-auto font-mono text-small leading-5 outline-none">
           {raw === undefined && <div className="px-4 py-3 font-sans text-gray">{t('불러오는 중…')}</div>}
           {raw === null && <div className="px-4 py-3 font-sans text-gray">{noRevs ? t('git 설정 blame.ignoreRevsFile 이 가리키는 파일이 이 저장소에 없어 blame 을 볼 수 없습니다: {f}', { f: noRevs }) : t('이 파일은 blame 을 볼 수 없습니다. 새 파일이거나, 그 commit 에 없는 파일이거나, 바이너리입니다.')}</div>}
+          {bin && <div className="px-4 py-3 font-sans text-gray">{t('바이너리 파일입니다')}</div>}
           {raw === '' && <div className="px-4 py-3 font-sans text-gray">{t('빈 파일입니다.')}</div>}
           {raw === TOO_BIG && <div className="px-4 py-3 font-sans text-gray">{t('내용이 너무 커서 표시하지 않습니다 (20MB 넘음).')}</div>}
           {/* 5000줄씩 이어 그림 (그중 화면 밖 줄은 content-visibility 로 건너뜀) */}
@@ -101,7 +103,7 @@ export default function BlameModal({ repo, file: firstFile, rev: first, onPick, 
         <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
           { label: t('이 commit으로 이동'), onClick: () => onPick(menu.row.hash) },
           // 그 commit 이 파일을 처음 만들었으면 직전 판이 없음
-          { label: t('이 commit 직전의 내용으로 blame'), disabled: !menu.row.prev, onClick: () => { const p = menu.row.prev; if (p) setRevs([...revs, { rev: p.hash, file: p.file }]); } },
+          { label: t('이 commit 직전의 내용으로 blame'), disabled: !menu.row.prev, title: menu.row.prev ? undefined : t('이 commit에서 처음 생긴 파일이라 직전 내용이 없습니다'), onClick: () => { const p = menu.row.prev; if (p) setRevs([...revs, { rev: p.hash, file: p.file }]); } },
         ]} />
       )}
     </Overlay>

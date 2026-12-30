@@ -43,7 +43,7 @@ export function RepoSettingsDialog({ repo, exec, known, onAuthor, onRemote, onCl
           items={[{ key: 'remote', label: t('원격') }, { key: 'author', label: t('작성자') }, { key: 'adv', label: t('고급') }]} />
       </div>
       <div className="flex min-h-56 flex-1 flex-col gap-2.5">
-        {tab === 'remote' && <RemotePanel repo={repo} exec={exec} onAdded={onRemote} />}
+        {tab === 'remote' && <RemotePanel repo={repo} exec={exec} onLinked={onRemote} />}
         {tab === 'author' && (id === null ? !err && <div className="p-4 text-center text-caption text-gray">{t('불러오는 중…')}</div> : (
           <>
             <div className="text-caption text-ink">{t('이 저장소의 commit 작성자')}</div>

@@ -25,6 +25,21 @@ export function useEsc(fn: Fn, on = true) {
   }, [on]);
 }
 
+// 단추에 붙어 열린 목록: 바깥을 누르거나 안에 있던 초점이 Tab 으로 나가면 닫음 (떠 있으면 초점이 그 뒤에 숨음). box 는 단추까지 감싼 것
+export function useAway(box: RefObject<HTMLElement | null>, close: () => void, on: boolean) {
+  const f = useRef(close);
+  f.current = close;
+  useEffect(() => {
+    if (!on) return;
+    const inside = (n: EventTarget | null) => n instanceof Node && !!box.current?.contains(n);
+    const down = (e: Event) => { if (!inside(e.target)) f.current(); };
+    const tab = (e: KeyboardEvent) => { if (e.key === 'Tab' && inside(document.activeElement)) setTimeout(() => { if (!inside(document.activeElement)) f.current(); }); };
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('keydown', tab);
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', tab); };
+  }, [on, box]);
+}
+
 // 포커스: 창을 열면 창 안으로(first 가 있으면 그 칸, 없으면 창 자체), Tab 은 맨 나중에 뜬 창 안에서만 돌고, 닫으면 있던 자리로
 const boxes: HTMLElement[] = [];
 window.addEventListener('keydown', (e) => {
@@ -32,11 +47,30 @@ window.addEventListener('keydown', (e) => {
   // 누른 단추가 사라지면(hunk stage 등) 포커스가 body 로 떨어짐: 다음 키는 다시 창이 받게
   if (el && document.activeElement === document.body) (el.querySelector<HTMLElement>('[data-scroll]') ?? el).focus({ preventScroll: true });
   const at = document.activeElement;
-  if (e.key !== 'Tab' || !el || at?.closest('[role="menu"]')) return;
+  if (e.key !== 'Tab' || at?.closest('[role="menu"]')) return;
+  if (!el) { skipCovered(e, at); return; }
   const els = [...el.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea')].filter((x) => !x.matches(':disabled') && x.offsetParent);
   const more = el.contains(at) && els.some((x) => at!.compareDocumentPosition(x) & (e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING));
   if (!more) { e.preventDefault(); els[e.shiftKey ? els.length - 1 : 0]?.focus(); }
 }, true);
+
+// 옆에 붙는 변경 내용(data-diff-side)은 창이 아니라 Tab 을 가두지 않음: 대신 그 뒤에 덮여 안 보이는 곳은 건너뜀 (안 보이는 단추가 눌리지 않게).
+// 덮였는지는 그것이 든 패널의 가운데로 봄 (패널 안에서 스크롤 밖에 있는 줄도 함께)
+function skipCovered(e: KeyboardEvent, at: Element | null) {
+  const side = document.querySelector('[data-diff-side]');
+  if (!side || !at || at === document.body) return;
+  const covered = (x: Element) => {
+    if (side.contains(x)) return false;
+    const r = (x.closest('aside') ?? x).getBoundingClientRect();
+    return side.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  };
+  const all = [...document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex="0"]')].filter((x) => !x.matches(':disabled, [tabindex="-1"]') && x.checkVisibility({ visibilityProperty: true }));
+  if (e.shiftKey) all.reverse();
+  const rest = all.filter((x) => at.compareDocumentPosition(x) & (e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING));
+  if (!rest.length || !covered(rest[0])) return;
+  e.preventDefault();
+  (rest.find((x) => !covered(x)) ?? all.find((x) => !covered(x)))?.focus();
+}
 
 export function useTrap(box: RefObject<HTMLElement | null>, first = '') {
   const [from] = useState(() => document.activeElement as HTMLElement | null);

@@ -1,7 +1,10 @@
 // git status / numstat / diff 출력 파싱 (순수 로직)
+import { byName } from '../sort.ts';
 // xy: 충돌 파일만. git status 의 두 글자 (UU = 양쪽이 고침, UD = 상대가 지움, DU = 내가 지움, AA = 양쪽이 추가 …)
 // from: stage 된 이름 변경(R)의 옛 경로. added: 마지막 commit 에 없는 파일 (uniqueFiles 가 합친 줄에만: 새로 stage 한 뒤 또 고치거나 지웠으면 code 는 M, D)
 export type Entry = { file: string; code: string; untracked: boolean; xy?: string; from?: string; added?: boolean };
+// 마지막 commit 안에서의 경로 ('' = 아직 commit 된 적이 없음). 두 줄로 나오는 파일은 stage 된 줄을 따름: 새로 stage 한 뒤 또 고친 파일의 작업 중 줄은 M, 추적을 중지한 파일은 새 파일(?)로 나와 그 줄만으로는 모름
+export const headPath = (staged: Entry[], e: Entry): string => { const s = staged.find((x) => x.file === e.file) ?? e; return s.untracked || s.added || s.code === 'A' ? '' : s.from ?? s.file; };
 export const nested = (x: Entry) => x.untracked && x.file.endsWith('/'); // 안에 다른 git 저장소나 worktree 가 있는 새 폴더: git 은 안의 파일 대신 '이름/' 하나로 알림
 // 줄, hunk 를 골라 다룰 수 없는 파일: 새 파일과 충돌(파일 전체로만 다룸), stage 된 이름 변경(새 경로만 풀면 옛 경로의 삭제가 stage 에 남음),
 // stage 된 삭제(index 에 파일이 없어 일부만 되살릴 수 없음), 형식이 바뀐 파일(T: 일반 파일과 바로가기, submodule 사이. 지움과 새 파일 두 구간이라 통째로만)
@@ -50,8 +53,8 @@ export function withFrom(files: string[], staged: Entry[]): string[] {
 export const unstageArgs = (files: string[], staged: Entry[]) => ['reset', '-q', '--', ...withFrom(files, staged)];
 // 폐기하면 디스크에서 없어지는 파일: 추적 안 된 파일과 stage 만 된 새 파일 (stage 한 뒤 또 고쳐서 '수정'으로 보이는 줄도 포함). '이름/' 은 안에 다른 git 저장소가 있는 폴더라 지워지지 않음
 export function goneOnDiscard(es: Entry[], staged: Entry[]): Entry[] {
-  const added = new Set(staged.filter((s) => s.code === 'A').map((s) => s.file));
-  return es.filter((e) => (e.untracked && !e.file.endsWith('/')) || e.code === 'A' || added.has(e.file));
+  const of = (code: string) => new Set(staged.filter((s) => s.code === code).map((s) => s.file)), added = of('A'), cut = of('D'); // cut: 추적을 중지한 파일은 새 파일로도 나오지만 마지막 commit 에 있음
+  return es.filter((e) => (e.untracked && !e.file.endsWith('/') && !cut.has(e.file)) || e.code === 'A' || added.has(e.file));
 }
 
 // 대소문자만 다른 경로의 짝: Windows 에서는 같은 파일이라, 한쪽을 쓰고 다른 쪽을 지우면 파일이 사라짐
@@ -88,7 +91,7 @@ export function numRows(raw: string | null): NumRow[] {
     if (!file) continue;
     out.push({ file, ...(from ? { from } : {}), bin: t[0] === '-' || t[1] === '-', add: Number(t[0]) || 0, del: Number(t[1]) || 0 });
   }
-  return out;
+  return out.sort((a, b) => byName(a.file, b.file));
 }
 export const parseNumstat = (raw: string | null): StatMap => new Map(numRows(raw).map((r) => [r.file, r.bin ? 'bin' : { add: r.add, del: r.del }]));
 
@@ -206,9 +209,12 @@ export function toSplit(rows: DRow[]): SplitRow[] {
   return out;
 }
 
+// git status --porcelain=v2 -z 에서 submodule 만: 경로 → 안쪽 파일도 바뀌었는지 (아니면 그 폴더가 다른 commit 에 있을 뿐: branch 를 옮긴 뒤 흔함)
+export const parseSubs = (raw: string) => new Map(raw.split('\0').flatMap((l) => { const m = /^1 \S+ S.(..) (?:\S+ ){5}([^]+)$/.exec(l); return m ? [[m[2], m[1] !== '..'] as const] : []; }));
+
 // git worktree list --porcelain: 빈 줄로 나뉜 묶음마다 worktree 하나. 첫 묶음이 주 worktree (bare 저장소의 그 묶음은 작업 폴더가 없어 뺌)
-// branch '' = HEAD 분리, prunable = 폴더가 없어진 worktree, locked = 잠긴 것(git 이 제거를 거부함), main = 주 worktree. 경로는 Windows 식(\)으로
-export type Worktree = { path: string; head: string; branch: string; prunable: boolean; locked: boolean; main: boolean };
+// branch '' = HEAD 분리, held = bisect 를 시작한 branch (끝날 때까지 git 이 쓰는 중으로 봄), prunable = 폴더가 없어진 worktree, locked = 잠긴 것(git 이 제거를 거부함), main = 주 worktree. 경로는 Windows 식(\)으로
+export type Worktree = { path: string; head: string; branch: string; held?: string; prunable: boolean; locked: boolean; main: boolean };
 // 폴더 이름. all(다른 worktree 의 경로들)에 같은 이름이 또 있으면 갈리는 윗폴더부터 (a\app, b\app)
 export const treeName = (path: string, all: string[] = []) => {
   const parts = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/), end = (p: string, n: number) => parts(p).slice(-n).join('\\');

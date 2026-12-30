@@ -26,6 +26,8 @@ type Props = {
   report: Report;
   leaveOk?: (to: string) => Promise<boolean>; // 분리된 HEAD 에서 다른 곳으로 전환할 때: 어느 branch 에도 없는 commit 을 떠나도 되는지
   keepWhy: (name: string) => string | undefined; // 그 로컬 branch 를 지울 수 없는 까닭
+  unborn?: string; // 현재 branch 에 commit 이 없어 HEAD 를 기준으로 삼을 수 없는 까닭
+  stopped: string; // 멈춘 작업이 있어 전환할 수 없는 까닭 ('' = 전환할 수 있음)
   onClose: () => void;
 };
 
@@ -39,17 +41,18 @@ export default function BranchDialog(p: Props) {
   return tab === 'new' ? <NewBranch {...p} tabs={tabs} /> : <DeleteBranches {...p} tabs={tabs} />;
 }
 
-function NewBranch({ branch, locals, remotes, startHash, startRef = '', startName = '', exec, switchTo, leaveOk, onClose, tabs }: Props & { tabs: ReactNode }) {
+function NewBranch({ branch, locals, remotes, startHash, startRef = '', startName = '', exec, switchTo, leaveOk, unborn, stopped, onClose, tabs }: Props & { tabs: ReactNode }) {
   const [name, setName] = useState(startName);
   const [from, setFrom] = useState<'head' | 'commit'>(startRef || startHash ? 'commit' : 'head');
   const [hash, setHash] = useState(startRef || startHash.slice(0, 10));
-  const [checkout, setCheckout] = useState(true);
+  const [go, setGo] = useState(true), checkout = go && !stopped; // 멈춘 작업이 있으면 만들기만 함
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     const e = branchNameError(name, locals.map((l) => l.name));
     if (e) return setErr(t(e));
     if (from === 'commit' && !hash.trim()) return setErr(t('commit을 입력하세요'));
+    if (from === 'head' && unborn && !checkout) return setErr(unborn); // checkout 까지 하면 git 이 빈 branch 의 이름만 바꿔 됨
     const start = from === 'commit' ? [hash.trim()] : [];
     if (checkout && start.length && leaveOk && !(await leaveOk(start[0]))) return;
     setBusy(true);
@@ -75,8 +78,8 @@ function NewBranch({ branch, locals, remotes, startHash, startRef = '', startNam
         <input value={hash} spellCheck={false} placeholder={t('commit 해시, branch, tag')} onChange={(e) => { setHash(e.target.value); setErr(''); }} className={`${fieldCls} mt-1.5 font-mono`} />
         {!startRef && startHash && <div className="mt-1 text-small text-gray">{t('고른 commit이 채워져 있습니다')}</div>}
       </Choice>
-      <label className="flex items-center gap-2 text-caption text-ink">
-        <input type="checkbox" checked={checkout} onChange={(e) => setCheckout(e.target.checked)} className="accent-(--color-brand)" />{t('새 branch checkout')}
+      <label title={stopped || undefined} className={`flex items-center gap-2 text-caption ${stopped ? 'text-silver' : 'text-ink'}`}>
+        <input type="checkbox" disabled={!!stopped} checked={checkout} onChange={(e) => setGo(e.target.checked)} className="accent-(--color-brand)" />{t('새 branch checkout')}
       </label>
       {err && <div className="text-small text-danger">{err}</div>}
     </Dialog>
@@ -88,7 +91,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, report, kee
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
   const { err, setErr } = useErr('branch', report);
-  const rows = [...locals.map((l) => ({ name: l.name, remote: false, gone: l.track.gone, off: keepWhy(l.name) })), ...remotes.map((r) => ({ name: r, remote: true, gone: false, off: undefined }))];
+  const rows = [...locals.map((l) => ({ name: l.name, remote: false, gone: l.track.gone, off: keepWhy(l.name), away: !!l.worktree })), ...remotes.map((r) => ({ name: r, remote: true, gone: false, off: undefined, away: false }))];
   // 추적하던 원격 branch 가 서버에서 지워진 로컬 branch (fetch --prune 뒤에 드러남): 정리 후보라 한 번에 고르게 함
   const gone = rows.filter((r) => r.gone && !r.off).map((r) => r.name);
   // 고른 것의 키: 로컬과 원격을 가름 (로컬 branch 이름이 `origin/foo` 처럼 원격 branch 와 같을 수 있음)
@@ -144,7 +147,7 @@ function DeleteBranches({ repo, branch, locals, remotes, exec, done, report, kee
               className={`flex items-center gap-2 border-b border-line px-2.5 py-1.5 text-caption last:border-b-0 ${r.off ? 'opacity-45' : 'cursor-pointer hover:bg-fill'}`}>
               <input type="checkbox" disabled={!!r.off} checked={sel.has(id(r))} onChange={() => toggle(id(r))} className="accent-(--color-danger)" />
               <span className="min-w-0 flex-1 truncate text-ink">{r.name}</span>
-              {cur && <Badge variant="brand">{t('현재')}</Badge>}{!cur && r.off && <Badge variant="neutral" className="flex-none">worktree</Badge>}
+              {cur && <Badge variant="brand">{t('현재')}</Badge>}{!cur && r.away && <Badge variant="neutral" className="flex-none">worktree</Badge>}
               {r.gone && <Badge variant="neutral" className="flex-none text-silver">{t('원격 삭제됨')}</Badge>}
               <span className="w-8 flex-none text-right text-small text-gray">{r.remote ? t('원격') : t('로컬')}</span>
             </label>

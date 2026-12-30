@@ -9,7 +9,7 @@ import { FolderIcon } from '../ui/icons';
 import { loadAuthors, sameAuthor as same, saveAuthors, uniqAuthors as uniq, type Author, type RepoAuthors } from '../lib/authors';
 import { askOk } from '../lib/git';
 import { t, tx } from '../i18n';
-import { useEsc } from '../ui/useEsc';
+import { useAway, useEsc } from '../ui/useEsc';
 import { inSight } from '../lib/uiMode';
 
 type Props = {
@@ -43,12 +43,7 @@ export default function AuthorMenu({ view, repo, repoAuthor, authors, repos, onV
 
   // 열 때 목록을 다시 읽음 (따로 뜬 창이나 저장소 설정에서 바뀌었을 수 있음)
   useEffect(() => { if (open) setList(loadAuthors()); else { setForm(null); setErr(''); } }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [open]);
+  useAway(box, () => setOpen(false), open);
   useEsc(() => setOpen(false), open);
 
   const cur = view ?? global; // 체크가 붙는 줄

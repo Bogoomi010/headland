@@ -115,3 +115,10 @@ export function relTime(sec: number, now = Date.now() / 1000): string {
   if (d < 86400 * 7) return t('{n}일 전', { n: Math.floor(d / 86400) });
   return fmtDate(sec);
 }
+
+// 원격의 끝이 이 branch 가 거쳐 온 commit 이면 이미 push 한 것을 고쳐 쓴 것: 그때 할 일의 안내 ('' = 아님). 원격이 앞서 있거나 push 가 거부됐을 때만 부름.
+// 이때 pull 하라고 하면 고치기 전의 commit 이 다시 합쳐짐
+export async function rewrote(repo: string, local: string, upstream: string): Promise<string> {
+  const [tip, was] = await Promise.all([tryGit(repo, ['rev-parse', '-q', '--verify', `refs/remotes/${upstream}`]), tryGit(repo, ['log', '-g', '--format=%H', `refs/heads/${local}`, '--'])]);
+  return tip.ok && was.ok && lines(was.out).includes(tip.out.trim()) ? t('이미 push한 commit을 고쳐 쓴 branch입니다 (amend, rebase, reset). 고친 내용으로 원격을 바꾸려면 강제 push가 필요한데 이 앱에는 없으므로, 터미널에서 git push --force-with-lease --force-if-includes 를 실행하세요. 함께 쓰는 branch라면 먼저 알리세요. pull 하면 고치기 전의 commit이 다시 합쳐집니다.') : '';
+}

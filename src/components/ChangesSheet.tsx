@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { sortFiles, extOf, type SortKey, type SortState } from '../sort';
 import { lsGet, lsSet, type Git } from '../lib/git';
 import { cachedArgs, noPick, workArgs, unstageArgs, type Changes, type Entry, type Stat, type StatMap, type DRow } from '../lib/changes';
+import { commitWhy } from '../lib/gitHint';
 import Badge, { type BadgeVariant } from '../ui/Badge';
 import Button from '../ui/Button';
 import PathLabel from '../ui/PathLabel';
@@ -115,7 +116,7 @@ function FileRow({ e, k, staged, stat, cur, picked, check, onOpen, onDown, onTog
         data-nodrag
         size="xs"
         className="opacity-60 group-hover:opacity-100 group-data-[cur=true]:opacity-100 focus-visible:opacity-100"
-        onClick={(ev) => { ev.stopPropagation(); onToggle(); }}
+        onClick={(ev) => { ev.stopPropagation(); if (ev.detail !== 2) onToggle(); }} // 누르면 다음 줄이 그 자리로 올라옴: 더블클릭의 둘째 클릭이 다음 파일까지 옮기지 않게
       >
         {staged ? t('unstage ↓') : t('stage ↑')}
       </Button>
@@ -133,7 +134,7 @@ type Props = {
   onCommit: () => void;
   committing: boolean; // commit 이 도는 중 (hook 이 있으면 오래 걸림)
   amend: boolean; // 마지막 commit 수정(amend)으로 commit
-  canAmend: boolean;
+  amendWhy: string; // 지금 amend 할 수 없는 까닭 ('' = 할 수 있음)
   onAmend: (on: boolean) => void;
   onClose: () => void;
   onFileMenu: (ev: MouseEvent, es: Entry[], staged: boolean) => void; // 파일 우클릭 메뉴 (여러 개 선택 시 선택 전체)
@@ -144,7 +145,7 @@ type Props = {
   sides: Sides; // 충돌한 양쪽이 무엇인지 (이름이 달라짐)
 };
 
-export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, canAmend, onAmend, onClose, onFileMenu, onLines, onDiscard, onDelete, banner, sides }: Props) {
+export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload, onCommit, committing, amend, amendWhy, onAmend, onClose, onFileMenu, onLines, onDiscard, onDelete, banner, sides }: Props) {
   // commit 메시지 칸 높이: 메시지 줄의 위 경계를 끌어 조절 (기본 네 줄)
   const { width: msgH, handle: msgHandle } = useDragWidth('ga.msg.height', 98, 54, () => window.innerHeight - 320, 'top');
   const [sort, setSort] = useState<SortState>(loadSort);
@@ -243,14 +244,15 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
 
   const stagedCount = changes?.staged.length ?? 0;
   const running = committing || slow;
-  const canCommit = !running && !!msg.trim() && (stagedCount > 0 || amend); // amend 는 메시지만 고칠 수도 있음
+  const off = commitWhy(sides, stagedCount, amend, msg, changes?.conflicts.length ?? 0, t), canCommit = !running && !off;
 
   // 우클릭: 체크한 줄이면 그 카드에서 체크한 것 전부, 아니면 그 줄 하나 (체크는 건드리지 않음)
   const onRowMenu = (ev: MouseEvent, r: Row) => onFileMenu(ev, checks.has(r.key) ? checkedIn(r.staged).map((x) => x.e) : [r.e], r.staged);
   const all = async (staged: boolean) => {
     // 모두 unstage: stage 된 파일만 넘김. 경로 없는 reset 은 멈춘 merge 를 취소해 버리고(MERGE_HEAD 를 지움) 충돌 기록도 지움
+    // 모두 stage: 충돌이 있으면 파일로 넘김. add -A 는 sparse-checkout 범위 밖의 충돌 파일을 말없이 건너뛰고 성공으로 끝냄 (파일로 넘기면 거부해서 call 이 --sparse 로 다시 함)
     const st = changes?.staged ?? [];
-    await run(staged ? unstageArgs(st.map((e) => e.file), st) : ['add', '-A']);
+    await run(staged ? unstageArgs(st.map((e) => e.file), st) : changes?.conflicts.length ? ['add', '--', ...changes.unstaged.map((e) => e.file)] : ['add', '-A']);
   };
 
   const preview = useMemo(() => {
@@ -357,8 +359,8 @@ export default function ChangesSheet({ repo, changes, msg, onMsg, git, onReload,
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canCommit) { e.preventDefault(); onCommit(); } }}
             className="block w-full field-sizing-content resize-none rounded-btn border border-line bg-canvas px-2.5 py-2 font-mono text-caption outline-none transition-colors focus:border-brand"
           />
-          <div className="mt-2"><AmendCheck on={amend} can={canAmend} onChange={onAmend} /></div>
-          <Button variant="primary" size="md" className="mt-2 w-full" disabled={!canCommit} title={!stagedCount && !amend ? t('먼저 commit할 파일을 stage하세요') : !msg.trim() ? t('commit 메시지를 쓰면 commit할 수 있습니다') : 'Ctrl+Enter'} onClick={onCommit}>
+          <div className="mt-2"><AmendCheck on={amend} why={amendWhy} onChange={onAmend} /></div>
+          <Button variant="primary" size="md" className="mt-2 w-full" disabled={!canCommit} title={off || 'Ctrl+Enter'} onClick={onCommit}>
             {running ? t('실행 중…') : amend ? t('commit 수정') : t('commit ({n}개 파일)', { n: stagedCount })}
           </Button>
         </div>

@@ -4,6 +4,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { nameFromUrl, parentDir, repoName } from '../lib/repos';
+import { cloneUrl } from '../push';
 import { cancelNet, type Report } from '../lib/git';
 import Button from '../ui/Button';
 import { t, tx } from '../i18n';
@@ -45,12 +46,10 @@ export default function StartScreen({ recent, hidden, report, onOpen, onRemoveRe
   const openFolder = () => pickFolder(t('저장소 폴더 선택'), onOpen);
   const browse = () => pickFolder(t('저장 위치 선택'), setParent);
   const onEnter = (e: KeyboardEvent) => { if (e.key === 'Enter') clone(); };
-  // 명령을 통째로 붙여 넣은 것(git clone <주소>)은 뒤의 주소만 씀
-  const address = (v: string) => v.trim().replace(/^git +clone +/i, '');
   const onUrl = (v: string) => {
     report(''); // 고치기 시작하면 앞의 오류는 지움
     setUrl(v);
-    if (!nameEdited) setName(nameFromUrl(address(v)));
+    if (!nameEdited) setName(nameFromUrl(cloneUrl(v)));
   };
   const clone = async () => {
     if (!url.trim() || !dest) return;
@@ -59,7 +58,7 @@ export default function StartScreen({ recent, hidden, report, onOpen, onRemoveRe
     report(t('clone 중… 저장소 크기에 따라 시간이 걸립니다'));
     try {
       running.current = { stop: false };
-      const path = await invoke<string>('git_clone', { url: address(url), dest }).finally(() => { running.current = null; });
+      const path = await invoke<string>('git_clone', { url: cloneUrl(url), dest }).finally(() => { running.current = null; });
       if (await onOpen(path)) { report(t('clone 완료')); setUrl(''); setName(''); setNameEdited(false); setCloneOpen(false); }
     } catch (e) {
       // 머리말을 붙임: git 의 첫 줄(Cloning into 'C:\…')이 그대로 가면 오류 창이 드라이브 글자의 ':' 에서 제목을 자름
