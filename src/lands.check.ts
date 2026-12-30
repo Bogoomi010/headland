@@ -22,6 +22,7 @@ assert.ok(!['egypt', 'arabia', 'pirate'].includes(got.get('w3')!)); // 모래 �
 assert.deepEqual([0, 10, 11, 50, 51, 200, 201, 1000, 1001, 5000, 5001, 1e6].map(tierOf), [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6]);
 assert.equal(linesOf('10\t2\tsrc/a.ts\0' + '900\t100\tyarn.lock\0' + '-\t-\tb.png\0' + '5\t0\tweb/package-lock.json\0' + '7\t7\tweb/dist/x.js\0' + '1\t0\tsrc/distance.ts\0'), 13);
 assert.equal(linesOf(''), 0);
+assert.equal(linesOf('3\t1\t\0src/old.ts\0src/new.ts\0' + '50\t9\t\0yarn.lock\0web/yarn.lock\0' + '2\t0\tsrc/a.ts\0'), 6); // 이름 변경은 바뀐 줄만, 잠금 파일은 새 경로로 판단
 
 // 그림: 테마마다 건물 여섯과 나무 둘이 있고 크기가 적혀 있음
 const read = (p: string) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));

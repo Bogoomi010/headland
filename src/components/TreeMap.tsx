@@ -40,7 +40,7 @@ function useLines(git: Git, bases: string[], heads: string[]) {
       for (const h of heads) for (const b of bases) {
         const range = `${b}...${h}`;
         if (b === h || lineMemo.has(range)) continue;
-        const out = await git(['diff', '--numstat', '-z', '--no-renames', range], true);
+        const out = await git(['diff', '--numstat', '-z', '-M', range], true);
         if (!live) return;
         if (out !== null) { lineMemo.set(range, linesOf(out)); tick((n) => n + 1); }
       }

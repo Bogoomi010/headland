@@ -67,8 +67,15 @@ export function assign(paths: string[], kept: (path: string) => Theme | undefine
 export const tierOf = (n: number) => 1 + [10, 50, 200, 1000, 5000].filter((x) => n > x).length;
 // 사람이 쓰지 않은 파일: 잠금 파일, 묶은 결과, 받아 둔 라이브러리
 const MADE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|cargo\.lock|composer\.lock|gemfile\.lock|podfile\.lock|poetry\.lock|pdm\.lock|uv\.lock|pipfile\.lock|flake\.lock|pubspec\.lock|packages\.lock\.json|go\.sum)$|(^|\/)(node_modules|vendor|dist|\.yarn)\/|\.min\.(js|css)$|\.(js|css)\.map$/i;
-/** git diff --numstat -z --no-renames 의 더한 줄 + 뺀 줄 (binary 는 '-' 라 0) */
-export const linesOf = (raw: string) => raw.split('\0').reduce((s, l) => {
-  const [a, d, ...f] = l.split('\t');
-  return f.length && !MADE.test(f.join('\t')) ? s + (Number(a) || 0) + (Number(d) || 0) : s;
-}, 0);
+/** git diff --numstat -z -M 의 더한 줄 + 뺀 줄 (binary 는 '-' 라 0). 이름 변경은 경로 칸이 비고 옛 경로, 새 경로가 따로 옴 (섬 지도 칸처럼 바뀐 줄만) */
+export const linesOf = (raw: string) => {
+  const p = raw.split('\0');
+  let s = 0;
+  for (let i = 0; i < p.length; i++) {
+    const [a, d, ...f] = p[i].split('\t');
+    if (!f.length) continue;
+    const path = f.join('\t') || p[(i += 2)] || '';
+    if (!MADE.test(path)) s += (Number(a) || 0) + (Number(d) || 0);
+  }
+  return s;
+};
