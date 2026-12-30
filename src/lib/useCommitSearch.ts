@@ -76,13 +76,16 @@ export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, 
   }, [fileKey, commits]);
 
   // 메시지 본문 (해시 → 소문자 글). 저장소를 바꿔도 해시가 같으면 같은 글이라 비우지 않음
+  // 아직 읽지 않은 commit 을 해시로 읽음: 섬 지도의 칸은 히스토리 순서(--topo-order)의 앞쪽 N개와 다르므로 범위로 읽으면 빠지는 commit 이 생김. 400개씩(명령줄 한도)
   const [bodies, setBodies] = useState(new Map<string, string>());
   const unread = useMemo(() => mode === 'text' && !!applied && commits.some((c) => !bodies.has(c.hash)), [mode, !applied, commits, bodies]);
   useEffect(() => {
     if (!unread) return;
     let live = true;
-    git(['log', ...all, '--topo-order', '-n', String(limit), BODY], true).then((raw) => {
-      if (live) setBodies((m) => new Map([...commits.map((c) => [c.hash, ''] as const), ...m, ...readBodies(raw)])); // 읽지 못한 commit 도 읽은 것으로 (되풀이해 읽지 않게)
+    const todo = commits.filter((c) => !bodies.has(c.hash)).map((c) => c.hash), parts: string[][] = [];
+    for (let i = 0; i < todo.length; i += 400) parts.push(todo.slice(i, i + 400));
+    Promise.all(parts.map((p) => git(['log', '--no-walk=unsorted', BODY, ...p], true))).then((raws) => {
+      if (live) setBodies((m) => new Map([...todo.map((h) => [h, ''] as const), ...m, ...raws.flatMap(readBodies)])); // 읽지 못한 commit 도 읽은 것으로 (되풀이해 읽지 않게)
     });
     return () => { live = false; };
   }, [unread, commits]);
