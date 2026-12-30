@@ -1,5 +1,7 @@
 # Headland
 
+[![후원](https://img.shields.io/badge/%ED%9B%84%EC%9B%90-GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Bogoomi010)
+
 범용 git 클라이언트. 커밋 연결 구조 가시화 중심. (이전 이름 GitAssist, Bonsai. 설정 키 `ga.*` 는 설정이 이어지게 그대로. 앱 식별자는 `com.bogoomi010.headland`)
 
 ## 화면 종류
