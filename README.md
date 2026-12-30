@@ -1,6 +1,6 @@
 # Headland
 
-범용 git 클라이언트. 커밋 연결 구조 가시화 중심. (이전 이름 GitAssist, v0.1.72 까지 Bonsai. 설정 키 `ga.*` 는 설정이 이어지게 그대로. 앱 식별자는 v0.1.82 까지 `com.bogoomi010.gitassist`, 그 뒤 `com.bogoomi010.headland`. 예전 앱이 깔린 PC 는 설치 폴더를 설치 프로그램이(`src-tauri/windows/hooks.nsh`), 설정 폴더를 앱이 처음 켤 때(`lib.rs` 의 `move_old_settings`) 옮김)
+범용 git 클라이언트. 커밋 연결 구조 가시화 중심. (이전 이름 GitAssist, v0.1.72 까지 Bonsai. 설정 키 `ga.*` 는 설정이 이어지게 그대로. 앱 식별자는 `com.bogoomi010.headland`)
 
 ## 화면 종류
 화면은 두 가지이고 타이틀바 ⚙ 설정의 "심플 화면" 토글로 바꿈 (고른 적이 없으면 심플). 상태와 git 흐름은 같고 배치만 다름 (`App` 의 `simple`), 바꿔도 열린 저장소와 선택은 그대로.
