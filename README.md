@@ -286,6 +286,9 @@ node src/islands.check.ts # 섬 지도의 섬 나누기, 섬 모양과 칸 배�
 - push, pull: 확인 창 뒤 실행, 강제 push(`--force`) 버튼 없음. 도는 동안 진행 알림(clone 은 clone 버튼 옆)의 "취소"로 그만둘 수 있음: 서버가 답하지 않아 멈춰 있을 때 앱을 끄지 않아도 됨(`net_cancel`: git 과 딸린 ssh, git-remote-https 프로세스를 끝냄. 취소한 clone 은 받다 만 폴더를 지움. 창을 연 채 도는 원격 branch 삭제, tag push 에는 없음). 저장된 자격 증명을 먼저 쓰고, git 이나 ssh 가 물으면 앱 안의 인증 입력 창으로 받음(값은 저장하지 않음). 자동 fetch 를 기다리는 사이 저장소를 바꾸면 확인해 둔 명령은 실행하지 않음
 - 되돌리기 어려운 동작(브랜치, 원격 브랜치 삭제, 폐기, 재배치, 원격 제거, 스태시 삭제): 대상과 명령을 보여 주는 확인 창 뒤 실행
 
+## 후원
+Headland 는 무료이고 유료판이 없음. 후원은 [GitHub Sponsors](https://github.com/sponsors/Bogoomi010) 에서 받고(`.github/FUNDING.yml` 로 저장소의 Sponsor 단추), 후원해도 열리는 기능은 없음
+
 ## 라이선스
 Copyright (C) 2026 Bogoomi010
 
