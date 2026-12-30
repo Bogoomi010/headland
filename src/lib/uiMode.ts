@@ -17,22 +17,32 @@ export const dockSide = () => dock;
 export const subscribeUi = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
 /**
- * 설정 "섬 지도"(가운데 보기): 창 가운데에 히스토리(기본)와 섬 지도 중 무엇을 그릴지. ga.center 에 두고, 바꾸면 subscribeUi 로 바로 알림.
- * 예전에 지도 안에서 고르던 종류(ga.map.mode)는 지도를 여는 버튼과 함께 없어져 지움. 없어진 폴더 지도('folder')를 골라 뒀으면 히스토리로 시작
+ * 설정 "기존 히스토리"(가운데 보기): 창 가운데에 섬 지도(기본)와 히스토리 중 무엇을 그릴지. ga.center 에 두고, 바꾸면 subscribeUi 로 바로 알림.
+ * 히스토리를 고른 적이 있으면 그대로 히스토리, 고른 적이 없거나 없어진 폴더 지도('folder')면 섬 지도.
+ * 예전에 지도 안에서 고르던 종류(ga.map.mode)는 지도를 여는 버튼과 함께 없어져 지움
  */
 export type CenterView = 'history' | 'island';
-let center: CenterView = lsGet('ga.center') === 'island' ? 'island' : 'history';
+let center: CenterView = lsGet('ga.center') === 'history' ? 'history' : 'island';
 try { localStorage.removeItem('ga.map.mode'); } catch { /* 저장소를 못 쓰는 환경 */ }
 export const centerView = () => center;
-/** 섬 모드: 섬 지도를 켠 동안 <html data-isle> (isle.css 의 종이 판). data-sky = 창 바탕의 하늘 (지도 설정의 하늘). 켜고 끌 때와 지도 설정을 바꿀 때 부름 */
+/** 설정 "심플 섬" (ga.isle.plain, 기본 꺼짐): 섬 지도를 카툰 바다 대신 예전 단순한 지도(평평한 칸)로 그리고, 창도 종이 판 없이 기본 화면으로 */
+let plain = lsGet('ga.isle.plain') === '1';
+export const plainIsle = () => plain;
+/** 섬 모드: 카툰 섬 지도를 보는 동안 <html data-isle> (isle.css 의 종이 판). data-sky = 창 바탕의 하늘 (지도 설정의 하늘). 켜고 끌 때와 지도 설정을 바꿀 때 부름 */
 export function paintIsle() {
   const d = document.documentElement.dataset;
-  if (center === 'island') { d.isle = ''; d.sky = lookFrom(lsGet('ga.map.look')).sky; } else { delete d.isle; delete d.sky; }
+  if (center === 'island' && !plain) { d.isle = ''; d.sky = lookFrom(lsGet('ga.map.look')).sky; } else { delete d.isle; delete d.sky; }
 }
 paintIsle();
 export function setCenterView(v: CenterView) {
   center = v;
   lsSet('ga.center', v);
+  paintIsle();
+  subs.forEach((f) => f());
+}
+export function setPlainIsle(v: boolean) {
+  plain = v;
+  lsSet('ga.isle.plain', v ? '1' : '0');
   paintIsle();
   subs.forEach((f) => f());
 }

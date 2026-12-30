@@ -8,7 +8,7 @@ import { ChevronIcon, DownloadIcon, ImageIcon, PinIcon, ResetIcon } from '../ui/
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
-import { calm, centerView, inSight, isSimple, restOn, setCenterView, setMotion, setRest, setSimple, subscribeUi } from '../lib/uiMode';
+import { calm, centerView, inSight, isSimple, plainIsle, restOn, setCenterView, setMotion, setPlainIsle, setRest, setSimple, subscribeUi } from '../lib/uiMode';
 import { getDim, hasBackground, setBackground, setDim } from '../lib/background';
 import { message, open as pickFile } from '@tauri-apps/plugin-dialog';
 import { LANGS, getLang, setLang, t, tx } from '../i18n';
@@ -91,7 +91,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
   const lang = getLang();
   const [langOpen, setLangOpen] = useState(false);
   const simple = useSyncExternalStore(subscribeUi, isSimple);
-  const center = useSyncExternalStore(subscribeUi, centerView);
+  const center = useSyncExternalStore(subscribeUi, centerView), plain = useSyncExternalStore(subscribeUi, plainIsle);
   const rest = useSyncExternalStore(subscribeUi, restOn);
   const still = useSyncExternalStore(subscribeUi, calm);
   // 배경: 이미지 파일(PNG, JPEG, GIF, WebP)을 골라 저장하거나('' 이면 없앰), 실패하면 메뉴 안에 이유를 보여 줌
@@ -170,14 +170,23 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
               </div>
               <Switch label={t('심플 화면')} checked={simple} onChange={setSimple} />
             </div>
-            {/* 가운데 보기: 켜면 히스토리(기본) 대신 섬 지도를 가운데에 (두 화면 공통) */}
+            {/* 가운데 보기: 켜면 섬 지도(기본) 대신 히스토리를 가운데에 (두 화면 공통). 섬 지도를 보는 동안은 그 그림을 심플 섬으로 바꿀 수 있음 */}
             <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
               <div>
-                <div className="text-body font-medium">{t('섬 지도')}</div>
-                <div className="text-small text-gray">{t('히스토리 대신 branch를 섬으로 그린 지도를 가운데에')}</div>
+                <div className="text-body font-medium">{t('기존 히스토리')}</div>
+                <div className="text-small text-gray">{t('섬 지도 대신 commit 그래프를 가운데에')}</div>
               </div>
-              <Switch label={t('섬 지도')} checked={center === 'island'} onChange={(v) => setCenterView(v ? 'island' : 'history')} />
+              <Switch label={t('기존 히스토리')} checked={center === 'history'} onChange={(v) => setCenterView(v ? 'history' : 'island')} />
             </div>
+            {center === 'island' && (
+              <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
+                <div>
+                  <div className="text-body font-medium">{t('심플 섬')}</div>
+                  <div className="text-small text-gray">{t('카툰 바다 대신 평평한 칸과 기본 화면으로')}</div>
+                </div>
+                <Switch label={t('심플 섬')} checked={plain} onChange={setPlainIsle} />
+              </div>
+            )}
             <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
               <div>
                 <div className="text-body font-medium">{t('움직임')}</div>

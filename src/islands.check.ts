@@ -637,13 +637,16 @@ assert.deepEqual(lookFrom('{"gap":99,"tile":0,"line":-1}'), { ...LOOK, gap: 3, t
 assert.deepEqual(lookFrom('{"gap":"2","join":1,"merges":null,"tile":1e999}'), LOOK);
 // 칸 크기는 1~1.15: 그 아래로 줄여 저장해 둔 값은 1 로, 없어진 스위치(full)는 버림
 for (const [raw, tile] of [['{"tile":0.7}', 1], ['{"full":false,"tile":0.5}', 1], ['{"full":true,"tile":1.1}', 1.1], ['{"tile":2}', 1.15]] as const) assert.deepEqual(lookFrom(raw), { ...LOOK, tile });
-// 없어진 단순한 지도의 값(plain, 더 옛날의 sea)은 버리고 다른 값은 그대로. 적고 다시 읽으면 그대로
+// 예전 지도 설정의 단순한 지도 값(plain, 더 옛날의 sea)은 버리고 다른 값은 그대로. 적고 다시 읽으면 그대로
 assert.deepEqual(lookFrom('{"plain":true,"gap":2,"rate":60}'), { ...LOOK, gap: 2, fps: 60 });
 assert.ok(!('plain' in JSON.parse(lookText(lookFrom('{"plain":true}')))));
 assert.deepEqual(lookFrom('{"sea":false,"gap":2,"sky":"night","fps":30,"off":["clouds","tags"],"full":true,"tile":0.7}'), { ...LOOK, gap: 2, sky: 'night', fps: 30, off: ['clouds', 'tags'], tile: 1 });
 assert.deepEqual(lookFrom('{"sea":true,"sky":"night"}'), { ...LOOK, sky: 'night' });
 assert.deepEqual(lookFrom('{"plain":"yes","sky":"noon"}'), LOOK);
 for (const look of [{ ...LOOK, tile: 1.05 }, { ...LOOK, line: 2, off: ['tags' as const] }]) assert.deepEqual(lookFrom(lookText(look)), look);
+// 카툰 바다(sea)는 저장하지 않고 늘 켜진 채로 읽음: 심플 섬은 ⚙ 설정(ga.isle.plain)이 그릴 때 끔
+assert.equal(LOOK.sea, true);
+assert.ok(!('sea' in JSON.parse(lookText({ ...LOOK, sea: false }))));
 assert.deepEqual(lookFrom('{"fps":30,"off":["foam","whale","clouds"]}'), { ...LOOK, fps: 30, off: ['foam', 'clouds'] });
 assert.deepEqual(lookFrom('{"fps":45,"off":"foam"}'), LOOK);
 // 기본 FPS 30: 예전에 적힌 60 은 기본값이었을 수 있어 30 으로, 이제 고른 60 은 그대로

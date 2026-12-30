@@ -1,4 +1,4 @@
-// 카툰 바다: 섬 지도(IslandMap)와 worktree 지도(TreeMap)에 끼워 넣는 층과 모양.
+// 카툰 바다 보기 (지도 설정 sea): IslandMap 이 look.sea 일 때 끼워 넣는 층과 모양. 끄면 이 파일의 그림은 하나도 그리지 않음.
 // 크기는 모두 지도 단위 (칸 반지름 S 에 맞춘 배율 k): 확대, 축소해도 칸과 같은 비율. 색은 지도 칸의 CSS 변수(--sea-*, styles.css 의 [data-sea])로 하늘 세 벌.
 // 움직임은 모두 한 시계(useSeaClock)가 돌림: data-m(움직임 종류)이 붙은 요소의 transform, opacity 를 고른 FPS 간격으로 DOM 에 바로 씀 (React 는 다시 그리지 않음)
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
@@ -19,7 +19,7 @@ const INK = 'var(--sea-ink)';
 export const SEA_LOOP = 60;
 
 // 시계: on 인 동안 requestAnimationFrame 하나로, fps 간격(0 = 화면 주사율마다)이 찰 때만 한 걸음. 값은 실제 시각으로 셈 (FPS 를 낮춰도 느려지지 않고 걸음만 성김).
-// 요소 목록은 지도 칸 안의 요소가 늘거나 줄 때만 다시 찾음. 꺼지면(창이 쉼, 움직임 끔) 고리가 멈추고 그림은 그 자리
+// 요소 목록은 지도 칸 안의 요소가 늘거나 줄 때만 다시 찾음. 꺼지면(창이 쉼, 카툰 바다 끔) 고리가 멈추고 그림은 그 자리
 // 멈춰 있던 시간(idle)은 반복 움직임의 시각에서 뺌: 다시 돌 때 구름, 배가 건너뛰지 않고 멈춘 자리에서 이어짐
 let idle = 0, stopped = 0;
 export function useSeaClock(box: RefObject<HTMLElement | null>, fps: number, on: boolean, film?: RefObject<boolean>) { // film: 카메라가 배나 비행기를 따라가는 동안은 화면 주사율로 (카메라보다 성기게 움직이면 떨려 보임)
@@ -45,10 +45,10 @@ export function useSeaClock(box: RefObject<HTMLElement | null>, fps: number, on:
 
 // 카툰 바다의 아래층, 위층 (data-sea-over: 물결과 물거품과 금테, 구름): 지도 svg 와 따로 합성되는 svg 에 두어, 움직일 때 다시 칠하는 곳이 그 층의 그림뿐이게
 // (지도 svg 하나에 두면 프레임마다 섬과 칸까지 다시 칠함). 카메라는 지도 svg 의 transform 과 will-change 를 그대로 따라 함 (바뀐 그 자리에서, 그리기 전에)
-export function useSeaMirror(box: RefObject<HTMLElement | null>) {
+export function useSeaMirror(box: RefObject<HTMLElement | null>, on: boolean) {
   useEffect(() => {
     const root = box.current;
-    if (!root) return;
+    if (!on || !root) return;
     let main: SVGSVGElement | null = null;
     const copy = () => { for (const o of root.querySelectorAll<SVGSVGElement>('svg[data-sea-over]')) { o.style.transform = main?.style.transform ?? ''; o.style.willChange = main?.style.willChange ?? ''; } };
     const watch = new MutationObserver(copy);
@@ -219,7 +219,7 @@ export const shore = (d: string, i: number, foam: boolean, loop: boolean, c: num
       {...(loop ? { 'data-m': 'foam', 'data-p': i % 4, 'data-v': `${c[0].toFixed(1)},${c[1].toFixed(1)},${Math.min(0.12, (S * 0.4) / c[2]).toFixed(4)}` } : {})} />}
   </g>
 );
-// 섬 땅: 굵은 남색 외곽선과 모래 띠 (IslandMap 의 바탕 땅 자리). data-i 는 칸 사이를 눌렀을 때 그 섬으로
+// 섬 땅: 굵은 남색 외곽선과 모래 띠 (IslandMap 의 절벽, 바탕 땅 자리). data-i 는 칸 사이를 눌렀을 때 그 섬으로
 export const lateBy = (ms: number) => ({ animationDelay: `${ms}ms`, animationFillMode: 'backwards' });
 // late = 늦게 솟는 칸들의 둘레와 그 시각(ms): 땅도 그 칸과 함께 나타남. gen 이 key: 지난 장면의 요소를 이어 쓰면 이미 끝난 효과라 늦추지 못하고 바로 보임
 // themed = worktree 테마가 있는 지도: 외곽선 대신 worktree 섬(TreeMap)과 같은 절벽. 색은 지도 칸의 변수 (themes.ts)
