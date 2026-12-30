@@ -1948,9 +1948,10 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
                   );
                   return <circle key={f.name + f.local} cx={x} cy={y} r={hu(3.5)} fill="var(--color-surface)" stroke="var(--color-ink)" strokeWidth={hu(1.3)} className="fx-move fx-pin" />;
                 })}
-                {/* tag 깃발: branch 깃발(노랑)과 달리 하늘색, 같은 칸이면 조금 오른쪽. 켠 층(tags)만 */}
-                {has('tags') && data.tags.map((x) => {
+                {/* tag 깃발: branch 깃발(노랑)과 달리 하늘색, 같은 칸이면 조금 오른쪽. 카툰 바다는 켠 층(tags)만, 단순한 지도는 층 스위치가 없어 늘 tag 색 점 */}
+                {(has('tags') || !look.sea) && data.tags.map((x) => {
                   const [px0, py0] = xy(cells[x.island][x.index]);
+                  if (!look.sea) return <circle key={x.name} cx={px0 + S * 0.3} cy={py0} r={hu(3.5)} fill="var(--color-tag)" stroke="var(--color-ink)" strokeWidth={hu(1.3)} className="fx-move fx-pin" />;
                   return (
                     <g key={x.name} data-town="pin" transform={`translate(${px0} ${py0})`}>
                       <g className="fx-pin" style={{ animationDelay: `${fresh?.get(islands[x.island].commits[x.index]) ?? 0}ms` }}>
