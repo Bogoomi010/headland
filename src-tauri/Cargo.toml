@@ -1,6 +1,6 @@
 [package]
 name = "headland"
-version = "1.0.1"
+version = "1.0.2"
 description = "Headland"
 authors = ["Bogoomi010"]
 edition = "2024"
