@@ -1,6 +1,7 @@
 // 커스텀 제목 표시줄: 드래그 영역, 창 고정(항상 위), 설정 메뉴(다크 모드), 창 컨트롤
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { invoke } from '@tauri-apps/api/core';
 import appIcon from '../../src-tauri/icons/source/headland-small.png';
 import Switch from '../ui/Switch';
 import { fieldCls } from '../ui/Dialog';
@@ -285,6 +286,14 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
                   ))}
                 </ul>
               )}
+            </div>
+            {/* 후원: GitHub Sponsors 를 브라우저로 (README 의 후원 배지와 같은 곳). 후원해도 열리는 기능은 없음 */}
+            <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
+              <div>
+                <div className="text-body font-medium">{t('후원')}</div>
+                <div className="text-small text-gray">{t('무료 앱이라 후원해도 열리는 기능은 없음')}</div>
+              </div>
+              <button type="button" onClick={() => { setOpen(false); invoke('open_url', { url: 'https://github.com/sponsors/Bogoomi010' }).catch((e) => message(String(e), { kind: 'error' })); }} className="ga-key flex h-7 flex-none items-center rounded-btn border border-line px-2.5 text-caption text-ink transition-colors hover:bg-fill">{t('열기')}</button>
             </div>
           </div>
         )}

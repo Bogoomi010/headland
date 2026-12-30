@@ -292,7 +292,7 @@ node src/islands.check.ts # 섬 지도의 섬 나누기, 섬 모양과 칸 배�
 - 되돌리기 어려운 동작(브랜치, 원격 브랜치 삭제, 폐기, 재배치, 원격 제거, 스태시 삭제): 대상과 명령을 보여 주는 확인 창 뒤 실행
 
 ## 후원
-Headland 는 무료이고 유료판이 없음. 후원은 [GitHub Sponsors](https://github.com/sponsors/Bogoomi010) 에서 받고(`.github/FUNDING.yml` 로 저장소의 Sponsor 단추), 후원해도 열리는 기능은 없음
+Headland 는 무료이고 유료판이 없음. 후원은 [GitHub Sponsors](https://github.com/sponsors/Bogoomi010) 에서 받고(`.github/FUNDING.yml` 로 저장소의 Sponsor 단추, 앱은 ⚙ 설정 맨 아래의 "후원" 열기로 같은 곳을 브라우저에서 엶), 후원해도 열리는 기능은 없음
 
 ## 라이선스
 Copyright (C) 2026 Bogoomi010
