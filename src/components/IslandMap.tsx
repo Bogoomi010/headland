@@ -14,6 +14,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type WheelEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { fmtDate, laneVar, lsGet, lsSet, type Git } from '../lib/git';
+import { layout, type Edge } from '../graph';
 import LongList from '../ui/LongList';
 import DiffPanel from './DiffPanel';
 import FindBar from './FindBar';
@@ -590,19 +591,42 @@ const Seas = memo(function Seas({ shape, data, sea, names, late, was }: { shape:
 });
 
 // 왼쪽 기록 줄의 commit 목록 (새것이 위): 섬, 고른 commit 이 바뀔 때만 다시 그림 (지도가 미끄러지는 프레임마다 수천 줄을 다시 맞추지 않게)
-// 줄 우클릭은 그 commit 의 메뉴 (지도의 칸 우클릭, 히스토리의 줄 우클릭과 같음). 방금 생긴 commit 의 줄은 스며듦
+// 줄 우클릭은 그 commit 의 메뉴 (지도의 칸 우클릭, 히스토리의 줄 우클릭과 같음). 방금 생긴 commit 의 줄은 스며듦. 점은 작성자 색
+// 선은 히스토리처럼 레인으로 (graph.ts 의 layout, 섬의 commit 은 부모가 늘 앞이라 그대로 넣음): 섬 안에서 갈라지고 합친 줄(지워진 branch 에서 merge 로 들어온 commit)은 옆 레인, 본 줄은 섬 색.
+// 섬 밖으로 이어지는 선은 그 섬 색의 짧은 끝 (레인을 차지하면 목록 끝까지 남음. 옆으로 가는 끝은 줄 경계에 닿지 않게: 이웃 줄의 끝과 이어져 없는 레인처럼 보이지 않게): 갈라져 나온 곳은 아래로, merge 로 들어온 다른 섬은 오른쪽 아래로, 여기서 갈라져 나간 섬은 오른쪽 위로.
+// 줄마다 제 몫만 그림 (ROW 의 content-visibility 가 줄 밖을 자름): 위 절반은 앞 줄에서 오는 선, 아래 절반은 다음 줄로 가는 선
+const X0 = 18, LW = 12, JOIN = 16, RH = 44; // 본 줄의 x, 레인 간격, 점 가운데의 높이, 줄 높이 (text-caption 한 줄 + text-micro 한 줄 + 위아래 5px)
 const Rows = memo(function Rows({ data, i, pick, onPick, onMenu, ring, color }: {
   data: Data; i: number; pick: string | null; onPick: (h: string) => void; onMenu: (e: MouseEvent, h: string, f?: Flag) => void; ring: Api<string | null>; color: (c: ICommit) => string;
 }) {
   const isl = data.islands[i];
-  return [...isl.commits].reverse().map((h, n) => {
-    const c = data.commits.get(h)!, k = isl.commits.length - 1 - n, marks = data.flags.filter((f) => f.island === i && f.index === k);
+  const g = useMemo(() => {
+    const mine = new Set(isl.commits), list = [...isl.commits].reverse().map((h) => data.commits.get(h)!);
+    const { rows, maxLanes } = layout(list.map((c) => ({ hash: c.hash, parents: [c.parent, ...c.merged].filter((p): p is string => !!p && mine.has(p)), refs: [], subject: c.subject, author: c.author, time: c.at })));
+    const tint = (h: string) => { const w = data.where.get(h); return w ? colorOf(data.islands[w[0]]) : 'var(--color-silver)'; }, kids = new Map<number, string[]>();
+    data.islands.forEach((x) => { if (x.parent === i) kids.set(x.fork, [...(kids.get(x.fork) ?? []), colorOf(x)]); });
+    const ends = list.map((c, n) => ({ down: c.parent && !mine.has(c.parent) ? tint(c.parent) : null, ins: c.merged.filter((p) => !mine.has(p)).map(tint), outs: kids.get(list.length - 1 - n) ?? [] }));
+    const cols = maxLanes + (ends.some((e) => e.ins.length || e.outs.length) ? 1 : 0);
+    return { rows, ends, side: maxLanes, cols, lw: Math.min(LW, 96 / cols), main: colorOf(isl) };
+  }, [data, i, isl]);
+  const x = (lane: number) => X0 + lane * g.lw, tone = (e: Edge) => (e.fromLane === 0 && e.toLane === 0 ? g.main : laneVar(e.color));
+  const bend = (a: number, b: number, y0: number, y1: number) => `M${x(a)} ${y0}C${x(a)} ${(y0 + y1) / 2} ${x(b)} ${(y0 + y1) / 2} ${x(b)} ${y1}`;
+  return g.rows.map((r, n) => {
+    const h = r.commit.hash, c = data.commits.get(h)!, k = isl.commits.length - 1 - n, marks = data.flags.filter((f) => f.island === i && f.index === k), end = g.ends[n];
     return (
-      <div key={h} data-h={h} role="button" tabIndex={0} onClick={() => onPick(h)} onKeyDown={(e) => { if (e.key === 'Enter') onPick(h); }} onContextMenu={(e) => onMenu(e, h)} style={ROW}
+      <div key={h} data-h={h} role="button" tabIndex={0} onClick={() => onPick(h)} onKeyDown={(e) => { if (e.key === 'Enter') onPick(h); }} onContextMenu={(e) => onMenu(e, h)} style={{ ...ROW, paddingLeft: x(g.cols - 1) + 16 }}
         onMouseEnter={() => ring.current?.(h)} onMouseLeave={() => ring.current?.(null)}
-        className={`relative cursor-pointer rounded-btn py-1.25 pr-2 pl-8.5 transition-colors ${pick === h ? 'bg-warn-subtle' : 'hover:bg-fill'} ${data.novel.has(h) ? 'fx-fade' : ''}`}>
-        <i className="absolute inset-y-0 left-4 w-0.5 bg-line" />
-        <i style={{ background: color(c) }} className="absolute top-2.5 left-3 box-content size-2 rounded-full border-2 border-surface" />
+        className={`relative cursor-pointer rounded-btn py-1.25 pr-2 transition-colors ${pick === h ? 'bg-warn-subtle' : 'hover:bg-fill'} ${data.novel.has(h) ? 'fx-fade' : ''}`}>
+        <svg aria-hidden className="pointer-events-none absolute inset-y-0 left-0 h-full" width={x(g.cols)}>
+          <g fill="none" strokeWidth={2} strokeLinecap="round">
+            {g.rows[n - 1]?.edges.map((e, j) => <path key={`u${j}`} d={`M${x(e.toLane)} -1V${JOIN}`} stroke={tone(e)} />)}
+            {r.edges.map((e, j) => <path key={j} d={e.fromLane === e.toLane ? `M${x(e.fromLane)} ${JOIN}V${RH + 1}` : bend(e.fromLane, e.toLane, JOIN, RH + 1)} stroke={tone(e)} />)}
+            {end.down && <path d={`M${x(r.lane)} ${JOIN}V${RH + 1}`} stroke={end.down} />}
+            {end.ins.map((col, j) => <path key={`i${j}`} d={bend(r.lane, g.side, JOIN, JOIN + 14)} stroke={col} />)}
+            {end.outs.map((col, j) => <path key={`o${j}`} d={bend(r.lane, g.side, JOIN, JOIN - 12)} stroke={col} />)}
+          </g>
+          <circle cx={x(r.lane)} cy={JOIN} r={5} fill={color(c)} stroke="var(--color-surface)" strokeWidth={2} />
+        </svg>
         <div title={c.subject} className="truncate text-caption text-ink">{c.subject}</div>
         <div className="flex gap-2 font-mono text-micro whitespace-nowrap text-silver">
           <span>{h.slice(0, 7)}</span><span>{fmtDate(c.at)}</span>
