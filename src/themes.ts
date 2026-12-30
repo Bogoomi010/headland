@@ -30,6 +30,8 @@ export const THEMES = {
 export type Theme = keyof typeof THEMES;
 export const THEME_KEYS = Object.keys(THEMES) as Theme[];
 export const isTheme = (k: unknown): k is Theme => (THEME_KEYS as unknown[]).includes(k);
+// ponytail: 스킨은 모두 기본(분재 정원). 다른 테마는 지금 고르지 않음 (그림, THEMES, assign, ThemePicker, 예전에 고른 기록 ga.map.themes 는 남겨 둠: 다시 열면 TreeMap 에 고르는 곳을 되살림)
+export const SKIN: Theme = 'bonsai';
 
 const BONSAI: Record<Slot, string> = { 1: 'work_1', 2: 'work_2', 3: 'work_3', 4: 'work_4', 5: 'work_5', 6: 'work_6', ta: 'tree_a', tb: 'tree_b' };
 export const artOf = (theme: Theme, slot: Slot) => (theme === 'bonsai' ? BONSAI[slot] : `${theme}_${slot}`);

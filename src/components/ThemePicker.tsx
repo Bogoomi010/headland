@@ -1,4 +1,4 @@
-// worktree 테마 고르기 (worktree 화면 TreeMap): worktree 마다 지금 테마를 보이고, 누르면 21개 그림에서 고름. 이름판의 색 단추나 섬 우클릭으로 엶
+// worktree 테마 고르기: worktree 마다 지금 테마를 보이고, 누르면 21개 그림에서 고름. 지금은 쓰지 않음 (스킨은 모두 기본, themes.ts 의 SKIN)
 import { treeName } from '../lib/changes';
 import { artOf, THEME_KEYS, type Theme } from '../themes';
 import { ChevronIcon } from '../ui/icons';

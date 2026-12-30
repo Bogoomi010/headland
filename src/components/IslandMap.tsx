@@ -39,8 +39,8 @@ import { splitRemote } from '../push';
 import { postTo } from '../life';
 import { chase, filmPath, filmWait, frameOf } from '../film';
 import { TILT, village, type Thing } from '../planet';
-import { themeOf, type Tree } from '../lib/trees';
-import { THEMES, townArt, type Theme } from '../themes';
+import type { Tree } from '../lib/trees';
+import { SKIN, THEMES, townArt, type Theme } from '../themes';
 import { Delta } from './ChangesSheet';
 
 const S = 11; // 육각 칸 반지름
@@ -48,7 +48,7 @@ const DRAWER = 300;
 // commit 마다 [더한 줄, 지운 줄] (칸의 진하기는 둘의 합, 칸 카드). commit 은 바뀌지 않아 저장소를 옮겨도 그대로 둠.
 // ponytail: 앱을 끄면 사라져 다시 켜면 다시 읽음 (commit 수천 개면 처음 수십 초). 기다림이 문제되면 해시별로 저장
 const SIZES = new Map<string, [number, number]>();
-const LAND = 'var(--land, color-mix(in srgb, var(--color-silver) 30%, var(--color-surface)))'; // 칸의 바탕색: worktree 테마가 있으면 그 땅 색 (지도 칸의 --land)
+export const LAND = 'var(--land, color-mix(in srgb, var(--color-silver) 30%, var(--color-surface)))'; // 칸의 바탕색: worktree 테마가 있으면 그 땅 색 (지도 칸의 --land)
 // 지도 좌표의 세로 배율: 카툰 바다면 TILT (마을 그림과 같은 각도로 누운 지도), 단순한 지도면 1. 지도가 그릴 때마다 look.sea 로 정함 (IslandMap).
 // 칸 → 지도 좌표(xy, corner, rimOf, outline)만 누르고 나머지(섬 모양, 선, 이름표, 칸 찾기, 카메라)는 그 결과를 씀. 깃발, 등대, 글자 같은 그림은 누르지 않음
 let TY = 1;
@@ -1133,7 +1133,7 @@ const mapKey = () => {
 const STEP: Record<string, number> = { ArrowUp: 1, ArrowDown: -1, PageUp: 10, PageDown: -10, Home: Infinity, End: -Infinity };
 
 type Props = {
-  trees: Tree[]; // 저장소의 worktree 들 (하나뿐이면 빔): 지금 것의 테마로 섬들을 그림
+  trees: Tree[]; // 저장소의 worktree 들 (하나뿐이면 빔)
   onBack?: () => void; // worktree 화면(TreeMap)으로 (worktree 가 둘 이상일 때만)
   repo: string;
   stamp: string; // ref 가 움직이면 바뀌는 값 (다시 읽을 때)
@@ -1163,7 +1163,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
     return () => ro.disconnect();
   }, []);
   const seat = trees[0]?.path ?? repo; // 섬 자리, 주인, 본섬 기억의 열쇠: 본 worktree 의 폴더. 같은 저장소의 섬은 어느 worktree 에서 들어와도 같은 자리, 같은 주인
-  const treeKey = trees.map((w) => w.path).join('\n'), theme = useMemo(() => themeOf(trees, repo), [treeKey, repo]), themed = theme !== 'bonsai'; // eslint-disable-line react-hooks/exhaustive-deps
+  const theme = SKIN, themed = theme !== 'bonsai';
   const [data, setData] = useState<Data | null>(null);
   const [sel, setSel] = useState<string | null>(null); // 왼쪽 패널: 고른 섬(branch 이름)
   const [pick, setPick] = useState<string | null>(null); // 오른쪽 패널: 고른 commit
