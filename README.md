@@ -218,7 +218,7 @@ yarn tauri dev
 배포 빌드: `yarn tauri build` (업데이트 서명 때문에 환경 변수 `TAURI_SIGNING_PRIVATE_KEY` 에 개인키 내용이 있어야 함. 키는 레포 밖 `%USERPROFILE%\.tauri\bonsai-updater.key`)
 
 ## 배포와 자동 업데이트
-- 소스는 비공개 `Bogoomi010/headland`, 설치 파일은 공개 `Bogoomi010/headland-releases` 의 Releases
+- 소스는 `Bogoomi010/headland`, 설치 파일은 `Bogoomi010/headland-releases` 의 Releases
 - 내보내기: `tauri.conf.json`, `package.json`, `Cargo.toml` 의 version 을 올리고 패치 노트 `release-notes/v버전.md`(개선, 버그 수정만 짧게)를 써서 커밋, 같은 버전의 태그(`v0.1.1`)를 push 하면 `.github/workflows/release.yml` 이 빌드해서 headland-releases 에 릴리스와 `latest.json` 을 올림
 - 앱은 켤 때와 창에 다시 들어올 때(5분에 한 번까지) `releases/latest/download/latest.json` 을 보고, 새 버전이면 뒤에서 받아 둔 뒤 제목줄에 녹색 다운로드 버튼을 띄움. 누르면 설치하고 다시 켬 (`TitleBar.tsx`, 개발 빌드는 확인 안 함)
 - 설치 위치는 사용자 폴더(`currentUser`)라 업데이트에 관리자 권한 창이 뜨지 않음. 업데이트로 설치될 때(`/UPDATE`)는 화면 설정을 초기화하지 않음
@@ -285,6 +285,13 @@ node src/islands.check.ts # 섬 지도의 섬 나누기, 섬 모양과 칸 배�
 - 모든 git 호출에 `GIT_OPTIONAL_LOCKS=0`: 읽기 명령이 `.git/index` 를 다시 쓰지 않아 감시(`watch_repo`) 무한 반복 방지
 - push, pull: 확인 창 뒤 실행, 강제 push(`--force`) 버튼 없음. 도는 동안 진행 알림(clone 은 clone 버튼 옆)의 "취소"로 그만둘 수 있음: 서버가 답하지 않아 멈춰 있을 때 앱을 끄지 않아도 됨(`net_cancel`: git 과 딸린 ssh, git-remote-https 프로세스를 끝냄. 취소한 clone 은 받다 만 폴더를 지움. 창을 연 채 도는 원격 branch 삭제, tag push 에는 없음). 저장된 자격 증명을 먼저 쓰고, git 이나 ssh 가 물으면 앱 안의 인증 입력 창으로 받음(값은 저장하지 않음). 자동 fetch 를 기다리는 사이 저장소를 바꾸면 확인해 둔 명령은 실행하지 않음
 - 되돌리기 어려운 동작(브랜치, 원격 브랜치 삭제, 폐기, 재배치, 원격 제거, 스태시 삭제): 대상과 명령을 보여 주는 확인 창 뒤 실행
+
+## 라이선스
+Copyright (C) 2026 Bogoomi010
+
+Headland 의 소스와 그림은 GNU General Public License 버전 3(`GPL-3.0-only`)으로 배포함. 어떤 보증도 하지 않음. 전문은 [LICENSE](LICENSE).
+
+GPL-3.0 제7조의 추가 조항(저작자 표시, 고친 버전 표시, 이름 홍보 금지, 상표)은 [NOTICE](NOTICE), Headland 이름과 로고를 쓸 수 있는 범위는 [TRADEMARK.md](TRADEMARK.md). 함께 들어가는 오픈소스는 각자의 라이선스를 따름([THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)). 이 파일들은 설치 폴더에도 함께 깔림.
 
 ## 남은 작업
 - `src/graph.ts` `pickOwnerRef`: 같은 커밋에 ref가 여러 개일 때 레인 이름 우선순위 (`TODO(human)`)
