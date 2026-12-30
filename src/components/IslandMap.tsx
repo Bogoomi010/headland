@@ -1883,8 +1883,9 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
         </Drawer>
 
         {/* svg 는 따로 합성되는 층(will-change): 옮기고 키우는 동안 transform 만 바뀜. 범위 밖도 그려(overflow-visible) 옮길 때 가장자리가 비지 않고, 지도 칸이 자름 */}
+        {/* 심플 섬은 칸 밖을 자름(overflow-clip): 창보다 넓게 깐 빈 칸(rect)이 위 줄과 목록을 덮어 누를 수 없게 됨. 카툰 바다는 화면 틀이 isle:z 로 위에 있어 판 아래로 바다가 이어짐 */}
         {/* 처음에는 지도가 통째로 떠오름 (fx-isle). 다 떠오르면 떼어, 그 뒤에 생기는 표시는 저마다의 효과로 */}
-        <div ref={box} data-sea={look.sea ? look.sky : undefined} style={!themed || !look.sea ? undefined : ({ '--land': THEMES[theme].g, '--sea-sand': THEMES[theme].rim, '--cliff1': THEMES[theme].c1, '--cliff2': THEMES[theme].c2, '--dye': 0.25 } as CSSProperties)} className={`relative z-0 min-w-0 flex-1 p-3 ${data.intro ? 'fx-isle' : ''}`} onContextMenu={onContext}
+        <div ref={box} data-sea={look.sea ? look.sky : undefined} style={!themed || !look.sea ? undefined : ({ '--land': THEMES[theme].g, '--sea-sand': THEMES[theme].rim, '--cliff1': THEMES[theme].c1, '--cliff2': THEMES[theme].c2, '--dye': 0.25 } as CSSProperties)} className={`relative z-0 min-w-0 flex-1 p-3 ${look.sea ? '' : 'overflow-clip'} ${data.intro ? 'fx-isle' : ''}`} onContextMenu={onContext}
           onAnimationEnd={(e) => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('fx-isle'); }}>
           {look.sea && islands.length > 0 && sheets.map((x, j) => <div key={j} className="pointer-events-none absolute inset-3">{over(x)}</div>)}
           {islands.length ? (

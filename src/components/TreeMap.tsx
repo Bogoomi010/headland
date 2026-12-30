@@ -137,7 +137,7 @@ export default function TreeMap({ git, stamp, trees, onEnter, onMenu }: { git: G
   return (
     <main className="flex min-w-0 flex-1 flex-col pt-10.5">
       <div className="relative flex min-h-0 flex-1">
-        <div ref={box} data-sea={look.sea ? look.sky : undefined} className="fx-isle relative z-0 min-w-0 flex-1 p-3" onContextMenu={(e) => e.preventDefault()}
+        <div ref={box} data-sea={look.sea ? look.sky : undefined} className={`fx-isle relative z-0 min-w-0 flex-1 p-3 ${look.sea ? '' : 'overflow-clip'}`} onContextMenu={(e) => e.preventDefault()}
           onAnimationEnd={(e) => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('fx-isle'); }}>
           {look.sea && <div className="pointer-events-none absolute inset-3">{over(<>
             {wave(true)}
