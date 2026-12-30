@@ -3,7 +3,7 @@
 // 코드: 그 글자의 개수가 달라진(넣거나 뺀) commit. 불러온 commit 만 넘기면 Rust 의 code_search 가 바뀐 파일을 읽어 직접 셈(git 의 -S 는 CP949, UTF-16 파일의 글자를 찾지 못하고 큰 저장소에서 느림)
 // ponytail: 불러온 commit 의 변경 내용을 모두 훑어 몇 초 걸릴 수 있음. 입력이 멈추고 0.5초 뒤에 한 번만 실행. 더 느리면 Enter 로만 찾게 바꿀 것
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LOG_ARGS, parseLog, type Commit, type Row } from '../graph';
+import { LOG_ARGS, parseLog, type Commit } from '../graph';
 import { filePath, matchCommits } from '../search';
 import { ALL_REFS, lines, type Git } from './git';
 
@@ -24,7 +24,8 @@ export type Search = {
 const BODY = '--format=%H%x1f%b%x1e';
 const readBodies = (raw: string | null) => (raw ?? '').split('\x1e').map((r) => r.trimStart().split('\x1f')).filter((r) => r.length > 1).map(([h, b]) => [h, b.toLowerCase()] as const);
 
-type In = { repo: string; commits: Commit[]; rows: Row[]; git: Git; limit: number; allBranches: boolean; selected: string | null; select: (hash: string, scroll: boolean) => void; reach: (hash: string, name: string) => Promise<boolean> };
+// commits: 찾을 commit (히스토리는 불러온 commit, 섬 지도는 지도의 칸). rows: 일치를 오가는 순서 (화면 위에서 아래, 지도는 새것부터)
+type In = { repo: string; commits: readonly Pick<Commit, 'hash' | 'subject' | 'author'>[]; rows: readonly { commit: { hash: string } }[]; git: Git; limit: number; allBranches: boolean; selected: string | null; select: (hash: string, scroll: boolean) => void; reach: (hash: string, name: string) => Promise<boolean> };
 
 export function useCommitSearch({ repo, commits, rows, git, limit, allBranches, selected, select, reach }: In): Search {
   const [q, setQ] = useState('');

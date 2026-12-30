@@ -16,6 +16,8 @@ import { createPortal, flushSync } from 'react-dom';
 import { fmtDate, laneVar, lsGet, lsSet, type Git } from '../lib/git';
 import LongList from '../ui/LongList';
 import DiffPanel from './DiffPanel';
+import FindBar from './FindBar';
+import { useCommitSearch } from '../lib/useCommitSearch';
 import { FileName, ofCommit, useFileDiff } from './fileDiff';
 import Switch from '../ui/Switch';
 import { useDragWidth } from '../ui/useDragWidth';
@@ -1148,10 +1150,11 @@ type Props = {
   find: string; // 브랜치 지도에서 찾는 글자 (소문자): 이 글자가 든 branch, tag 가 없는 섬은 흐리게
   busy: 'fetch' | 'pull' | 'push' | null; // 진행 중인 원격 작업
   answer: number; // 성공한 fetch, pull 의 수 (origin 의 답)
+  findAt?: HTMLElement | null; // 심플 화면: commit 검색 묶음을 옮겨 그릴 위 띠 (히스토리와 같은 자리). 없으면 지도 위 줄 오른쪽에
 };
 
 // 지도 화면: 자료 읽기, 고르기와 끌어 놓기 상태, 왼쪽 기록 줄, 가운데 지도, 오른쪽 commit 세부
-export default function IslandMap({ repo, trees, stamp, git, branch, head, logBad, onMenu, onBranchDrop, onFileMenu, onSwitch, onTints, ctl, find, busy, answer, onBack }: Props) {
+export default function IslandMap({ repo, trees, stamp, git, branch, head, logBad, onMenu, onBranchDrop, onFileMenu, onSwitch, onTints, ctl, find, busy, answer, onBack, findAt }: Props) {
   // 지도와 양쪽 패널이 나눠 쓰는 너비 (drawerMax)
   const [room, setRoom] = useState(9999), roomRef = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
@@ -1393,12 +1396,22 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
     else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
   }, [pick, sel]);
 
-  const found = useMemo(() => data && foundOn(data.islands, [...data.flags, ...data.tags], find), [data, find]); // 찾는 것이 있는 섬들
+  // commit 검색 (히스토리와 같은 묶음, 지도의 칸에서 찾음): 맞는 칸에 테두리, 맞는 칸이 없는 섬은 흐리게. Enter, ▼ 는 새것부터 차례로 그 칸을 고름
+  // ponytail: 지도 밖의 더 오래된 commit 은 찾지 않음(limit 를 칸 수보다 크게 줘 "더 찾기"가 없음). 지도에 칸이 없어 고를 수 없으므로
+  const all = useMemo(() => (data ? [...data.commits.values()] : []), [data?.commits]); // eslint-disable-line react-hooks/exhaustive-deps
+  const order = useMemo(() => [...all].sort((a, b) => b.at - a.at).map((commit) => ({ commit })), [all]);
+  const search = useCommitSearch({ repo, commits: all, rows: order, git, limit: all.length + 1, allBranches: true, selected: pick, select: (h) => { ctlNow.current?.at(h); }, reach: async () => false });
+  const hits = data && search.active && search.matches.size ? search.matches : null; // 찾은 것이 없으면 흐리게 하지 않음 (히스토리와 같음)
+  // 찾는 것이 있는 섬들: 브랜치 지도의 검색(이름)과 commit 검색을 함께 쓰면 둘 다 맞는 섬만
+  const found = useMemo(() => {
+    const named = data && foundOn(data.islands, [...data.flags, ...data.tags], find), hit = data && hits && new Set([...hits].flatMap((h) => { const w = data.where.get(h); return w ? [w[0]] : []; }));
+    return named && hit ? new Set([...named].filter((i) => hit.has(i))) : hit || named;
+  }, [data, find, hits]);
   const townWas = useRef<{ data: Data; head: string | null; theme: Theme; list: Thing[][] } | null>(null); // 마지막으로 센 마을 (자료, HEAD, 테마가 바뀔 때만 다시)
   const pinWas = useRef<{ data: Data; tags: boolean; list: Pin[] } | null>(null); // 바람에 펄럭일 깃발 (TownWind): 아래 지도 svg 의 branch 깃발, tag 깃발과 같은 자리, 같은 차례
-  const bar = (body: ReactNode) => <div className="flex min-h-10.5 flex-none gap-2 pr-12 select-none">
+  const bar = (body: ReactNode, end?: ReactNode) => <div className="flex min-h-10.5 flex-none gap-2 pr-12 select-none">
     {onBack && <button type="button" data-back="" onClick={onBack} className="ga-pill relative z-4 flex min-h-7.5 flex-none cursor-pointer items-center gap-1 self-start pr-3 pl-2 text-[12.5px] font-semibold text-ink hover:text-brand-dark"><ChevronIcon size={11} className="rotate-180" />{t('worktree 섬으로 돌아가기')}</button>}
-    {body && <div className="ga-pill relative z-4 flex min-h-7.5 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 self-start px-3 text-[12.5px] text-gray">{body}</div>}</div>;
+    {body && <div className="ga-pill relative z-4 flex min-h-7.5 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 self-start px-3 text-[12.5px] text-gray">{body}</div>}{end}</div>;
   if (!data || !shape) {
     return (
       <main className="flex min-w-0 flex-1 flex-col">
@@ -1810,6 +1823,8 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
   const lift = (kids: ReactNode) => (look.sea ? lid && createPortal(over(<g pointerEvents="auto" className="cursor-default">{kids}</g>), lid) : kids);
   // 가리킨 칸의 고리, 고른 칸의 고리와 같은 변경의 칸으로 잇는 선: 카툰 바다면 마을을 그리는 canvas 위의 svg 에, 아니면 지도 svg 안에
   const ringOn = <Ring data={data} api={ring} f={1.02} width={hu(2.2)} />;
+  // commit 검색에 맞는 칸의 테두리: 히스토리의 일치 줄과 같은 색
+  const hitsOn = hits && <g pointerEvents="none" fill="none" stroke="var(--color-warn)" strokeWidth={hu(2.4)} strokeLinejoin="round" className="fx-fade">{[...hits].map((h) => { const w = where.get(h); if (!w) return null; const [x, y] = xy(cells[w[0]][w[1]]); return <polygon key={h} points={hexPoints(x, y, 1.02)} />; })}</g>;
   const spotOn = (
     <>
       {spot && mates.map((h) => {
@@ -1845,7 +1860,8 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
         <span>{tc('목록', 'branch')} <b className="font-semibold text-ink">{num(islands.length + flags.length - Number(islands[curI]?.name === LONE))}</b></span>
         <span>{tc('목록', 'commit')} <b className="font-semibold text-ink">{num(commits.size)}</b></span>
         {data.limited && <span className="text-silver">{t('최근 commit {n}개 기준', { n: num(MAX) })}</span>}
-      </>)}
+      </>, findAt === undefined && <div className="relative z-4 flex min-h-7.5 min-w-0 flex-1 items-center self-start"><FindBar search={search} simple pill count={all.length} selected={pick} /></div>)}{/* 위 줄은 좁아 심플 화면의 묶음(좁으면 돋보기 하나로 접힘)을 씀 */}
+      {findAt && createPortal(<FindBar search={search} simple count={all.length} selected={pick} />, findAt)}
 
       <div ref={roomRef} className="relative flex min-h-0 flex-1" onClickCapture={onTap} onDoubleClick={onDouble}>
         <Drawer open={!!island && !solo} side="left" max={drawerMax}>
@@ -1922,6 +1938,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
                 <Tiles data={data} busy={busy} dim={drag ? drag.i : null} found={found} tile={look.tile} sea={look.sea} late={held} towns={towns} themed={themed} sized={sized} />
               </g>
               {!look.sea && ringOn}
+              {!look.sea && hitsOn}
               <g fill="none" strokeLinecap="round" pointerEvents="none">
                 {!look.sea && mergeLines}
                 {!look.sea && spotOn}
@@ -1999,6 +2016,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
               {over(<>
                 {/* 마을(TownWind)보다 위: 가리킨 칸과 고른 칸의 고리, 등대 */}
                 {ringOn}
+                {hitsOn}
                 <g fill="none" strokeLinecap="round">{spotOn}</g>
                 {hereXY && <g className="fx-fade"><Lighthouse x={hereXY[0]} y={hereXY[1]} f={look.tile} name={curName} {...hop} /></g>}
                 {hereXY && has('beam') && <g className="fx-fade"><Lighthouse beam x={hereXY[0]} y={hereXY[1]} f={look.tile} ask={calmSea ? 0 : ask} {...hop} /></g>}

@@ -6,13 +6,13 @@ import type { Search } from '../lib/useCommitSearch';
 import { laneGap, links, nameAt, pillMax, textLanes, type Edge, type Link, type Row } from '../graph';
 import { fmtDate, laneVar, relTime } from '../lib/git';
 import Avatar from '../ui/Avatar';
+import FindBar from './FindBar';
 import Button from '../ui/Button';
-import { AllBranchesIcon, OneBranchIcon, SearchIcon } from '../ui/icons';
+import { AllBranchesIcon, OneBranchIcon } from '../ui/icons';
 import RefPill from '../ui/RefPill';
 import Segmented from '../ui/Segmented';
 import { t } from '../i18n';
 import { glide } from '../lib/uiMode';
-import { useAway } from '../ui/useEsc';
 
 const ROW_H = 30;
 const PAD = 14;
@@ -73,8 +73,6 @@ const shownRefs = (refs: string[], remotes: Set<string>, cur = '') => {
 };
 // 범위 버튼의 글자: 자리가 모자라면 아이콘만. 영어와 일본어는 글자가 길어 심플 화면의 기본 창에서도 검색 버튼과 겹치므로 더 일찍 숨김
 const WORDS = '@max-[640px]/top:hidden [html:lang(ja)_&]:@max-[720px]/top:hidden [html:not(:lang(ko),:lang(zh))_&]:@max-[600px]/sbar:hidden';
-// 히스토리 칸이 400px 보다 좁을 때 위 도구 줄에서 놓이는 순서
-const NARROW = (n: 2 | 3) => (n === 2 ? '@max-[400px]/top:order-2' : '@max-[400px]/top:order-3');
 // 말풍선(줄에 마우스를 올려 두면 뜸)을 줄 위에 띄울 때 필요한 높이. 이보다 위쪽 여백이 좁은 맨 위쪽 줄에서는 아래에 띄움
 const TIP_ROOM = 116;
 type Tip = { i: number; hash: string; below: boolean; left: number; width: number };
@@ -153,7 +151,6 @@ export default function GraphView(p: Props) {
   // 그리지 않은 줄로도 스크롤하고 자리를 잴 수 있게, 보이지 않는 표식 하나를 그 줄에 놓고 돌려줌 (줄이 없으면 null)
   const markRef = useRef<HTMLDivElement>(null);
   const rowAt = (i: number) => { if (i >= 0 && markRef.current) markRef.current.style.top = `${i * ROW_H}px`; return i < 0 ? null : markRef.current; };
-  const searchRef = useRef<HTMLInputElement>(null);
   const { search } = p;
   // 1분마다 'n분 전' 을 다시 적음 (줄은 memo 라 o 가 바뀌어야 다시 그림)
   const [min, tick] = useReducer((n: number) => n + 1, 0);
@@ -311,18 +308,6 @@ export default function GraphView(p: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [selected, rows, marks, onSelect, onMenu, pads, lw]);
 
-  // Ctrl+F: 검색창으로 (시트가 열려 있으면 무시)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') || document.querySelector('[role="dialog"]')) return;
-      e.preventDefault();
-      setSOpen(true);
-      requestAnimationFrame(() => { searchRef.current?.focus(); searchRef.current?.select(); });
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
   const hashAt = (t: EventTarget | null) => {
     if (!(t instanceof Element)) return null;
     const r = t.closest<HTMLElement>('[data-i]');
@@ -368,106 +353,22 @@ export default function GraphView(p: Props) {
   };
   const tipRow = tip && rows[tip.i]?.commit.hash === tip.hash ? rows[tip.i] : undefined; // 그사이 목록이 바뀌었으면(저장소 전환, 새 commit) 숨김
   const tipRefs = tipRow ? shownRefs(tipRow.commit.refs, p.remotes, tipRow.commit.refs.includes('HEAD') ? p.branch : '') : [];
-  // 심플 화면의 위 띠가 좁으면(520px 아래) 검색 묶음을 아이콘 하나로 접고, 누르면 아래로 펼침. 넓을 때는 sOpen 이 켜져 있어도 그대로 한 줄
-  const [sOpen, setSOpen] = useState(false);
-  const sbarRef = useRef<HTMLDivElement>(null);
-  const popRef = useRef<HTMLDivElement>(null);
-  useAway(sbarRef, () => setSOpen(false), sOpen);
-  // 펼친 검색 묶음은 위 띠의 오른쪽에 맞추되, 왼쪽이 창에서 12px 안으로 들어오게 모자란 만큼만 오른쪽으로 옮김 (창 오른쪽에서도 12px 는 남김). 창, 위 띠, 묶음의 너비가 바뀌면 다시 잼
-  useLayoutEffect(() => {
-    const el = sbarRef.current, pop = popRef.current;
-    if (!sOpen || !el || !pop) return;
-    const root = document.documentElement;
-    const place = () => {
-      const right = el.getBoundingClientRect().right;
-      el.style.setProperty('--pop-right', `${-Math.min(Math.max(12 + pop.offsetWidth - right, 0), root.clientWidth - 12 - right)}px`);
-    };
-    place(); // observer 는 그린 뒤에 불려, 그 전의 focus 가 창 밖의 입력 칸을 보이려고 화면을 옆으로 밂
-    const ro = new ResizeObserver(place); // 자리만 옮기고 너비는 그대로라 되풀이해 불리지 않음
-    for (const x of [el, pop, root]) ro.observe(x);
-    return () => ro.disconnect();
-  }, [sOpen, p.bar]);
-  const hint = search.mode === 'text' ? t('commit 검색 — 메시지, 작성자, 해시') : search.mode === 'file' ? t('파일 경로 — 예: src/App.tsx') : t('코드 — 이 글자를 넣거나 뺀 commit');
-  // Enter 가 할 일: 아직 가 보지 않은 일치가 있으면 그리로, 마지막 일치이거나 일치가 없으면 더 오래된 commit 에서 찾음
-  const found = !search.more ? undefined : search.order.length && search.order[search.order.length - 1] !== selected ? t('(불러온 {n}개 중, Enter 로 이동)', { n: p.count }) : t('(불러온 {n}개 중, Enter 로 더 찾기)', { n: p.count });
   const head = (
-      <div ref={sbarRef} className={simple ? '@container/sbar relative flex min-w-0 flex-1 items-center gap-2' : '@container/top flex flex-none flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-4 py-2.5'}>
-        {/* 범위 선택: 심플 화면에서는 위 띠의 branch 버튼 바로 오른쪽에 놓임 */}
-        <Segmented
-          small
-          label={t('범위')}
-          value={p.allBranches ? 'all' : 'cur'}
-          onChange={(k) => p.onScope(k === 'all')}
-          items={[
-            { key: 'all', title: t('모든 branch'), label: <span className="flex items-center gap-1"><AllBranchesIcon size={13} /><span className={WORDS}>{t('모든 branch')}</span></span> },
-            { key: 'cur', title: t('현재 branch'), label: <span className="flex items-center gap-1"><OneBranchIcon size={13} /><span className={WORDS}>{t('현재 branch')}</span></span> },
-          ]}
-        />
-        {/* 검색 중에 좁으면 전체 개수보다 일치 개수를 보임 */}
-        {!simple && <span className={`whitespace-nowrap text-gray ${search.active ? '@max-[900px]/top:hidden' : '@max-[640px]/top:hidden'}`}>{p.count ? t('commit {n}개', { n: p.hasMore ? `${p.count}+` : p.count }) : ''}</span>}
-        {simple && (
-          <span className="ml-auto hidden @max-[520px]/sbar:inline-flex">
-            <Button
-              size="xs"
-              aria-expanded={sOpen}
-              title={t('commit 검색')}
-              aria-label={t('commit 검색')}
-              className={search.q ? '!text-brand' : ''}
-              onClick={() => { const v = !sOpen; setSOpen(v); if (v) requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true })); }}
-            >
-              <SearchIcon size={13} />{search.active && !search.busy && search.matches.size > 0 && <span className="font-mono">{search.matches.size}</span>}
-            </Button>
-          </span>
-        )}
-        <div
-          ref={popRef}
-          className={`flex min-w-0 items-center justify-end gap-2 ${simple ? `flex-1 ${sOpen
-            ? '@max-[520px]/sbar:absolute @max-[520px]/sbar:top-full @max-[520px]/sbar:right-(--pop-right) @max-[520px]/sbar:z-20 @max-[520px]/sbar:mt-2 @max-[520px]/sbar:w-max @max-[520px]/sbar:max-w-[calc(100vw-24px)] @max-[520px]/sbar:flex-wrap @max-[520px]/sbar:justify-start @max-[520px]/sbar:rounded-card @max-[520px]/sbar:border @max-[520px]/sbar:border-line @max-[520px]/sbar:bg-surface @max-[520px]/sbar:p-2.5 @max-[520px]/sbar:shadow-subtle'
-            : '@max-[520px]/sbar:hidden'}` : 'flex-1 @max-[480px]/top:basis-full @max-[400px]/top:contents'}`} // 400px 아래: 풀어서 검색 대상, 검색어, 일치 수를 저마다의 줄에
-        >
-          {search.busy && search.q.trim() && <span className={`flex-none text-small whitespace-nowrap text-gray [animation:fade_150ms_ease_300ms_backwards] ${NARROW(3)}`}>{t('찾는 중…')}</span>}
-          {search.active && !search.busy && (
-            <span className={`flex-none text-small whitespace-nowrap ${NARROW(3)} ${search.matches.size ? 'text-ink' : 'text-gray'}`} title={found}>{search.matches.size ? t('{n}개 일치', { n: search.matches.size }) : t('일치 없음')}</span>
-          )}
-          {/* 심플 화면의 위 띠는 한 줄이라 툴팁으로만. 자리가 모자라면 검색 칸보다 먼저 줄어듦 */}
-          {search.active && !search.busy && !simple && found && <span className={`min-w-0 flex-[0_99_auto] truncate text-small text-gray ${NARROW(3)}`} title={found}>{found}</span>}
-          <Button size="xs" className={simple ? '' : search.active ? NARROW(3) : '@max-[400px]/top:hidden'} title={t('이전 일치 (Shift+Enter)')} disabled={!search.order.length} onClick={() => search.onStep(-1)}>▲</Button>
-          <Button size="xs" className={simple ? '' : search.active ? NARROW(3) : '@max-[400px]/top:hidden'} title={t('다음 일치 (Enter)')} disabled={!search.order.length && !search.more} onClick={() => search.onStep(1)}>▼</Button>
-          <div className={`relative flex min-w-24 items-center ${simple ? 'flex-[1_1_10rem] max-w-44 @max-[520px]/sbar:order-first @max-[520px]/sbar:w-72 @max-[520px]/sbar:max-w-none @max-[520px]/sbar:flex-none' : `flex-[1_1_17rem] max-w-85 ${NARROW(2)} @max-[400px]/top:basis-full`}`}>
-            <SearchIcon size={13} className="pointer-events-none absolute left-2.5 text-silver" />
-            <input
-              ref={searchRef}
-              value={search.q}
-              spellCheck={false}
-              aria-label={t('commit 검색')}
-              title={hint}
-              placeholder={simple && search.mode === 'text' ? t('검색') : hint}
-              onChange={(e) => search.onQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') { e.preventDefault(); search.onStep(e.shiftKey ? -1 : 1); }
-                else if (e.key === 'Escape') { e.stopPropagation(); search.onQ(''); e.currentTarget.blur(); setSOpen(false); }
-              }}
-              className={`w-full rounded-btn border border-line bg-surface py-1 pl-8 text-caption text-ellipsis text-ink outline-none transition-colors placeholder:text-silver focus:border-brand ${search.q ? 'pr-7' : 'pr-2'}`}
-            />
-            {search.q && (
-              <button
-                type="button"
-                title={t('검색어 지우기 (Esc)')}
-                aria-label={t('검색어 지우기')}
-                onClick={() => { search.onQ(''); searchRef.current?.focus(); }}
-                className="absolute right-1.5 rounded-chip px-1 text-small text-gray transition-colors hover:bg-fill hover:text-ink"
-              >✕</button>
-            )}
-          </div>
-          <Segmented
-            small
-            label={t('검색 대상')}
-            value={search.mode}
-            onChange={search.onMode}
-            items={[{ key: 'text', label: t('내용') }, { key: 'file', label: t('파일') }, { key: 'code', label: t('코드') }]}
-          />
-        </div>
-      </div>
+    <FindBar search={search} simple={simple} count={p.count} selected={selected} className="@container/top flex flex-none flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-4 py-2.5" lead={<>
+      {/* 범위 선택: 심플 화면에서는 위 띠의 branch 버튼 바로 오른쪽에 놓임 */}
+      <Segmented
+        small
+        label={t('범위')}
+        value={p.allBranches ? 'all' : 'cur'}
+        onChange={(k) => p.onScope(k === 'all')}
+        items={[
+          { key: 'all', title: t('모든 branch'), label: <span className="flex items-center gap-1"><AllBranchesIcon size={13} /><span className={WORDS}>{t('모든 branch')}</span></span> },
+          { key: 'cur', title: t('현재 branch'), label: <span className="flex items-center gap-1"><OneBranchIcon size={13} /><span className={WORDS}>{t('현재 branch')}</span></span> },
+        ]}
+      />
+      {/* 검색 중에 좁으면 전체 개수보다 일치 개수를 보임 */}
+      {!simple && <span className={`whitespace-nowrap text-gray ${search.active ? '@max-[900px]/top:hidden' : '@max-[640px]/top:hidden'}`}>{p.count ? t('commit {n}개', { n: p.hasMore ? `${p.count}+` : p.count }) : ''}</span>}
+    </>} />
   );
   return (
     <main className="ga-bg relative flex min-w-0 flex-1 flex-col">

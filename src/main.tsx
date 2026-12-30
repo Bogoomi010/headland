@@ -20,7 +20,7 @@ document.addEventListener('contextmenu', (e) => {
 });
 
 // 웹뷰의 브라우저 단축키 중 앱에 맞지 않는 것 끄기: F5 와 Ctrl+R 은 화면을 통째로 다시 불러와 쓰던 commit 메시지와 열린 창이 사라짐
-// (대신 저장소를 새로고침), Ctrl+P 는 인쇄 창, F7 은 캐럿 브라우징을 켤지 묻는 창, Ctrl+F, Ctrl+G, F3 은 화면의 글자만 찾는 웹뷰의 찾기 막대 (히스토리의 Ctrl+F 는 GraphView 가 받아 commit 검색으로)
+// (대신 저장소를 새로고침), Ctrl+P 는 인쇄 창, F7 은 캐럿 브라우징을 켤지 묻는 창, Ctrl+F, Ctrl+G, F3 은 화면의 글자만 찾는 웹뷰의 찾기 막대 (히스토리와 섬 지도의 Ctrl+F 는 FindBar 가 받아 commit 검색으로)
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   const reload = e.key === 'F5' || (e.ctrlKey && k === 'r');

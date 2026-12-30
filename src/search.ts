@@ -10,7 +10,7 @@ export function filePath(q: string) {
   return { path, glob, spec: `:(top,icase)${glob ? path : `*${path.replace(/\[/g, '[[]')}*`}` };
 }
 
-export function matchCommits(commits: Commit[], query: string, bodies?: Map<string, string>): Set<string> {
+export function matchCommits(commits: readonly Pick<Commit, 'hash' | 'subject' | 'author'>[], query: string, bodies?: Map<string, string>): Set<string> {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const out = new Set<string>();
   if (!terms.length) return out;
