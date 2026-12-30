@@ -77,7 +77,7 @@ function buildZone(staged: boolean, entries: Entry[], stats: StatMap, s: SortSta
   return { staged, entries, stats, groups: groups.filter((g): g is Group => !!g) };
 }
 
-function Delta({ add, del, className = '' }: { add: number; del: number; className?: string }) {
+export function Delta({ add, del, className = '' }: { add: number; del: number; className?: string }) {
   return (
     <span className={`font-mono text-small whitespace-nowrap ${className}`}>
       {add ? <span className="text-success">{`+${add}`}</span> : null}

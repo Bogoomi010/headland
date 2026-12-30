@@ -39,12 +39,13 @@ import { chase, filmPath, filmWait, frameOf } from '../film';
 import { TILT, village, type Thing } from '../planet';
 import { themeOf, type Tree } from '../lib/trees';
 import { THEMES, townArt, type Theme } from '../themes';
+import { Delta } from './ChangesSheet';
 
 const S = 11; // 육각 칸 반지름
 const DRAWER = 300;
-// commit 마다 고친 줄 수 (칸의 진하기). commit 은 바뀌지 않아 저장소를 옮겨도 그대로 둠.
+// commit 마다 [더한 줄, 지운 줄] (칸의 진하기는 둘의 합, 칸 카드). commit 은 바뀌지 않아 저장소를 옮겨도 그대로 둠.
 // ponytail: 앱을 끄면 사라져 다시 켜면 다시 읽음 (commit 수천 개면 처음 수십 초). 기다림이 문제되면 해시별로 저장
-const SIZES = new Map<string, number>();
+const SIZES = new Map<string, [number, number]>();
 const LAND = 'var(--land, color-mix(in srgb, var(--color-silver) 30%, var(--color-surface)))'; // 칸의 바탕색: worktree 테마가 있으면 그 땅 색 (지도 칸의 --land)
 // 지도 좌표의 세로 배율은 TILT (마을 그림과 같은 각도로 누운 지도).
 // 칸 → 지도 좌표(xy, corner, rimOf, outline)만 누르고 나머지(섬 모양, 선, 이름표, 칸 찾기, 카메라)는 그 결과를 씀. 깃발, 등대, 글자 같은 그림은 누르지 않음
@@ -322,7 +323,7 @@ function land(isl: Island, i: number, cells: Cell[], out: Set<string> | null, { 
       {isl.commits.map((h, k) => {
         if (hide?.has(h)) return null;
         const [x, y] = xy(cells[k]), n = fresh?.get(h), f = sea.late?.has(h) ? undefined : fly?.get(h), solid = !out || out.has(h);
-        const pct = shade(SIZES.get(h));
+        const z = SIZES.get(h), pct = shade(z && z[0] + z[1]);
         const col = `color-mix(in srgb, var(--c) calc(${pct}% * var(--dye, 1)), ${LAND})`;
         const cls = ['fx-tile', f ? 'fx-fly' : n !== undefined && 'fx-land', !solid && busy === 'push' && 'fx-tide'].filter(Boolean).join(' ');
         const style = f ? { ['--tx' as string]: `${f[0]}px`, ['--ty' as string]: `${f[1]}px`, animationDelay: n !== undefined ? `${Math.min(n * 20, 300)}ms` : undefined }
@@ -472,7 +473,7 @@ function useApi<T>(api: Api<T>, init: T) {
 }
 /** 가리킨 칸: 섬 i 의 k 번째, x, y = 지도 칸(상자) 안의 자리 */
 type Hover = { i: number; k: number; x: number; y: number } | null;
-// 칸 카드: branch(섬 색 점), 그 칸을 가리키는 다른 branch, 제목, hash, 날짜, 작성자, push 안 됨 또는 원격에만 있음.
+// 칸 카드: branch(섬 색 점), 그 칸을 가리키는 다른 branch, 제목, hash, 날짜, 작성자, 더한 줄과 지운 줄(읽은 뒤에만, 변경 목록의 Delta), push 안 됨 또는 원격에만 있음.
 // 자리는 그리기 전에 카드의 실제 크기로 정함: 포인터 오른쪽 아래, 모자라면 반대쪽, 거기도 모자라면 지도 칸 안으로 밀어 넣음
 function Card({ data, api }: { data: Data; api: Api<Hover> }) {
   const h = useApi<Hover>(api, null);
@@ -489,6 +490,7 @@ function Card({ data, api }: { data: Data; api: Api<Hover> }) {
   const name = cellRef(data.islands, data.flags, data.near, h.i, h.k).name, marks = data.flags.filter((f) => f.island === h.i && f.index === h.k && f.name !== name).map((f) => f.name);
   const tagged = data.tags.filter((x) => x.island === h.i && x.index === h.k).map((x) => x.name);
   const state = !data.near.has(hash) ? t('원격에만 있는 commit') : data.out && !data.out.has(hash) ? t('push 안 한 commit') : null;
+  const lines = SIZES.get(hash);
   return (
     <div ref={el} data-card=""
       className="fx-fade pointer-events-none absolute z-10 w-max max-w-72 rounded-card border border-line bg-surface px-3 py-2 shadow-subtle">
@@ -502,6 +504,7 @@ function Card({ data, api }: { data: Data; api: Api<Hover> }) {
       <div className="mt-1 flex gap-2 font-mono text-micro text-silver">
         <span>{hash.slice(0, 7)}</span><span>{fmtDate(c.at)}</span><span className="truncate">{c.author}</span>
       </div>
+      {lines && (lines[0] || lines[1]) ? <Delta add={lines[0]} del={lines[1]} className="mt-1 block" /> : null}
       {state && <div className="mt-1 text-micro font-medium text-gray">{state}</div>}
     </div>
   );

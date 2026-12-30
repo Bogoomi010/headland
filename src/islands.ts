@@ -224,15 +224,15 @@ export function shade(lines: number | undefined): number {
   return [26, 44, 62, 81, 100][i < 0 ? 4 : i];
 }
 
-/** SIZE_ARGS + 해시들의 출력을 commit 별 고친 줄 수로 into 에 더함. 출력에 없는 asked(줄을 세지 않은 commit)는 0 */
+/** SIZE_ARGS + 해시들의 출력을 commit 별 [더한 줄, 지운 줄]로 into 에 넣음. 출력에 없는 asked(줄을 세지 않은 commit)는 [0, 0] */
 export const SIZE_ARGS = ['log', '--no-walk', '--format=@%H', '--numstat', '-M', '-m', '--first-parent']; // merge 는 첫 부모와 비교 (commit 파일 목록과 같음)
-export function readSizes(out: string, asked: string[], into: Map<string, number>) {
+export function readSizes(out: string, asked: string[], into: Map<string, [number, number]>) {
   let cur = '';
   for (const l of out.split('\n')) {
-    if (l[0] === '@') into.set((cur = l.slice(1)), 0);
-    else if (cur) { const m = /^(\d+)\t(\d+)\t/.exec(l); if (m) into.set(cur, into.get(cur)! + Number(m[1]) + Number(m[2])); }
+    if (l[0] === '@') into.set((cur = l.slice(1)), [0, 0]);
+    else if (cur) { const m = /^(\d+)\t(\d+)\t/.exec(l), z = into.get(cur)!; if (m) { z[0] += Number(m[1]); z[1] += Number(m[2]); } }
   }
-  for (const h of asked) if (!into.has(h)) into.set(h, 0);
+  for (const h of asked) if (!into.has(h)) into.set(h, [0, 0]);
 }
 
 /** 원격 branch 에서 닿는 commit (push 된 것). 원격 branch 가 하나도 없으면 null (push 여부를 따질 수 없음) */

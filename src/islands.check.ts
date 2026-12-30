@@ -542,9 +542,9 @@ assert.deepEqual([cs[24].x + 15, cs[24].y + 5], [20, 0]); // 가장 넓은 줄(y
 // 칸 진하기: 고친 줄 수의 다섯 단계 (경계는 아래 단계), 모르면 가운데. 출력 읽기: 바이너리(-)는 0줄, 이름 바꾼 줄, 출력에 없는 commit 은 0
 assert.deepEqual([0, 10, 11, 30, 31, 100, 300, 301, 20000, undefined].map(shade), [26, 26, 44, 44, 62, 62, 81, 100, 100, 62]);
 {
-  const m = new Map<string, number>();
+  const m = new Map<string, [number, number]>();
   readSizes('@a\n\n12\t6\tREADME.md\n-\t-\tlogo.png\n1\t0\tsrc/{x => y}.ts\n@b\n', ['a', 'b', 'c'], m);
-  assert.deepEqual([...m], [['a', 19], ['b', 0], ['c', 0]]);
+  assert.deepEqual([...m], [['a', [13, 6]], ['b', [0, 0]], ['c', [0, 0]]]);
 }
 // pushedNow: 새로 원격에 올라간 것만, 지난번을 모르거나 원격이 없었으면 없음
 assert.deepEqual(pushedNow(new Set(['a']), new Set(['a', 'b'])), ['b']);
