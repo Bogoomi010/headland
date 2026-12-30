@@ -56,8 +56,9 @@ let TY = 1;
 const xy = (c: Cell) => [S * Math.sqrt(3) * (c[0] + c[1] / 2), S * 1.5 * c[1] * TY];
 const corner = (x: number, y: number, deg: number) => [x + S * Math.cos((deg * Math.PI) / 180), y + S * Math.sin((deg * Math.PI) / 180) * TY];
 const num = (n: number) => n.toLocaleString();
-const ZOOM_MAX = 8; // 가장 크게: 지도 전체의 8배
-export const ZOOM_OUT = 3; // 가장 작게: 지도 전체의 3분의 1
+// 확대 한계: 화면에 보이는 칸 간격(가로, px)이 가장 크게 CELL_MAX, 가장 작게 CELL_MIN (지도 전체가 그보다 작게 보여야 다 들어가면 지도 전체까지). 지도 칸 크기를 모를 때는 지도 전체의 8배
+const CELL = S * Math.sqrt(3), CELL_MAX = 40, CELL_MIN = 16;
+export const ZOOM_OUT = 3; // 가장 작게 보아도 지도 전체의 3배 너비까지 (물결을 까는 범위)
 const MIN_W = S * 34, MIN_H = S * 26; // 지도 전체 범위의 가장 작은 크기 (칸 반지름의 34배, 26배)
 // 섬 색: branch 이름에서만 고른 레인 색. 히스토리의 레인과 상관없어 checkout 해도 바뀌지 않음 (이웃 섬이 같은 색일 수 있음). 지도가 떠 있는 동안 branch 목록의 점도 이 색 (onTints)
 export const colorOf = (isl: { name: string; local: boolean; seed?: string }) => laneVar(Math.abs(hashOf(seedOf(isl))) % 100);
@@ -839,7 +840,7 @@ export function useZoom(box: Box | null, film?: RefObject<boolean>) {
   const area = useRef<Area | null>(null);
   const whole = useRef<Area | null>(null);
   const onArea = useRef((_o: Area | null, _r: Area, _was: Area | null) => {});
-  const far = useRef(1); // 지도 칸이 넓어질 때 지도 전체의 몇 배까지 넓게 보아도 되는지: 맞춘 것(지도 전체, 섬)이면 1, 휠로 손수 정했으면 ZOOM_OUT
+  const far = useRef(1); // 지도 칸이 넓어질 때 지도 전체의 몇 배까지 넓게 보아도 되는지: 맞춘 것(지도 전체, 섬)이면 1, 휠로 손수 정했으면 축소 한계까지
   const roomy = useRef<{ v: Box; o: Area; to: Box | null } | null>(null); // 창 크기가 바뀌기 전의 축소한 범위와 지도 칸, 그것으로 정한 지금 범위 (그 뒤 지도를 움직였으면 to 가 goal 과 달라 새로 잡음)
   const anim = useRef(0);
   const own = useRef(false), filming = film ?? own, vel = useRef([0, 0, 0]), back = useRef<{ v: Box | null; w: Area | null }>({ v: null, w: null }), touched = useRef(-1e9); // 따라가는 카메라 (track): 따라가는 중인지, 그 속도, 돌아갈 자리(goal, whole), 손으로 지도를 만진 때
@@ -911,6 +912,10 @@ export function useZoom(box: Box | null, film?: RefObject<boolean>) {
   const base = box ?? ([0, 0, 1, 1] as Box);
   home.current = base;
   const [bx, by, bw, bh] = base;
+  // 범위 너비 한계 (CELL_MAX, CELL_MIN): 범위 너비가 nw 면 화면 1px 이 지도 길이 nw * q (가운데 맞춤이라 가로, 세로 중 꽉 차는 쪽)
+  // ponytail: 작은 저장소의 지도 전체(MIN_W, MIN_H)는 큰 창에서 CELL_MAX 보다 크게 보일 수 있음 (그때는 더 확대만 막음)
+  const q = size && size[0] > 0 && size[1] > 0 ? Math.max(1 / size[0], bh / bw / size[1]) : 0;
+  const wIn = q ? CELL / CELL_MAX / q : bw / 8, wOut = Math.max(bw, Math.min(bw * ZOOM_OUT, q ? CELL / CELL_MIN / q : bw * ZOOM_OUT));
   // over = 범위 밖으로 이만큼까지는 둠
   const fit = (v: number, lo: number, size: number, full: number, over = 0) => {
     const mid = Math.min(0, (full - size) / 2); // 지도보다 넓게 보면 가운데
@@ -988,7 +993,7 @@ export function useZoom(box: Box | null, film?: RefObject<boolean>) {
     const step = (t: number) => {
       const h = home.current, to = at(t - t0), { v: bv, w: bwhole } = back.current, r = area.current, wide = seenOf(h, dims.current)[2] / h[2];
       const end = bwhole && r ? carry(h, bwhole, r, h[2] / h[3]) : bv ?? h;
-      const g = to ? [to[0], to[1], Math.log(Math.min((to[2] + Math.max(0, Math.hypot(to[0] - s[0], to[1] - s[1]) - to[2] * 0.2) * 0.7) / wide, h[2]))] : [end[0] + end[2] / 2, end[1] + end[3] / 2, Math.log(end[2])];
+      const g = to ? [to[0], to[1], Math.log(Math.min(Math.max((to[2] + Math.max(0, Math.hypot(to[0] - s[0], to[1] - s[1]) - to[2] * 0.2) * 0.7) / wide, wIn), h[2]))] : [end[0] + end[2] / 2, end[1] + end[3] / 2, Math.log(end[2])];
       chase(s, v, g, Math.min(0.05, Math.max(0, t - last) / 1000), to ? 5.2 : 4);
       last = t;
       const W = Math.exp(s[2]);
@@ -1034,10 +1039,10 @@ export function useZoom(box: Box | null, film?: RefObject<boolean>) {
     const c = now.current ?? base, g = goal.current ?? base;
     const fx = (p.x - c[0]) / c[2], fy = (p.y - c[1]) / c[3];
     const dy = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
-    const nw = Math.min(bw * ZOOM_OUT, Math.max(Math.min(bw / ZOOM_MAX, g[2]), g[2] * Math.exp(Math.max(-0.5, Math.min(0.5, dy * (e.ctrlKey ? 0.01 : 0.002))))));
+    const nw = Math.min(wOut, Math.max(Math.min(wIn, g[2]), g[2] * Math.exp(Math.max(-0.5, Math.min(0.5, dy * (e.ctrlKey ? 0.01 : 0.002))))));
     const nh = bh * (nw / bw), ax = g[0] + fx * g[2], ay = g[1] + fy * g[3];
     focus.current = null;
-    far.current = ZOOM_OUT;
+    far.current = wOut / bw;
     fly(clamp([ax - fx * nw, ay - fy * nh, nw, nh], g), 160);
   };
   const capture = useRef<{ el: SVGSVGElement; id: number } | null>(null);
@@ -1105,10 +1110,10 @@ export function useZoom(box: Box | null, film?: RefObject<boolean>) {
     onAuxClick: (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); },
   };
   const fitAll = () => { focus.current = null; far.current = 1; fly(null, 380); };
-  // 사각형에 맞춘 범위 (지도 비율 그대로, 가장 크게 ZOOM_MAX)
+  // 사각형에 맞춘 범위 (지도 비율 그대로, 가장 크게 확대 한계)
   const around = (a: number[]): Box => {
     far.current = 1;
-    const k = Math.max((a[2] - a[0]) / bw, (a[3] - a[1]) / bh, 1 / ZOOM_MAX), nw = bw * k, nh = bh * k;
+    const k = Math.max((a[2] - a[0]) / bw, (a[3] - a[1]) / bh, wIn / bw), nw = bw * k, nh = bh * k;
     return clamp([(a[0] + a[2] - nw) / 2, (a[1] + a[3] - nh) / 2, nw, nh]);
   };
   /**
