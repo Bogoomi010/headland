@@ -105,8 +105,9 @@ export default function TreeMap({ git, stamp, trees, onEnter, onMenu }: { git: G
     const lines = rows.map(([s, z, b], j) => [cut(s, max, z, b, !j), z, b] as const), sw = Math.max(...lines.map(([s, z, b]) => textWidth(s, z, b))) + 36, sh = 9 + lines.length * 13;
     return (
       <g transform={`translate(0 ${top.toFixed(1)}) scale(${px}) translate(${(-sw / 2).toFixed(1)} ${-sh - 4})`}>
-        <rect width={sw} height={sh} rx={8} fill={w.conflicts ? '#c92a43' : '#27456b'} stroke={w.cur ? '#ffd23f' : '#fffdf4'} strokeWidth={2} />
-        {lines.map(([s, z, b], j) => <text key={j} x={9} y={14.5 + j * 13} fontSize={z} fontWeight={b} fill="#fff">{s}</text>)}
+        {/* 카툰 바다는 남색 판에 노란 테두리(현재), 심플 섬은 섬 지도의 단순한 이름표처럼 앱의 기본 색. 충돌의 빨간 판은 둘 다 */}
+        <rect width={sw} height={sh} rx={8} fill={w.conflicts ? '#c92a43' : look.sea ? '#27456b' : 'var(--color-surface)'} stroke={w.cur ? (look.sea ? '#ffd23f' : 'var(--color-brand-dark)') : look.sea ? '#fffdf4' : 'var(--color-line)'} strokeWidth={2} />
+        {lines.map(([s, z, b], j) => <text key={j} x={9} y={14.5 + j * 13} fontSize={z} fontWeight={b} fill={w.conflicts || look.sea ? '#fff' : j ? 'var(--color-gray)' : 'var(--color-ink)'}>{s}</text>)}
         <g role="button" tabIndex={0} aria-label={t('{name} 테마', { name: w.name })} onClick={(e) => { e.stopPropagation(); askTheme(w.path); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); askTheme(w.path); } }}>
           <title>{t('테마 고르기')}</title>
           <rect x={sw - 26} width={26} height={sh} fill="none" pointerEvents="all" />
@@ -155,7 +156,7 @@ export default function TreeMap({ git, stamp, trees, onEnter, onMenu }: { git: G
                   aria-label={[w.name, w.branch || 'detached HEAD', treeState(w)].filter(Boolean).join(', ')}
                   onKeyDown={(e) => { if (e.key === 'Enter') onEnter(w.path); }}>
                   {tip(w)}
-                  {w.cur && [CLIFF, 0].map((dy) => <Fragment key={dy}>{blob('#ffd23f', dy, 0.52 + (12 * px) / S)}</Fragment>)}{/* 지금 연 worktree: 섬 지도의 현재 섬과 같은 노란 띠 */}
+                  {w.cur && [CLIFF, 0].map((dy) => <Fragment key={dy}>{blob(look.sea ? '#ffd23f' : 'var(--color-brand-dark)', dy, 0.52 + (12 * px) / S)}</Fragment>)}{/* 지금 연 worktree: 섬 지도의 현재 섬과 같은 띠 (카툰 바다는 노랑, 심플 섬은 보라) */}
                   {blob(T.c2, CLIFF, 0.52)}{blob(T.c1, CLIFF * 0.55, 0.52)}{blob(T.rim, S * 0.11, 0.52)}{blob(T.g, 0, 0.07)}
                   <path d={PLAZA} fill={T.rim} stroke={T.rim} strokeWidth={S * 0.15} strokeLinejoin="round" />
                   {things.sort((a, b) => a[0] - b[0]).map((x) => x[1])}
