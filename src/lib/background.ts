@@ -2,6 +2,7 @@
 // 깔리는 자리와 덧씌움은 styles.css 의 .ga-bg (글자가 읽히게 테마 바탕색을 반투명으로 덮음)
 import { invoke } from '@tauri-apps/api/core';
 import { laneArc, toneOf } from '../tone';
+import { centerView, subscribeUi } from './uiMode';
 
 let url = '';
 let img: HTMLImageElement | null = null;
@@ -15,8 +16,14 @@ function setArc(arc: { h0: number; k: number } | null) {
   if (arc) { root().style.setProperty('--lane-h0', String(arc.h0)); root().style.setProperty('--lane-k', String(arc.k)); }
   else { root().style.removeProperty('--lane-h0'); root().style.removeProperty('--lane-k'); }
 }
+// 배경은 히스토리를 가운데에 둘 때만 (설정 "기존 히스토리"): 섬 지도에서는 보이지 않으므로, 보이지 않는 그림 때문에 섬 색(laneVar)이 바뀌지 않게 선 색 피하기도 끔
+const shown = () => !!url && centerView() === 'history';
+function show() {
+  if (shown()) root().dataset.bg = '1'; else delete root().dataset.bg;
+}
+subscribeUi(() => { if (!!root().dataset.bg !== shown()) { show(); retone(); } });
 function retone(dim = getDim()) {
-  if (!img) { delete root().dataset.bgTone; setArc(null); return; }
+  if (!img || !shown()) { delete root().dataset.bgTone; setArc(null); return; }
   try {
     const N = 16;
     const c = document.createElement('canvas');
@@ -61,8 +68,8 @@ export async function loadBackground() {
   if (url) URL.revokeObjectURL(url);
   url = buf && buf.byteLength ? URL.createObjectURL(new Blob([buf])) : '';
   root().style.setProperty('--ga-bg-dim', `${getDim()}%`);
-  if (url) { root().style.setProperty('--ga-bg', `url("${url}")`); root().dataset.bg = '1'; }
-  else { root().style.removeProperty('--ga-bg'); delete root().dataset.bg; }
+  if (url) root().style.setProperty('--ga-bg', `url("${url}")`); else root().style.removeProperty('--ga-bg');
+  show();
   img = null;
   if (url) { const im = new Image(); im.src = url; try { await im.decode(); if (im.src === url) img = im; /* 읽는 사이 배경을 바꾸거나 없앴으면 버림 */ } catch { /* 못 읽는 그림: 톤은 테마 그대로 */ } }
   retone();

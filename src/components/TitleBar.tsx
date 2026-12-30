@@ -223,8 +223,8 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
               </div>
               <button type="button" onClick={() => { setOpen(false); onSshKeys(); }} className="ga-key flex h-7 flex-none items-center rounded-btn border border-line px-2.5 text-caption text-ink transition-colors hover:bg-fill">{t('열기')}</button>
             </div>
-            {/* 배경: 이미지 파일을 골라 히스토리 뒤에 깔기 (두 화면 공통). 초기화 아이콘은 배경이 있을 때만 */}
-            <div className="mt-3.5 border-t border-line pt-3">
+            {/* 배경: 이미지 파일을 골라 히스토리 뒤에 깔기 (두 화면 공통). 히스토리를 가운데에 둘 때만 (섬 지도에는 깔리지 않음). 초기화 아이콘은 배경이 있을 때만 */}
+            {center === 'history' && <div className="mt-3.5 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-body font-medium">{t('배경')}</div>
@@ -250,7 +250,7 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
                 </label>
               )}
               {bgErr && <div className="mt-1.5 text-small text-danger">{bgErr}</div>}
-            </div>
+            </div>}
             {/* 언어: 현재 언어 버튼 하나, 누르면 아래로 목록 */}
             <div className="mt-3.5 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-3">
