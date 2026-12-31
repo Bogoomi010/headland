@@ -59,8 +59,8 @@ const Row = ({ name, desc, children }: { name: string; desc?: string; children: 
 // 둘 중 하나 고르기 (지도 설정의 하늘, 움직임 FPS 와 같은 모양). wide = 이름 아래 한 줄을 다 씀
 function Seg<T extends string>({ label, all, v, on, wide }: { label: string; all: [T, string][]; v: T; on: (x: T) => void; wide?: boolean }) {
   return (
-    <div role="radiogroup" aria-label={label} className={`flex overflow-hidden rounded-btn border border-line ${wide ? 'mt-1.5' : 'w-26 flex-none'}`}>
-      {all.map(([k, n]) => <button key={k} type="button" role="radio" aria-checked={v === k} onClick={() => on(k)} className={`flex-1 py-1 text-caption transition-colors ${v === k ? 'bg-brand text-white' : 'text-ink hover:bg-fill'}`}>{n}</button>)}
+    <div role="radiogroup" aria-label={label} className={`flex overflow-hidden rounded-btn border border-line ${wide ? 'mt-1.5' : 'min-w-26 flex-none'}`}>
+      {all.map(([k, n]) => <button key={k} type="button" role="radio" aria-checked={v === k} onClick={() => on(k)} className={`flex-auto px-1.5 py-1 text-caption whitespace-nowrap transition-colors ${v === k ? 'bg-brand text-white' : 'text-ink hover:bg-fill'}`}>{n}</button>)}
     </div>
   );
 }
