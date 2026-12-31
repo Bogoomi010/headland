@@ -1889,7 +1889,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
         <span>{tc('목록', 'branch')} <b className="font-semibold text-ink">{num(islands.length + flags.length - Number(islands[curI]?.name === LONE))}</b></span>
         <span>{tc('목록', 'commit')} <b className="font-semibold text-ink">{num(commits.size)}</b></span>
         {data.limited && <span className="text-silver">{t('최근 commit {n}개 기준', { n: num(MAX) })}</span>}
-      </>, findAt === undefined && <div className="relative z-4 flex min-h-7.5 min-w-0 flex-1 items-center self-start"><FindBar search={search} simple pill count={all.length} selected={pick} /></div>)}{/* 위 줄은 좁아 심플 화면의 묶음(좁으면 돋보기 하나로 접힘)을 씀 */}
+      </>, findAt === undefined && <div className="relative z-5 flex min-h-7.5 min-w-0 flex-1 items-center self-start"><FindBar search={search} simple pill count={all.length} selected={pick} /></div>)}{/* 위 줄은 좁아 심플 화면의 묶음(좁으면 돋보기 하나로 접힘)을 씀 */}
       {findAt && createPortal(<FindBar search={search} simple count={all.length} selected={pick} />, findAt)}
 
       <div ref={roomRef} className="relative flex min-h-0 flex-1" onClickCapture={onTap} onDoubleClick={onDouble}>
