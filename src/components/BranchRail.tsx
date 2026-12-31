@@ -346,7 +346,7 @@ export default function BranchRail({ rail, tags, branch, settleTick, colorOf, on
               <label
                 key={p.id}
                 title={p.title}
-                className={`flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 select-none transition-colors slim:w-auto slim:min-w-0 slim:flex-1 slim:justify-center slim:gap-1 slim:px-1.5 ${on ? 'bg-brand-subtle text-ink' : 'text-gray hover:bg-fill hover:text-ink'}`}
+                className={`flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 select-none transition-colors slim:w-auto slim:flex-1 slim:justify-center slim:gap-1 slim:px-1.5 ${on ? 'bg-brand-subtle text-ink' : 'text-gray hover:bg-fill hover:text-ink'}`}
               >
                 <input type="checkbox" checked={on} onChange={() => toggleShown(p.id)} className="size-3.5 flex-none cursor-pointer accent-brand" />
                 <span className="flex-none">{p.icon}</span>
