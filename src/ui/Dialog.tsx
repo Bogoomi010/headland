@@ -50,7 +50,7 @@ export default function Dialog({ title, pic, sub, width = 460, onClose, onSubmit
         </div>
         {/* 창이 낮으면(심플 화면 515px) 가운데만 줄어들거나 스크롤: 제목과 버튼 줄은 늘 보임 */}
         <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1">{children}</div>
-        <div className="mt-2 flex flex-none items-center justify-end gap-2 isle:gap-2.5 isle:pb-1">
+        <div className="mt-2 flex flex-none flex-wrap items-center justify-end gap-2 isle:gap-2.5 isle:pb-1">
           {extra && <div className="mr-auto">{extra}</div>}
           {!noCancel && <Button onClick={onClose}>{cancelLabel ?? (onSubmit ? t('취소') : t('닫기'))}</Button>}
           {onSubmit && (
