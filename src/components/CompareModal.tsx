@@ -37,7 +37,7 @@ export default function CompareModal({ repo, git, base, target, fresh, nameOf, o
       <section role="dialog" aria-modal="true" aria-label={t('비교')} className={`flex h-full w-72 flex-none flex-col overflow-hidden rounded-card border border-line bg-surface mid:w-52 ${cur ? 'slim:hidden' : 'slim:w-auto slim:flex-1'}`}>
         <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
           <b className="flex-none text-caption">{t('비교')}</b>
-          <span className="line-clamp-3 min-w-0 flex-1 font-mono text-small break-all text-gray" title={`git diff ${range.join(' ')}`}>{short(base)} → {target ? short(target) : t('작업 폴더')}</span>
+          <span className="line-clamp-3 min-w-0 flex-1 font-mono text-small wrap-anywhere text-gray" title={`git diff ${range.join(' ')}`}>{short(base)} → {target ? short(target) : t('작업 폴더')}</span>
           <Button size="xs" title={t('닫기 (Esc)')} onClick={onClose}>✕</Button>
         </div>
         {files && files.length > 0 && (
