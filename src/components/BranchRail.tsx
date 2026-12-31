@@ -76,7 +76,7 @@ function Item({ title, name, depth, current, flash = 0, color, hollow, glyph, on
       onContextMenu={onContextMenu && ((e) => { e.preventDefault(); onContextMenu(e); })}
       onMouseMove={() => onHover?.(true)} // 마우스를 움직였을 때만: 창이 닫히거나 목록이 밀려 가만히 있던 마우스 아래에 온 것만으로 히스토리가 흐려지지 않게
       onMouseLeave={() => onHover?.(false)}
-      className={`${ROW} ${current ? "relative bg-[color-mix(in_srgb,var(--c)_12%,transparent)] before:absolute before:inset-y-0.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand before:content-['']" : ''}`}
+      className={`${ROW} @max-[240px]/rail:flex-wrap @max-[240px]/rail:justify-end @max-[240px]/rail:gap-x-1.5 @max-[240px]/rail:gap-y-0.5 ${current ? "relative bg-[color-mix(in_srgb,var(--c)_12%,transparent)] before:absolute before:inset-y-0.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand before:content-['']" : ''}`}
     >
       {flash > 0 && <span key={flash} data-row-flash className="fx-flash rounded-chip" />}
       {glyph ?? <i className={`size-2 flex-none rounded-full ${hollow ? 'bg-transparent ring-[1.5px] ring-(--c) ring-inset' : 'bg-(--c)'} ${current ? 'fx-dot-breathe' : ''}`} />}
