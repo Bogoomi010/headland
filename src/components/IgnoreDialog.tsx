@@ -272,7 +272,7 @@ export default function IgnoreDialog({ repo, exec, done, onClose }: { repo: stri
       )}
       <div className="flex items-center gap-2">
         <input value={probe} spellCheck={false} placeholder={t('경로 시험 (예: build/app.log)')} onChange={(e) => setProbe(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} className={`${fieldCls} !w-80 flex-none font-mono`} />
+          onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} className={`${fieldCls} !w-80 min-w-0 font-mono`} />
         {probeOut && <span data-probe className={`min-w-0 flex-1 truncate text-small ${probeOut.hit ? 'text-success' : 'text-gray'}`} title={probeOut.text}>{probeOut.text}</span>}
       </div>
       {dirty && <div className="text-small text-gray">{t('개수와 경로 시험은 저장한 내용 기준입니다.')}</div>}
