@@ -16,7 +16,7 @@ function setArc(arc: { h0: number; k: number } | null) {
   if (arc) { root().style.setProperty('--lane-h0', String(arc.h0)); root().style.setProperty('--lane-k', String(arc.k)); }
   else { root().style.removeProperty('--lane-h0'); root().style.removeProperty('--lane-k'); }
 }
-// 배경은 히스토리를 가운데에 둘 때만 (설정 "기존 히스토리"): 섬 지도에서는 보이지 않으므로, 보이지 않는 그림 때문에 섬 색(laneVar)이 바뀌지 않게 선 색 피하기도 끔
+// 배경은 히스토리를 가운데에 둘 때만 (설정 "가운데에 보기: 히스토리"): 섬 지도에서는 보이지 않으므로, 보이지 않는 그림 때문에 섬 색(laneVar)이 바뀌지 않게 선 색 피하기도 끔
 const shown = () => !!url && centerView() === 'history';
 function show() {
   if (shown()) root().dataset.bg = '1'; else delete root().dataset.bg;

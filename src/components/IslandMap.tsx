@@ -1240,10 +1240,10 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
   const tick = useRef(() => {});
   useEffect(() => () => cancelAnimationFrame(edge.current.raf), []);
   const [drop, setDrop] = useState<{ i: number; x: number; y: number; ox: number; oy: number; s: number; ok: boolean } | null>(null); // 놓은 섬 사본의 마지막 움직임
-  // 창이 숨으면(최소화) 현재 테두리와 바다 움직임이 멈춤 (보이지 않는 동안 화면을 계속 다시 칠하지 않게). 포커스를 잃어도 창이 보이면 계속 돎 (설정 "절전 모드"를 켜면 멈춤)
+  // 창이 숨으면(최소화) 현재 테두리와 바다 움직임이 멈춤 (보이지 않는 동안 화면을 계속 다시 칠하지 않게). 포커스를 잃어도 창이 보이면 계속 돎 (설정 "다른 창 쓸 때 멈춤"을 켜면 멈춤)
   const awake = useSyncExternalStore(subscribeUi, awakeNow), noMotion = useSyncExternalStore(subscribeUi, still);
   const [tuned, setLook] = useState(lookOf), plain = useSyncExternalStore(subscribeUi, plainIsle);
-  const look = plain ? { ...tuned, sea: false } : tuned; // 지도 설정 (Tune). ⚙ 설정의 심플 섬이면 카툰 바다 대신 예전 단순한 지도로
+  const look = plain ? { ...tuned, sea: false } : tuned; // 지도 설정 (Tune). ⚙ 설정의 섬 그림이 단순이면 카툰 바다 대신 예전 단순한 지도로
   TY = look.sea ? TILT : 1;
   const seaFx = useRef<{ gen: number; list: Splash[]; late: Map<string, number>; mail: Set<string>; end: number; seas?: Shape['seas']; was?: Shape['seas'] }>({ gen: -1, list: [], late: new Map(), mail: new Set(), end: 0 }); // 카툰 바다의 한 번짜리 장면 (자료를 읽은 회차마다). end = 늦는 칸이 다 솟은 시각, seas = 지금 해역, was = 지난 회차의 해역
   const tune = useCallback((v: Partial<Look>) => setLook((o) => { const n = { ...o, ...v }; lsSet('ga.map.look', lookText(n)); paintIsle(); return n; }), []);
