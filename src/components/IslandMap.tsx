@@ -630,7 +630,7 @@ const Rows = memo(function Rows({ data, i, pick, onPick, onMenu, ring, color }: 
         </svg>
         <div title={c.subject} className="truncate text-caption text-ink">{c.subject}</div>
         <div className="flex gap-2 font-mono text-micro whitespace-nowrap text-silver">
-          <span>{h.slice(0, 7)}</span><span>{fmtDate(c.at)}</span>
+          <span>{h.slice(0, 7)}</span><span className="min-w-0 truncate">{fmtDate(c.at)}</span>
           {marks.map((f) => <span key={f.name} onContextMenu={(e) => { e.stopPropagation(); onMenu(e, h, f); }} title={f.name} className="min-w-0 truncate text-tag">{f.name}</span>)}
         </div>
       </div>
@@ -801,7 +801,7 @@ function Tune({ look, set, low }: { look: Look; set: (v: Partial<Look>) => void;
   );
 }
 const Stats = ({ items }: { items: [string, ReactNode][] }) => (
-  <div className={`grid flex-none gap-x-1 gap-y-2 border-b border-line px-3.5 py-2.5 ${items.length === 4 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+  <div className={`grid flex-none gap-x-1 gap-y-2 border-b border-line px-3.5 py-2.5 ${items.length === 4 ? 'grid-cols-[repeat(auto-fit,minmax(max(5rem,40%),1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(5rem,1fr))]'}`}>
     {items.map(([k, v]) => <div key={k} className="min-w-0 text-micro text-silver">{k}<div title={typeof v === 'string' ? v : undefined} className="truncate text-caption font-semibold text-ink">{v}</div></div>)}
   </div>
 );
