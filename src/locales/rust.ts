@@ -5,6 +5,7 @@ export default {
   en: {
     '설정 폴더를 찾지 못했습니다': 'Could not find the settings folder',
     '사용자 폴더를 찾지 못했습니다': "Could not find the user folder",
+    '화면을 찾지 못했습니다': 'Could not find the display',
     '이미 id_ed25519 키가 있습니다': "An id_ed25519 key already exists",
     'ssh-keygen 을 찾지 못했습니다': "Could not find ssh-keygen",
     'ssh-keygen 실행 실패: {e}': "Could not run ssh-keygen: {e}",
@@ -73,6 +74,7 @@ export default {
   ja: {
     '설정 폴더를 찾지 못했습니다': '設定フォルダーが見つかりません',
     '사용자 폴더를 찾지 못했습니다': "ユーザーフォルダーが見つかりません",
+    '화면을 찾지 못했습니다': '画面が見つかりませんでした',
     '이미 id_ed25519 키가 있습니다': "id_ed25519 キーは既にあります",
     'ssh-keygen 을 찾지 못했습니다': "ssh-keygen が見つかりません",
     'ssh-keygen 실행 실패: {e}': "ssh-keygen の実行に失敗しました: {e}",
@@ -141,6 +143,7 @@ export default {
   zh: {
     '설정 폴더를 찾지 못했습니다': '找不到设置文件夹',
     '사용자 폴더를 찾지 못했습니다': "找不到用户文件夹",
+    '화면을 찾지 못했습니다': '找不到显示器',
     '이미 id_ed25519 키가 있습니다': "已存在 id_ed25519 密钥",
     'ssh-keygen 을 찾지 못했습니다': "找不到 ssh-keygen",
     'ssh-keygen 실행 실패: {e}': "ssh-keygen 运行失败: {e}",

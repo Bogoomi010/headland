@@ -1,4 +1,5 @@
 // 커스텀 제목 표시줄: 드래그 영역, 창 고정(항상 위), 설정 메뉴(다크 모드), 창 컨트롤
+import { setBubbleSize, useBubbleSize } from '../lib/useBubble';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { invoke } from '@tauri-apps/api/core';
@@ -70,7 +71,7 @@ let update: Update | null = null, last = 0, job: Promise<void> | undefined;
 
 // authorMenu: 작성자 전환 메뉴 (App 이 만들어 넘김). autoMin: 자동 fetch 간격(분), 0 = 끔 (수동 fetch). onSshKeys: SSH 키 등록 창 열기
 export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, okQuit }: { authorMenu: ReactNode; autoMin: number; onAutoMin: (min: number) => void; onSshKeys: () => void; okQuit: () => Promise<boolean> }) {
-  const [maximized, setMaximized] = useState(false);
+  const [maximized, setMaximized] = useState(false), bubble = useBubbleSize();
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(getTheme);
   const menu = useRef<HTMLDivElement>(null);
@@ -262,6 +263,11 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
               <Row name={t('자동 fetch')} desc={t('원격의 새 commit 을 받아 옴')}>
                 <select aria-label={t('자동 fetch')} value={autoMin} onChange={(e) => onAutoMin(Number(e.target.value))} className="h-7 flex-none rounded-btn border border-line bg-surface px-1.5 text-caption text-ink outline-none focus:border-brand">
                   {[0, ...AUTO_FETCH_MIN].map((m) => <option key={m} value={m}>{m ? t('{n}분마다', { n: m }) : t('끔')}</option>)}
+                </select>
+              </Row>
+              <Row name={t('말풍선 알림')} desc={t('창이 내려가 있을 때 새 commit을 알림. 켜 두면 닫아도 트레이에 남음')}>
+                <select aria-label={t('말풍선 알림')} value={bubble} onChange={(e) => setBubbleSize(e.target.value as typeof bubble)} className="h-7 flex-none rounded-btn border border-line bg-surface px-1.5 text-caption text-ink outline-none focus:border-brand">
+                  {([['off', t('끔')], ['s', t('작게')], ['m', t('보통')], ['l', t('크게')]] as const).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
                 </select>
               </Row>
               <Row name={t('SSH 키')} desc={t('이 PC 의 공개 키를 서버에 등록')}>

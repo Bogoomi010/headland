@@ -2,6 +2,7 @@ import { Component, useEffect, useSyncExternalStore, type ReactNode } from 'reac
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import OpenerWindow from './OpenerWindow';
+import BubbleWindow from './BubbleWindow';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import Button from './ui/Button';
@@ -83,6 +84,9 @@ if (win === 'opener') {
   // 따로 뜨는 저장소 열기 창 (메인 창이 ?win=opener 로 엶): 화면 종류, 배경 그림, 설치 뒤 되돌리기는 메인 창의 일이라 하지 않음
   document.title = `Headland: ${t('저장소 열기')}`;
   createRoot(document.getElementById('root')!).render(<Guard><OpenerWindow /></Guard>);
+} else if (win === 'bubble') {
+  document.documentElement.dataset.bubble = '';
+  createRoot(document.getElementById('root')!).render(<BubbleWindow />);
 } else {
   // 설치 직후의 설정 되돌리기는 화면이 값을 읽기 전에 끝내야 해서 함께 기다림
   Promise.all([loadUi(), resetOnInstall()]).then(() => {

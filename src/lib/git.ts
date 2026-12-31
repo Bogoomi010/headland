@@ -93,7 +93,8 @@ export function lostText(r: Awaited<ReturnType<typeof tryGit>>): { n: number; te
 
 // i18n.ts 와 서로 import 하므로 호이스팅되는 function 선언으로 둠 (어느 쪽이 먼저 평가돼도 i18n 최상위의 lsGet 호출이 안전)
 export function lsGet(k: string) { try { return localStorage.getItem(k); } catch { return null; } }
-export function lsSet(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* 무시 */ } }
+// 말풍선 창은 읽기만: 옛 자료로 그리는 지도가 섬 자리 같은 기억을 덮지 않게
+export function lsSet(k: string, v: string) { try { if (location.search === '?win=bubble') return; localStorage.setItem(k, v); } catch { /* 무시 */ } }
 
 // 레인 색 0..99: 색상은 황금각(137.5°)으로 흩어 이웃 번호끼리도 멀게, 밝기 3단계로 한 번 더 구별. 채도, 밝기 기준은 테마(--lane-s/--lane-l)
 const LIGHT_STEP = [0, -8, 8];

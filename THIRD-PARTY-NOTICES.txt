@@ -218,6 +218,7 @@ tower-layer 0.3.3 | MIT | https://crates.io/crates/tower-layer/0.3.3
 tower-service 0.3.3 | MIT | https://crates.io/crates/tower-service/0.3.3
 tracing 0.1.44 | MIT | https://crates.io/crates/tracing/0.1.44
 tracing-core 0.1.36 | MIT | https://crates.io/crates/tracing-core/0.1.36
+tray-icon 0.25.1 | MIT OR Apache-2.0 | https://crates.io/crates/tray-icon/0.25.1
 try-lock 0.2.5 | MIT | https://crates.io/crates/try-lock/0.2.5
 typed-path 0.13.0 | MIT OR Apache-2.0 | https://crates.io/crates/typed-path/0.13.0
 typeid 1.0.3 | MIT OR Apache-2.0 | https://crates.io/crates/typeid/1.0.3
@@ -2792,7 +2793,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------
-muda 0.20.0
+muda 0.20.0, tray-icon 0.25.1
 ------------------------------------------------------------
 
 MIT License

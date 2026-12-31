@@ -282,6 +282,17 @@ html {
   body::after { content: ''; position: fixed; inset: 0; z-index: 9999; border: 1px solid color-mix(in srgb, var(--color-ink) 22%, transparent); border-radius: var(--win-r); pointer-events: none; }
   &[data-max] { --win-r: 0px; body::after { display: none; } }
 }
+/* 말풍선 창 (BubbleWindow): 창 바탕은 투명, 말풍선과 꼬리만 보임.
+   지도의 마을 canvas(TownWind)는 창 기준(fixed)이라, 장면을 감싸는 것에 filter, transform 을 남기지 않음: 자리가 어긋남 */
+html[data-bubble] { --win-r: 0px; body { background: none !important; clip-path: none; } body::after { display: none; } }
+.ga-bubble { animation: fx-bubble 320ms cubic-bezier(0.2, 1.3, 0.4, 1); transform-origin: 70% 100%; transition: opacity 180ms; }
+.ga-bubble[data-up] { transform-origin: 70% 0; }
+.ga-bubble[data-leave] { opacity: 0; }
+.ga-bubble-card { box-shadow: 0 4px 0 var(--ol), 0 8px 12px rgb(0 0 0 / 0.3); }
+.ga-bubble-sea { background: linear-gradient(160deg, var(--sea1), var(--sea2)); }
+.ga-bubble-tail { position: absolute; bottom: -8px; width: 18px; height: 18px; margin-left: -9px; background: var(--color-surface); border: solid var(--ol); border-width: 0 2px 2px 0; box-shadow: 3px 3px 0 var(--ol); transform: rotate(45deg); }
+.ga-bubble[data-up] .ga-bubble-tail { top: -8px; bottom: auto; border-width: 2px 0 0 2px; box-shadow: none; background: var(--sea1); }
+@keyframes fx-bubble { from { opacity: 0; transform: scale(0.85); } }
 @keyframes fx-dock-veil { 0%, 46% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes fx-dock-glow { 0%, 21% { opacity: 0; } 24%, 50% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes fx-dock-in { from { opacity: 0; transform: translate(var(--dock-dx, 0), var(--dock-dy, 0)); } }

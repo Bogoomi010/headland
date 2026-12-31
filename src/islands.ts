@@ -32,6 +32,10 @@ export function parseTags(raw: string): { name: string; hash: string }[] {
   return raw.split('\n').flatMap((l) => { const [name, obj, peeled] = l.replace(/\r$/, '').split('\t'); return name && obj ? [{ name, hash: peeled || obj }] : []; });
 }
 export const LOG_ARGS = ['--branches', '--remotes', '--format=%H%x1f%P%x1f%at%x1f%an%x1f%s'];
+export const MAX_LOG = 3000; // ponytail: 모든 branch 를 합쳐 최근 3000 commit 만 읽음. 더 오래된 commit 은 섬에서 빠짐
+/** 지도를 그리려고 읽는 git 출력 셋: ref, commit, tag (읽지 못했으면 null). lone = 분리된 HEAD 의 commit (branch 에 있으면 '') */
+export const readMap = (git: (args: string[], quiet?: boolean) => Promise<string | null>, lone: string) =>
+  Promise.all([git(REF_ARGS, true), git(['log', ...LOG_ARGS, ...(lone ? [lone] : []), '-n', String(MAX_LOG), '--'], true), git(TAG_ARGS, true)]);
 
 export function parseRefs(raw: string): IRef[] {
   const out: IRef[] = [];

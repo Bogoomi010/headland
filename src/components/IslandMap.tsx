@@ -25,7 +25,7 @@ import { useDragWidth } from '../ui/useDragWidth';
 import { useAway, useEsc } from '../ui/useEsc';
 import { ChevronIcon, SettingsIcon } from '../ui/icons';
 import { foundOn, LONE, loneHead,
-  LOG_ARGS, REF_ARGS, TAG_ARGS, parseTags, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, shade, readSizes, SIZE_ARGS, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, rootsOf, renamed, keptSeeds, ringsOf, seedOf, seasOf, stickEnd, tileIndex, twins,
+  LOG_ARGS, readMap, MAX_LOG, parseTags, claimHere, edgeMoves, flights, hashOf, heirs, labelCands, shade, readSizes, SIZE_ARGS, defaultRef, mainOf, freshTiles, layLabels, mergeLinks, parseCommits, parseRefs, place, pushed, pushedNow, reached, rootsOf, renamed, keptSeeds, ringsOf, seedOf, seasOf, stickEnd, tileIndex, twins,
   apart, carry, narrow, trimSea, cellRef, into, lens, lookFrom, lookText, LOOK_RANGE, SKIES, FPS, SEA_LAYERS, cellKey, hullSpans, laySeaNames, pieces, portAt, qAt, qDir, qLen, qPart, seaSpans, seenOf, tipOf, type Box, type Look, type SeaLayer, type Cell, type Flag, type ICommit, type Island, type Rect,
 } from '../islands';
 import { t, tc } from '../i18n';
@@ -62,7 +62,6 @@ export const ZOOM_OUT = 3; // 가장 작게 보아도 지도 전체의 3배 너�
 const MIN_W = S * 34, MIN_H = S * 26; // 지도 전체 범위의 가장 작은 크기 (칸 반지름의 34배, 26배)
 // 섬 색: branch 이름에서만 고른 레인 색. 히스토리의 레인과 상관없어 checkout 해도 바뀌지 않음 (이웃 섬이 같은 색일 수 있음). 지도가 떠 있는 동안 branch 목록의 점도 이 색 (onTints)
 export const colorOf = (isl: { name: string; local: boolean; seed?: string }) => laneVar(Math.abs(hashOf(seedOf(isl))) % 100);
-const MAX = 3000; // ponytail: 모든 branch 를 합쳐 최근 3000 commit 만 읽음. 더 오래된 commit 은 섬에서 빠짐
 const OWN = 200; // 읽는 범위가 찼을 때 따로 읽는 현재 branch 의 commit 수 (본섬에 없는 것 중 최근)
 const ANIM = 400; // ponytail: 한 번에 움직이는 칸 수의 한도. 넘으면 움직임 없이 그림
 // 본섬 기억 (원격 기본 branch 가 없는 저장소): ga.map.main 에 [저장소 경로(소문자), branch] 목록, 최근에 쓴 MAINS 개만. 저장소 경로 = 본 worktree 의 폴더 (IslandMap 의 seat).
@@ -105,7 +104,7 @@ const keepSeeds = (repo: string, islands: Island[], cells: Cell[][]) => {
 export type MapRef = { name: string; local: boolean; hash: string }; // 섬(branch. '' = 분리된 HEAD)과 그 위의 commit 칸
 type Data = {
   commits: Map<string, ICommit>; islands: Island[]; flags: Flag[]; tags: { name: string; island: number; index: number }[]; cells: Cell[][]; owner: Map<string, number>;
-  limited: boolean; // 읽는 범위(최근 MAX 개)가 차서 더 오래된 commit 은 읽지 않음
+  limited: boolean; // 읽는 범위(최근 MAX_LOG 개)가 차서 더 오래된 commit 은 읽지 않음
   own: string[]; // 읽는 범위 밖이지만 현재 branch 의 것이라 따로 읽은 commit
   where: Map<string, [number, number]>; // commit → [섬, 순번]
   out: Set<string> | null; // push 된 commit (원격이 없으면 null)
@@ -1162,6 +1161,7 @@ const mapKey = () => {
 const STEP: Record<string, number> = { ArrowUp: 1, ArrowDown: -1, PageUp: 10, PageDown: -10, Home: Infinity, End: -Infinity };
 
 type Props = {
+  scene?: boolean; // 말풍선 창(BubbleWindow)의 지도: 판과 줄 없이 지도만, 늘 카툰 바다로, 따라가는 카메라와 장면을 켬
   trees: Tree[]; // 저장소의 worktree 들 (하나뿐이면 빔)
   onBack?: () => void; // worktree 화면(TreeMap)으로 (worktree 가 둘 이상일 때만)
   repo: string;
@@ -1183,7 +1183,7 @@ type Props = {
 };
 
 // 지도 화면: 자료 읽기, 고르기와 끌어 놓기 상태, 왼쪽 기록 줄, 가운데 지도, 오른쪽 commit 세부
-export default function IslandMap({ repo, trees, stamp, git, branch, head, logBad, onMenu, onBranchDrop, onFileMenu, onSwitch, onTints, ctl, find, busy, answer, onBack, findAt }: Props) {
+export default function IslandMap({ scene, repo, trees, stamp, git, branch, head, logBad, onMenu, onBranchDrop, onFileMenu, onSwitch, onTints, ctl, find, busy, answer, onBack, findAt }: Props) {
   // 지도와 양쪽 패널이 나눠 쓰는 너비 (drawerMax)
   const [room, setRoom] = useState(9999), roomRef = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
@@ -1243,7 +1243,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
   // 창이 숨으면(최소화) 현재 테두리와 바다 움직임이 멈춤 (보이지 않는 동안 화면을 계속 다시 칠하지 않게). 포커스를 잃어도 창이 보이면 계속 돎 (설정 "다른 창 쓸 때 멈춤"을 켜면 멈춤)
   const awake = useSyncExternalStore(subscribeUi, awakeNow), noMotion = useSyncExternalStore(subscribeUi, still);
   const [tuned, setLook] = useState(lookOf), plain = useSyncExternalStore(subscribeUi, plainIsle);
-  const look = plain ? { ...tuned, sea: false } : tuned; // 지도 설정 (Tune). ⚙ 설정의 섬 그림이 단순이면 카툰 바다 대신 예전 단순한 지도로
+  const look: Look = scene ? { ...tuned, sea: true, fps: tuned.fps < 0 ? 30 : tuned.fps, off: tuned.off.filter((l) => l !== 'film' && l !== 'trips' && l !== 'splash') } : plain ? { ...tuned, sea: false } : tuned; // 지도 설정 (Tune). ⚙ 설정의 섬 그림이 단순이면 카툰 바다 대신 예전 단순한 지도로
   TY = look.sea ? TILT : 1;
   const seaFx = useRef<{ gen: number; list: Splash[]; late: Map<string, number>; mail: Set<string>; end: number; seas?: Shape['seas']; was?: Shape['seas'] }>({ gen: -1, list: [], late: new Map(), mail: new Set(), end: 0 }); // 카툰 바다의 한 번짜리 장면 (자료를 읽은 회차마다). end = 늦는 칸이 다 솟은 시각, seas = 지금 해역, was = 지난 회차의 해역
   const tune = useCallback((v: Partial<Look>) => setLook((o) => { const n = { ...o, ...v }; lsSet('ga.map.look', lookText(n)); paintIsle(); return n; }), []);
@@ -1269,14 +1269,14 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
     // 지도 설정만 바뀜(같은 저장소, 같은 stamp): git 을 다시 읽지 않고 지난번 읽은 것으로 다시 셈. 섬 간격이 바뀐 것이면 섬은 미끄러지지 않고 바로 (슬라이더를 끄는 동안 따라옴)
     const lone = branch ? '' : head ?? ''; // 분리된 HEAD: ref 에 없어 stamp 로는 바뀐 줄 모름
     const key = `${repo}\n${stamp}\n${lone}`, again = raw.current?.key === key, jump = again && raw.current!.gap !== look.gap;
-    (again ? Promise.resolve(raw.current!.v) : Promise.all([git(REF_ARGS, true), git(['log', ...LOG_ARGS, ...(lone ? [lone] : []), '-n', String(MAX), '--'], true), git(TAG_ARGS, true)])).then(async ([refs, log, tagRaw, mine]: NonNullable<typeof raw.current>['v']) => {
+    (again ? Promise.resolve(raw.current!.v) : readMap(git, lone)).then(async ([refs, log, tagRaw, mine]: NonNullable<typeof raw.current>['v']) => {
       // 다시 읽다가 git 이 실패하면(빈 저장소는 빈 글자) 지난번 지도를 그대로: 모든 섬이 가라앉았다 다시 솟거나 섬 자리 기억이 지워지지 않게
       if (off || ((refs === null || log === null) && last.current)) return;
       const list = parseRefs(refs ?? ''), top = parseCommits(log ?? '', t('(메시지 없음)')), read = top.size;
       // 지난번 목록의 끝이 잘려 있었으면(읽는 범위가 참) 이번 끝을 지난번 끝(그중 아직 남은 마지막 commit)에 묶음: branch 를 지워 commit 이 빠져도(squash merge 뒤 지우기,
       // fetch --prune) 더 오래된 commit 이 끝으로 들어와 본섬 뿌리가 자라고 이웃 섬들이 자리를 옮기지 않게. 새 commit 이 쌓이면 끝이 다시 밀려남. 앱을 다시 켜면 풀림
       if (last.current?.limited) stickEnd(top, last.current.commits);
-      const limited = read >= MAX || top.size < read; // 이번 목록의 끝이 잘림 (더 오래된 commit 이 있음)
+      const limited = read >= MAX_LOG || top.size < read; // 이번 목록의 끝이 잘림 (더 오래된 commit 이 있음)
       const { first, keep } = mainOf(list, top, defaultRef(refs ?? ''), branch, keptMain(seat) ?? keptMain(repo));
       const alone = lone && loneHead(list, top, lone);
       if (alone) list.push(alone);
@@ -1318,7 +1318,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
       // 옛 칸의 자리(from)에서 오고, 옛 칸은 가라앉지 않음 (kept). cherry-pick 은 옛 commit 이 남아 있어 새 칸으로 솟아오름
       const before = seenSpot.current, old = last.current, from = new Map(before), kept = new Set(where.keys());
       if (old) for (const [h, o] of heirs(born.keys(), commits, old.commits)) { const p = before.get(o); if (p) { from.set(h, p); kept.add(o); } }
-      // 읽는 범위(최근 MAX 개)의 경계를 넘나든 오래된 commit 은 가라앉거나 솟지 않음 (git 에는 그대로 있음): 밀려난 것(drop)은 kept, 다시 들어온 것(back)은 솟지 않음
+      // 읽는 범위(최근 MAX_LOG 개)의 경계를 넘나든 오래된 commit 은 가라앉거나 솟지 않음 (git 에는 그대로 있음): 밀려난 것(drop)은 kept, 다시 들어온 것(back)은 솟지 않음
       const { drop, back } = old ? edgeMoves(old.commits, commits, old.limited, limited) : { drop: new Set<string>(), back: new Set<string>() };
       for (const h of old?.own ?? []) if (!commits.has(h)) drop.add(h);
       for (const [h] of extra) if (old && !old.commits.has(h)) back.add(h);
@@ -1438,14 +1438,14 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
   }, [data, find, hits]);
   const townWas = useRef<{ data: Data; head: string | null; theme: Theme; list: Thing[][] } | null>(null); // 마지막으로 센 마을 (자료, HEAD, 테마가 바뀔 때만 다시)
   const pinWas = useRef<{ data: Data; tags: boolean; list: Pin[] } | null>(null); // 바람에 펄럭일 깃발 (TownWind): 아래 지도 svg 의 branch 깃발, tag 깃발과 같은 자리, 같은 차례
-  const bar = (body: ReactNode, end?: ReactNode) => <div className="@container flex-none pr-12 select-none"><div className="flex min-h-10.5 gap-2 @max-[220px]:flex-wrap">
+  const bar = (body: ReactNode, end?: ReactNode) => !scene && <div className="@container flex-none pr-12 select-none"><div className="flex min-h-10.5 gap-2 @max-[220px]:flex-wrap">
     {onBack && <button type="button" data-back="" onClick={onBack} title={t('worktree 섬으로 돌아가기')} aria-label={t('worktree 섬으로 돌아가기')} className="ga-pill relative z-4 flex min-h-7.5 flex-none cursor-pointer items-center gap-1 self-start pr-3 pl-2 text-[12.5px] font-semibold text-ink hover:text-brand-dark"><ChevronIcon size={11} className="rotate-180" /><span className="@max-[420px]:hidden">{t('worktree 섬으로 돌아가기')}</span></button>}
     {body && <div className="ga-pill relative z-4 flex min-h-7.5 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 self-start px-3 text-[12.5px] text-gray @max-[220px]:order-last @max-[220px]:basis-full">{body}</div>}{end}</div></div>;
   if (!data || !shape) {
     return (
       <main className="flex min-w-0 flex-1 flex-col">
         {bar(null)}
-        <div className="flex flex-1 items-center justify-center text-caption text-gray"><span className="ga-pill flex items-center gap-2 px-3.5 py-1.5"><span className="fx-spin text-brand" />{t('불러오는 중…')}</span></div>
+        <div className="flex flex-1 items-center justify-center text-caption text-gray">{!scene && <span className="ga-pill flex items-center gap-2 px-3.5 py-1.5"><span className="fx-spin text-brand" />{t('불러오는 중…')}</span>}</div>
       </main>
     );
   }
@@ -1888,7 +1888,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
         </button>
         <span>{tc('목록', 'branch')} <b className="font-semibold text-ink">{num(islands.length + flags.length - Number(islands[curI]?.name === LONE))}</b></span>
         <span>{tc('목록', 'commit')} <b className="font-semibold text-ink">{num(commits.size)}</b></span>
-        {data.limited && <span className="text-silver">{t('최근 commit {n}개 기준', { n: num(MAX) })}</span>}
+        {data.limited && <span className="text-silver">{t('최근 commit {n}개 기준', { n: num(MAX_LOG) })}</span>}
       </>, findAt === undefined && <div className="relative z-5 flex min-h-7.5 min-w-8 flex-1 items-center self-start"><FindBar search={search} simple pill count={all.length} selected={pick} /></div>)}{/* 위 줄은 좁아 심플 화면의 묶음(좁으면 돋보기 하나로 접힘)을 씀 */}
       {findAt && createPortal(<FindBar search={search} simple count={all.length} selected={pick} />, findAt)}
 
@@ -2065,10 +2065,10 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
           )}
           {look.sea && islands.length > 0 && has('clouds') && <div className="pointer-events-none absolute inset-3">{over(<SeaClouds box={shape.box} o={Math.min(0.8, Math.max(0.25, Math.round((1.35 - S / zoom.px / 44) * 20) / 20))} />)}</div>}
           {look.sea && islands.length > 0 && <div ref={setLid} className="pointer-events-none absolute inset-3 select-none" />}
-          <Legend data={data} shape={shape} forks={look.forks} merges={look.merges} same={mates.length > 0} sea={look.sea} />
+          {!scene && <Legend data={data} shape={shape} forks={look.forks} merges={look.merges} same={mates.length > 0} sea={look.sea} />}
           <Card data={data} api={card} />
         </div>
-        <Tune look={look} set={tune} low={!!picked} />
+        {!scene && <Tune look={look} set={tune} low={!!picked} />}
 
         <Drawer open={!!picked} side="right" max={drawerMax}>
           {picked && spot && (

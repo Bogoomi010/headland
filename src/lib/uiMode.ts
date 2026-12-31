@@ -22,11 +22,12 @@ export const subscribeUi = (f: () => void) => { subs.add(f); return () => { subs
  * 예전에 지도 안에서 고르던 종류(ga.map.mode)는 지도를 여는 버튼과 함께 없어져 지움
  */
 export type CenterView = 'history' | 'island';
-let center: CenterView = lsGet('ga.center') === 'history' ? 'history' : 'island';
+const inBubble = location.search === '?win=bubble'; // 말풍선 창: 설정과 상관없이 카툰 섬 지도, 포커스가 없어도 움직임
+let center: CenterView = lsGet('ga.center') === 'history' && !inBubble ? 'history' : 'island';
 try { localStorage.removeItem('ga.map.mode'); } catch { /* 저장소를 못 쓰는 환경 */ }
 export const centerView = () => center;
 /** 설정 "섬 그림: 단순" (ga.isle.plain, 기본은 카툰): 섬 지도를 카툰 바다 대신 예전 단순한 지도(평평한 칸)로 그리고, 창도 종이 판 없이 기본 화면으로 */
-let plain = lsGet('ga.isle.plain') === '1';
+let plain = lsGet('ga.isle.plain') === '1' && !inBubble;
 export const plainIsle = () => plain;
 /** 섬 모드: 카툰 섬 지도를 보는 동안 <html data-isle> (isle.css 의 종이 판). data-sky = 창 바탕의 하늘 (지도 설정의 하늘). 켜고 끌 때와 지도 설정을 바꿀 때 부름 */
 export function paintIsle() {
@@ -51,7 +52,7 @@ export function setPlainIsle(v: boolean) {
  * 설정 "다른 창 쓸 때 멈춤" (ga.motion.rest, 기본 꺼짐). awake(): 계속 도는 움직임(섬 지도의 시계와 현재 테두리, 장식 애니메이션)을 돌려도 되는지.
  * 창이 숨으면(최소화) 늘 멈추고, 켜 두면 포커스를 잃은 동안도 멈춤. 멈춘 동안은 <html> 의 still-motion 클래스로 장식 CSS 애니메이션도 세움 (styles.css)
  */
-let rest = lsGet('ga.motion.rest') === '1';
+let rest = lsGet('ga.motion.rest') === '1' && !inBubble;
 let awakeNow = true;
 const syncAwake = () => {
   const a = !document.hidden && (!rest || document.hasFocus());

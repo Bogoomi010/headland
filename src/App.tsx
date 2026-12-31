@@ -27,6 +27,7 @@ import { useDragWidth } from './ui/useDragWidth';
 import { useMedia } from './ui/useMedia';
 import DetailPanel from './components/DetailPanel';
 import OpBanner, { type Op, type OpHow } from './components/OpBanner';
+import { useBubble } from './lib/useBubble';
 import IslandMap, { colorOf as isleColor, type BranchDrop, type MapCtl, type MapRef } from './components/IslandMap';
 import ChangesSheet from './components/ChangesSheet';
 import SimpleChanges from './components/SimpleChanges';
@@ -746,6 +747,7 @@ export default function App({ simple = false, dock = '' }: { simple?: boolean; d
     if (center !== 'island') { if (commits.some((c) => c.hash === hash) || await reach(hash, hash.slice(0, 7))) select(hash, true); }
     else onMap(() => { if (mapCtl.current && !mapCtl.current.at(hash)) setStatus(t("'{name}' 은(는) 지도에 없습니다", { name: hash.slice(0, 7) })); });
   };
+  useBubble({ repo: loaded ? repo : '', trees: allTrees, stamp: `${refStamp}\n${tags.join('\n')}`, branch, head: headHash, git, go: (h) => void showCommit(h) });
   const selected = selectedHash ? commits.find((c) => c.hash === selectedHash) ?? null : null;
   // 지금 보는 화면에서 고른 commit: 섬 지도면 지도에서 고른 칸, 아니면 히스토리에서 고른 줄 (비교 항목, tag 와 branch 창의 시작 commit)
   const pickedNow = () => (center === 'island' ? mapCtl.current?.pick() ?? null : selected?.hash ?? null);

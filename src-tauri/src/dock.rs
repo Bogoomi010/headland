@@ -99,6 +99,9 @@ pub fn forget(app: &tauri::AppHandle) {
     let _ = app.run_on_main_thread(|| drop(ROOT.take()));
 }
 
+/// 붙어 있으면 떨어짐: 메인 창을 트레이로 숨길 때 (탐색기 창을 따라가다 다시 나타나지 않게). 메인 스레드에서 부름
+pub fn leave() { undock(); }
+
 /// 가로 띠를 키우거나 되돌림 (명령 dock_room). 세로 패널이거나 붙어 있지 않으면 기억만 하거나 아무 일도 없음.
 pub fn room(app: &tauri::AppHandle, on: bool) {
     let _ = app.run_on_main_thread(move || {
