@@ -993,6 +993,12 @@ fn feed(cmd: &mut Command, input: &[u8]) -> Result<String, String> {
     })
 }
 
+/// 내용을 그때그때 받는 저장소(clone --filter)에서 없는 내용을 원격에서 받지 않게.
+/// GIT_NO_LAZY_FETCH 를 모르는 git(2.44.0 등)은 받으러 띄우는 fetch 를 원격 protocol 을 모두 막아 실패하게 함
+fn no_lazy(cmd: &mut Command) -> &mut Command {
+    cmd.env("GIT_NO_LAZY_FETCH", "1").env("GIT_ALLOW_PROTOCOL", "none")
+}
+
 /// 코드 검색이 읽는 파일 크기의 한도 (라이브러리, 설치 파일 같은 것은 보지 않음)
 const SEARCH_MAX: u64 = 5 << 20;
 
@@ -1015,7 +1021,11 @@ fn code_search(repo: &str, term: &str, hashes: &str) -> Result<Option<String>, S
         for &id in std::iter::once(&new).chain(&old) { if !none(id) && seen.insert(id) { ids += id; ids.push('\n'); } }
         pairs.push((at, old, new));
     }
-    let sizes = feed(git_in(repo, ["cat-file", "--batch-check=%(objectname) %(objectsize)", "--buffer"]).env("GIT_NO_LAZY_FETCH", "1"), ids.as_bytes())?;
+    let sizes = match feed(no_lazy(&mut git_in(repo, ["cat-file", "--batch-check=%(objectname) %(objectsize)", "--buffer"])), ids.as_bytes()) {
+        Ok(s) => s,
+        Err(e) if e.contains("promisor remote") => return Ok(None), // GIT_NO_LAZY_FETCH 를 모르는 git 은 missing 대신 실패
+        Err(e) => return Err(e),
+    };
     if sizes.lines().any(|l| l.ends_with(" missing")) { return Ok(None); }
     let small: String = sizes.lines().filter_map(|l| l.split_once(' ')).filter(|(_, n)| n.parse().is_ok_and(|n: u64| n <= SEARCH_MAX)).flat_map(|(id, _)| [id, "\n"]).collect();
 
@@ -1139,10 +1149,9 @@ fn run_git(repo: &str, args: &[String]) -> Result<String, String> {
         return settled(&turn, || finish(git_in(repo, args)));
     }
     // 섬 지도의 줄 수 세기(log --numstat): 내용을 그때그때 받는 저장소(clone --filter)에서 commit 마다 원격에서 내용을 받지 않고 실패하게.
-    // ponytail: GIT_NO_LAZY_FETCH 는 git 2.44 부터라 그 전 git 은 받음
     if args[0] == "log" && args.iter().any(|a| a == "--numstat") {
         let mut cmd = git_in(repo, args);
-        cmd.env("GIT_NO_LAZY_FETCH", "1");
+        no_lazy(&mut cmd);
         return finish(cmd);
     }
     let end = |cmd| match args[0].as_str() {
@@ -3207,9 +3216,11 @@ mod tests {
         let url = format!("file:///{}", r.replace('\\', "/"));
         finish(git_in(&dir.to_string_lossy(), ["clone", "-q", "--filter=blob:none", "--no-checkout", url.as_str(), "c"])).unwrap();
         assert!(sizes(&c).is_err());
+        let head = finish(git_in(&r, ["rev-parse", "HEAD"])).unwrap();
+        assert_eq!(code_search(&c, "1", &head), Ok(None)); // 코드 검색은 git 의 -S 에 넘김
         let blob = finish(git_in(&r, ["rev-parse", "HEAD:a.txt"])).unwrap();
         let mut has = git_in(&c, ["cat-file", "-e", blob.trim()]);
-        has.env("GIT_NO_LAZY_FETCH", "1");
+        no_lazy(&mut has);
         assert!(finish(has).is_err()); // 받지 않았음
         let _ = std::fs::remove_dir_all(&dir);
     }
