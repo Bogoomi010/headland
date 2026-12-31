@@ -16,6 +16,7 @@ export default {
     // TopBar
     '저장소 열기': 'Open repository',
     '{name} 닫기': 'Close {name}',
+    '{name} 의 worktree': 'worktree of {name}',
     '저장소 열기, clone': 'Open or clone repository',
     '{label} 중': '{label}…',
     '새로고침': 'Refresh',
@@ -120,6 +121,7 @@ export default {
     // TopBar
     '저장소 열기': 'リポジトリを開く',
     '{name} 닫기': '{name} を閉じる',
+    '{name} 의 worktree': '{name} の worktree',
     '저장소 열기, clone': 'リポジトリを開く、clone',
     '{label} 중': '{label}中',
     '새로고침': '更新',
@@ -221,6 +223,7 @@ export default {
     // TopBar
     '저장소 열기': '打开仓库',
     '{name} 닫기': '关闭 {name}',
+    '{name} 의 worktree': '{name} 的 worktree',
     '저장소 열기, clone': '打开或 clone 仓库',
     '{label} 중': '{label}中',
     '새로고침': '刷新',

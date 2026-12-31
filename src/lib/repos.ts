@@ -1,6 +1,7 @@
 // 열린 저장소 탭, 최근 저장소 저장 (localStorage)
 import { invoke } from '@tauri-apps/api/core';
-import { askOk, lsGet, lsSet } from './git';
+import { useEffect, useState } from 'react';
+import { askOk, lsGet, lsSet, tryGit } from './git';
 import { t } from '../i18n';
 
 export type RepoTab = { path: string; name: string };
@@ -28,6 +29,25 @@ const RECENT_MAX = 10;
 
 export const repoName = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
 export const samePath = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+// 폴더가 linked worktree 면 본 저장소 이름, 아니면 '' (저장소 목록에 "<이름> 의 worktree"). git 폴더와 함께 쓰는 git 폴더가 다르면 worktree.
+// ponytail: 폴더마다 이번 실행에서 한 번만 물음 (실행 중에 본 저장소를 옮기거나 worktree 를 지우면 다시 켤 때까지 옛 이름)
+const mains = new Map<string, Promise<string>>();
+const mainOf = (path: string) => {
+  let m = mains.get(path);
+  if (!m) mains.set(path, m = tryGit(path, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']).then((r) => {
+    const [dir, common] = r.ok ? r.out.trim().split(/\r?\n/).map((s) => s.replace(/[\\/]+$/, '')) : [];
+    if (!dir || !common || samePath(dir, common)) return '';
+    const n = repoName(common);
+    return n.toLowerCase() === '.git' ? repoName(common.slice(0, -5)) : n.replace(/\.git$/i, ''); // 본 저장소가 bare 면 그 폴더 이름에서 .git 을 뗌
+  }));
+  return m;
+};
+export function useMainOf(path: string) {
+  const [main, setMain] = useState('');
+  useEffect(() => { let live = true; mainOf(path).then((m) => { if (live) setMain(m); }); return () => { live = false; }; }, [path]);
+  return main;
+}
 
 const readJson = <T,>(key: string, fallback: T): T => {
   const raw = lsGet(key);

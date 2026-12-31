@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import type { RepoTab } from '../lib/repos';
-import { samePath } from '../lib/repos';
+import { samePath, useMainOf } from '../lib/repos';
 import { inSight } from '../lib/uiMode';
 import { BranchIcon, ChangesIcon, ChevronIcon, DiscardIcon, ReflogIcon, FetchIcon, FolderIcon, FolderLargeIcon, IgnoreIcon, MergeIcon, PullIcon, PushIcon, RefreshIcon, SettingsIcon, StashIcon, TagLargeIcon, TerminalIcon } from '../ui/icons';
 import Roll from '../ui/Roll';
@@ -9,6 +9,17 @@ import { t } from '../i18n';
 import { useAway, useEsc } from '../ui/useEsc';
 
 export type CurBranch = { name: string; color: string };
+
+/** 저장소 목록의 이름 줄: worktree 면 이름 옆에 어느 저장소의 worktree 인지 (두 화면의 저장소 목록이 함께 씀) */
+export function RepoName({ path, name, className }: { path: string; name: string; className: string }) {
+  const main = useMainOf(path);
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className={`min-w-0 truncate ${className}`}>{name}</span>
+      {main && <span title={main} className="max-w-3/5 flex-none truncate rounded-badge bg-fill px-1.5 text-[11px] leading-4.5 font-normal text-gray">{t('{name} 의 worktree', { name: main })}</span>}
+    </span>
+  );
+}
 
 type Props = {
   tabs: RepoTab[];
@@ -103,7 +114,7 @@ function RepoMenu({ tabs, active, onTab, onClose, onAdd }: Pick<Props, 'tabs' | 
                 >
                   <span className="w-3.5 flex-none text-center text-small text-brand">{on && '✓'}</span>
                   <span className="min-w-0 flex-1">
-                    <span className={`block truncate text-caption font-medium ${on ? 'text-brand' : 'text-ink'}`}>{tab.name}</span>
+                    <RepoName path={tab.path} name={tab.name} className={`text-caption font-medium ${on ? 'text-brand' : 'text-ink'}`} />
                     {/* 넘치면 앞을 줄임(dir=rtl): 이름이 같은 저장소는 경로의 끝쪽에서 갈림 */}
                     <span dir="rtl" className="block truncate text-left text-small text-silver"><bdi dir="ltr">{tab.path}</bdi></span>
                   </span>

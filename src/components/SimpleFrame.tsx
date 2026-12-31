@@ -13,7 +13,7 @@ import Pic from '../ui/Pic';
 import { t } from '../i18n';
 import { useAway, useEsc } from '../ui/useEsc';
 import type { Mark } from './GraphView';
-import type { CurBranch } from './TopBar';
+import { RepoName, type CurBranch } from './TopBar';
 
 type Net = 'fetch' | 'pull' | 'push' | 'other' | null; // other: 다른 저장소의 작업
 // 버튼 모양은 같고 색만 다름: 보통(테두리), 주 동작(보라 채움: pull, push), 아이콘만(테두리 없음)
@@ -57,7 +57,7 @@ function RepoRow({ name, path, kind, onPick, onX, xLabel }: { name: string; path
         {kind === 'recent' ? <ClockIcon /> : (name[0] ?? '?').toUpperCase()}
       </span>
       <span className="min-w-0 flex-1">
-        <b className="block truncate text-caption">{name}</b>
+        <RepoName path={path} name={name} className="text-caption font-bold" />
         <span dir="rtl" className="block truncate text-left font-mono text-small text-silver"><bdi dir="ltr">{path}</bdi></span>
       </span>
       {cur && <span className="flex-none rounded-badge bg-brand px-2 text-[11px] leading-5 font-semibold text-white">{t('현재')}</span>}
