@@ -1438,8 +1438,8 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
   }, [data, find, hits]);
   const townWas = useRef<{ data: Data; head: string | null; theme: Theme; list: Thing[][] } | null>(null); // 마지막으로 센 마을 (자료, HEAD, 테마가 바뀔 때만 다시)
   const pinWas = useRef<{ data: Data; tags: boolean; list: Pin[] } | null>(null); // 바람에 펄럭일 깃발 (TownWind): 아래 지도 svg 의 branch 깃발, tag 깃발과 같은 자리, 같은 차례
-  const bar = (body: ReactNode, end?: ReactNode) => <div className="flex min-h-10.5 flex-none gap-2 pr-12 select-none">
-    {onBack && <button type="button" data-back="" onClick={onBack} className="ga-pill relative z-4 flex min-h-7.5 flex-none cursor-pointer items-center gap-1 self-start pr-3 pl-2 text-[12.5px] font-semibold text-ink hover:text-brand-dark"><ChevronIcon size={11} className="rotate-180" />{t('worktree 섬으로 돌아가기')}</button>}
+  const bar = (body: ReactNode, end?: ReactNode) => <div className="@container flex min-h-10.5 flex-none gap-2 pr-12 select-none">
+    {onBack && <button type="button" data-back="" onClick={onBack} title={t('worktree 섬으로 돌아가기')} aria-label={t('worktree 섬으로 돌아가기')} className="ga-pill relative z-4 flex min-h-7.5 flex-none cursor-pointer items-center gap-1 self-start pr-3 pl-2 text-[12.5px] font-semibold text-ink hover:text-brand-dark"><ChevronIcon size={11} className="rotate-180" /><span className="@max-[420px]:hidden">{t('worktree 섬으로 돌아가기')}</span></button>}
     {body && <div className="ga-pill relative z-4 flex min-h-7.5 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 self-start px-3 text-[12.5px] text-gray">{body}</div>}{end}</div>;
   if (!data || !shape) {
     return (
@@ -1889,7 +1889,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
         <span>{tc('목록', 'branch')} <b className="font-semibold text-ink">{num(islands.length + flags.length - Number(islands[curI]?.name === LONE))}</b></span>
         <span>{tc('목록', 'commit')} <b className="font-semibold text-ink">{num(commits.size)}</b></span>
         {data.limited && <span className="text-silver">{t('최근 commit {n}개 기준', { n: num(MAX) })}</span>}
-      </>, findAt === undefined && <div className="relative z-5 flex min-h-7.5 min-w-0 flex-1 items-center self-start"><FindBar search={search} simple pill count={all.length} selected={pick} /></div>)}{/* 위 줄은 좁아 심플 화면의 묶음(좁으면 돋보기 하나로 접힘)을 씀 */}
+      </>, findAt === undefined && <div className="relative z-5 flex min-h-7.5 min-w-8 flex-1 items-center self-start"><FindBar search={search} simple pill count={all.length} selected={pick} /></div>)}{/* 위 줄은 좁아 심플 화면의 묶음(좁으면 돋보기 하나로 접힘)을 씀 */}
       {findAt && createPortal(<FindBar search={search} simple count={all.length} selected={pick} />, findAt)}
 
       <div ref={roomRef} className="relative flex min-h-0 flex-1" onClickCapture={onTap} onDoubleClick={onDouble}>
