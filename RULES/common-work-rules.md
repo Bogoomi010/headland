@@ -19,6 +19,7 @@
 
 ## git
 
+- branch 는 `main` 과 `develop` 을 쓴다. 작업마다 `develop` 에서 branch 를 따서 하고 `develop` 에 merge 한 뒤, `main` 에 merge 해 배포한다. `main` 에서 직접 작업하지 않는다.
 - 이 레포와 `Bogoomi010/headland-releases` 의 commit 작성자는 `Bogoomi010 <kbk980130@gmail.com>` 이다. 레포 `--local` 설정으로 둔다 (전역 설정은 회사 계정). 회사 계정으로 commit 하지 않는다.
 - commit 메시지, PR 본문에 `Co-Authored-By` 나 `Generated with Claude Code` 같은 attribution 줄을 넣지 않는다.
 - push 여부는 묻지 않는다 (질문, 버튼 모두). push 는 사용자가 정한다.
