@@ -786,7 +786,7 @@ function Tune({ look, set, low }: { look: Look; set: (v: Partial<Look>) => void;
           {look.sea && (
             <Section title={t('카툰 바다')}>
               {pick(t('하늘'), SKIES, look.sky, (sky) => set({ sky }), (s) => ({ day: t('낮'), sunset: t('노을'), night: t('밤') })[s])}
-              {/* 앱 설정에서 움직임을 끄면 고를 것이 없음 */}
+              {/* Windows 에서 애니메이션 효과를 끄면 고를 것이 없음 */}
               {!still() && <span className="block px-3 pt-1.5 text-caption text-ink">{t('움직임 FPS')}</span>}
               {!still() && pick(t('움직임 FPS'), FPS, look.fps, (fps) => set({ fps }), (s) => (s < 0 ? t('끔') : s ? String(s) : t('최대')))}
               {SEA_LAYERS.map((k) => (
@@ -1255,7 +1255,7 @@ export default function IslandMap({ repo, trees, stamp, git, branch, head, logBa
     const id = window.setTimeout(() => setAsk(0), 1200);
     return () => clearTimeout(id);
   }, [busy]);
-  // 카툰 바다의 움직임 시계: 창이 가려진 동안, 움직임을 끄면(앱 설정이나 지도의 FPS "끔") 멈춤
+  // 카툰 바다의 움직임 시계: 창이 가려진 동안, Windows 의 애니메이션 효과나 지도의 FPS "끔"이면 멈춤
   const calmSea = noMotion || look.fps < 0, mute = useRef(-1);
   const filming = useRef(false), homeAt = useRef<number[] | null>(null); // 따라가는 카메라가 움직이는 중, 등대 자리
   useSeaClock(box, look.fps, look.sea && awake && !calmSea, filming);

@@ -9,7 +9,7 @@ import { ChevronIcon, DownloadIcon, ImageIcon, PinIcon, ResetIcon } from '../ui/
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
-import { calm, centerView, inSight, isSimple, plainIsle, restOn, setCenterView, setMotion, setPlainIsle, setRest, setSimple, subscribeUi } from '../lib/uiMode';
+import { centerView, inSight, isSimple, plainIsle, restOn, setCenterView, setPlainIsle, setRest, setSimple, subscribeUi } from '../lib/uiMode';
 import { getDim, hasBackground, setBackground, setDim } from '../lib/background';
 import { message, open as pickFile } from '@tauri-apps/plugin-dialog';
 import { LANGS, getLang, setLang, t, tx } from '../i18n';
@@ -94,7 +94,6 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
   const simple = useSyncExternalStore(subscribeUi, isSimple);
   const center = useSyncExternalStore(subscribeUi, centerView), plain = useSyncExternalStore(subscribeUi, plainIsle);
   const rest = useSyncExternalStore(subscribeUi, restOn);
-  const still = useSyncExternalStore(subscribeUi, calm);
   // 배경: 이미지 파일(PNG, JPEG, GIF, WebP)을 골라 저장하거나('' 이면 없앰), 실패하면 메뉴 안에 이유를 보여 줌
   const [bg, setBg] = useState(hasBackground);
   const [bgErr, setBgErr] = useState('');
@@ -188,13 +187,6 @@ export default function TitleBar({ authorMenu, autoMin, onAutoMin, onSshKeys, ok
                 <Switch label={t('심플 섬')} checked={plain} onChange={setPlainIsle} />
               </div>
             )}
-            <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
-              <div>
-                <div className="text-body font-medium">{t('움직임')}</div>
-                <div className="text-small text-gray">{t('끄면 여닫는 효과와 섬 지도의 움직임을 모두 멈춤')}</div>
-              </div>
-              <Switch label={t('움직임')} checked={!still} onChange={setMotion} />
-            </div>
             <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-line pt-3">
               <div>
                 <div className="text-body font-medium">{t('절전 모드')}</div>

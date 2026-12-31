@@ -72,12 +72,11 @@ export function setRest(v: boolean) {
 }
 
 /**
- * 설정 "움직임" (ga.motion). calm(): 화면의 움직임을 모두 끔 (여닫는 효과, 미끄러짐, 섬 지도의 바다). 고른 적이 없으면 Windows 의 "애니메이션 효과" 설정을 따르고, 고르면 고른 대로.
- * 끈 동안은 <html> 의 calm 클래스로 CSS 의 움직임도 끔 (styles.css)
+ * calm(): 화면의 움직임을 모두 끔 (여닫는 효과, 미끄러짐, 섬 지도의 바다). 앱에는 끄는 설정이 없고(바다만 멈추려면 지도 설정의 움직임 FPS "끔") Windows 의 "애니메이션 효과"를 끈 때만.
+ * 끈 동안은 <html> 의 calm 클래스로 CSS 의 움직임도 끔 (styles.css). 예전 설정 "움직임"의 값(ga.motion)은 읽지 않음
  */
-let motion = lsGet('ga.motion');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-export const calm = () => (motion ? motion === 'off' : reduced.matches);
+export const calm = () => reduced.matches;
 /** 스크롤해 보여 주는 움직임 (움직임을 끄면 바로) */
 export const glide = (): ScrollBehavior => (calm() ? 'auto' : 'smooth');
 /** 펼친 목록의 현재 줄(저장소, branch)을 보이는 곳으로: 목록이 길어도 펼치자마자 보이게 */
@@ -85,11 +84,6 @@ export const inSight = (e: Element | null) => e?.scrollIntoView({ block: 'neares
 const syncCalm = () => { document.documentElement.classList.toggle('calm', calm()); subs.forEach((f) => f()); };
 reduced.addEventListener('change', syncCalm);
 syncCalm();
-export function setMotion(on: boolean) {
-  motion = on ? 'on' : 'off';
-  lsSet('ga.motion', motion);
-  syncCalm();
-}
 
 /** 앱을 그리기 전에 한 번 */
 export async function loadUi() {
