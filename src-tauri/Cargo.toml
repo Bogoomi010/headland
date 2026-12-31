@@ -1,6 +1,6 @@
 [package]
 name = "headland"
-version = "1.0.10"
+version = "1.0.11"
 description = "Headland"
 authors = ["Bogoomi010"]
 license = "GPL-3.0-only"
